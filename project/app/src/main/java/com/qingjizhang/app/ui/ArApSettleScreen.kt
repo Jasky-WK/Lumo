@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -62,9 +63,9 @@ fun ArApSettleScreen(
     BackHandler { onBack() }
 
     // N37 / N39：键盘沿用记账键盘的按键音与振动反馈开关
-    val soundOn by vm.keySound.collectAsState()
+    val soundOn by vm.keySound.collectAsStateWithLifecycle()
     val ding = rememberKeySound(soundOn)
-    val vibrateOn by vm.vibrateFeedback.collectAsState()
+    val vibrateOn by vm.vibrateFeedback.collectAsStateWithLifecycle()
     val tap = rememberKeyHaptics(vibrateOn)
 
     var amountText by remember { mutableStateOf(Money.text(total)) }
@@ -177,7 +178,7 @@ fun ArApSettleScreen(
                     "${verb}金额",
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.body,
                     color = Sub2
                 )
                 Spacer(Modifier.height(6.dp))
@@ -185,7 +186,7 @@ fun ArApSettleScreen(
                     if (amountText.isBlank()) "0.00" else amountText,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
-                    fontSize = 38.sp,
+                    fontSize = TypeScale.hero,
                     fontWeight = FontWeight.Bold,
                     color = if (multi && !merge) Sub else Ink
                 )
@@ -196,7 +197,7 @@ fun ArApSettleScreen(
                             "合计 " + Money.withSymbol(total),
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.sub,
                         color = Sub2
                     )
                 }
@@ -226,7 +227,7 @@ fun ArApSettleScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(checked = merge, onCheckedChange = { merge = it })
-                        Text("合并为一笔$verb" + "明细", fontSize = 13.5.sp, color = Ink)
+                        Text("合并为一笔$verb" + "明细", fontSize = TypeScale.body, color = Ink)
                     }
                 }
                 // 金额与合计不一致（抹零 / 分批收付）时，把差额原因写进账单备注
@@ -250,7 +251,7 @@ fun ArApSettleScreen(
                             // 多收 / 多付：多出来的部分会一并计入这笔账单
                             "多于合计 " + Money.withSymbol(cents - total) + "：多出的部分会一并计入这笔账单"
                         },
-                        fontSize = 11.5.sp,
+                        fontSize = TypeScale.caption,
                         color = Orange,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
                     )
@@ -258,7 +259,7 @@ fun ArApSettleScreen(
                 if (selectable.isEmpty()) {
                     Text(
                         "本账本还没有账户，请先在「账户」页创建",
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.sub,
                         color = WarnFg,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
                     )
@@ -317,13 +318,13 @@ fun ArApSettleScreen(
                         }
                     },
                     enabled = canConfirm,
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(Radius.pill),
                     colors = ButtonDefaults.buttonColors(containerColor = Primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
                 ) {
-                    Text("确定", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("确定", fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -340,9 +341,9 @@ private fun SettleRow(label: String, value: String, onClick: () -> Unit) {
             .padding(horizontal = 15.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 14.sp, color = Ink)
+        Text(label, fontSize = TypeScale.body, color = Ink)
         Spacer(Modifier.weight(1f))
-        Text(value, fontSize = 14.sp, color = Sub, maxLines = 1)
+        Text(value, fontSize = TypeScale.body, color = Sub, maxLines = 1)
         Spacer(Modifier.width(4.dp))
         Icon(
             Icons.Rounded.KeyboardArrowRight,
@@ -361,7 +362,7 @@ private fun KeypadButton(key: String, modifier: Modifier = Modifier, onClick: ()
         modifier = modifier
             .padding(3.dp)
             .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(if (isBackspace) PrimaryBg else CardWhite)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
@@ -369,7 +370,7 @@ private fun KeypadButton(key: String, modifier: Modifier = Modifier, onClick: ()
         if (isBackspace) {
             Icon(Icons.Rounded.Backspace, contentDescription = "退格", tint = Primary, modifier = Modifier.size(20.dp))
         } else {
-            Text(key, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+            Text(key, fontSize = TypeScale.large, fontWeight = FontWeight.SemiBold, color = Ink)
         }
     }
 }
@@ -385,8 +386,8 @@ private fun AccountPickDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
-        shape = RoundedCornerShape(18.dp),
-        title = { Text("选择账户", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink) },
+        shape = RoundedCornerShape(Radius.pill),
+        title = { Text("选择账户", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink) },
         text = {
             Column(
                 Modifier
@@ -398,20 +399,20 @@ private fun AccountPickDialog(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(Radius.md))
                             .clickable { onPick(acc.id) }
                             .padding(horizontal = 6.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             accountLabel(acc),
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.body,
                             fontWeight = if (acc.id == selectedId) FontWeight.Bold else FontWeight.Normal,
                             color = if (acc.id == selectedId) Primary else Ink
                         )
                         Spacer(Modifier.weight(1f))
                         if (acc.id == selectedId) {
-                            Text("已选", fontSize = 11.5.sp, color = Primary)
+                            Text("已选", fontSize = TypeScale.caption, color = Primary)
                         }
                     }
                     if (index != accounts.lastIndex) RowDivider()
@@ -467,7 +468,7 @@ private fun TimePickDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
-        title = { Text("选择时间", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("选择时间", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 TimePicker(

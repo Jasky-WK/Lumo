@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -42,9 +43,9 @@ fun AccountMonthlyScreen(
     onEdit: () -> Unit,
     onOpenTxn: (Long) -> Unit
 ) {
-    val accounts by vm.accounts.collectAsState()
-    val allTxns by vm.txns.collectAsState()
-    val categories by vm.categories.collectAsState()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val allTxns by vm.txns.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
     val account = accounts.firstOrNull { it.id == accountId }
 
     var expanded by remember { mutableStateOf("") }
@@ -54,7 +55,7 @@ fun AccountMonthlyScreen(
     val catById = remember(categories) { categories.associateBy { it.id } }
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     // N38：标签名（txnId -> 标签），列表副标题里展示
-    val tagMap by vm.txnTagMap.collectAsState()
+    val tagMap by vm.txnTagMap.collectAsStateWithLifecycle()
     // F20：左滑展开项由列表托管，滚动时自动收起
     val listState = rememberLazyListState()
     val swipe = rememberSwipeOpenState(listState.isScrollInProgress)
@@ -116,12 +117,12 @@ fun AccountMonthlyScreen(
                             if (badge != null) TextBadge(badge, accountColor(account.type), size = 22.dp, radius = 7.dp)
                             else IconBadge(accountIcon(account.type), accountColor(account.type), size = 22.dp, iconSize = 14.dp, radius = 7.dp)
                             Spacer(Modifier.width(7.dp))
-                            Text(account.name, fontSize = 12.5.sp, color = Sub, fontWeight = FontWeight.SemiBold)
+                            Text(account.name, fontSize = TypeScale.sub, color = Sub, fontWeight = FontWeight.SemiBold)
                             if (account.note.isNotBlank()) {
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     account.note,
-                                    fontSize = 11.sp,
+                                    fontSize = TypeScale.caption,
                                     color = Sub,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -129,7 +130,7 @@ fun AccountMonthlyScreen(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        AmountText(balance, fontSize = 27.sp, color = Ink)
+                        AmountText(balance, fontSize = TypeScale.hero, color = Ink)
                         Spacer(Modifier.height(13.dp))
                         Box(
                             Modifier
@@ -222,9 +223,9 @@ fun AccountMonthlyScreen(
 @Composable
 private fun HeadCell(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     Column(modifier) {
-        Text(label, fontSize = 11.sp, color = Sub)
+        Text(label, fontSize = TypeScale.caption, color = Sub)
         Spacer(Modifier.height(4.dp))
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Text(value, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
     }
 }
 
@@ -247,10 +248,10 @@ private fun MonthRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.width(54.dp)) {
-            Text(parts.getOrNull(0) ?: "", fontSize = 10.5.sp, color = Sub)
+            Text(parts.getOrNull(0) ?: "", fontSize = TypeScale.caption, color = Sub)
             Text(
                 (parts.getOrNull(1) ?: "").trimStart('0') + " 月",
-                fontSize = 14.sp,
+                fontSize = TypeScale.body,
                 fontWeight = FontWeight.Bold,
                 color = Ink
             )
@@ -259,7 +260,7 @@ private fun MonthRow(
         Column(Modifier.weight(1f)) {
             Text(
                 "收 " + Money.text(income) + " · 支 " + Money.text(expense),
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -267,7 +268,7 @@ private fun MonthRow(
             Spacer(Modifier.height(3.dp))
             Text(
                 "净 " + (if (net > 0) "+" else "") + Money.text(net),
-                fontSize = 10.5.sp,
+                fontSize = TypeScale.caption,
                 color = if (net < 0) Expense else Primary,
                 fontWeight = FontWeight.SemiBold
             )
@@ -276,12 +277,12 @@ private fun MonthRow(
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 Money.text(endBalance),
-                fontSize = 13.5.sp,
+                fontSize = TypeScale.body,
                 fontWeight = FontWeight.Bold,
                 color = if (endBalance < 0) Expense else Ink
             )
             Spacer(Modifier.height(3.dp))
-            Text("月末余额", fontSize = 10.sp, color = Sub)
+            Text("月末余额", fontSize = TypeScale.caption, color = Sub)
         }
         Spacer(Modifier.width(6.dp))
         Icon(

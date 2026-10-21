@@ -1,5 +1,8 @@
 package com.qingjizhang.app.ui.components
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.qingjizhang.app.ui.theme.TypeScale
+import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -117,7 +120,7 @@ fun TxnSelectableRow(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(Radius.lg))
                 .background(if (checked) PrimaryBg else CardWhite)
                 // v2.9.1 无障碍：整行是一个可勾选的开关，TalkBack 需要知道当前是否已选中
                 .semantics {
@@ -179,7 +182,7 @@ fun TxnBatchBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "已选 $selectedCount 笔",
-                    fontSize = 13.5.sp,
+                    fontSize = TypeScale.body,
                     fontWeight = FontWeight.Bold,
                     color = Ink
                 )
@@ -212,11 +215,11 @@ fun TxnBatchBar(
 private fun TextAction(text: String, onClick: () -> Unit) {
     Text(
         text,
-        fontSize = 13.sp,
+        fontSize = TypeScale.body,
         color = Primary,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(Radius.sm))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 4.dp)
     )
@@ -225,7 +228,7 @@ private fun TextAction(text: String, onClick: () -> Unit) {
 @Composable
 private fun BarChip(text: String, icon: ImageVector, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(11.dp),
+        shape = RoundedCornerShape(Radius.md),
         color = FieldBg,
         modifier = Modifier
             .padding(end = 8.dp)
@@ -237,7 +240,7 @@ private fun BarChip(text: String, icon: ImageVector, tint: androidx.compose.ui.g
         ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(5.dp))
-            Text(text, fontSize = 12.5.sp, color = Sub2, fontWeight = FontWeight.SemiBold)
+            Text(text, fontSize = TypeScale.sub, color = Sub2, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -256,24 +259,24 @@ fun BatchPickDialog(
         containerColor = CardWhite,
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = Sub) } },
-        title = { Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
-                Text(subtitle, fontSize = 11.5.sp, color = Sub, lineHeight = 17.sp)
+                Text(subtitle, fontSize = TypeScale.caption, color = Sub, lineHeight = 17.sp)
                 Spacer(Modifier.height(10.dp))
                 if (options.isEmpty()) {
-                    Text("没有可选的项", fontSize = 13.sp, color = Sub2)
+                    Text("没有可选的项", fontSize = TypeScale.body, color = Sub2)
                 } else {
                     options.forEach { (id, label) ->
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(Radius.md))
                                 .clickable { onPick(id) }
                                 .padding(horizontal = 10.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(label, fontSize = 14.sp, color = Ink, modifier = Modifier.weight(1f))
+                            Text(label, fontSize = TypeScale.body, color = Ink, modifier = Modifier.weight(1f))
                             Icon(
                                 Icons.Rounded.KeyboardArrowRight,
                                 null,
@@ -307,10 +310,10 @@ fun BatchStatsDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = Sub) } },
-        title = { Text("批量设置统计口径", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("批量设置统计口径", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
-                Text("两项会按下面的选择整体写入所选账单。", fontSize = 11.5.sp, color = Sub)
+                Text("两项会按下面的选择整体写入所选账单。", fontSize = TypeScale.caption, color = Sub)
                 Spacer(Modifier.height(12.dp))
                 StatRow("不计入收支", "不参与收入 / 支出统计，但仍然改变账户余额", excludeStats) {
                     excludeStats = it
@@ -326,9 +329,9 @@ fun BatchStatsDialog(
 private fun StatRow(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.5.sp, color = Ink, fontWeight = FontWeight.SemiBold)
+            Text(title, fontSize = TypeScale.body, color = Ink, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(3.dp))
-            Text(desc, fontSize = 11.sp, color = Sub, lineHeight = 16.sp)
+            Text(desc, fontSize = TypeScale.caption, color = Sub, lineHeight = 16.sp)
         }
         Spacer(Modifier.width(10.dp))
         ToggleSwitch(checked = checked, onChange = onChange)
@@ -353,7 +356,7 @@ fun BatchRefundDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = Sub) } },
-        title = { Text("批量设置报销 / 退款", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("批量设置报销 / 退款", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 OutlinedTextField(
@@ -367,7 +370,7 @@ fun BatchRefundDialog(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "退款额不会超过每笔账单的金额（逐笔封顶）；支出 / 收入才支持退款，互转与借贷会自动跳过。",
-                    fontSize = 11.5.sp,
+                    fontSize = TypeScale.caption,
                     color = Sub,
                     lineHeight = 17.sp
                 )
@@ -400,10 +403,10 @@ fun TxnBatchHost(
 ) {
     if (!state.active) return
 
-    val ledgers by vm.ledgers.collectAsState()
-    val categories by vm.categories.collectAsState()
-    val accounts by vm.accounts.collectAsState()
-    val currentLedgerId by vm.currentLedgerId.collectAsState()
+    val ledgers by vm.ledgers.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val currentLedgerId by vm.currentLedgerId.collectAsStateWithLifecycle()
 
     var pick by remember { mutableStateOf(BATCH_PICK_NONE) }
     var showStats by remember { mutableStateOf(false) }
@@ -524,10 +527,10 @@ private fun BatchDeleteDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = Primary) } },
-        title = { Text("删除这 $count 笔账单？", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("删除这 $count 笔账单？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
-                Text("删除后账户余额怎么处理？", fontSize = 12.5.sp, color = Sub)
+                Text("删除后账户余额怎么处理？", fontSize = TypeScale.sub, color = Sub)
                 Spacer(Modifier.height(8.dp))
                 BatchDeleteOption(
                     selected = !keepBalance,
@@ -545,7 +548,7 @@ private fun BatchDeleteDialog(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "删除的记录会进「回收站」，保留 30 天，期间可以随时还原。",
-                    fontSize = 11.5.sp,
+                    fontSize = TypeScale.caption,
                     color = Sub,
                     lineHeight = 16.sp
                 )
@@ -564,16 +567,16 @@ private fun BatchDeleteOption(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .clickable { onClick() },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(Radius.md),
         color = if (selected) PrimaryBg else FieldBgAlt,
         border = if (selected) BorderStroke(1.4.dp, Primary) else null
     ) {
         Column(Modifier.padding(12.dp)) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(title, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(4.dp))
-            Text(desc, fontSize = 11.5.sp, color = Sub, lineHeight = 16.sp)
+            Text(desc, fontSize = TypeScale.caption, color = Sub, lineHeight = 16.sp)
         }
     }
 }

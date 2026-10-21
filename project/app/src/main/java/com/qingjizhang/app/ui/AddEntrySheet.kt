@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -33,6 +34,7 @@ import com.qingjizhang.app.data.Direction
 import com.qingjizhang.app.ui.components.IconBadge
 import com.qingjizhang.app.ui.components.LocalKeyHaptic
 import com.qingjizhang.app.ui.components.LocalKeySound
+import com.qingjizhang.app.ui.components.SwitchRow
 import com.qingjizhang.app.ui.components.RowDivider
 import com.qingjizhang.app.ui.components.TextBadge
 import com.qingjizhang.app.ui.components.TextInputSheet
@@ -99,25 +101,25 @@ fun AddEntrySheet(
     request: AddSheetRequest,
     onDismiss: () -> Unit
 ) {
-    val accounts by vm.accounts.collectAsState()
-    val categories by vm.categories.collectAsState()
-    val ledgerId by vm.currentLedgerId.collectAsState()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val ledgerId by vm.currentLedgerId.collectAsStateWithLifecycle()
     // 账户选择器按类型分组，分组顺序跟账户页同一份类型列表（N12 / N19）
-    val accountTypes by vm.accountTypes.collectAsState()
+    val accountTypes by vm.accountTypes.collectAsStateWithLifecycle()
     // 账户选择器要显示真实余额：复用账户页同一个实时聚合结果（初始余额 + 流水净影响），
     // 记账后余额会自动跟着变化，不另算一套口径
-    val balances by vm.balances.collectAsState()
+    val balances by vm.balances.collectAsStateWithLifecycle()
     val balanceOf = remember(balances) { balances.associate { it.account.id to it.balanceCents } }
     // 备注记忆（N22）：候选来自当前账本的历史备注，开关默认开启
-    val noteMemoryOn by vm.noteMemoryEnabled.collectAsState()
-    val noteHistory by vm.noteHistory.collectAsState()
+    val noteMemoryOn by vm.noteMemoryEnabled.collectAsStateWithLifecycle()
+    val noteHistory by vm.noteHistory.collectAsStateWithLifecycle()
     // 互转类型胶囊（N26）：与账户类型同构，按账本独立
-    val transferKinds by vm.transferKinds.collectAsState()
+    val transferKinds by vm.transferKinds.collectAsStateWithLifecycle()
     // N37：振动反馈（设置里可关）。只在记账键盘按键、切换分类/账户这类关键操作上轻振一下
-    val vibrateOn by vm.vibrateFeedback.collectAsState()
+    val vibrateOn by vm.vibrateFeedback.collectAsStateWithLifecycle()
     val tap = rememberKeyHaptics(vibrateOn)
     // N39：按键音（设置里可关，与振动相互独立）。走媒体流，手机静音也照常响
-    val soundOn by vm.keySound.collectAsState()
+    val soundOn by vm.keySound.collectAsStateWithLifecycle()
     val ding = rememberKeySound(soundOn)
     val scope = rememberCoroutineScope()
 
@@ -227,7 +229,7 @@ fun AddEntrySheet(
     // 标签（N38）：当前账单选中的标签 id（可多个），及标签选择界面开关
     var tagIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     // v2.8.0：标签开关（关掉后不显示标签行）
-    val advTags by vm.advTags.collectAsState()
+    val advTags by vm.advTags.collectAsStateWithLifecycle()
     // F51：应收 / 应付胶囊三档——不选中 / 应收款 / 应付款。
     // 保存走备忘表（receivables），不写账单表 → 不进主页账单流、不计余额
     var arApMode by remember { mutableStateOf(editingArAp?.direction ?: request.initialArAp) }
@@ -629,7 +631,7 @@ fun AddEntrySheet(
                 Modifier
                     .padding(top = 10.dp, bottom = 6.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(Radius.xs))
                     .background(Track)
             )
         }
@@ -661,7 +663,7 @@ fun AddEntrySheet(
                     ) {
                         Text(
                             typeLabel(t),
-                            fontSize = 14.5.sp,
+                            fontSize = TypeScale.body,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                             color = if (on) Primary else Sub
                         )
@@ -669,7 +671,7 @@ fun AddEntrySheet(
                         Box(
                             Modifier
                                 .size(width = 26.dp, height = 3.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .clip(RoundedCornerShape(Radius.xs))
                                 .background(if (on) Primary else Color.Transparent)
                         )
                     }
@@ -723,7 +725,7 @@ fun AddEntrySheet(
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 catName + if (accName.isNotEmpty()) " · $accName" else "",
-                                fontSize = 11.5.sp,
+                                fontSize = TypeScale.caption,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Primary,
                                 maxLines = 1
@@ -731,7 +733,7 @@ fun AddEntrySheet(
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 s.reason,
-                                fontSize = 10.sp,
+                                fontSize = TypeScale.caption,
                                 color = Sub,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -749,7 +751,7 @@ fun AddEntrySheet(
                 ) {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(Radius.md))
                             .clickable(enabled = isIncomeType) { catsExpanded = !catsExpanded }
                             .padding(vertical = 3.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -758,7 +760,7 @@ fun AddEntrySheet(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             catLabel,
-                            fontSize = 14.5.sp,
+                            fontSize = TypeScale.body,
                             fontWeight = FontWeight.SemiBold,
                             color = Ink,
                             maxLines = 1,
@@ -778,16 +780,16 @@ fun AddEntrySheet(
                     // 点金额区 = 切回金额输入：先收起系统输入法，记账键盘继续接管
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(Radius.md))
                             .clickable { exitTextInput() }
                             .padding(vertical = 2.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        Text("¥", fontSize = 17.sp, color = amountColor, fontWeight = FontWeight.SemiBold)
+                        Text("¥", fontSize = TypeScale.title, color = amountColor, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.width(2.dp))
                         Text(
                             if (amountText.isBlank()) "0.00" else amountText,
-                            fontSize = 30.sp,
+                            fontSize = TypeScale.hero,
                             fontWeight = FontWeight.Bold,
                             color = amountColor,
                             maxLines = 1
@@ -840,7 +842,7 @@ fun AddEntrySheet(
                         if (overHint != null) {
                             Text(
                                 overHint,
-                                fontSize = 11.sp,
+                                fontSize = TypeScale.caption,
                                 color = WarnFg,
                                 lineHeight = 16.sp,
                                 modifier = Modifier.padding(start = 4.dp, top = 5.dp)
@@ -917,7 +919,7 @@ fun AddEntrySheet(
                                     }
                                     append("；账户余额与收支统计都按实计算")
                                 },
-                                fontSize = 11.sp,
+                                fontSize = TypeScale.caption,
                                 color = Sub,
                                 lineHeight = 15.sp,
                                 modifier = Modifier.padding(start = 4.dp, top = 6.dp)
@@ -938,14 +940,14 @@ fun AddEntrySheet(
                                 val on = k.name == transferKind
                                 Surface(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(15.dp))
+                                        .clip(RoundedCornerShape(Radius.lg))
                                         .clickable { transferKind = k.name },
-                                    shape = RoundedCornerShape(15.dp),
+                                    shape = RoundedCornerShape(Radius.lg),
                                     color = if (on) Primary else FieldBg
                                 ) {
                                     Text(
                                         k.name,
-                                        fontSize = 12.sp,
+                                        fontSize = TypeScale.sub,
                                         color = if (on) MaterialTheme.colorScheme.onPrimary else Sub2,
                                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1,
@@ -986,7 +988,7 @@ fun AddEntrySheet(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
-                                        Text("调换", fontSize = 11.5.sp, color = Primary, fontWeight = FontWeight.SemiBold)
+                                        Text("调换", fontSize = TypeScale.caption, color = Primary, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -1023,14 +1025,14 @@ fun AddEntrySheet(
                                         .weight(1f)
                                         .padding(end = if (d == Direction.LEND) 10.dp else 0.dp)
                                         .clickable { direction = d },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(Radius.md),
                                     color = if (on) (if (d == Direction.LEND) Expense else Income) else FieldBg
                                 ) {
                                     Text(
                                         label,
                                         modifier = Modifier.padding(vertical = 10.dp),
                                         textAlign = TextAlign.Center,
-                                        fontSize = 14.sp,
+                                        fontSize = TypeScale.body,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (on) MaterialTheme.colorScheme.onPrimary else Sub2
                                     )
@@ -1042,7 +1044,7 @@ fun AddEntrySheet(
                                 "借出：资金账户 -金额，借贷账户 +金额（记应收 · 别人欠我）；不计入收支"
                             else
                                 "借入：资金账户 +金额，借贷账户 -金额（记负债 · 我欠别人）；不计入收支",
-                            fontSize = 11.sp,
+                            fontSize = TypeScale.caption,
                             color = Sub2,
                             lineHeight = 16.sp,
                             modifier = Modifier.padding(start = 4.dp, top = 8.dp)
@@ -1217,13 +1219,15 @@ fun AddEntrySheet(
             AlertDialog(
                 onDismissRequest = { showNoteSettings = false },
                 containerColor = CardWhite,
-                title = { Text("备注设置", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                title = { Text("备注设置", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
                 text = {
                     SwitchRow(
-                        label = "备注记忆",
-                        hint = "记住这个账本里记过的备注，输入时自动联想（去重、最多 5 条）",
-                        checked = noteMemoryOn
-                    ) { vm.setNoteMemoryEnabled(!noteMemoryOn) }
+                        title = "备注记忆",
+                        subtitle = "记住这个账本里记过的备注，输入时自动联想（去重、最多 5 条）",
+                        checked = noteMemoryOn,
+                        onCheckedChange = { vm.setNoteMemoryEnabled(!noteMemoryOn) },
+                        verticalPadding = 12.dp
+                    )
                 },
                 confirmButton = {
                     TextButton(onClick = { showNoteSettings = false }) {
@@ -1266,46 +1270,16 @@ fun AddEntrySheet(
     }
 }
 
-private fun applyKey(current: String, key: String): String {
-    var v = current
-    when (key) {
-        "del" -> v = if (v.isEmpty()) "" else v.dropLast(1)
-        "." -> if (!v.contains(".")) v = if (v.isEmpty()) "0." else "$v."
-        "00" -> if (v.isNotEmpty() && v != "0") v += "00"
-        else -> v = if (v == "0") key else v + key
-    }
-    val dot = v.indexOf('.')
-    if (dot >= 0 && v.length - dot > 3) v = v.substring(0, dot + 3)
-    if (v.replace(".", "").length > 9) return current
-    return v
-}
 
-/**
- * F18：记账键盘数字键的金额输入。
- * [replacePending] = true 表示「正在修改旧账单、旧金额待整体替换」：
- *  - 首次按数字 / 小数点 → 直接用新数字起头（小数点从 "0." 开始），并清掉标记；
- *  - 按退格 → 仍是「删掉最后一位」的原有语义，同时清掉标记，不做整体替换。
- * [replacePending] = false 时完全走原有的 [applyKey]，行为与改动前一致。
- * 返回（新的金额文本, 新的待替换标记）。
- */
-internal fun keypadAmount(current: String, key: String, replacePending: Boolean): Pair<String, Boolean> {
-    if (replacePending) {
-        return when {
-            key == "del" -> applyKey(current, key) to false
-            key == "." -> "0." to false
-            key.length == 1 && key[0].isDigit() -> key to false
-            else -> applyKey(current, key) to false
-        }
-    }
-    return applyKey(current, key) to false
-}
+
+
 
 /** 灰底分组容器（账户 / 时间这类整行可点的字段用它，和设置页视觉一致） */
 @Composable
 private fun CompactGroup(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radius.lg),
         color = FieldBgAlt
     ) {
         Column(Modifier.padding(horizontal = 12.dp), content = content)
@@ -1337,13 +1311,13 @@ private fun CategoryChips(
             val on = c.id == selectedId
             Surface(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(15.dp))
+                    .clip(RoundedCornerShape(Radius.lg))
                     .clickable {
                         haptic()
                         sound(KeySound.Scene.CATEGORY)
                         onPick(c.id)
                     },
-                shape = RoundedCornerShape(15.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 color = if (on) Primary else FieldBg
             ) {
                 Row(
@@ -1361,7 +1335,7 @@ private fun CategoryChips(
                     }
                     Text(
                         c.name,
-                        fontSize = 11.5.sp,
+                        fontSize = TypeScale.caption,
                         color = if (on) MaterialTheme.colorScheme.onPrimary else Sub2,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1
@@ -1370,7 +1344,7 @@ private fun CategoryChips(
             }
         }
         if (list.isEmpty()) {
-            Text("还没有分类，请到「设置 → 分类管理」添加", fontSize = 12.5.sp, color = Sub)
+            Text("还没有分类，请到「设置 → 分类管理」添加", fontSize = TypeScale.sub, color = Sub)
         }
     }
 }
@@ -1408,7 +1382,7 @@ private fun AccountPickRow(
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 14.sp, color = Sub2)
+        Text(label, fontSize = TypeScale.body, color = Sub2)
         Spacer(Modifier.weight(1f))
         current?.let {
             val badge = accountBadge(it.type)
@@ -1421,7 +1395,7 @@ private fun AccountPickRow(
         }
         Text(
             current?.name ?: "请选择",
-            fontSize = 13.5.sp,
+            fontSize = TypeScale.body,
             color = Ink,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -1451,7 +1425,7 @@ private fun NoteRow(value: String, placeholder: String, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(FieldBg)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -1461,7 +1435,7 @@ private fun NoteRow(value: String, placeholder: String, onClick: () -> Unit) {
         Spacer(Modifier.width(7.dp))
         Text(
             value.ifBlank { placeholder },
-            fontSize = 13.5.sp,
+            fontSize = TypeScale.body,
             color = if (value.isBlank()) Muted else Ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1494,14 +1468,14 @@ private fun AttrChipRow(content: @Composable FlowRowScope.() -> Unit) {
 private fun AttrChip(text: String, highlighted: Boolean = false, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(15.dp))
+            .clip(RoundedCornerShape(Radius.lg))
             .clickable { onClick() },
-        shape = RoundedCornerShape(15.dp),
+        shape = RoundedCornerShape(Radius.lg),
         color = if (highlighted) PrimaryBg else FieldBg
     ) {
         Text(
             text,
-            fontSize = 12.sp,
+            fontSize = TypeScale.sub,
             color = if (highlighted) Primary else Sub2,
             fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
@@ -1524,20 +1498,22 @@ private fun CaliberDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
-        title = { Text("统计口径", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("统计口径", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 SwitchRow(
-                    label = "不计入收支",
-                    hint = "不进收入 / 支出统计，但账户余额照常变化",
-                    checked = excludeStats
-                ) { onToggleStats() }
+                    title = "不计入收支",
+                    subtitle = "不进收入 / 支出统计，但账户余额照常变化",
+                    checked = excludeStats,
+                    onCheckedChange = { onToggleStats() }
+                )
                 RowDivider()
                 SwitchRow(
-                    label = "不计入预算",
-                    hint = "照常计入收支，但当月预算进度不含它",
-                    checked = excludeBudget
-                ) { onToggleBudget() }
+                    title = "不计入预算",
+                    subtitle = "照常计入收支，但当月预算进度不含它",
+                    checked = excludeBudget,
+                    onCheckedChange = { onToggleBudget() }
+                )
             }
         },
         confirmButton = {
@@ -1546,31 +1522,6 @@ private fun CaliberDialog(
             }
         }
     )
-}
-
-@Composable
-private fun SwitchRow(label: String, hint: String, checked: Boolean, onToggle: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onToggle() }
-            .padding(vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, fontSize = 14.sp, color = Sub2)
-            if (hint.isNotEmpty()) {
-                Spacer(Modifier.height(3.dp))
-                Text(hint, fontSize = 11.sp, color = Muted2, lineHeight = 15.sp)
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = { onToggle() },
-            colors = SwitchDefaults.colors(checkedTrackColor = Primary)
-        )
-    }
 }
 
 /**
@@ -1656,7 +1607,7 @@ private fun AccountPickerDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("关闭", color = Primary) }
         },
-        title = { Text("选择账户", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("选择账户", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 Modifier
@@ -1669,14 +1620,14 @@ private fun AccountPickerDialog(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(Radius.sm))
                             .clickable { collapsed[group] = open }
                             .padding(top = 8.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(group, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Sub)
+                        Text(group, fontSize = TypeScale.sub, fontWeight = FontWeight.Bold, color = Sub)
                         Spacer(Modifier.width(4.dp))
-                        Text("(${items.size})", fontSize = 11.sp, color = Muted2)
+                        Text("(${items.size})", fontSize = TypeScale.caption, color = Muted2)
                         Spacer(Modifier.weight(1f))
                         Icon(
                             if (open) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowRight,
@@ -1693,7 +1644,7 @@ private fun AccountPickerDialog(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(Radius.md))
                                     .background(if (on) PrimaryBg else Color.Transparent)
                                     .clickable(enabled = !disabled) { if (!disabled) onPick(a) }
                                     .padding(horizontal = 6.dp, vertical = 10.dp),
@@ -1705,7 +1656,7 @@ private fun AccountPickerDialog(
                                 Spacer(Modifier.width(11.dp))
                                 Text(
                                     a.name,
-                                    fontSize = 14.sp,
+                                    fontSize = TypeScale.body,
                                     color = when {
                                         disabled -> Muted
                                         on -> Primary
@@ -1717,12 +1668,12 @@ private fun AccountPickerDialog(
                                 )
                                 Spacer(Modifier.weight(1f))
                                 if (disabled) {
-                                    Text("转出账户，不能选", fontSize = 11.sp, color = Muted)
+                                    Text("转出账户，不能选", fontSize = TypeScale.caption, color = Muted)
                                 } else {
                                     // 显示真实当前余额（与账户页一致），不再是初始余额
                                     Text(
                                         Money.withSymbol(balanceOf[a.id] ?: 0L),
-                                        fontSize = 11.5.sp,
+                                        fontSize = TypeScale.caption,
                                         color = Sub
                                     )
                                 }
@@ -1731,7 +1682,7 @@ private fun AccountPickerDialog(
                     }
                 }
                 if (groups.isEmpty()) {
-                    Text("还没有账户，请先到「账户」页添加", fontSize = 13.sp, color = Sub)
+                    Text("还没有账户，请先到「账户」页添加", fontSize = TypeScale.body, color = Sub)
                 }
             }
         }
@@ -1806,7 +1757,7 @@ private fun TimeOnlyPickerDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消", color = Sub) }
         },
-        title = { Text("选择时间", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("选择时间", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 TimePicker(
@@ -1822,55 +1773,10 @@ private fun TimeOnlyPickerDialog(
     )
 }
 
-/** 金额保留两位小数的字符串（去掉多余的 0） */
-private fun trimNumber(v: Double): String {
-    if (v.isNaN() || v.isInfinite()) return "0"
-    val rounded = Math.round(v * 100) / 100.0
-    return if (rounded == Math.floor(rounded)) rounded.toLong().toString()
-    else rounded.toString()
-}
+
 
 /** 计算器求值：先乘除后加减，支持小数与 ± */
-internal fun evalExpression(expr: String): Double {
-    val clean = expr.replace("×", "*").replace("÷", "/").replace("−", "-")
-        .filter { it.isDigit() || it == '.' || it == '+' || it == '-' || it == '*' || it == '/' }
-        .trimEnd('+', '-', '*', '/', '.')
-    if (clean.isBlank()) return 0.0
-    val tokens = Regex("(\\d+\\.?\\d*)|[+\\-*/]").findAll(clean).map { it.value }.toList()
-    if (tokens.isEmpty()) return 0.0
-    val nums = mutableListOf<Double>()
-    val ops = mutableListOf<String>()
-    var expectNum = true
-    tokens.forEach { tk ->
-        if (tk[0].isDigit() || tk[0] == '.') {
-            nums += tk.toDoubleOrNull() ?: 0.0
-            expectNum = false
-        } else if (!expectNum) {
-            ops += tk
-            expectNum = true
-        }
-    }
-    if (nums.isEmpty()) return 0.0
-    if (nums.size == 1) return nums[0]
-    val n = mutableListOf(nums[0])
-    val o = mutableListOf<String>()
-    for (i in ops.indices) {
-        val b = nums.getOrNull(i + 1) ?: break
-        if (ops[i] == "*" || ops[i] == "/") {
-            val a = n.removeAt(n.size - 1)
-            n += if (ops[i] == "*") a * b else if (b == 0.0) 0.0 else a / b
-        } else {
-            o += ops[i]
-            n += b
-        }
-    }
-    var r = n[0]
-    for (i in o.indices) {
-        val b = n.getOrNull(i + 1) ?: break
-        r = if (o[i] == "+") r + b else r - b
-    }
-    return r
-}
+
 
 /**
  * 记账键盘：左侧数字键区 + 右侧一竖列 ⌫ / 再记 / 保存。
@@ -1900,7 +1806,7 @@ private fun Keypad(
                 ) {
                     Text(
                         calcExpr.ifBlank { "输入算式，例如 12.5+3×2" }.replace("*", "×").replace("/", "÷"),
-                        fontSize = 12.5.sp,
+                        fontSize = TypeScale.sub,
                         color = if (calcExpr.isBlank()) Muted else Sub2,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1908,7 +1814,7 @@ private fun Keypad(
                     )
                     Text(
                         "= " + Money.text(Math.round(evalExpression(calcExpr) * 100)),
-                        fontSize = 15.sp,
+                        fontSize = TypeScale.title,
                         fontWeight = FontWeight.Bold,
                         color = Ink
                     )
@@ -1916,11 +1822,11 @@ private fun Keypad(
                     // 切回数字键盘（右列固定给 ⌫ / 再记 / 保存，所以放在这里）
                     Text(
                         "键盘",
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.sub,
                         fontWeight = FontWeight.SemiBold,
                         color = Primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(Radius.md))
                             .background(CardWhite)
                             .clickable {
                                 onBeforeKey()
@@ -2057,13 +1963,13 @@ private fun KeyButton(
     val sound = LocalKeySound.current
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .clickable {
                 haptic()
                 sound(soundScene)
                 onClick()
             },
-        shape = RoundedCornerShape(11.dp),
+        shape = RoundedCornerShape(Radius.md),
         color = bg
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -2079,7 +1985,7 @@ private fun KeyButton(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             label,
-                            fontSize = 10.sp,
+                            fontSize = TypeScale.caption,
                             color = if (primary) MaterialTheme.colorScheme.onPrimary else Sub2,
                             fontWeight = FontWeight.SemiBold
                         )

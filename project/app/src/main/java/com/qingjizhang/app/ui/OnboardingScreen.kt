@@ -79,9 +79,9 @@ fun OnboardingScreen(
             Icon(p.icon, contentDescription = null, tint = Primary, modifier = Modifier.size(42.dp))
         }
         Spacer(Modifier.height(34.dp))
-        Text(p.title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink, lineHeight = 34.sp)
+        Text(p.title, fontSize = TypeScale.large, fontWeight = FontWeight.Bold, color = Ink, lineHeight = 34.sp)
         Spacer(Modifier.height(14.dp))
-        Text(p.body, fontSize = 14.sp, color = Sub2, lineHeight = 23.sp)
+        Text(p.body, fontSize = TypeScale.body, color = Sub2, lineHeight = 23.sp)
         Spacer(Modifier.weight(1f))
 
         // 页码圆点
@@ -100,12 +100,12 @@ fun OnboardingScreen(
 
         if (page < PAGES.lastIndex) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 color = Primary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 10.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(Radius.lg))
             ) {
                 Text(
                     "下一步",
@@ -114,7 +114,7 @@ fun OnboardingScreen(
                         .clickable { page++ }
                         .padding(vertical = 14.dp),
                     textAlign = TextAlign.Center,
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.title,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
@@ -126,16 +126,16 @@ fun OnboardingScreen(
                     .clickable { onDone() }
                     .padding(vertical = 10.dp),
                 textAlign = TextAlign.Center,
-                fontSize = 13.sp,
+                fontSize = TypeScale.body,
                 color = Sub
             )
         } else {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 color = Primary,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(Radius.lg))
             ) {
                 Text(
                     "开始记账",
@@ -144,7 +144,7 @@ fun OnboardingScreen(
                         .clickable { onDone() }
                         .padding(vertical = 14.dp),
                     textAlign = TextAlign.Center,
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.title,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
@@ -157,7 +157,7 @@ fun OnboardingScreen(
                     .clickable { onTryDemo() }
                     .padding(vertical = 12.dp),
                 textAlign = TextAlign.Center,
-                fontSize = 13.5.sp,
+                fontSize = TypeScale.body,
                 fontWeight = FontWeight.SemiBold,
                 color = Primary
             )

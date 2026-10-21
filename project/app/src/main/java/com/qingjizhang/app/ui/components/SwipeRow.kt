@@ -1,5 +1,7 @@
 package com.qingjizhang.app.ui.components
 
+import com.qingjizhang.app.ui.theme.TypeScale
+import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -105,7 +107,7 @@ fun SwipeRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Radius.lg))
             .background(Color(0xFF8C97AC))
     ) {
         // 背后按钮层
@@ -121,7 +123,7 @@ fun SwipeRow(
                     .clickable { onEdit() },
                 contentAlignment = Alignment.Center
             ) {
-                Text("修改", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("修改", color = Color.White, fontSize = TypeScale.body, fontWeight = FontWeight.Bold)
             }
             Box(
                 modifier = Modifier
@@ -131,7 +133,7 @@ fun SwipeRow(
                     .clickable { onDelete() },
                 contentAlignment = Alignment.Center
             ) {
-                Text("删除", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("删除", color = Color.White, fontSize = TypeScale.body, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -204,7 +206,7 @@ fun TxnRowContent(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
-                    fontSize = 14.5.sp,
+                    fontSize = TypeScale.body,
                     fontWeight = FontWeight.SemiBold,
                     color = Ink,
                     maxLines = 1,
@@ -215,11 +217,11 @@ fun TxnRowContent(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         tag,
-                        fontSize = 10.sp,
+                        fontSize = TypeScale.caption,
                         fontWeight = FontWeight.SemiBold,
                         color = if (tag == "不计预算") Primary else Sub,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(Radius.sm))
                             .background(if (tag == "不计预算") PrimaryBg else FieldBg)
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     )
@@ -228,7 +230,7 @@ fun TxnRowContent(
             Spacer(Modifier.height(3.dp))
             Text(
                 subtitle,
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -236,11 +238,11 @@ fun TxnRowContent(
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
-            AmountText(amountCents, color = amountColor, fontSize = 15.5.sp)
+            AmountText(amountCents, color = amountColor, fontSize = TypeScale.title)
             Spacer(Modifier.height(3.dp))
             Text(
                 bottomRight,
-                fontSize = 11.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

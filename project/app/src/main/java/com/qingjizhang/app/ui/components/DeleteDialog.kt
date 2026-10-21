@@ -48,14 +48,14 @@ fun TxnDeleteDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消", color = Primary) }
         },
-        title = { Text("删除这笔账单？", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("删除这笔账单？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 if (summary.isNotBlank()) {
-                    Text(summary, fontSize = 13.sp, color = Sub)
+                    Text(summary, fontSize = TypeScale.body, color = Sub)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("删除后账户余额怎么处理？", fontSize = 12.5.sp, color = Sub)
+                Text("删除后账户余额怎么处理？", fontSize = TypeScale.sub, color = Sub)
                 Spacer(Modifier.height(8.dp))
                 DeleteOption(
                     selected = !keepBalance,
@@ -73,7 +73,7 @@ fun TxnDeleteDialog(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "删除的记录会进「回收站」，保留 30 天，期间可以随时还原。",
-                    fontSize = 11.5.sp,
+                    fontSize = TypeScale.caption,
                     color = Sub,
                     lineHeight = 16.sp
                 )
@@ -92,16 +92,16 @@ private fun DeleteOption(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .clickable { onClick() },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(Radius.md),
         color = if (selected) PrimaryBg else FieldBgAlt,
         border = if (selected) BorderStroke(1.4.dp, Primary) else null
     ) {
         Column(Modifier.padding(12.dp)) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(title, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(4.dp))
-            Text(desc, fontSize = 11.5.sp, color = Sub, lineHeight = 16.sp)
+            Text(desc, fontSize = TypeScale.caption, color = Sub, lineHeight = 16.sp)
         }
     }
 }

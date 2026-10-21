@@ -1,5 +1,7 @@
 package com.qingjizhang.app.ui.components
 
+import com.qingjizhang.app.ui.theme.TypeScale
+import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,7 +66,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -258,10 +259,10 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: String? 
             .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(text, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
         if (trailing != null) {
             Spacer(Modifier.weight(1f))
-            Text(trailing, fontSize = 11.5.sp, color = Sub)
+            Text(trailing, fontSize = TypeScale.caption, color = Sub)
         }
     }
 }
@@ -294,12 +295,12 @@ fun SettingRow(
             IconBadge(icon, if (disabled) Muted else iconTint, size = 30.dp, iconSize = 17.dp, radius = 10.dp)
             Spacer(Modifier.width(11.dp))
         }
-        Text(label, fontSize = 14.sp, color = labelColor)
+        Text(label, fontSize = TypeScale.body, color = labelColor)
         Spacer(Modifier.weight(1f))
         if (value != null) {
             Text(
                 value,
-                fontSize = 12.5.sp,
+                fontSize = TypeScale.sub,
                 color = if (disabled) Muted else Sub,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -364,7 +365,7 @@ fun TopBar(
         ) {
             Text(
                 title,
-                fontSize = 17.sp,
+                fontSize = TypeScale.title,
                 fontWeight = FontWeight.Bold,
                 color = Ink,
                 maxLines = 1,
@@ -402,7 +403,7 @@ fun BackTopBar(
         IconAction(Icons.Rounded.ArrowBack, onBack)
         Text(
             title,
-            fontSize = 17.sp,
+            fontSize = TypeScale.title,
             fontWeight = FontWeight.Bold,
             color = Ink,
             maxLines = 1,
@@ -472,9 +473,10 @@ fun IconAction(
         modifier = Modifier
             .size(38.dp)
             .clip(CircleShape)
-            .clickable(onClickLabel = contentDescription) { onClick() }
-            // 图标本身已由 Icon 的 contentDescription 提供语义，外层容器不重复朗读
-            .clearAndSetSemantics { },
+            // 只加 onClickLabel，不要 clearAndSetSemantics：
+            // 后者会清掉子节点（Icon）的 contentDescription，TalkBack 下按钮就只剩动作没有名字。
+            // clickable 默认合并子节点语义，Icon 的标签正好成为按钮名。
+            .clickable(onClickLabel = contentDescription) { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size))
@@ -489,14 +491,14 @@ fun SegTabs(
     modifier: Modifier = Modifier,
     onSelect: (Int) -> Unit
 ) {
-    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = CardWhite) {
+    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(Radius.lg), color = CardWhite) {
         Row(Modifier.padding(4.dp)) {
             items.forEachIndexed { i, label ->
                 val on = i == selectedIndex
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(Radius.md))
                         .background(if (on) PrimaryBg else Color.Transparent)
                         .clickable { onSelect(i) }
                         .padding(vertical = 9.dp),
@@ -504,7 +506,7 @@ fun SegTabs(
                 ) {
                     Text(
                         label,
-                        fontSize = 13.5.sp,
+                        fontSize = TypeScale.body,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                         color = if (on) Primary else Sub
                     )
@@ -525,7 +527,7 @@ fun SegSmall(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(FieldBg)
             .padding(3.dp)
     ) {
@@ -534,7 +536,7 @@ fun SegSmall(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Radius.sm))
                     .background(if (on) CardWhite else Color.Transparent)
                     .clickable { onSelect(i) }
                     .padding(vertical = 6.dp),
@@ -542,7 +544,7 @@ fun SegSmall(
             ) {
                 Text(
                     label,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.sub,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                     color = if (on) Primary else Sub2
                 )
@@ -597,10 +599,10 @@ fun EmptyState(icon: ImageVector, title: String, hint: String? = null, action: (
     ) {
         Icon(icon, contentDescription = null, tint = Chevron, modifier = Modifier.size(46.dp))
         Spacer(Modifier.height(12.dp))
-        Text(title, fontSize = 14.sp, color = Sub2, textAlign = TextAlign.Center)
+        Text(title, fontSize = TypeScale.body, color = Sub2, textAlign = TextAlign.Center)
         if (hint != null) {
             Spacer(Modifier.height(6.dp))
-            Text(hint, fontSize = 12.sp, color = Sub, textAlign = TextAlign.Center)
+            Text(hint, fontSize = TypeScale.sub, color = Sub, textAlign = TextAlign.Center)
         }
         if (action != null) {
             Spacer(Modifier.height(16.dp))
@@ -621,14 +623,14 @@ fun TipBanner(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radius.lg),
         color = bg,
         border = if (bg == PrimaryBg) null else BorderStroke(1.dp, bg.copy(alpha = 0.9f))
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(9.dp))
-            Text(text, fontSize = 12.sp, color = fg, lineHeight = 18.sp, modifier = Modifier.weight(1f))
+            Text(text, fontSize = TypeScale.sub, color = fg, lineHeight = 18.sp, modifier = Modifier.weight(1f))
             if (action != null) action()
         }
     }
@@ -653,8 +655,8 @@ fun ConfirmDialog(
         containerColor = glass.tint,
         shape = GlassShapes.Dialog,
         modifier = if (glass.decorated) Modifier.border(1.dp, glass.border, GlassShapes.Dialog) else Modifier,
-        title = { Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
-        text = { Text(text, fontSize = 13.5.sp, color = Sub2, lineHeight = 20.sp) },
+        title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
+        text = { Text(text, fontSize = TypeScale.body, color = Sub2, lineHeight = 20.sp) },
         confirmButton = {
             TextButton(onClick = { onConfirm(); onDismiss() }) {
                 Text(confirmText, color = if (danger) Expense else Primary, fontWeight = FontWeight.Bold)
@@ -685,12 +687,12 @@ fun DeleteAccountDialog(
         containerColor = glass.tint,
         shape = GlassShapes.Dialog,
         modifier = if (glass.decorated) Modifier.border(1.dp, glass.border, GlassShapes.Dialog) else Modifier,
-        title = { Text("删除账户「$accountName」？", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("删除账户「$accountName」？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 Text(
                     "该账户下有 $txnCount 笔账单，请选择账单怎么处理：",
-                    fontSize = 13.5.sp,
+                    fontSize = TypeScale.body,
                     color = Ink,
                     lineHeight = 20.sp
                 )
@@ -698,14 +700,14 @@ fun DeleteAccountDialog(
                 Text(
                     "· 保留账单（推荐）：只删除账户，账单全部保留，仍出现在流水、报表与统计里，" +
                         "账户名处显示「已删除账户」，收支合计不受影响。账户进回收站保留 30 天。",
-                    fontSize = 12.5.sp,
+                    fontSize = TypeScale.sub,
                     color = Sub2,
                     lineHeight = 19.sp
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "· 删除账单：账户与它名下的 $txnCount 笔账单一起进回收站，保留 30 天，期间可随时还原。",
-                    fontSize = 12.5.sp,
+                    fontSize = TypeScale.sub,
                     color = Expense,
                     lineHeight = 19.sp
                 )
@@ -744,7 +746,7 @@ fun InputDialog(
         containerColor = glass.tint,
         shape = GlassShapes.Dialog,
         modifier = if (glass.decorated) Modifier.border(1.dp, glass.border, GlassShapes.Dialog) else Modifier,
-        title = { Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             OutlinedTextField(
                 value = value,

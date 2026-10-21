@@ -6,6 +6,32 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.9.2 · 2026-10-21
+
+> 版本号：versionCode 54 / versionName 2.9.2（数据库仍 v17）
+> 清理版：设计 token 收敛、组件去重、无障碍修复、生命周期订阅、键盘逻辑抽离与测试。
+
+### 1. 设计 token 收敛
+- 圆角 12 种 → 5 档（4/8/12/16/20dp），共替换 178 处
+- 字号 14 种 → 6 档（11/12.5/14/16/22/27sp），共替换 595 处
+- 新增 `ui/theme/Tokens.kt`（Radius / TypeScale），新代码一律用 token
+
+### 2. 组件与结构
+- 两处 `SwitchRow` 合并到 `components/SwitchRow.kt`，内边距与整行可点用参数表达
+- 记账键盘的 `applyKey` / `keypadAmount` / `trimNumber` / `evalExpression` 从 AddEntrySheet 抽到 `ui/EntryKeyboard.kt`
+
+### 3. 无障碍修复
+- `IconAction` 去掉 `clearAndSetSemantics`：它会把子图标（Icon）的 contentDescription 清掉，TalkBack 下按钮只剩动作没有名字
+
+### 4. 性能与错误处理
+- 162 处 `collectAsState()` → `collectAsStateWithLifecycle()`（lifecycle 2.8.5），后台不再收集
+- 最后 6 处原始异常拼接改为 `UserError.text(...)`
+
+### 5. 测试
+- 新增 `KeyboardMathTest` 19 个用例（输入、两位小数、9 位上限、整体替换、运算优先级、除零）
+
+---
+
 ## v2.9.1v2 · 2026-10-21
 
 > 版本号：versionCode 53 / versionName 2.9.1v2（数据库仍 v17）

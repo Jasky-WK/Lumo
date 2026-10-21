@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,9 +50,9 @@ fun ArApScreen(
     /** F53：编辑某条记录（打开记一笔界面） */
     onEditEntry: (ArAp) -> Unit
 ) {
-    val arAps by vm.arAps.collectAsState()
-    val accounts by vm.accounts.collectAsState()
-    val categories by vm.categories.collectAsState()
+    val arAps by vm.arAps.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val receivable = tab == 0
@@ -251,17 +252,17 @@ fun ArApScreen(
                             }
                         }
                     )
-                    Text("全选", fontSize = 13.5.sp, color = Ink)
+                    Text("全选", fontSize = TypeScale.body, color = Ink)
                     Spacer(Modifier.weight(1f))
-                    AmountText(selectedTotal, color = if (receivable) Income else Expense, fontSize = 16.sp)
+                    AmountText(selectedTotal, color = if (receivable) Income else Expense, fontSize = TypeScale.title)
                     Spacer(Modifier.width(12.dp))
                     Button(
                         onClick = { settleTarget = selectedItems },
                         enabled = selectedItems.isNotEmpty(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(Radius.pill),
                         colors = ButtonDefaults.buttonColors(containerColor = Primary)
                     ) {
-                        Text(verb, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(verb, fontSize = TypeScale.body, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -289,16 +290,16 @@ private fun TotalCell(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .clickable { onClick() }
             .padding(horizontal = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, fontSize = 11.5.sp, color = Sub2)
+        Text(label, fontSize = TypeScale.caption, color = Sub2)
         Spacer(Modifier.height(5.dp))
-        AmountText(cents, color = color, fontSize = 17.sp)
+        AmountText(cents, color = color, fontSize = TypeScale.title)
         Spacer(Modifier.height(3.dp))
-        Text("$count 笔", fontSize = 11.sp, color = Sub2)
+        Text("$count 笔", fontSize = TypeScale.caption, color = Sub2)
     }
 }
 
@@ -313,16 +314,16 @@ private fun MonthHeader(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(FieldBg)
             .clickable { onToggleAll() }
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(checked = checked, onCheckedChange = { onToggleAll() })
-        Text(month, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(month, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink)
         Spacer(Modifier.weight(1f))
-        AmountText(totalCents, fontSize = 14.sp, color = Ink)
+        AmountText(totalCents, fontSize = TypeScale.body, color = Ink)
     }
 }
 
@@ -355,7 +356,7 @@ private fun ArApRow(
         ) {
             Text(
                 title,
-                fontSize = 14.5.sp,
+                fontSize = TypeScale.body,
                 fontWeight = FontWeight.SemiBold,
                 color = Ink,
                 maxLines = 1,
@@ -365,7 +366,7 @@ private fun ArApRow(
             Text(
                 DateFmt.isoDateTime(item.dateMillis) +
                     (if (item.note.isNotBlank()) " " + item.note else ""),
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -373,16 +374,16 @@ private fun ArApRow(
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
-            AmountText(item.remainCents, color = accent, fontSize = 15.5.sp)
+            AmountText(item.remainCents, color = accent, fontSize = TypeScale.title)
             if (accountName.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
-                Text(accountName, fontSize = 11.sp, color = Sub2, maxLines = 1)
+                Text(accountName, fontSize = TypeScale.caption, color = Sub2, maxLines = 1)
             }
             if (item.settledCents > 0L) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "已" + (if (receivable) "收" else "付") + " " + Money.withSymbol(item.settledCents),
-                    fontSize = 10.5.sp,
+                    fontSize = TypeScale.caption,
                     color = Orange
                 )
             }

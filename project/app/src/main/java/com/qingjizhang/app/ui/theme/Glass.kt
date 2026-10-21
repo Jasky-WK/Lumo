@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui.theme
 
+import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -93,7 +94,7 @@ fun Modifier.glassSurface(shape: Shape, style: GlassStyle = glass): Modifier = t
 /** 玻璃面用的组件形状（与 Material3 组件的默认圆角保持一致） */
 object GlassShapes {
     val Sheet = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-    val Dialog = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+    val Dialog = androidx.compose.foundation.shape.RoundedCornerShape(Radius.pill)
     val Bar = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
     /** 悬浮胶囊（底栏 / 选中高亮用） */
     val Pill = androidx.compose.foundation.shape.RoundedCornerShape(percent = 50)

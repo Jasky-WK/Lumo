@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -41,8 +42,8 @@ import com.qingjizhang.app.vm.toggleCsvRow
  */
 @Composable
 fun CsvImportScreen(vm: AppViewModel, onBack: () -> Unit) {
-    val draft by vm.csvDraft.collectAsState()
-    val busy by vm.busy.collectAsState()
+    val draft by vm.csvDraft.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
     val d = draft
@@ -81,12 +82,12 @@ fun CsvImportScreen(vm: AppViewModel, onBack: () -> Unit) {
                     SectionTitle("文件")
                     CardBox {
                         Column(Modifier.padding(14.dp)) {
-                            Text(d.fileName, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                            Text(d.fileName, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink)
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 "共 ${d.rows.size} 行数据 · 分隔符「${delimiterLabel(d.delimiter)}」 · " +
                                     if (d.hasHeader) "已识别表头，按列名自动对应" else "没识别到表头，按列顺序对应",
-                                fontSize = 11.5.sp,
+                                fontSize = TypeScale.caption,
                                 color = Sub,
                                 lineHeight = 17.sp
                             )
@@ -153,7 +154,7 @@ fun CsvImportScreen(vm: AppViewModel, onBack: () -> Unit) {
         ) {
             Text(
                 "导入前不会改动任何数据；取消随时可以退出。",
-                fontSize = 11.sp,
+                fontSize = TypeScale.caption,
                 color = Sub
             )
             Spacer(Modifier.height(8.dp))
@@ -194,11 +195,11 @@ private fun ColumnMappingRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(field.label, fontSize = 13.5.sp, color = Ink)
+            Text(field.label, fontSize = TypeScale.body, color = Ink)
             Spacer(Modifier.height(3.dp))
             Text(
                 if (sampleValue.isBlank()) "示例：（空）" else "示例：$sampleValue",
-                fontSize = 11.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 maxLines = 1
             )
@@ -206,7 +207,7 @@ private fun ColumnMappingRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (current < 0) "不导入" else (headers.getOrNull(current) ?: "第 ${current + 1} 列"),
-                fontSize = 12.5.sp,
+                fontSize = TypeScale.sub,
                 fontWeight = FontWeight.SemiBold,
                 color = if (current < 0) Sub else Primary,
                 maxLines = 1
@@ -215,7 +216,7 @@ private fun ColumnMappingRow(
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
-                text = { Text("不导入这一列", fontSize = 13.sp) },
+                text = { Text("不导入这一列", fontSize = TypeScale.body) },
                 onClick = {
                     onPick(-1)
                     expanded = false
@@ -226,7 +227,7 @@ private fun ColumnMappingRow(
                     text = {
                         Text(
                             "第 ${i + 1} 列：$h",
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.body,
                             color = if (i == current) Primary else Ink
                         )
                     },
@@ -252,7 +253,7 @@ private fun CsvPreviewRow(index: Int, preview: CsvManager.RowPreview, skipped: B
         Modifier
             .fillMaxWidth()
             .padding(bottom = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(Radius.lg))
             .background(CardWhite)
             .clickable { onToggle() }
             .padding(horizontal = 13.dp, vertical = 11.dp),
@@ -272,7 +273,7 @@ private fun CsvPreviewRow(index: Int, preview: CsvManager.RowPreview, skipped: B
         Column(Modifier.weight(1f)) {
             Text(
                 "第 ${preview.lineNo} 行 · " + summaryOf(preview),
-                fontSize = 12.5.sp,
+                fontSize = TypeScale.sub,
                 color = if (skipped) Sub else Ink,
                 fontWeight = FontWeight.SemiBold,
                 textDecoration = if (skipped) TextDecoration.LineThrough else TextDecoration.None,
@@ -285,7 +286,7 @@ private fun CsvPreviewRow(index: Int, preview: CsvManager.RowPreview, skipped: B
                     ok -> "点一下可以跳过这一行"
                     else -> preview.error ?: "格式不对"
                 },
-                fontSize = 11.sp,
+                fontSize = TypeScale.caption,
                 color = if (!ok && !skipped) Expense else Sub,
                 maxLines = 2
             )
@@ -326,10 +327,10 @@ private fun sampleOf(d: CsvManager.Draft, field: CsvManager.Field): String {
 private fun SmallChip(text: String, onClick: () -> Unit) {
     Text(
         text,
-        fontSize = 11.5.sp,
+        fontSize = TypeScale.caption,
         color = Primary,
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Radius.lg))
             .background(PrimaryBg)
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 7.dp)
@@ -341,12 +342,12 @@ private fun RowScope.BottomButton(text: String, bg: Color, fg: Color, enabled: B
     Box(
         Modifier
             .weight(1f)
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(bg)
             .clickable(enabled = enabled) { onClick() }
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = fg)
+        Text(text, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = fg)
     }
 }

@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui.theme
 
+import com.qingjizhang.app.ui.theme.TypeScale
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -216,11 +217,11 @@ val SplashGradient: Brush
 
 private val appTypography = Typography().let { t ->
     t.copy(
-        titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 20.sp),
-        titleMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 16.sp),
-        bodyLarge = TextStyle(fontSize = 15.sp),
-        bodyMedium = TextStyle(fontSize = 14.sp),
-        bodySmall = TextStyle(fontSize = 12.sp)
+        titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = TypeScale.large),
+        titleMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = TypeScale.title),
+        bodyLarge = TextStyle(fontSize = TypeScale.title),
+        bodyMedium = TextStyle(fontSize = TypeScale.body),
+        bodySmall = TextStyle(fontSize = TypeScale.sub)
     )
 }
 

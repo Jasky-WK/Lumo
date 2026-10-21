@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -43,24 +44,24 @@ fun OverviewScreen(
     onOpenArAp: () -> Unit,
     onDrillDown: (TxnListSpec) -> Unit
 ) {
-    val stats by vm.periodStats.collectAsState()
-    val kind by vm.periodKind.collectAsState()
-    val anchor by vm.anchor.collectAsState()
-    val rangeStart by vm.rangeStart.collectAsState()
-    val rangeEnd by vm.rangeEnd.collectAsState()
-    val catMode by vm.catMode.collectAsState()
+    val stats by vm.periodStats.collectAsStateWithLifecycle()
+    val kind by vm.periodKind.collectAsStateWithLifecycle()
+    val anchor by vm.anchor.collectAsStateWithLifecycle()
+    val rangeStart by vm.rangeStart.collectAsStateWithLifecycle()
+    val rangeEnd by vm.rangeEnd.collectAsStateWithLifecycle()
+    val catMode by vm.catMode.collectAsStateWithLifecycle()
     // 图表口径（F15）：0 支出 / 1 收入。下钻的 filter 也要跟着它走（F17），所以提到最外层
-    val flowMode by vm.flowMode.collectAsState()
-    val ledger by vm.currentLedger.collectAsState()
-    val lend by vm.lendSummary.collectAsState()
-    val budgetUsed by vm.budgetUsedCents.collectAsState()
+    val flowMode by vm.flowMode.collectAsStateWithLifecycle()
+    val ledger by vm.currentLedger.collectAsStateWithLifecycle()
+    val lend by vm.lendSummary.collectAsStateWithLifecycle()
+    val budgetUsed by vm.budgetUsedCents.collectAsStateWithLifecycle()
     // v2.8.0 高级功能开关
-    val advLend by vm.advLend.collectAsState()
-    val advArAp by vm.advArAp.collectAsState()
-    val advCustomBudget by vm.advCustomBudget.collectAsState()
-    val categories by vm.categories.collectAsState()
+    val advLend by vm.advLend.collectAsStateWithLifecycle()
+    val advArAp by vm.advArAp.collectAsStateWithLifecycle()
+    val advCustomBudget by vm.advCustomBudget.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
     // 应收应付（N44）：下表按「剩余未收 / 未付」口径实时聚合，不计入任何收支与余额
-    val arAps by vm.arAps.collectAsState()
+    val arAps by vm.arAps.collectAsStateWithLifecycle()
     val arPending = arAps.filter { it.direction == ArApDirection.RECEIVABLE }
     val apPending = arAps.filter { it.direction == ArApDirection.PAYABLE }
     val remainingOf: (List<com.qingjizhang.app.data.ArAp>) -> Long = { list ->
@@ -141,7 +142,7 @@ fun OverviewScreen(
             // 周期选择
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.lg),
                     color = CardWhite,
                     modifier = Modifier.height(38.dp)
                 ) {
@@ -149,7 +150,7 @@ fun OverviewScreen(
                         IconAction(Icons.Rounded.ChevronLeft, { vm.shiftPeriod(-1) }, tint = Sub2, size = 18.dp)
                         Text(
                             periodLabel,
-                            fontSize = 14.5.sp,
+                            fontSize = TypeScale.body,
                             fontWeight = FontWeight.Bold,
                             color = Ink
                         )
@@ -160,10 +161,10 @@ fun OverviewScreen(
                 if (kind != 1 || anchor.monthValue != java.time.LocalDate.now().monthValue) {
                     Text(
                         "回到本月",
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.sub,
                         color = Primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(Radius.md))
                             .clickable { vm.resetPeriod() }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
@@ -207,11 +208,11 @@ fun OverviewScreen(
                                         )
                                     }
                             ) {
-                                Text(label, fontSize = 11.sp, color = Sub)
+                                Text(label, fontSize = TypeScale.caption, color = Sub)
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     Money.withSymbol(cents),
-                                    fontSize = 15.sp,
+                                    fontSize = TypeScale.title,
                                     fontWeight = FontWeight.Bold,
                                     color = color,
                                     maxLines = 1
@@ -239,25 +240,25 @@ fun OverviewScreen(
                         ) {
                             Text(
                                 "预算 " + pct + "% · 剩 " + Money.withSymbol((budget - budgetUsed).coerceAtLeast(0L)),
-                                fontSize = 10.5.sp,
+                                fontSize = TypeScale.caption,
                                 color = Muted2
                             )
                             Spacer(Modifier.weight(1f))
-                            Text("看本月支出 ›", fontSize = 10.5.sp, color = Primary)
+                            Text("看本月支出 ›", fontSize = TypeScale.caption, color = Primary)
                         }
                         Spacer(Modifier.height(5.dp))
                         Box(
                             Modifier
                                 .fillMaxWidth()
                                 .height(5.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(RoundedCornerShape(Radius.xs))
                                 .background(Track)
                         ) {
                             Box(
                                 Modifier
                                     .fillMaxWidth((pct / 100f).coerceIn(0.01f, 1f))
                                     .fillMaxHeight()
-                                    .clip(RoundedCornerShape(3.dp))
+                                    .clip(RoundedCornerShape(Radius.xs))
                                     .background(if (budgetUsed > budget) Expense else Primary)
                             )
                         }
@@ -268,7 +269,7 @@ fun OverviewScreen(
                                 .clickable { vm.setBudget(500000L) },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("还没设预算，点这里快速设为 ¥5,000", fontSize = 10.5.sp, color = Primary)
+                            Text("还没设预算，点这里快速设为 ¥5,000", fontSize = TypeScale.caption, color = Primary)
                             Spacer(Modifier.weight(1f))
                             Icon(Icons.Rounded.KeyboardArrowRight, null, tint = Chevron, modifier = Modifier.size(15.dp))
                         }
@@ -283,7 +284,7 @@ fun OverviewScreen(
                     .padding(top = 14.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("图表", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("图表", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.weight(1f))
             }
             CardBox {
@@ -293,16 +294,16 @@ fun OverviewScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(11.dp))
+                                .clip(RoundedCornerShape(Radius.md))
                                 .clickable { vm.setFlowMode(mode) },
-                            shape = RoundedCornerShape(11.dp),
+                            shape = RoundedCornerShape(Radius.md),
                             color = if (on) (if (mode == 1) Income else Expense) else FieldBg
                         ) {
                             Text(
                                 label,
                                 modifier = Modifier.padding(vertical = 9.dp),
                                 textAlign = TextAlign.Center,
-                                fontSize = 13.5.sp,
+                                fontSize = TypeScale.body,
                                 fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                                 color = if (on) MaterialTheme.colorScheme.onPrimary else Sub2
                             )
@@ -325,7 +326,7 @@ fun OverviewScreen(
                                 .padding(vertical = 24.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("这段时间没有${stats.flowLabel}记录", fontSize = 13.sp, color = Sub)
+                            Text("这段时间没有${stats.flowLabel}记录", fontSize = TypeScale.body, color = Sub)
                         }
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -374,11 +375,11 @@ fun OverviewScreen(
                         Box(
                             Modifier
                                 .size(7.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(Radius.xs))
                                 .background(if (flowMode == 1) Income else Expense)
                         )
                         Spacer(Modifier.width(7.dp))
-                        Text(stats.legend, fontSize = 11.5.sp, color = Sub2)
+                        Text(stats.legend, fontSize = TypeScale.caption, color = Sub2)
                     }
                 }
             }
@@ -407,7 +408,7 @@ fun OverviewScreen(
             Spacer(Modifier.height(2.dp))
             Text(
                 "待收回 = 借出未收回，待归还 = 借入未还；都不计入收支与预算",
-                fontSize = 10.5.sp,
+                fontSize = TypeScale.caption,
                 color = Muted2,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
@@ -432,7 +433,7 @@ fun OverviewScreen(
             Spacer(Modifier.height(2.dp))
             Text(
                 "应收应付只是备忘：不计入余额，收付后才生成账单",
-                fontSize = 10.5.sp,
+                fontSize = TypeScale.caption,
                 color = Muted2,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
@@ -458,15 +459,15 @@ private fun ArApTableRow(
             .padding(horizontal = 15.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 13.5.sp, color = Ink)
+        Text(label, fontSize = TypeScale.body, color = Ink)
         Spacer(Modifier.weight(1f))
         if (count != null) {
-            Text("$count 笔", fontSize = 12.sp, color = Sub2)
+            Text("$count 笔", fontSize = TypeScale.sub, color = Sub2)
             Spacer(Modifier.width(12.dp))
         }
         Text(
             "¥" + Money.text(cents),
-            fontSize = 14.5.sp,
+            fontSize = TypeScale.body,
             fontWeight = FontWeight.Bold,
             color = color
         )
@@ -483,16 +484,16 @@ private fun LendCell(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(FieldBgAlt)
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 11.dp)
     ) {
-        Text(label, fontSize = 11.5.sp, color = Sub, maxLines = 1)
+        Text(label, fontSize = TypeScale.caption, color = Sub, maxLines = 1)
         Spacer(Modifier.height(5.dp))
         Text(
             "¥" + Money.text(cents),
-            fontSize = 15.sp,
+            fontSize = TypeScale.title,
             fontWeight = FontWeight.Bold,
             color = color,
             maxLines = 1
@@ -531,9 +532,9 @@ fun RangePickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(Radius.pill),
         title = {
-            Text("自定义时间跨度", fontSize = 16.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("自定义时间跨度", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
         },
         text = {
             Column {
@@ -541,10 +542,10 @@ fun RangePickerDialog(
                     presets.forEach { (label, range) ->
                         Text(
                             label,
-                            fontSize = 12.5.sp,
+                            fontSize = TypeScale.sub,
                             color = Primary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
+                                .clip(RoundedCornerShape(Radius.pill))
                                 .background(PrimaryBg)
                                 .clickable {
                                     start = range.first
@@ -561,7 +562,7 @@ fun RangePickerDialog(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "统计与下钻都按这个区间，含首尾两天，共 $dayCount 天",
-                    fontSize = 11.5.sp,
+                    fontSize = TypeScale.caption,
                     color = Sub
                 )
             }
@@ -593,17 +594,17 @@ private fun RangeRow(label: String, date: java.time.LocalDate, onClick: () -> Un
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(FieldBgAlt)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 13.sp, color = Sub)
+        Text(label, fontSize = TypeScale.body, color = Sub)
         Spacer(Modifier.weight(1f))
         Text(
             DateFmt.isoDate(DateFmt.toMillis(date)),
-            fontSize = 13.5.sp,
+            fontSize = TypeScale.body,
             fontWeight = FontWeight.SemiBold,
             color = Ink
         )

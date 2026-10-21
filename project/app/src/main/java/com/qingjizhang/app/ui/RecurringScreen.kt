@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -38,10 +39,10 @@ fun RecurringListScreen(
     onBack: () -> Unit,
     onEdit: (Long?) -> Unit
 ) {
-    val rules by vm.rules.collectAsState()
-    val accounts by vm.accounts.collectAsState()
-    val categories by vm.categories.collectAsState()
-    val pending by vm.pendingRecurring.collectAsState()
+    val rules by vm.rules.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val pending by vm.pendingRecurring.collectAsStateWithLifecycle()
     var deleteTarget by remember { mutableStateOf<RecurringRule?>(null) }
     val now = System.currentTimeMillis()
     // F20：左滑展开项由页面托管，滚动时自动收起
@@ -83,13 +84,13 @@ fun RecurringListScreen(
                     fg = WarnFg,
                     action = {
                         Surface(
-                            shape = RoundedCornerShape(9.dp),
+                            shape = RoundedCornerShape(Radius.sm),
                             color = WarnIcon,
                             modifier = Modifier.clickable { vm.catchUpNow() }
                         ) {
                             Text(
                                 "一键入账",
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.sub,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
@@ -107,14 +108,14 @@ fun RecurringListScreen(
                     hint = "房租、工资、会员费这类固定支出，设一次就会自动记账",
                     action = {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(Radius.lg),
                             color = Primary,
                             modifier = Modifier.clickable { onEdit(null) }
                         ) {
                             Text(
                                 "新建规则",
                                 color = Color.White,
-                                fontSize = 14.sp,
+                                fontSize = TypeScale.body,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
                             )
@@ -149,7 +150,7 @@ fun RecurringListScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             r.name,
-                                            fontSize = 14.5.sp,
+                                            fontSize = TypeScale.body,
                                             fontWeight = FontWeight.SemiBold,
                                             color = Ink,
                                             maxLines = 1
@@ -157,12 +158,12 @@ fun RecurringListScreen(
                                         if (!r.enabled) {
                                             Spacer(Modifier.width(6.dp))
                                             Surface(
-                                                shape = RoundedCornerShape(6.dp),
+                                                shape = RoundedCornerShape(Radius.sm),
                                                 color = FieldBg
                                             ) {
                                                 Text(
                                                     "已暂停",
-                                                    fontSize = 10.sp,
+                                                    fontSize = TypeScale.caption,
                                                     color = Sub,
                                                     fontWeight = FontWeight.SemiBold,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -174,7 +175,7 @@ fun RecurringListScreen(
                                     Text(
                                         RecurringEngine.describe(r) + " · " + (cat?.name ?: typeLabel(r.type)) +
                                             (if (acc != null) " · " + acc.name else ""),
-                                        fontSize = 11.5.sp,
+                                        fontSize = TypeScale.caption,
                                         color = Sub,
                                         maxLines = 1
                                     )
@@ -183,13 +184,13 @@ fun RecurringListScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     AmountText(
                                         if (r.type == TxnType.INCOME) r.amountCents else -r.amountCents,
-                                        fontSize = 15.sp,
+                                        fontSize = TypeScale.title,
                                         color = if (r.type == TxnType.INCOME) Income else Expense
                                     )
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         if (next != null) "下次 " + DateFmt.isoDate(next).substring(5) else "已结束",
-                                        fontSize = 10.5.sp,
+                                        fontSize = TypeScale.caption,
                                         color = Sub
                                     )
                                 }
@@ -213,7 +214,7 @@ fun RecurringListScreen(
                 ) {
                     Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("新建周期记账", fontSize = 13.5.sp, color = Primary, fontWeight = FontWeight.Bold)
+                    Text("新建周期记账", fontSize = TypeScale.body, color = Primary, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(30.dp))
@@ -227,10 +228,10 @@ fun RecurringEditScreen(
     ruleId: Long?,
     onBack: () -> Unit
 ) {
-    val accounts by vm.accounts.collectAsState()
-    val categories by vm.categories.collectAsState()
-    val ledgerId by vm.currentLedgerId.collectAsState()
-    val rules by vm.rules.collectAsState()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val ledgerId by vm.currentLedgerId.collectAsStateWithLifecycle()
+    val rules by vm.rules.collectAsStateWithLifecycle()
     val existing = rules.firstOrNull { it.id == (ruleId ?: 0L) }
 
     var type by remember { mutableStateOf(TxnType.EXPENSE) }
@@ -312,11 +313,11 @@ fun RecurringEditScreen(
             actions = {
                 Text(
                     "保存",
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.body,
                     fontWeight = FontWeight.Bold,
                     color = Primary,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(Radius.md))
                         .clickable {
                             if (amountCents <= 0L) {
                                 vm.toast("请输入金额")
@@ -355,16 +356,16 @@ fun RecurringEditScreen(
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             selectedCat?.name ?: typeLabel(type),
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.body,
                             color = Sub2,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(Modifier.weight(1f))
-                        Text("¥", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                        Text("¥", fontSize = TypeScale.large, fontWeight = FontWeight.SemiBold, color = Ink)
                         Spacer(Modifier.width(2.dp))
                         Text(
                             if (amountText.isBlank()) "0.00" else amountText,
-                            fontSize = 28.sp,
+                            fontSize = TypeScale.hero,
                             fontWeight = FontWeight.Bold,
                             color = Ink
                         )
@@ -417,7 +418,7 @@ fun RecurringEditScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(13.dp))
+                            .clip(RoundedCornerShape(Radius.md))
                             .background(FieldBgAlt)
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -426,7 +427,7 @@ fun RecurringEditScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             RecurringEngine.describe(previewRule),
-                            fontSize = 13.5.sp,
+                            fontSize = TypeScale.body,
                             fontWeight = FontWeight.SemiBold,
                             color = Ink
                         )
@@ -458,20 +459,20 @@ fun RecurringEditScreen(
                 Column(Modifier.padding(16.dp)) {
                     Text(
                         "下次生成 " + (nextRun?.let { DateFmt.isoDateTime(it) } ?: "已结束"),
-                        fontSize = 13.5.sp,
+                        fontSize = TypeScale.body,
                         color = Ink
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "预计每年 $perYear 笔 · 合计 ¥" +
                             Money.text(amountCents.coerceAtLeast(0L) * perYear),
-                        fontSize = 13.5.sp,
+                        fontSize = TypeScale.body,
                         color = Ink
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
                         "生成方式：打开 App 时自动补记（不联网、无后台常驻）",
-                        fontSize = 11.5.sp,
+                        fontSize = TypeScale.caption,
                         color = Sub
                     )
                 }
@@ -483,14 +484,14 @@ fun RecurringEditScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { onBack() },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.lg),
                     color = CardWhite
                 ) {
                     Text(
                         "取消",
                         modifier = Modifier.padding(vertical = 13.dp),
                         textAlign = TextAlign.Center,
-                        fontSize = 14.5.sp,
+                        fontSize = TypeScale.body,
                         color = Sub2
                     )
                 }
@@ -513,14 +514,14 @@ fun RecurringEditScreen(
                                 onBack()
                             }
                         },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.lg),
                     color = Primary
                 ) {
                     Text(
                         "保存规则",
                         modifier = Modifier.padding(vertical = 13.dp),
                         textAlign = TextAlign.Center,
-                        fontSize = 14.5.sp,
+                        fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
@@ -545,12 +546,12 @@ private fun LabeledInput(
             .padding(horizontal = 15.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 13.5.sp, color = Sub2)
+        Text(label, fontSize = TypeScale.body, color = Sub2)
         Spacer(Modifier.width(12.dp))
         TextField(
             value = value,
             onValueChange = onChange,
-            placeholder = { Text(placeholder, fontSize = 13.sp, color = Muted) },
+            placeholder = { Text(placeholder, fontSize = TypeScale.body, color = Muted) },
             modifier = Modifier.weight(1f),
             singleLine = true,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -566,7 +567,7 @@ private fun LabeledInput(
                 unfocusedTextColor = Ink,
                 cursorColor = Primary
             ),
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.5.sp, textAlign = TextAlign.End)
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = TypeScale.body, textAlign = TextAlign.End)
         )
     }
 }
@@ -584,7 +585,7 @@ private fun AccountPickerRow(
         AlertDialog(
             onDismissRequest = { show = false },
             confirmButton = { TextButton(onClick = { show = false }) { Text("关闭", color = Primary) } },
-            title = { Text("选择账户", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            title = { Text("选择账户", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     Modifier
@@ -604,10 +605,10 @@ private fun AccountPickerRow(
                             if (badge != null) TextBadge(badge, accountColor(a.type), size = 34.dp)
                             else IconBadge(accountIcon(a.type), accountColor(a.type), size = 34.dp)
                             Spacer(Modifier.width(11.dp))
-                            Text(a.name, fontSize = 14.sp, color = Ink)
+                            Text(a.name, fontSize = TypeScale.body, color = Ink)
                             Spacer(Modifier.weight(1f))
                             // 账户的 type 就是类型名（自定义分组名）
-                            Text(a.type, fontSize = 11.5.sp, color = Sub)
+                            Text(a.type, fontSize = TypeScale.caption, color = Sub)
                         }
                     }
                 }
@@ -639,9 +640,9 @@ private fun PickerRow(label: String, value: String, onClick: () -> Unit) {
             .padding(horizontal = 15.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 13.5.sp, color = Sub2)
+        Text(label, fontSize = TypeScale.body, color = Sub2)
         Spacer(Modifier.weight(1f))
-        Text(value, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(value, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink)
     }
 }
 
@@ -660,7 +661,7 @@ private fun CategoryPickerRow(
         AlertDialog(
             onDismissRequest = { show = false },
             confirmButton = { TextButton(onClick = { show = false }) { Text("关闭", color = Primary) } },
-            title = { Text("选择分类", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            title = { Text("选择分类", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     Modifier
@@ -680,7 +681,7 @@ private fun CategoryPickerRow(
                         ) {
                             IconBadge(catStyle(parent.name).icon, catStyle(parent.name).color, size = 32.dp, iconSize = 17.dp)
                             Spacer(Modifier.width(10.dp))
-                            Text(parent.name, fontSize = 14.sp, color = Ink)
+                            Text(parent.name, fontSize = TypeScale.body, color = Ink)
                             Spacer(Modifier.weight(1f))
                             Icon(
                                 if (expandedParent == parent.id) Icons.Rounded.KeyboardArrowDown
@@ -695,7 +696,7 @@ private fun CategoryPickerRow(
                             if (kids.isEmpty()) {
                                 Text(
                                     "（暂无二级分类，将记到「${parent.name}」）",
-                                    fontSize = 11.5.sp,
+                                    fontSize = TypeScale.caption,
                                     color = Sub,
                                     modifier = Modifier.padding(start = 42.dp, bottom = 8.dp)
                                 )
@@ -706,14 +707,14 @@ private fun CategoryPickerRow(
                                         Surface(
                                             modifier = Modifier
                                                 .padding(end = 8.dp)
-                                                .clip(RoundedCornerShape(13.dp))
+                                                .clip(RoundedCornerShape(Radius.md))
                                                 .clickable { onPick(k.id); show = false },
-                                            shape = RoundedCornerShape(13.dp),
+                                            shape = RoundedCornerShape(Radius.md),
                                             color = FieldBg
                                         ) {
                                             Text(
                                                 k.name,
-                                                fontSize = 12.sp,
+                                                fontSize = TypeScale.sub,
                                                 color = Sub2,
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                             )

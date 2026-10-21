@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,22 +77,22 @@ fun SettingsScreen(
     /** 菜单点某一组 → 打开该组的二级页 */
     onOpenSection: (String) -> Unit = {}
 ) {
-    val ledger by vm.currentLedger.collectAsState()
-    val ledgers by vm.ledgers.collectAsState()
-    val rules by vm.rules.collectAsState()
-    val categories by vm.categories.collectAsState()
-    val themeColor by vm.themeColor.collectAsState()
-    val themeMode by vm.themeMode.collectAsState()
-    val noteMemoryOn by vm.noteMemoryEnabled.collectAsState()
-    val vibrateOn by vm.vibrateFeedback.collectAsState()
+    val ledger by vm.currentLedger.collectAsStateWithLifecycle()
+    val ledgers by vm.ledgers.collectAsStateWithLifecycle()
+    val rules by vm.rules.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val themeColor by vm.themeColor.collectAsStateWithLifecycle()
+    val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    val noteMemoryOn by vm.noteMemoryEnabled.collectAsStateWithLifecycle()
+    val vibrateOn by vm.vibrateFeedback.collectAsStateWithLifecycle()
     // N39：按键音（与振动反馈相互独立）
-    val soundOn by vm.keySound.collectAsState()
+    val soundOn by vm.keySound.collectAsStateWithLifecycle()
     // P1：新增设置项的状态
-    val warnPercent by vm.warnPercent.collectAsState()
-    val suggestOn by vm.suggestEnabled.collectAsState()
-    val reduceEffects by vm.reduceEffects.collectAsState()
+    val warnPercent by vm.warnPercent.collectAsStateWithLifecycle()
+    val suggestOn by vm.suggestEnabled.collectAsStateWithLifecycle()
+    val reduceEffects by vm.reduceEffects.collectAsStateWithLifecycle()
     // 标签（N38）：记账组里的「标签管理」入口
-    val tags by vm.tags.collectAsState()
+    val tags by vm.tags.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // CSV 账单导入：选完文件先到预览页确认列与逐行结果，再入库
@@ -104,7 +105,7 @@ fun SettingsScreen(
         }
     }
     // 周期提醒：Android 13+ 需要通知权限，先申请再开启
-    val reminderOn by vm.reminderEnabled.collectAsState()
+    val reminderOn by vm.reminderEnabled.collectAsStateWithLifecycle()
     val notifPermission = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -112,16 +113,16 @@ fun SettingsScreen(
         if (!granted) vm.toast("没有通知权限，发不出提醒；可在系统设置里手动打开")
     }
     // N57：预算超支提醒（独立申请通知权限，不与周期提醒互相顶掉）
-    val budgetRemindOn by vm.budgetRemindEnabled.collectAsState()
+    val budgetRemindOn by vm.budgetRemindEnabled.collectAsStateWithLifecycle()
     val notifPermissionBudget = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         vm.setBudgetRemindEnabled(granted)
         if (!granted) vm.toast("没有通知权限，发不出提醒；可在系统设置里手动打开")
     }
-    val backups by vm.backups.collectAsState()
-    val lastBackup by vm.lastBackupText.collectAsState()
-    val allTxns by vm.txns.collectAsState()
+    val backups by vm.backups.collectAsStateWithLifecycle()
+    val lastBackup by vm.lastBackupText.collectAsStateWithLifecycle()
+    val allTxns by vm.txns.collectAsStateWithLifecycle()
     val txnCount = allTxns.size
 
     var showBudget by remember { mutableStateOf(false) }
@@ -163,13 +164,13 @@ fun SettingsScreen(
             onDismissRequest = { showClear = false },
             icon = { Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = Expense) },
             title = {
-                Text("删除全部账单？", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Expense)
+                Text("删除全部账单？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Expense)
             },
             text = {
                 Column {
                     Text(
                         "这是危险操作：当前账本的全部 $txnCount 笔账单都会被删除。",
-                        fontSize = 13.5.sp,
+                        fontSize = TypeScale.body,
                         color = Ink,
                         lineHeight = 20.sp
                     )
@@ -177,14 +178,14 @@ fun SettingsScreen(
                     Text(
                         "账单会先进入回收站、保留 30 天，期间可以随时还原；超过 30 天自动彻底删除。" +
                             "删除后各账户余额会回退为初始余额。",
-                        fontSize = 12.5.sp,
+                        fontSize = TypeScale.sub,
                         color = Sub2,
                         lineHeight = 19.sp
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "强烈建议先做一次完整备份：备份文件保存在手机本地，可随时恢复。",
-                        fontSize = 12.5.sp,
+                        fontSize = TypeScale.sub,
                         color = Expense,
                         lineHeight = 19.sp
                     )
@@ -230,13 +231,13 @@ fun SettingsScreen(
     var showIaHint by remember { mutableStateOf(vm.iaMoveHintPending()) }
     var showWarnLine by remember { mutableStateOf(false) }
     // v2.8.0 高级功能开关
-    val advArAp by vm.advArAp.collectAsState()
-    val advLend by vm.advLend.collectAsState()
-    val advCustomBudget by vm.advCustomBudget.collectAsState()
-    val advTags by vm.advTags.collectAsState()
-    val advReceipt by vm.advReceipt.collectAsState()
-    val advQuickEntry by vm.advQuickEntry.collectAsState()
-    val autoBackupOn by vm.autoBackupOn.collectAsState()
+    val advArAp by vm.advArAp.collectAsStateWithLifecycle()
+    val advLend by vm.advLend.collectAsStateWithLifecycle()
+    val advCustomBudget by vm.advCustomBudget.collectAsStateWithLifecycle()
+    val advTags by vm.advTags.collectAsStateWithLifecycle()
+    val advReceipt by vm.advReceipt.collectAsStateWithLifecycle()
+    val advQuickEntry by vm.advQuickEntry.collectAsStateWithLifecycle()
+    val autoBackupOn by vm.autoBackupOn.collectAsStateWithLifecycle()
 
     val settingsItems = listOf(
         // ---------------- 高级功能（v2.8.0）：默认全开，只有一句话记账默认关 ----------------
@@ -493,7 +494,7 @@ fun SettingsScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("主题色", fontSize = 14.sp, color = Ink)
+                Text("主题色", fontSize = TypeScale.body, color = Ink)
                 Spacer(Modifier.weight(1f))
                 ThemeColor.values().forEach { c ->
                     val on = c == themeColor
@@ -523,18 +524,18 @@ fun SettingsScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("深浅模式", fontSize = 14.sp, color = Ink)
+                Text("深浅模式", fontSize = TypeScale.body, color = Ink)
                 Spacer(Modifier.weight(1f))
                 ThemeMode.values().forEach { m ->
                     val on = m == themeMode
                     Text(
                         m.label,
-                        fontSize = 12.5.sp,
+                        fontSize = TypeScale.sub,
                         color = if (on) Primary else Sub,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(Radius.pill))
                             .background(if (on) PrimaryBg else FieldBg)
                             .clickable { vm.setThemeMode(m) }
                             .padding(horizontal = 11.dp, vertical = 6.dp)
@@ -597,13 +598,13 @@ fun SettingsScreen(
     if (showWarnLine) {
         AlertDialog(
             onDismissRequest = { showWarnLine = false },
-            title = { Text("预算预警线", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            title = { Text("预算预警线", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(
                         "账单花到预算的这个比例时先提醒你一次（真的超支还会再提醒一次）。" +
                             "每个自然月最多各一条。",
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.body,
                         color = Sub2,
                         lineHeight = 19.sp
                     )
@@ -613,7 +614,7 @@ fun SettingsScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(Radius.md))
                                 .clickable {
                                     vm.setWarnPercent(p)
                                     showWarnLine = false
@@ -623,7 +624,7 @@ fun SettingsScreen(
                         ) {
                             Text(
                                 if (p == 100) "不预警（只在超支时提醒）" else "预算的 $p%",
-                                fontSize = 14.sp,
+                                fontSize = TypeScale.body,
                                 color = if (on) Primary else Ink,
                                 fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
                             )
@@ -652,7 +653,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp, bottom = 12.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 color = CardWhite,
                 shadowElevation = 1.dp
             ) {
@@ -666,13 +667,13 @@ fun SettingsScreen(
                         value = settingsQuery,
                         onValueChange = { settingsQuery = it },
                         singleLine = true,
-                        textStyle = TextStyle(fontSize = 14.sp, color = Ink),
+                        textStyle = TextStyle(fontSize = TypeScale.body, color = Ink),
                         modifier = Modifier
                             .weight(1f)
                             .padding(vertical = 11.dp),
                         decorationBox = { inner ->
                             if (settingsQuery.isEmpty()) {
-                                Text("搜索设置（导出 / 预算 / 主题 …）", fontSize = 13.5.sp, color = Muted)
+                                Text("搜索设置（导出 / 预算 / 主题 …）", fontSize = TypeScale.body, color = Muted)
                             }
                             inner()
                         }
@@ -691,12 +692,12 @@ fun SettingsScreen(
                 )
                 Text(
                     "知道了",
-                    fontSize = 12.5.sp,
+                    fontSize = TypeScale.sub,
                     color = Primary,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .align(Alignment.End)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(Radius.sm))
                         .clickable {
                             vm.markIaMoveHintShown()
                             showIaHint = false
@@ -727,7 +728,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(14.dp))
                     Text(
                         "共 ${settingsItems.size} 项设置，分成 5 组；直接搜索也可以",
-                        fontSize = 11.5.sp,
+                        fontSize = TypeScale.caption,
                         color = Muted2,
                         modifier = Modifier.padding(start = 4.dp)
                     )
@@ -741,7 +742,7 @@ fun SettingsScreen(
                         CardBox {
                             Text(
                                 "没有匹配的设置项",
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.body,
                                 color = Sub,
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                                 textAlign = TextAlign.Center
@@ -774,7 +775,7 @@ fun SettingsScreen(
                 CardBox {
                     Text(
                         "这组里暂时没有设置项",
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.body,
                         color = Sub,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                         textAlign = TextAlign.Center
@@ -812,7 +813,7 @@ private fun themeSwatch(c: ThemeColor): Color = when (c) {
 fun SettingsGroupTitle(text: String) {
     Text(
         text,
-        fontSize = 11.5.sp,
+        fontSize = TypeScale.caption,
         fontWeight = FontWeight.Bold,
         color = Muted2,
         letterSpacing = 1.sp,
@@ -830,8 +831,8 @@ fun LedgersScreen(
     vm: AppViewModel,
     onBack: () -> Unit
 ) {
-    val ledgers by vm.ledgers.collectAsState()
-    val current by vm.currentLedgerId.collectAsState()
+    val ledgers by vm.ledgers.collectAsStateWithLifecycle()
+    val current by vm.currentLedgerId.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf<com.qingjizhang.app.data.Ledger?>(null) }
     var delete by remember { mutableStateOf<com.qingjizhang.app.data.Ledger?>(null) }
@@ -903,7 +904,7 @@ fun LedgersScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     l.name,
-                                    fontSize = 14.5.sp,
+                                    fontSize = TypeScale.body,
                                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                                     color = if (isCurrent) Primary else Ink
                                 )
@@ -911,7 +912,7 @@ fun LedgersScreen(
                                 Text(
                                     "预设 ${Seed.presetTopLevelCount} 个一级分类 · " +
                                         "${Seed.presetSubCount} 个二级分类 · ${Seed.presetAccountCount} 个账户",
-                                    fontSize = 11.sp,
+                                    fontSize = TypeScale.caption,
                                     color = Sub
                                 )
                             }
@@ -934,7 +935,7 @@ fun LedgersScreen(
                 ) {
                     Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("新建账本", fontSize = 13.5.sp, color = Primary, fontWeight = FontWeight.Bold)
+                    Text("新建账本", fontSize = TypeScale.body, color = Primary, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(30.dp))
@@ -985,9 +986,9 @@ private fun AdvSwitchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, fontSize = 14.sp, color = Ink, fontWeight = FontWeight.SemiBold)
+            Text(label, fontSize = TypeScale.body, color = Ink, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(3.dp))
-            Text(desc, fontSize = 11.5.sp, color = Sub)
+            Text(desc, fontSize = TypeScale.caption, color = Sub)
         }
         Spacer(Modifier.width(10.dp))
         Switch(checked = checked, onCheckedChange = onChange)

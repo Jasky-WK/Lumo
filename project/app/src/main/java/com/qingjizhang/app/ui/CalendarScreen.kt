@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -39,8 +40,8 @@ fun CalendarScreen(
     onBack: () -> Unit,
     onOpenDay: (LocalDate) -> Unit
 ) {
-    val anchor by vm.calAnchor.collectAsState()
-    val days by vm.calDays.collectAsState()
+    val anchor by vm.calAnchor.collectAsStateWithLifecycle()
+    val days by vm.calDays.collectAsStateWithLifecycle()
     val today = LocalDate.now()
 
     val income = days.sumOf { it.incomeCents }
@@ -75,7 +76,7 @@ fun CalendarScreen(
                 IconAction(Icons.Rounded.ChevronLeft, { vm.shiftCalMonth(-1) }, tint = Sub2, size = 20.dp)
                 Text(
                     DateFmt.periodLabel(1, anchor),
-                    fontSize = 15.sp,
+                    fontSize = TypeScale.title,
                     fontWeight = FontWeight.Bold,
                     color = Ink,
                     modifier = Modifier.padding(horizontal = 8.dp)
@@ -85,10 +86,10 @@ fun CalendarScreen(
                 if (anchor != today.withDayOfMonth(1)) {
                     Text(
                         "回到本月",
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.sub,
                         color = Primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(Radius.md))
                             .clickable { vm.resetCalMonth() }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
@@ -99,18 +100,18 @@ fun CalendarScreen(
             // 本月合计
             CardBox {
                 Column(Modifier.padding(16.dp)) {
-                    Text(DateFmt.periodLabel(1, anchor) + " 本月合计", fontSize = 11.5.sp, color = Sub)
+                    Text(DateFmt.periodLabel(1, anchor) + " 本月合计", fontSize = TypeScale.caption, color = Sub)
                     Spacer(Modifier.height(7.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             if (balance < 0) "-¥" else "¥",
-                            fontSize = 16.sp,
+                            fontSize = TypeScale.title,
                             color = Ink,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             Money.text(kotlin.math.abs(balance)),
-                            fontSize = 27.sp,
+                            fontSize = TypeScale.hero,
                             fontWeight = FontWeight.Bold,
                             color = if (balance < 0) Expense else Ink
                         )
@@ -131,7 +132,7 @@ fun CalendarScreen(
                         listOf("一", "二", "三", "四", "五", "六", "日").forEach {
                             Text(
                                 "周$it",
-                                fontSize = 11.sp,
+                                fontSize = TypeScale.caption,
                                 color = Sub,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.weight(1f).padding(vertical = 4.dp)
@@ -172,7 +173,7 @@ fun CalendarScreen(
             }
             Text(
                 "浅蓝底 = 当天有账单，点日期看当天全部账单",
-                fontSize = 11.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 modifier = Modifier.padding(top = 8.dp)
             )
@@ -184,9 +185,9 @@ fun CalendarScreen(
 @Composable
 private fun CalStat(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     Column(modifier) {
-        Text(label, fontSize = 11.sp, color = Sub)
+        Text(label, fontSize = TypeScale.caption, color = Sub)
         Spacer(Modifier.height(3.dp))
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color)
+        Text(value, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = color)
     }
 }
 
@@ -196,11 +197,11 @@ private fun LegendDot(color: Color, label: String) {
         Box(
             Modifier
                 .size(8.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .clip(RoundedCornerShape(Radius.xs))
                 .background(color)
         )
         Spacer(Modifier.width(5.dp))
-        Text(label, fontSize = 11.sp, color = Sub)
+        Text(label, fontSize = TypeScale.caption, color = Sub)
     }
 }
 
@@ -219,7 +220,7 @@ private fun DayCell(
     Column(
         modifier = modifier
             .height(50.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(bg)
             .clickable(enabled = stat.hasData) { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally
@@ -227,18 +228,18 @@ private fun DayCell(
         Spacer(Modifier.height(5.dp))
         Text(
             stat.day.toString(),
-            fontSize = 12.5.sp,
+            fontSize = TypeScale.sub,
             fontWeight = if (isToday || stat.hasData) FontWeight.Bold else FontWeight.Normal,
             color = if (isToday) Primary else Ink
         )
         if (stat.expenseCents > 0L) {
-            Text("-" + compactYuan(stat.expenseCents), fontSize = 9.sp, color = Expense, maxLines = 1)
+            Text("-" + compactYuan(stat.expenseCents), fontSize = TypeScale.caption, color = Expense, maxLines = 1)
         }
         if (stat.incomeCents > 0L) {
-            Text("+" + compactYuan(stat.incomeCents), fontSize = 9.sp, color = Income, maxLines = 1)
+            Text("+" + compactYuan(stat.incomeCents), fontSize = TypeScale.caption, color = Income, maxLines = 1)
         }
         if (stat.expenseCents == 0L && stat.incomeCents == 0L && stat.otherCount > 0) {
-            Text("${stat.otherCount} 笔", fontSize = 9.sp, color = Sub, maxLines = 1)
+            Text("${stat.otherCount} 笔", fontSize = TypeScale.caption, color = Sub, maxLines = 1)
         }
     }
 }

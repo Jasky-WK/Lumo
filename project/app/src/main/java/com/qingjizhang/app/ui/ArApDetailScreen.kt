@@ -90,11 +90,11 @@ fun ArApDetailScreen(
                 ) {
                     Text(
                         (if (receivable) "待收" else "待付") + "金额",
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.sub,
                         color = Sub2
                     )
                     Spacer(Modifier.height(6.dp))
-                    AmountText(remain, color = if (receivable) Income else Expense, fontSize = 32.sp)
+                    AmountText(remain, color = if (receivable) Income else Expense, fontSize = TypeScale.hero)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "原始 " + Money.withSymbol(item.amountCents) +
@@ -102,7 +102,7 @@ fun ArApDetailScreen(
                                 " · 已" + (if (receivable) "收" else "付") + " " +
                                     Money.withSymbol(item.settledCents)
                             } else "",
-                        fontSize = 11.5.sp,
+                        fontSize = TypeScale.caption,
                         color = Sub
                     )
                 }
@@ -141,7 +141,7 @@ fun ArApDetailScreen(
                 ) {
                     Text(
                         "销账 · 放弃剩余",
-                        fontSize = 11.5.sp,
+                        fontSize = TypeScale.caption,
                         fontWeight = FontWeight.SemiBold,
                         color = if (remain > 0L) Expense else Sub2,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -160,13 +160,13 @@ fun ArApDetailScreen(
             Button(
                 onClick = onSettle,
                 enabled = remain > 0L,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(Radius.pill),
                 colors = ButtonDefaults.buttonColors(containerColor = Primary),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(46.dp)
             ) {
-                Text(verb, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(verb, fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -181,11 +181,11 @@ private fun DetailRow(label: String, value: String) {
             .padding(horizontal = 15.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 13.5.sp, color = Sub2)
+        Text(label, fontSize = TypeScale.body, color = Sub2)
         Spacer(Modifier.weight(1f))
         Text(
             value,
-            fontSize = 13.5.sp,
+            fontSize = TypeScale.body,
             color = Ink,
             maxLines = 2,
             modifier = Modifier.padding(start = 12.dp)

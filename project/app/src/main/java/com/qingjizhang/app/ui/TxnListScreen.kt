@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -38,10 +39,10 @@ fun TxnListScreen(
     onBack: () -> Unit,
     onOpenTxn: (Long) -> Unit
 ) {
-    val spec by vm.txnListSpec.collectAsState()
-    val txns by vm.txns.collectAsState()
-    val accounts by vm.accounts.collectAsState()
-    val categories by vm.categories.collectAsState()
+    val spec by vm.txnListSpec.collectAsStateWithLifecycle()
+    val txns by vm.txns.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
 
     var filter by remember(spec) { mutableStateOf(spec.filter) }
     // N36：排序状态绑定到当前 spec（= 当前明细的筛选范围）。spec 一变就自动回到默认「时间最新优先」，
@@ -58,7 +59,7 @@ fun TxnListScreen(
     val catById = remember(categories) { categories.associateBy { it.id } }
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     // N38：标签名（txnId -> 标签），列表副标题里展示
-    val tagMap by vm.txnTagMap.collectAsState()
+    val tagMap by vm.txnTagMap.collectAsStateWithLifecycle()
 
     // F20：切换筛选 / 排序 / 明细范围后，原先展开的那一行可能已经不在列表里了，
     // 统一收起，避免留下一个「点哪里都只会收起」的幽灵展开态。
@@ -98,7 +99,7 @@ fun TxnListScreen(
     }
 
     // N20：不计入净资产的账户不参与统计口径 —— 摘要与日表头按账户范围过滤，下面的流水列表照常展示
-    val statsExcluded by vm.statsExcludedAccountIds.collectAsState()
+    val statsExcluded by vm.statsExcludedAccountIds.collectAsStateWithLifecycle()
     val countedScoped = remember(scoped, statsExcluded) {
         scoped.filter { Repository.inStatsAccountScope(it, statsExcluded) }
     }
@@ -138,12 +139,12 @@ fun TxnListScreen(
             // 顶部摘要
             CardBox {
                 Column(Modifier.padding(16.dp)) {
-                    Text(spec.subtitle, fontSize = 11.5.sp, color = Sub)
+                    Text(spec.subtitle, fontSize = TypeScale.caption, color = Sub)
                     Spacer(Modifier.height(7.dp))
                     if (spec.lendOnly) {
-                        AmountText(lendOut - lendIn, fontSize = 27.sp, color = Ink)
+                        AmountText(lendOut - lendIn, fontSize = TypeScale.hero, color = Ink)
                     } else {
-                        AmountText(income - expense, fontSize = 27.sp, color = Ink)
+                        AmountText(income - expense, fontSize = TypeScale.hero, color = Ink)
                     }
                     Spacer(Modifier.height(13.dp))
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
@@ -183,16 +184,16 @@ fun TxnListScreen(
                                 Box(
                                     Modifier
                                         .size(8.dp)
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .clip(RoundedCornerShape(Radius.xs))
                                         .background(catStyle(name).color)
                                 )
                                 Spacer(Modifier.width(9.dp))
-                                Text(name, fontSize = 13.sp, color = Sub2, modifier = Modifier.weight(1f))
-                                Text("$count 笔", fontSize = 11.sp, color = Sub)
+                                Text(name, fontSize = TypeScale.body, color = Sub2, modifier = Modifier.weight(1f))
+                                Text("$count 笔", fontSize = TypeScale.caption, color = Sub)
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     String.format(java.util.Locale.CHINA, "%.1f%%", p),
-                                    fontSize = 11.sp,
+                                    fontSize = TypeScale.caption,
                                     color = Sub,
                                     modifier = Modifier.width(42.dp),
                                     textAlign = androidx.compose.ui.text.style.TextAlign.End
@@ -200,7 +201,7 @@ fun TxnListScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     Money.text(amount),
-                                    fontSize = 13.5.sp,
+                                    fontSize = TypeScale.body,
                                     fontWeight = FontWeight.Bold,
                                     color = Ink
                                 )
@@ -219,7 +220,7 @@ fun TxnListScreen(
                     .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("全部账单", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("全部账单", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.weight(1f))
                 TxnSortChip(current = sort, onPick = { sort = it })
             }
@@ -227,7 +228,7 @@ fun TxnListScreen(
             if (sort.flat) {
                 Text(
                     "按金额排序 · 跨天比较，已取消按天分组",
-                    fontSize = 11.sp,
+                    fontSize = TypeScale.caption,
                     color = Sub,
                     modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
                 )
@@ -240,7 +241,7 @@ fun TxnListScreen(
                     ) {
                         Icon(Icons.Rounded.ReceiptLong, null, tint = Chevron, modifier = Modifier.size(44.dp))
                         Spacer(Modifier.height(12.dp))
-                        Text("这个条件下还没有账单", fontSize = 13.sp, color = Sub2)
+                        Text("这个条件下还没有账单", fontSize = TypeScale.body, color = Sub2)
                     }
                 }
             } else {
@@ -350,9 +351,9 @@ private fun DetailTxnRow(
 @Composable
 private fun SummaryCell(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     Column(modifier) {
-        Text(label, fontSize = 11.sp, color = Sub)
+        Text(label, fontSize = TypeScale.caption, color = Sub)
         Spacer(Modifier.height(4.dp))
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Text(value, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
     }
 }
 

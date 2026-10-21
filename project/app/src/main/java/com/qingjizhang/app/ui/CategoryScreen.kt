@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -46,7 +47,7 @@ fun CategoryScreen(
     onBack: () -> Unit
 ) {
     // 管理页需要看到全量（含隐藏），所以直接用 vm.categories，不做 hidden 过滤
-    val categories by vm.categories.collectAsState()
+    val categories by vm.categories.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf(0) }
     val type = if (tab == 0) CategoryType.EXPENSE else CategoryType.INCOME
 
@@ -154,7 +155,7 @@ fun CategoryScreen(
             Spacer(Modifier.height(12.dp))
             Text(
                 "预设分类可以直接删除，也可以自己加；每个分类都能上移 / 下移、隐藏或合并到同类分类。",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 lineHeight = 17.sp,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
@@ -183,7 +184,7 @@ fun CategoryScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             parent.name,
-                                            fontSize = 14.sp,
+                                            fontSize = TypeScale.body,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (parent.hidden) Sub2 else Ink
                                         )
@@ -192,7 +193,7 @@ fun CategoryScreen(
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         if (kids.isEmpty()) "暂无二级分类" else "${kids.size} 个二级分类",
-                                        fontSize = 11.sp,
+                                        fontSize = TypeScale.caption,
                                         color = Sub
                                     )
                                 }
@@ -234,10 +235,10 @@ fun CategoryScreen(
                                             Box(Modifier.weight(1f)) {
                                                 Text(
                                                     k.name,
-                                                    fontSize = 13.sp,
+                                                    fontSize = TypeScale.body,
                                                     color = if (k.hidden) Muted else Sub2,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(9.dp))
+                                                        .clip(RoundedCornerShape(Radius.sm))
                                                         .clickable {
                                                             openMenu = if (openMenu == k.id) 0L else k.id
                                                         }
@@ -270,7 +271,7 @@ fun CategoryScreen(
                                     Spacer(Modifier.height(4.dp))
                                     Row(
                                         Modifier
-                                            .clip(RoundedCornerShape(9.dp))
+                                            .clip(RoundedCornerShape(Radius.sm))
                                             .background(PrimaryBg)
                                             .clickable { addParentFor = parent }
                                             .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -278,7 +279,7 @@ fun CategoryScreen(
                                     ) {
                                         Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(12.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("添加", fontSize = 12.sp, color = Primary, fontWeight = FontWeight.SemiBold)
+                                        Text("添加", fontSize = TypeScale.sub, color = Primary, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -303,7 +304,7 @@ fun CategoryScreen(
                 ) {
                     Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("添加一级分类", fontSize = 13.5.sp, color = Primary, fontWeight = FontWeight.Bold)
+                    Text("添加一级分类", fontSize = TypeScale.body, color = Primary, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(30.dp))
@@ -333,11 +334,11 @@ private fun HiddenTag() {
     Spacer(Modifier.width(5.dp))
     Text(
         "已隐藏",
-        fontSize = 10.sp,
+        fontSize = TypeScale.caption,
         fontWeight = FontWeight.SemiBold,
         color = Muted,
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(Radius.sm))
             .background(FieldBg)
             .padding(horizontal = 5.dp, vertical = 1.dp)
     )
@@ -386,7 +387,7 @@ private fun MenuItem(
         text = {
             Text(
                 text,
-                fontSize = 13.5.sp,
+                fontSize = TypeScale.body,
                 color = when {
                     danger -> Expense
                     !enabled -> Muted
@@ -413,26 +414,26 @@ private fun CategoryPickDialog(
         containerColor = CardWhite,
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = Sub) } },
-        title = { Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-                Text(subtitle, fontSize = 11.5.sp, color = Sub, lineHeight = 17.sp)
+                Text(subtitle, fontSize = TypeScale.caption, color = Sub, lineHeight = 17.sp)
                 Spacer(Modifier.height(10.dp))
                 if (options.isEmpty()) {
-                    Text("没有可合并到的分类", fontSize = 13.sp, color = Sub2)
+                    Text("没有可合并到的分类", fontSize = TypeScale.body, color = Sub2)
                 } else {
                     options.forEach { c ->
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(Radius.md))
                                 .clickable { onPick(c) }
                                 .padding(horizontal = 10.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 if (c.parentId == 0L) c.name else "　└ " + c.name,
-                                fontSize = 14.sp,
+                                fontSize = TypeScale.body,
                                 color = Ink,
                                 modifier = Modifier.weight(1f)
                             )

@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,10 +44,10 @@ fun RecycleBinScreen(
     vm: AppViewModel,
     onBack: () -> Unit
 ) {
-    val txns by vm.trashTxns.collectAsState()
-    val accounts by vm.trashAccounts.collectAsState()
-    val ledgers by vm.trashLedgers.collectAsState()
-    val allAccounts by vm.accounts.collectAsState()
+    val txns by vm.trashTxns.collectAsStateWithLifecycle()
+    val accounts by vm.trashAccounts.collectAsStateWithLifecycle()
+    val ledgers by vm.trashLedgers.collectAsStateWithLifecycle()
+    val allAccounts by vm.accounts.collectAsStateWithLifecycle()
 
     var purgeTxn by remember { mutableStateOf<Txn?>(null) }
     var purgeAccount by remember { mutableStateOf<Account?>(null) }
@@ -127,7 +128,7 @@ fun RecycleBinScreen(
                     CardBox {
                         Text(
                             "回收站里没有账单",
-                            fontSize = 12.5.sp,
+                            fontSize = TypeScale.sub,
                             color = Sub,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -171,7 +172,7 @@ fun RecycleBinScreen(
                     CardBox {
                         Text(
                             "回收站里没有账户",
-                            fontSize = 12.5.sp,
+                            fontSize = TypeScale.sub,
                             color = Sub,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -212,7 +213,7 @@ fun RecycleBinScreen(
                     CardBox {
                         Text(
                             "回收站里没有账本",
-                            fontSize = 12.5.sp,
+                            fontSize = TypeScale.sub,
                             color = Sub,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -247,14 +248,14 @@ fun RecycleBinScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(Radius.lg))
                             .clickable { clearAll = true },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(Radius.lg),
                         color = Expense.copy(alpha = 0.08f)
                     ) {
                         Text(
                             "清空回收站",
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.body,
                             fontWeight = FontWeight.SemiBold,
                             color = Expense,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
@@ -331,19 +332,19 @@ private fun TrashRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.body,
                     fontWeight = FontWeight.SemiBold,
                     color = Ink,
                     maxLines = 1,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(amountText, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = amountColor)
+                Text(amountText, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = amountColor)
             }
             Spacer(Modifier.height(3.dp))
-            Text(subtitle, fontSize = 11.sp, color = Sub, maxLines = 1)
+            Text(subtitle, fontSize = TypeScale.caption, color = Sub, maxLines = 1)
             Spacer(Modifier.height(2.dp))
-            Text("还有 $daysLeft 天可还原", fontSize = 11.sp, color = Sub)
+            Text("还有 $daysLeft 天可还原", fontSize = TypeScale.caption, color = Sub)
         }
         Spacer(Modifier.width(8.dp))
         TinyButton("还原", Primary, onRestore)
@@ -356,14 +357,14 @@ private fun TrashRow(
 private fun TinyButton(text: String, color: Color, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(Radius.sm))
             .clickable { onClick() },
-        shape = RoundedCornerShape(9.dp),
+        shape = RoundedCornerShape(Radius.sm),
         color = color.copy(alpha = 0.12f)
     ) {
         Text(
             text,
-            fontSize = 12.sp,
+            fontSize = TypeScale.sub,
             color = color,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)

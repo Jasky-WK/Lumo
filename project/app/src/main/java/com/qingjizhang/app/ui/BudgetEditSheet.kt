@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -62,9 +63,9 @@ internal fun BudgetEditSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val accounts by vm.accounts.collectAsState()
-    val categories by vm.categories.collectAsState()
-    val ledgerId by vm.currentLedgerId.collectAsState()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val ledgerId by vm.currentLedgerId.collectAsStateWithLifecycle()
 
     // 默认时间段 = 当前自然月（含首尾两天）
     val thisMonth = remember { DateFmt.monthRange(LocalDate.now()) }
@@ -149,14 +150,14 @@ internal fun BudgetEditSheet(
         ) {
             Text(
                 if (editing == null) "新建自定义预算" else "编辑自定义预算",
-                fontSize = 16.sp,
+                fontSize = TypeScale.title,
                 fontWeight = FontWeight.Bold,
                 color = Ink
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 "为自定义事项设定时间段与金额上限；分类 / 账户 / 关键词都可以不绑定，不绑定就统计全部。",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 lineHeight = 17.sp
             )
@@ -169,24 +170,24 @@ internal fun BudgetEditSheet(
             BudgetInputRow("关键词", keyword, "选填，匹配备注或对方", { keyword = it })
 
             Spacer(Modifier.height(14.dp))
-            Text("时间段", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("时间段", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
             Row {
                 presets.forEach { (label, range) ->
                     Surface(
                         modifier = Modifier
                             .padding(end = 8.dp)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(Radius.pill))
                             .clickable {
                                 startDate = range.first
                                 endDate = range.second
                             },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(Radius.pill),
                         color = PrimaryBg
                     ) {
                         Text(
                             label,
-                            fontSize = 12.5.sp,
+                            fontSize = TypeScale.sub,
                             color = Primary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
@@ -200,12 +201,12 @@ internal fun BudgetEditSheet(
             Spacer(Modifier.height(6.dp))
             Text(
                 "含首尾两天，共 ${if (dayCount > 0) dayCount else 0} 天",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub
             )
 
             Spacer(Modifier.height(14.dp))
-            Text("统计口径", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("统计口径", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
             SegSmall(
                 listOf("支出", "收入"),
@@ -213,7 +214,7 @@ internal fun BudgetEditSheet(
             ) { direction = if (it == 1) BudgetDirection.INCOME else BudgetDirection.EXPENSE }
 
             Spacer(Modifier.height(14.dp))
-            Text("绑定条件（可选）", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("绑定条件（可选）", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
             CardBox {
                 Column {
                     BudgetPickerRow("绑定分类", catName?.let { catLabel(categories, it) } ?: "不限") {
@@ -236,9 +237,9 @@ internal fun BudgetEditSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("启用这个预算", fontSize = 14.sp, color = Ink)
+                        Text("启用这个预算", fontSize = TypeScale.body, color = Ink)
                         Spacer(Modifier.height(3.dp))
-                        Text("关闭 = 暂停，定义与历史统计都保留", fontSize = 11.sp, color = Sub)
+                        Text("关闭 = 暂停，定义与历史统计都保留", fontSize = TypeScale.caption, color = Sub)
                     }
                     ToggleSwitch(checked = enabled, onChange = { enabled = it })
                 }
@@ -250,14 +251,14 @@ internal fun BudgetEditSheet(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { close() },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.lg),
                     color = FieldBg
                 ) {
                     Text(
                         "取消",
                         modifier = Modifier.padding(vertical = 13.dp),
                         textAlign = TextAlign.Center,
-                        fontSize = 14.5.sp,
+                        fontSize = TypeScale.body,
                         color = Sub2
                     )
                 }
@@ -266,14 +267,14 @@ internal fun BudgetEditSheet(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { save() },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.lg),
                     color = Primary
                 ) {
                     Text(
                         "保存",
                         modifier = Modifier.padding(vertical = 13.dp),
                         textAlign = TextAlign.Center,
-                        fontSize = 14.5.sp,
+                        fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
@@ -323,7 +324,7 @@ private fun BudgetOptionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("关闭", color = Primary) } },
-        title = { Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 Modifier
@@ -338,7 +339,7 @@ private fun BudgetOptionDialog(
                 if (options.isEmpty()) {
                     Text(
                         "暂无可选项，可以先在「分类管理」里新建",
-                        fontSize = 11.5.sp,
+                        fontSize = TypeScale.caption,
                         color = Sub,
                         modifier = Modifier.padding(top = 8.dp)
                     )
@@ -365,7 +366,7 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
         Spacer(Modifier.width(9.dp))
         Text(
             label,
-            fontSize = 14.sp,
+            fontSize = TypeScale.body,
             color = if (selected) Primary else Ink,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1
@@ -387,12 +388,12 @@ private fun BudgetInputRow(
             .padding(horizontal = 15.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 13.5.sp, color = Sub2)
+        Text(label, fontSize = TypeScale.body, color = Sub2)
         Spacer(Modifier.width(12.dp))
         TextField(
             value = value,
             onValueChange = onChange,
-            placeholder = { Text(placeholder, fontSize = 13.sp, color = Muted) },
+            placeholder = { Text(placeholder, fontSize = TypeScale.body, color = Muted) },
             modifier = Modifier.weight(1f),
             singleLine = true,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -408,7 +409,7 @@ private fun BudgetInputRow(
                 unfocusedTextColor = Ink,
                 cursorColor = Primary
             ),
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.5.sp, textAlign = TextAlign.End)
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = TypeScale.body, textAlign = TextAlign.End)
         )
     }
 }
@@ -422,9 +423,9 @@ private fun BudgetPickerRow(label: String, value: String, onClick: () -> Unit) {
             .padding(horizontal = 15.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 13.5.sp, color = Sub2)
+        Text(label, fontSize = TypeScale.body, color = Sub2)
         Spacer(Modifier.weight(1f))
-        Text(value, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
+        Text(value, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
         Spacer(Modifier.width(4.dp))
         Icon(Icons.Rounded.KeyboardArrowRight, null, tint = Chevron, modifier = Modifier.size(17.dp))
     }

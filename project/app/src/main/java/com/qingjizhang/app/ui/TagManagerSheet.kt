@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,7 +43,7 @@ internal fun TagManagerSheet(
     /** N54：点某个标签查看它名下的全部账单 */
     onOpenTag: (TagEntity) -> Unit = {}
 ) {
-    val tags by vm.tags.collectAsState()
+    val tags by vm.tags.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
@@ -100,12 +101,12 @@ internal fun TagManagerSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp)
         ) {
-            Text("标签管理", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("标签管理", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(4.dp))
             Text(
                 "标签按账本独立，可新建 / 重命名 / 删除。记一笔时可为每笔账单选择多个标签；" +
                     "删除标签只会移除账单上的该标签，账单本身不受影响。",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 lineHeight = 17.sp
             )
@@ -123,7 +124,7 @@ internal fun TagManagerSheet(
                     Row(
                         Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(Radius.md))
                             .clickable(enabled = count > 0) {
                                 close()
                                 onOpenTag(t)
@@ -133,11 +134,11 @@ internal fun TagManagerSheet(
                         IconBadge(Icons.Rounded.Label, Teal, size = 34.dp, iconSize = 18.dp, radius = 11.dp)
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(t.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
+                            Text(t.name, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 if (count == 0) "暂无账单" else "$count 笔账单 · 点击查看",
-                                fontSize = 11.sp,
+                                fontSize = TypeScale.caption,
                                 color = Sub
                             )
                         }
@@ -157,7 +158,7 @@ internal fun TagManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { creating = true },
-                shape = RoundedCornerShape(13.dp),
+                shape = RoundedCornerShape(Radius.md),
                 color = PrimaryBg
             ) {
                 Row(
@@ -167,7 +168,7 @@ internal fun TagManagerSheet(
                 ) {
                     Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("新建标签", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Primary)
+                    Text("新建标签", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Primary)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -175,13 +176,13 @@ internal fun TagManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { close() },
-                shape = RoundedCornerShape(13.dp),
+                shape = RoundedCornerShape(Radius.md),
                 color = FieldBg
             ) {
                 Text(
                     "完成",
                     textAlign = TextAlign.Center,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.body,
                     fontWeight = FontWeight.Bold,
                     color = Sub2,
                     modifier = Modifier.padding(vertical = 12.dp)

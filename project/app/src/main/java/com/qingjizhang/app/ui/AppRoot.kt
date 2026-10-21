@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.offset
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -100,7 +101,7 @@ fun AppRoot(
     val context = LocalContext.current
 
     // N39：记一笔的「＋」按钮也带按键音，与记一笔页内的按键共用同一个开关
-    val keySoundOn by vm.keySound.collectAsState()
+    val keySoundOn by vm.keySound.collectAsStateWithLifecycle()
     val keyDing = rememberKeySound(keySoundOn)
 
     // 首页（或导航栈已空）再按返回：走系统默认行为退出 App，避免把 home 也弹出导致白屏
@@ -125,10 +126,10 @@ fun AppRoot(
     val snackbarHostState = remember { SnackbarHostState() }
 
     // P1 液态玻璃：「减弱视觉效果」开关由设置页控制，注入后全 App 的玻璃面统一切换为不透明卡片
-    val reduceEffects by vm.reduceEffects.collectAsState()
+    val reduceEffects by vm.reduceEffects.collectAsStateWithLifecycle()
 
     // v2.9.0：全新安装的首启三屏引导（老用户 prefs 非空，直接跳过）
-    val onboarded by vm.onboarded.collectAsState()
+    val onboarded by vm.onboarded.collectAsStateWithLifecycle()
     if (!onboarded) {
         OnboardingScreen(
             onDone = { vm.finishOnboarding() },
@@ -160,8 +161,8 @@ fun AppRoot(
     // F56：首页账单多选时收起悬浮加号，否则会盖住底部操作栏的「完成」
     var homeMultiActive by remember { mutableStateOf(false) }
     // v2.8.0：一句话记账（Beta，默认关，需在「设置 → 高级功能」打开）
-    val advQuickEntry by vm.advQuickEntry.collectAsState()
-    val advArApOn by vm.advArAp.collectAsState()
+    val advQuickEntry by vm.advQuickEntry.collectAsStateWithLifecycle()
+    val advArApOn by vm.advArAp.collectAsStateWithLifecycle()
     var showQuickEntry by remember { mutableStateOf(false) }
 
     // 桌面小组件「记一笔」「模板记账」「剩余预算」/ 周期提醒通知 / 桌面快捷方式点进来时，直接落到对应界面。
@@ -204,7 +205,7 @@ fun AppRoot(
     }
 
     // 导入结果：说清楚进来了几笔、哪几行没进来
-    val importReport by vm.importReport.collectAsState()
+    val importReport by vm.importReport.collectAsStateWithLifecycle()
 
     // 启动屏 / 深色模式是深底，状态栏图标要用白色；浅色主界面用深色图标
     LightStatusBar(light = !IsDarkTheme)
@@ -237,7 +238,7 @@ fun AppRoot(
                 SnackbarHost(snackbarHostState) { data ->
                     Snackbar(
                         snackbarData = data,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(Radius.lg),
                         containerColor = Ink,
                         contentColor = CardWhite,
                         actionColor = Primary,
@@ -399,10 +400,10 @@ fun AppRoot(
                         )
                     }
                     composable(Routes.ACCOUNT_SORT) {
-                        val allAccounts by vm.accounts.collectAsState()
+                        val allAccounts by vm.accounts.collectAsStateWithLifecycle()
                         // A+A1：排序页按类型分组（顺序与账户页一致），所以要拿到本账本的类型列表
-                        val typeList by vm.accountTypes.collectAsState()
-                        val balances by vm.balances.collectAsState()
+                        val typeList by vm.accountTypes.collectAsStateWithLifecycle()
+                        val balances by vm.balances.collectAsStateWithLifecycle()
                         AccountSortScreen(
                             accounts = allAccounts,
                             accountTypes = typeList,
@@ -588,22 +589,22 @@ fun AppRoot(
                     Text("知道了", color = Primary)
                 }
             },
-            title = { Text("导入结果", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            title = { Text("导入结果", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(
                         if (r.skipped == 0) "成功导入 ${r.success} 笔账单。"
                         else "成功导入 ${r.success} 笔，跳过 ${r.skipped} 笔。",
-                        fontSize = 13.5.sp,
+                        fontSize = TypeScale.body,
                         color = Ink
                     )
                     if (r.details.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
-                        Text("没进来的原因：", fontSize = 12.5.sp, color = Sub, fontWeight = FontWeight.SemiBold)
+                        Text("没进来的原因：", fontSize = TypeScale.sub, color = Sub, fontWeight = FontWeight.SemiBold)
                         r.details.forEach { d ->
                             Text(
                                 "· $d",
-                                fontSize = 12.sp,
+                                fontSize = TypeScale.sub,
                                 color = Expense,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
@@ -614,7 +615,7 @@ fun AppRoot(
                         Text(
                             "提示：日期写成 2026-09-21，类型填 支出 / 收入 / 互转 / 借出 / 借入 即可；" +
                                 "从 Excel 直接另存为 CSV 也行，GBK 编码、分号或 Tab 分隔都会自动识别。",
-                            fontSize = 11.5.sp,
+                            fontSize = TypeScale.caption,
                             color = Sub,
                             lineHeight = 17.sp
                         )
@@ -737,7 +738,7 @@ private fun BottomBar(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             label,
-                            fontSize = 10.5.sp,
+                            fontSize = TypeScale.caption,
                             color = if (on) Primary else Muted2,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
                         )
@@ -753,12 +754,12 @@ private fun DrawerContent(
     vm: AppViewModel,
     onNavigate: (String) -> Unit
 ) {
-    val ledgers by vm.ledgers.collectAsState()
+    val ledgers by vm.ledgers.collectAsStateWithLifecycle()
     // v2.8.0：高级功能开关（应收应付关掉后抽屉里不显示）
-    val advArApOn by vm.advArAp.collectAsState()
-    val currentId by vm.currentLedgerId.collectAsState()
-    val rules by vm.rules.collectAsState()
-    val backups by vm.backups.collectAsState()
+    val advArApOn by vm.advArAp.collectAsStateWithLifecycle()
+    val currentId by vm.currentLedgerId.collectAsStateWithLifecycle()
+    val rules by vm.rules.collectAsStateWithLifecycle()
+    val backups by vm.backups.collectAsStateWithLifecycle()
 
     ModalDrawerSheet(
         drawerContainerColor = CardWhite,
@@ -776,17 +777,17 @@ private fun DrawerContent(
                 Box(
                     Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .clip(RoundedCornerShape(Radius.md))
                         .background(Brush.linearGradient(listOf(PrimaryLight, Primary))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("记", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("记", color = Color.White, fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(11.dp))
                 Column {
-                    Text("Lumo", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("Lumo", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
                     Spacer(Modifier.height(3.dp))
-                    Text("Light up your wealth", fontSize = 11.5.sp, color = Sub)
+                    Text("Light up your wealth", fontSize = TypeScale.caption, color = Sub)
                 }
             }
             Spacer(Modifier.height(20.dp))
@@ -798,7 +799,7 @@ private fun DrawerContent(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(Radius.md))
                         .background(if (on) PrimaryBg else Color.Transparent)
                         .clickable { vm.switchLedger(l.id); onNavigate(Routes.HOME) }
                         .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -806,7 +807,7 @@ private fun DrawerContent(
                 ) {
                     Text(
                         l.name,
-                        fontSize = 14.sp,
+                        fontSize = TypeScale.body,
                         color = if (on) Primary else Sub2,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
                     )
@@ -841,7 +842,7 @@ private fun DrawerContent(
             Spacer(Modifier.height(22.dp))
             Text(
                 "版本 v" + com.qingjizhang.app.BuildConfig.VERSION_NAME,
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Muted2,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -854,7 +855,7 @@ private fun DrawerContent(
 private fun DrawerSection(text: String) {
     Text(
         text,
-        fontSize = 11.sp,
+        fontSize = TypeScale.caption,
         fontWeight = FontWeight.Bold,
         color = Muted2,
         letterSpacing = 1.sp,
@@ -872,17 +873,17 @@ private fun DrawerItem(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = Sub2, modifier = Modifier.size(19.dp))
         Spacer(Modifier.width(11.dp))
-        Text(label, fontSize = 14.sp, color = Sub2)
+        Text(label, fontSize = TypeScale.body, color = Sub2)
         Spacer(Modifier.weight(1f))
         if (value != null) {
-            Text(value, fontSize = 12.sp, color = Sub)
+            Text(value, fontSize = TypeScale.sub, color = Sub)
         } else {
             Icon(
                 Icons.Rounded.KeyboardArrowRight,

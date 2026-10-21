@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -40,13 +41,13 @@ fun AccountsScreen(
     onAddAccount: () -> Unit,
     onSortAccounts: () -> Unit
 ) {
-    val balances by vm.balances.collectAsState()
-    val visible by vm.visibleAccounts.collectAsState()
-    val net by vm.netWorth.collectAsState()
-    val showHidden by vm.showHiddenAccounts.collectAsState()
-    val totalAccounts = vm.accounts.collectAsState().value
+    val balances by vm.balances.collectAsStateWithLifecycle()
+    val visible by vm.visibleAccounts.collectAsStateWithLifecycle()
+    val net by vm.netWorth.collectAsStateWithLifecycle()
+    val showHidden by vm.showHiddenAccounts.collectAsStateWithLifecycle()
+    val totalAccounts = vm.accounts.collectAsStateWithLifecycle().value
     // 账户类型（N19）：分组顺序、分组名都跟着当前账本的类型列表走
-    val typeList by vm.accountTypes.collectAsState()
+    val typeList by vm.accountTypes.collectAsStateWithLifecycle()
 
     val collapsed = remember { mutableStateMapOf<String, Boolean>() }
     var deleteTarget by remember { mutableStateOf<Account?>(null) }
@@ -108,7 +109,7 @@ fun AccountsScreen(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(Radius.pill))
                     .background(HeroGradient)
                     .pointerInput(Unit) {
                         detectTapGestures(onLongPress = { vm.toggleHiddenAccounts() })
@@ -124,7 +125,7 @@ fun AccountsScreen(
                 )
                 Column(Modifier.padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("净资产", fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.9f))
+                        Text("净资产", fontSize = TypeScale.sub, color = Color.White.copy(alpha = 0.9f))
                         Spacer(Modifier.weight(1f))
                         Icon(
                             if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
@@ -135,7 +136,7 @@ fun AccountsScreen(
                         )
                     }
                     Spacer(Modifier.height(6.dp))
-                    AmountText(net.netCents, color = Color.White, fontSize = 34.sp)
+                    AmountText(net.netCents, color = Color.White, fontSize = TypeScale.hero)
                     Spacer(Modifier.height(14.dp))
                     Box(
                         Modifier
@@ -146,22 +147,22 @@ fun AccountsScreen(
                     Spacer(Modifier.height(11.dp))
                     Row {
                         Column {
-                            Text("总资产", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.85f))
+                            Text("总资产", fontSize = TypeScale.caption, color = Color.White.copy(alpha = 0.85f))
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 Money.text(net.assetsCents),
-                                fontSize = 14.5.sp,
+                                fontSize = TypeScale.body,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                         }
                         Spacer(Modifier.weight(1f))
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("总负债", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.85f))
+                            Text("总负债", fontSize = TypeScale.caption, color = Color.White.copy(alpha = 0.85f))
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 Money.text(net.debtsCents),
-                                fontSize = 14.5.sp,
+                                fontSize = TypeScale.body,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
@@ -192,7 +193,7 @@ fun AccountsScreen(
                         append(" 个账户未计入净资产")
                     }
                 },
-                fontSize = 11.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -229,13 +230,13 @@ fun AccountsScreen(
                         .padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(group, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(group, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
                     if (items.isNotEmpty()) {
                         Spacer(Modifier.width(4.dp))
-                        Text("(${items.size})", fontSize = 11.5.sp, color = Sub)
+                        Text("(${items.size})", fontSize = TypeScale.caption, color = Sub)
                     }
                     Spacer(Modifier.weight(1f))
-                    Text(Money.text(subtotal), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(Money.text(subtotal), fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
                     Icon(
                         if (isOpen) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowRight,
                         null,
@@ -272,7 +273,7 @@ fun AccountsScreen(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
                                                 ab.account.name,
-                                                fontSize = 14.5.sp,
+                                                fontSize = TypeScale.body,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = Ink,
                                                 maxLines = 1
@@ -281,7 +282,7 @@ fun AccountsScreen(
                                                 Spacer(Modifier.width(5.dp))
                                                 Text(
                                                     ab.account.note,
-                                                    fontSize = 11.sp,
+                                                    fontSize = TypeScale.caption,
                                                     color = Sub,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -302,7 +303,7 @@ fun AccountsScreen(
                                     Spacer(Modifier.width(8.dp))
                                     AmountText(
                                         ab.balanceCents,
-                                        fontSize = 15.5.sp,
+                                        fontSize = TypeScale.title,
                                         color = if (ab.balanceCents < 0) Expense else Ink
                                     )
                                 }
@@ -319,10 +320,10 @@ fun AccountsScreen(
 
 @Composable
 internal fun TagChip(text: String) {
-    Surface(shape = RoundedCornerShape(6.dp), color = FieldBg) {
+    Surface(shape = RoundedCornerShape(Radius.sm), color = FieldBg) {
         Text(
             text,
-            fontSize = 10.sp,
+            fontSize = TypeScale.caption,
             color = Sub,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

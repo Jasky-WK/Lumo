@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -67,11 +68,11 @@ fun DetailScreen(
     txnId: Long,
     onBack: () -> Unit
 ) {
-    val txns by vm.txns.collectAsState()
-    val accounts by vm.accounts.collectAsState()
-    val categories by vm.categories.collectAsState()
+    val txns by vm.txns.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
     // N38：这笔账单的标签（账单 id -> 标签名，一次性取回全账本）
-    val tagMap by vm.txnTagMap.collectAsState()
+    val tagMap by vm.txnTagMap.collectAsStateWithLifecycle()
     val txn = txns.firstOrNull { it.id == txnId }
 
     var showEdit by remember { mutableStateOf(false) }
@@ -121,7 +122,7 @@ fun DetailScreen(
 
     // ---------- N56：小票 / 凭证 ----------
     val context = LocalContext.current
-    val receiptPhotos by vm.receiptPhotos.collectAsState()
+    val receiptPhotos by vm.receiptPhotos.collectAsStateWithLifecycle()
     LaunchedEffect(txn.id) { vm.openReceipts(txn.id) }
     var showReceiptPicker by remember { mutableStateOf(false) }
     var viewerPath by remember { mutableStateOf<String?>(null) }
@@ -184,12 +185,12 @@ fun DetailScreen(
     if (showReceiptPicker) {
         AlertDialog(
             onDismissRequest = { showReceiptPicker = false },
-            title = { Text("添加小票 / 凭证", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink) },
+            title = { Text("添加小票 / 凭证", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink) },
             text = {
                 Text(
                     "拍照或从相册选择。照片只保存在本机（App 私有目录），不联网、不上传；" +
                         "卸载 App 会一并清除，完整备份里也不含照片文件。",
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.body,
                     color = Sub,
                     lineHeight = 19.sp
                 )
@@ -260,7 +261,7 @@ fun DetailScreen(
                 ) {
                     IconBadge(style.icon, style.color, size = 54.dp, iconSize = 26.dp, radius = 18.dp)
                     Spacer(Modifier.height(11.dp))
-                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
                     Spacer(Modifier.height(5.dp))
                     Text(
                         listOfNotNull(
@@ -268,18 +269,18 @@ fun DetailScreen(
                             account?.name,
                             if (txn.type == TxnType.TRANSFER) "→ " + (toAccount?.name ?: "?") else null
                         ).joinToString(" · "),
-                        fontSize = 11.5.sp,
+                        fontSize = TypeScale.caption,
                         color = Sub
                     )
                     Spacer(Modifier.height(12.dp))
-                    AmountText(signed, color = amtColor, fontSize = 30.sp)
+                    AmountText(signed, color = amtColor, fontSize = TypeScale.hero)
                     // N40：有手续费 / 优惠时，标题金额下面补一行「实际金额」
                     if (txn.feeCents > 0L || txn.discountCents > 0L) {
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "实际 ¥" + Money.text(Repository.effectiveCents(txn)) +
                                 "（金额 − 退款 − 优惠 + 手续费）",
-                            fontSize = 11.5.sp,
+                            fontSize = TypeScale.caption,
                             color = Sub,
                             textAlign = TextAlign.Center
                         )
@@ -307,7 +308,7 @@ fun DetailScreen(
                             Box(
                                 Modifier
                                     .size(72.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(Radius.md))
                                     .background(FieldBg)
                                     .clickable { showReceiptPicker = true },
                                 contentAlignment = Alignment.Center
@@ -320,7 +321,7 @@ fun DetailScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(Modifier.height(2.dp))
-                                    Text("添加", fontSize = 10.5.sp, color = Sub)
+                                    Text("添加", fontSize = TypeScale.caption, color = Sub)
                                 }
                             }
                         }
@@ -329,7 +330,7 @@ fun DetailScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "拍下小票或凭证存到本机，查账时一眼对得上。",
-                            fontSize = 11.sp,
+                            fontSize = TypeScale.caption,
                             color = Sub,
                             lineHeight = 16.sp
                         )
@@ -345,14 +346,14 @@ fun DetailScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 if (isReceivable) "待收回" else "待归还",
-                                fontSize = 13.sp,
+                                fontSize = TypeScale.body,
                                 color = Sub
                             )
                             Spacer(Modifier.weight(1f))
                             AmountText(
                                 outstanding,
                                 color = if (outstanding > 0L) (if (isReceivable) Expense else Income) else Income,
-                                fontSize = 21.sp
+                                fontSize = TypeScale.large
                             )
                         }
                         Spacer(Modifier.height(6.dp))
@@ -361,7 +362,7 @@ fun DetailScreen(
                                 (if (settledCents > 0L)
                                     " · 已" + (if (isReceivable) "收回" else "归还") + " ¥" + Money.text(settledCents)
                                 else ""),
-                            fontSize = 11.5.sp,
+                            fontSize = TypeScale.caption,
                             color = Sub
                         )
                         Spacer(Modifier.height(12.dp))
@@ -370,14 +371,14 @@ fun DetailScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { showSettle = true },
-                                shape = RoundedCornerShape(13.dp),
+                                shape = RoundedCornerShape(Radius.md),
                                 color = Primary
                             ) {
                                 Text(
                                     if (isReceivable) "记一笔收回" else "记一笔还款",
                                     modifier = Modifier.padding(vertical = 12.dp),
                                     textAlign = TextAlign.Center,
-                                    fontSize = 14.sp,
+                                    fontSize = TypeScale.body,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
@@ -385,7 +386,7 @@ fun DetailScreen(
                         } else {
                             Text(
                                 "这笔借贷已经结清",
-                                fontSize = 12.5.sp,
+                                fontSize = TypeScale.sub,
                                 color = Income,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -498,14 +499,14 @@ fun DetailScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { showDelete = true },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.lg),
                     color = CardWhite
                 ) {
                     Text(
                         "删除",
                         modifier = Modifier.padding(vertical = 13.dp),
                         textAlign = TextAlign.Center,
-                        fontSize = 14.5.sp,
+                        fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
                         color = Expense
                     )
@@ -515,14 +516,14 @@ fun DetailScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { showEdit = true },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.lg),
                     color = Primary
                 ) {
                     Text(
                         "修改",
                         modifier = Modifier.padding(vertical = 13.dp),
                         textAlign = TextAlign.Center,
-                        fontSize = 14.5.sp,
+                        fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
@@ -541,9 +542,9 @@ private fun DetailRow(label: String, value: String) {
             .padding(horizontal = 15.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 13.5.sp, color = Sub)
+        Text(label, fontSize = TypeScale.body, color = Sub)
         Spacer(Modifier.weight(1f))
-        Text(value, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(value, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink)
     }
 }
 
@@ -559,7 +560,7 @@ private fun ReceiptThumb(path: String, onClick: () -> Unit, onLongClick: () -> U
     Box(
         Modifier
             .size(72.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(FieldBg)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center
@@ -631,7 +632,7 @@ private fun ReceiptViewerDialog(path: String, onDismiss: () -> Unit, onDelete: (
             ) {
                 Icon(Icons.Rounded.DeleteOutline, null, tint = Color.White, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("删除这张", color = Color.White, fontSize = 13.5.sp)
+                Text("删除这张", color = Color.White, fontSize = TypeScale.body)
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -52,21 +53,21 @@ fun HomeScreen(
     /** F56：多选模式变化上报，宿主据此隐藏悬浮加号，避免遮住底部「完成」 */
     onMultiActive: (Boolean) -> Unit = {}
 ) {
-    val ledger by vm.currentLedger.collectAsState()
-    val txns by vm.txns.collectAsState()
-    val accounts by vm.accounts.collectAsState()
-    val categories by vm.categories.collectAsState()
-    val monthStats by vm.monthStats.collectAsState()
-    val budgetUsed by vm.budgetUsedCents.collectAsState()
-    val pending by vm.pendingRecurring.collectAsState()
+    val ledger by vm.currentLedger.collectAsStateWithLifecycle()
+    val txns by vm.txns.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val monthStats by vm.monthStats.collectAsStateWithLifecycle()
+    val budgetUsed by vm.budgetUsedCents.collectAsStateWithLifecycle()
+    val pending by vm.pendingRecurring.collectAsStateWithLifecycle()
     // N20：不计入净资产的账户不参与统计口径（列表照常展示，只是表头汇总不含它们）
-    val statsExcluded by vm.statsExcludedAccountIds.collectAsState()
+    val statsExcluded by vm.statsExcludedAccountIds.collectAsStateWithLifecycle()
     // N38：账单标签（账单 id -> 标签名），列表副标题末尾展示
-    val tagMap by vm.txnTagMap.collectAsState()
+    val tagMap by vm.txnTagMap.collectAsStateWithLifecycle()
     // N39：空态里的「记一笔」按钮沿用「记一笔」音效
-    val soundOn by vm.keySound.collectAsState()
+    val soundOn by vm.keySound.collectAsStateWithLifecycle()
     // P1-3：异常账单提示（疑似重复扣款 / 金额偏高），忽略过的不会再出现
-    val anomalies by vm.anomalies.collectAsState()
+    val anomalies by vm.anomalies.collectAsStateWithLifecycle()
     val keyDing = rememberKeySound(soundOn)
 
     val catById = remember(categories) { categories.associateBy { it.id } }
@@ -155,7 +156,7 @@ fun HomeScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     "发现 ${anomalies.size} 条可能记错的账",
-                                    fontSize = 13.5.sp,
+                                    fontSize = TypeScale.body,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Ink
                                 )
@@ -166,32 +167,32 @@ fun HomeScreen(
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             f.title,
-                                            fontSize = 12.5.sp,
+                                            fontSize = TypeScale.sub,
                                             fontWeight = FontWeight.SemiBold,
                                             color = Ink,
                                             maxLines = 1
                                         )
                                         Spacer(Modifier.height(2.dp))
-                                        Text(f.detail, fontSize = 11.sp, color = Sub, maxLines = 2)
+                                        Text(f.detail, fontSize = TypeScale.caption, color = Sub, maxLines = 2)
                                     }
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         "查看",
-                                        fontSize = 12.sp,
+                                        fontSize = TypeScale.sub,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Primary,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(9.dp))
+                                            .clip(RoundedCornerShape(Radius.sm))
                                             .clickable { onOpenTxn(f.txnIds.first()) }
                                             .padding(horizontal = 9.dp, vertical = 6.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     Text(
                                         "忽略",
-                                        fontSize = 12.sp,
+                                        fontSize = TypeScale.sub,
                                         color = Sub,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(9.dp))
+                                            .clip(RoundedCornerShape(Radius.sm))
                                             .clickable { vm.ignoreAnomaly(f.key) }
                                             .padding(horizontal = 9.dp, vertical = 6.dp)
                                     )
@@ -211,13 +212,13 @@ fun HomeScreen(
                         .pointerInput(Unit) {
                             detectTapGestures(onLongPress = { showReceipt = true })
                         },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(Radius.pill),
                     color = Color.Transparent
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(Radius.pill))
                             .background(HeroGradient)
                     ) {
                         // 装饰圆
@@ -231,11 +232,11 @@ fun HomeScreen(
                         )
                         Column(Modifier.padding(18.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("本月结余", fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.9f))
+                                Text("本月结余", fontSize = TypeScale.sub, color = Color.White.copy(alpha = 0.9f))
                                 Spacer(Modifier.weight(1f))
                                 Text(
                                     "长按看小票",
-                                    fontSize = 10.5.sp,
+                                    fontSize = TypeScale.caption,
                                     color = Color.White.copy(alpha = 0.78f)
                                 )
                             }
@@ -243,7 +244,7 @@ fun HomeScreen(
                             AmountText(
                                 monthStats.first - monthStats.second,
                                 color = Color.White,
-                                fontSize = 34.sp
+                                fontSize = TypeScale.hero
                             )
                             Spacer(Modifier.height(14.dp))
                             Box(
@@ -255,22 +256,22 @@ fun HomeScreen(
                             Spacer(Modifier.height(11.dp))
                             Row {
                                 Column {
-                                    Text("本月收入", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.85f))
+                                    Text("本月收入", fontSize = TypeScale.caption, color = Color.White.copy(alpha = 0.85f))
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         "+" + Money.text(monthStats.first),
-                                        fontSize = 14.5.sp,
+                                        fontSize = TypeScale.body,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
                                     )
                                 }
                                 Spacer(Modifier.width(30.dp))
                                 Column {
-                                    Text("本月支出", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.85f))
+                                    Text("本月支出", fontSize = TypeScale.caption, color = Color.White.copy(alpha = 0.85f))
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         "-" + Money.text(monthStats.second),
-                                        fontSize = 14.5.sp,
+                                        fontSize = TypeScale.body,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
                                     )
@@ -279,11 +280,11 @@ fun HomeScreen(
                                 if (budget > 0) {
                                     Spacer(Modifier.width(30.dp))
                                     Column {
-                                        Text("预算", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.85f))
+                                        Text("预算", fontSize = TypeScale.caption, color = Color.White.copy(alpha = 0.85f))
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             Money.text(budget),
-                                            fontSize = 14.5.sp,
+                                            fontSize = TypeScale.body,
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White
                                         )
@@ -311,13 +312,13 @@ fun HomeScreen(
                         fg = WarnFg,
                         action = {
                             Surface(
-                                shape = RoundedCornerShape(9.dp),
+                                shape = RoundedCornerShape(Radius.sm),
                                 color = WarnIcon,
                                 modifier = Modifier.clickable { onOpenRecurring() }
                             ) {
                                 Text(
                                     "一键入账",
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.sub,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
@@ -337,7 +338,7 @@ fun HomeScreen(
                     hint = "点右下角 ＋ 记第一笔；也可以到「设置 → 数据」生成一份示例账本先看看",
                     action = {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(Radius.lg),
                             color = Primary,
                             modifier = Modifier.clickable {
                                 keyDing(KeySound.Scene.ENTER)
@@ -347,7 +348,7 @@ fun HomeScreen(
                             Text(
                                 "记一笔",
                                 color = Color.White,
-                                fontSize = 14.sp,
+                                fontSize = TypeScale.body,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
                             )
@@ -395,7 +396,7 @@ fun HomeScreen(
                         Modifier.clickable { onOpenMonthTxns() },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("更多明细（共 ${txns.size} 笔）", fontSize = 13.sp, color = Sub)
+                        Text("更多明细（共 ${txns.size} 笔）", fontSize = TypeScale.body, color = Sub)
                         Icon(
                             Icons.Rounded.KeyboardArrowRight,
                             null,
@@ -426,11 +427,11 @@ fun BudgetBar(used: Long, budget: Long) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Flag, null, tint = Sub2, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(6.dp))
-            Text("本月预算", fontSize = 12.5.sp, color = Sub2, fontWeight = FontWeight.SemiBold)
+            Text("本月预算", fontSize = TypeScale.sub, color = Sub2, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             Text(
                 if (over) "已超支" else "已用 " + (p * 100).toInt() + "%",
-                fontSize = 12.sp,
+                fontSize = TypeScale.sub,
                 color = if (over) Expense else Sub
             )
         }
@@ -439,24 +440,24 @@ fun BudgetBar(used: Long, budget: Long) {
             Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(Radius.xs))
                 .background(FieldBg)
         ) {
             Box(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(p)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(Radius.xs))
                     .background(if (over) Expense else Primary)
             )
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("已用 ¥" + Money.text(used), fontSize = 11.5.sp, color = Sub)
-            Text("预算 ¥" + Money.text(budget), fontSize = 11.5.sp, color = Sub)
+            Text("已用 ¥" + Money.text(used), fontSize = TypeScale.caption, color = Sub)
+            Text("预算 ¥" + Money.text(budget), fontSize = TypeScale.caption, color = Sub)
             Text(
                 (if (over) "超出 ¥" else "剩余 ¥") + Money.text(Math.abs(budget - used)),
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = if (over) Expense else Sub
             )
         }
@@ -478,7 +479,7 @@ internal fun DayHeader(date: LocalDate, list: List<Txn>, excludedAccountIds: Set
         Box(
             Modifier
                 .size(24.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(Radius.sm))
                 .background(PrimaryBg),
             contentAlignment = Alignment.Center
         ) {
@@ -487,14 +488,14 @@ internal fun DayHeader(date: LocalDate, list: List<Txn>, excludedAccountIds: Set
         Spacer(Modifier.width(7.dp))
         Text(
             DateFmt.dayHeader(DateFmt.toMillis(date)),
-            fontSize = 13.sp,
+            fontSize = TypeScale.body,
             fontWeight = FontWeight.Bold,
             color = Ink
         )
         Spacer(Modifier.weight(1f))
-        Text("收 " + Money.text(inc), fontSize = 12.sp, color = Income, fontWeight = FontWeight.SemiBold)
+        Text("收 " + Money.text(inc), fontSize = TypeScale.sub, color = Income, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(12.dp))
-        Text("支 " + Money.text(exp), fontSize = 12.sp, color = Expense, fontWeight = FontWeight.SemiBold)
+        Text("支 " + Money.text(exp), fontSize = TypeScale.sub, color = Expense, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -587,8 +588,8 @@ internal fun displayAmount(t: Txn): Long = when (t.type) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LedgerSwitchSheet(vm: AppViewModel, onDismiss: () -> Unit) {
-    val ledgers by vm.ledgers.collectAsState()
-    val currentId by vm.currentLedgerId.collectAsState()
+    val ledgers by vm.ledgers.collectAsStateWithLifecycle()
+    val currentId by vm.currentLedgerId.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -607,16 +608,16 @@ private fun LedgerSwitchSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp)
         ) {
-            Text("切换账本", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("切换账本", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(4.dp))
-            Text("各账本的账单、账户、分类与周期规则完全隔离", fontSize = 11.5.sp, color = Sub)
+            Text("各账本的账单、账户、分类与周期规则完全隔离", fontSize = TypeScale.caption, color = Sub)
             Spacer(Modifier.height(10.dp))
             ledgers.forEach { l ->
                 val on = l.id == currentId
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(Radius.md))
                         .background(if (on) PrimaryBg else Color.Transparent)
                         .clickable {
                             vm.switchLedger(l.id)
@@ -627,7 +628,7 @@ private fun LedgerSwitchSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 ) {
                     Text(
                         l.name,
-                        fontSize = 14.5.sp,
+                        fontSize = TypeScale.body,
                         color = if (on) Primary else Sub2,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
                     )

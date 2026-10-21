@@ -67,7 +67,7 @@ internal fun CategoryDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("取消", color = Sub) }
         },
-        title = { Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 OutlinedTextField(
@@ -79,7 +79,7 @@ internal fun CategoryDialog(
                 )
                 if (withIcon) {
                     Spacer(Modifier.height(14.dp))
-                    Text("图标（不选则自动分配）", fontSize = 12.sp, color = Sub)
+                    Text("图标（不选则自动分配）", fontSize = TypeScale.sub, color = Sub)
                     Spacer(Modifier.height(8.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -91,9 +91,9 @@ internal fun CategoryDialog(
                             Surface(
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .clip(RoundedCornerShape(11.dp))
+                                    .clip(RoundedCornerShape(Radius.md))
                                     .clickable { iconKey = if (on) "" else key },
-                                shape = RoundedCornerShape(11.dp),
+                                shape = RoundedCornerShape(Radius.md),
                                 color = if (on) PrimaryBg else FieldBg,
                                 border = if (on) BorderStroke(1.4.dp, Primary) else null
                             ) {
@@ -109,7 +109,7 @@ internal fun CategoryDialog(
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text("最后一个「—」表示不显示图标", fontSize = 10.5.sp, color = Sub)
+                    Text("最后一个「—」表示不显示图标", fontSize = TypeScale.caption, color = Sub)
                 }
             }
         }

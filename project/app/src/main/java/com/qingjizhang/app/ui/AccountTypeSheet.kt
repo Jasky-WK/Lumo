@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,8 +42,8 @@ internal fun AccountTypeManagerSheet(
     vm: AppViewModel,
     onDismiss: () -> Unit
 ) {
-    val types by vm.accountTypes.collectAsState()
-    val accounts by vm.accounts.collectAsState()
+    val types by vm.accountTypes.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
@@ -112,11 +113,11 @@ internal fun AccountTypeManagerSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp)
         ) {
-            Text("管理账户类型", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("管理账户类型", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(4.dp))
             Text(
                 "类型按账本独立，可新建 / 重命名 / 删除；改名或删除后，其下的账户会自动归到新类型，账单不受影响。上下箭头调整类型的显示顺序（账户页与排序页都会跟着变）。",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 lineHeight = 17.sp
             )
@@ -141,7 +142,7 @@ internal fun AccountTypeManagerSheet(
                     Column(Modifier.weight(1f)) {
                         Text(
                             t.name,
-                            fontSize = 14.sp,
+                            fontSize = TypeScale.body,
                             fontWeight = FontWeight.SemiBold,
                             color = Ink,
                             maxLines = 1
@@ -149,7 +150,7 @@ internal fun AccountTypeManagerSheet(
                         Spacer(Modifier.height(3.dp))
                         Text(
                             if (count == 0) "暂无账户（账户页不显示）" else "$count 个账户",
-                            fontSize = 11.sp,
+                            fontSize = TypeScale.caption,
                             color = Sub
                         )
                     }
@@ -183,7 +184,7 @@ internal fun AccountTypeManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { creating = true },
-                shape = RoundedCornerShape(13.dp),
+                shape = RoundedCornerShape(Radius.md),
                 color = PrimaryBg
             ) {
                 Row(
@@ -193,7 +194,7 @@ internal fun AccountTypeManagerSheet(
                 ) {
                     Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("新建类型", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Primary)
+                    Text("新建类型", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Primary)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -201,13 +202,13 @@ internal fun AccountTypeManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { close() },
-                shape = RoundedCornerShape(13.dp),
+                shape = RoundedCornerShape(Radius.md),
                 color = FieldBg
             ) {
                 Text(
                     "完成",
                     textAlign = TextAlign.Center,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.body,
                     fontWeight = FontWeight.Bold,
                     color = Sub2,
                     modifier = Modifier.padding(vertical = 12.dp)
@@ -232,12 +233,12 @@ private fun MigrateTypeDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("删除类型「${type.name}」？", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("删除类型「${type.name}」？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 Text(
                     "该类型下还有 $accountCount 个账户，请选择迁移到：",
-                    fontSize = 13.5.sp,
+                    fontSize = TypeScale.body,
                     color = Sub2,
                     lineHeight = 20.sp
                 )
@@ -247,9 +248,9 @@ private fun MigrateTypeDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .clip(RoundedCornerShape(Radius.md))
                             .clickable { onPick(t) },
-                        shape = RoundedCornerShape(11.dp),
+                        shape = RoundedCornerShape(Radius.md),
                         color = FieldBg
                     ) {
                         Row(
@@ -258,20 +259,20 @@ private fun MigrateTypeDialog(
                         ) {
                             Text(
                                 t.name,
-                                fontSize = 13.5.sp,
+                                fontSize = TypeScale.body,
                                 color = Ink,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
                             )
                             Spacer(Modifier.weight(1f))
-                            Text("已有 ${countOf(t.name)} 个账户", fontSize = 11.sp, color = Sub)
+                            Text("已有 ${countOf(t.name)} 个账户", fontSize = TypeScale.caption, color = Sub)
                         }
                     }
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "账户只是换个分组，余额与账单不受影响。",
-                    fontSize = 11.sp,
+                    fontSize = TypeScale.caption,
                     color = Sub,
                     lineHeight = 16.sp
                 )

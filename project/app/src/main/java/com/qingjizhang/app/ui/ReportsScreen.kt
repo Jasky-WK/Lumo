@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,11 +47,11 @@ import com.qingjizhang.app.vm.shiftPeriod
  */
 @Composable
 fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
-    val stats by vm.reportStats.collectAsState()
-    val kind by vm.periodKind.collectAsState()
-    val anchor by vm.anchor.collectAsState()
-    val rangeStart by vm.rangeStart.collectAsState()
-    val rangeEnd by vm.rangeEnd.collectAsState()
+    val stats by vm.reportStats.collectAsStateWithLifecycle()
+    val kind by vm.periodKind.collectAsStateWithLifecycle()
+    val anchor by vm.anchor.collectAsStateWithLifecycle()
+    val rangeStart by vm.rangeStart.collectAsStateWithLifecycle()
+    val rangeEnd by vm.rangeEnd.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var showReportCard by remember { mutableStateOf(false) }
@@ -102,16 +103,16 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 Row(
                     Modifier
                         .height(38.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(Radius.lg))
                         .background(CardWhite),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconAction(Icons.Rounded.ChevronLeft, { vm.shiftPeriod(-1) }, tint = Sub2, size = 18.dp)
-                    Text(periodLabel, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(periodLabel, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
                     IconAction(Icons.Rounded.ChevronRight, { vm.shiftPeriod(1) }, tint = Sub2, size = 18.dp)
                 }
                 Spacer(Modifier.weight(1f))
-                Text("共 ${stats.count} 笔", fontSize = 11.5.sp, color = Sub)
+                Text("共 ${stats.count} 笔", fontSize = TypeScale.caption, color = Sub)
             }
             Spacer(Modifier.height(10.dp))
             SegTabs(listOf("按日", "按月", "按年", "自定义"), if (kind == 3) 3 else kind) {
@@ -136,7 +137,7 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         stats.ledgerName + " · " + stats.title,
-                        fontSize = 11.sp,
+                        fontSize = TypeScale.caption,
                         color = Muted2
                     )
                 }
@@ -188,8 +189,8 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(stats.months.first().label, fontSize = 10.5.sp, color = Sub)
-                            Text(stats.months.last().label, fontSize = 10.5.sp, color = Sub)
+                            Text(stats.months.first().label, fontSize = TypeScale.caption, color = Sub)
+                            Text(stats.months.last().label, fontSize = TypeScale.caption, color = Sub)
                         }
                         LegendDots()
                     }
@@ -256,12 +257,12 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                                 val on = row.id == selected.id
                                 Text(
                                     row.name,
-                                    fontSize = 12.sp,
+                                    fontSize = TypeScale.sub,
                                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                                     color = if (on) OnPrimary else Ink,
                                     modifier = Modifier
                                         .padding(end = 8.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(Radius.md))
                                         .background(if (on) Primary else FieldBg)
                                         .clickable { trendCatId = row.id }
                                         .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -310,7 +311,7 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Text(
                 "报表只做筛选、表格与导出；看趋势与构成请回「总览」",
-                fontSize = 11.sp,
+                fontSize = TypeScale.caption,
                 color = Muted2,
                 modifier = Modifier.padding(start = 4.dp)
             )
@@ -329,9 +330,9 @@ private fun LedgerStat(
     modifier: Modifier
 ) {
     Column(modifier) {
-        Text(label, fontSize = 11.sp, color = Sub)
+        Text(label, fontSize = TypeScale.caption, color = Sub)
         Spacer(Modifier.height(2.dp))
-        Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Text(value, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
     }
 }
 
@@ -354,10 +355,10 @@ private fun CompareRow(
         else -> if (upIsGood) Expense else Income
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 13.sp, color = Ink, modifier = Modifier.weight(1f))
+        Text(label, fontSize = TypeScale.body, color = Ink, modifier = Modifier.weight(1f))
         Text(
             Money.withSymbol(current),
-            fontSize = 15.sp,
+            fontSize = TypeScale.title,
             fontWeight = FontWeight.Bold,
             color = color
         )
@@ -368,7 +369,7 @@ private fun CompareRow(
                 val sign = if (delta >= 0) "+" else "−"
                 "较上月 $sign${Math.abs(delta).toInt()}%"
             },
-            fontSize = 11.sp,
+            fontSize = TypeScale.caption,
             color = deltaColor,
             modifier = Modifier.width(92.dp),
             textAlign = TextAlign.End,
@@ -388,7 +389,7 @@ private fun LegendDots() {
         listOf("收入" to Income, "支出" to Expense).forEach { (name, color) ->
             Box(Modifier.size(6.dp).clip(CircleShape).background(color))
             Spacer(Modifier.width(4.dp))
-            Text(name, fontSize = 10.sp, color = Sub)
+            Text(name, fontSize = TypeScale.caption, color = Sub)
             Spacer(Modifier.width(10.dp))
         }
     }
@@ -410,16 +411,16 @@ private fun CatTable(
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("分类", fontSize = 10.5.sp, color = Muted2, modifier = Modifier.weight(1.6f))
-                Text("笔数", fontSize = 10.5.sp, color = Muted2, modifier = Modifier.weight(0.7f), textAlign = TextAlign.End)
-                Text("金额", fontSize = 10.5.sp, color = Muted2, modifier = Modifier.weight(1.1f), textAlign = TextAlign.End)
-                Text("占比", fontSize = 10.5.sp, color = Muted2, modifier = Modifier.weight(0.7f), textAlign = TextAlign.End)
+                Text("分类", fontSize = TypeScale.caption, color = Muted2, modifier = Modifier.weight(1.6f))
+                Text("笔数", fontSize = TypeScale.caption, color = Muted2, modifier = Modifier.weight(0.7f), textAlign = TextAlign.End)
+                Text("金额", fontSize = TypeScale.caption, color = Muted2, modifier = Modifier.weight(1.1f), textAlign = TextAlign.End)
+                Text("占比", fontSize = TypeScale.caption, color = Muted2, modifier = Modifier.weight(0.7f), textAlign = TextAlign.End)
             }
             RowDivider()
             if (rows.isEmpty()) {
                 Text(
                     "这段时间没有记录",
-                    fontSize = 12.5.sp,
+                    fontSize = TypeScale.sub,
                     color = Sub,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
                     textAlign = TextAlign.Center
@@ -434,17 +435,17 @@ private fun CatTable(
                             .padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(row.name, fontSize = 13.sp, color = Ink, maxLines = 1, modifier = Modifier.weight(1.6f))
+                        Text(row.name, fontSize = TypeScale.body, color = Ink, maxLines = 1, modifier = Modifier.weight(1.6f))
                         Text(
                             "${row.count}",
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.sub,
                             color = Sub,
                             modifier = Modifier.weight(0.7f),
                             textAlign = TextAlign.End
                         )
                         Text(
                             Money.text(row.cents),
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.body,
                             color = color,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1.1f),
@@ -452,7 +453,7 @@ private fun CatTable(
                         )
                         Text(
                             if (totalCents <= 0L) "—" else ((row.cents * 100.0 / totalCents).toInt()).toString() + "%",
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.sub,
                             color = Sub2,
                             modifier = Modifier.weight(0.7f),
                             textAlign = TextAlign.End
@@ -476,7 +477,7 @@ private fun ExportTile(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(Radius.lg))
             .background(CardWhite)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -484,9 +485,9 @@ private fun ExportTile(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = color, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(6.dp))
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(title, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
         }
         Spacer(Modifier.height(4.dp))
-        Text(subtitle, fontSize = 10.5.sp, color = Muted2)
+        Text(subtitle, fontSize = TypeScale.caption, color = Muted2)
     }
 }

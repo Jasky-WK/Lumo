@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -42,7 +43,7 @@ import com.qingjizhang.app.vm.toggleBudgetEnabled
  */
 @Composable
 internal fun CustomBudgetSection(vm: AppViewModel) {
-    val progress by vm.budgetProgress.collectAsState()
+    val progress by vm.budgetProgress.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Budget?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Budget?>(null) }
@@ -77,11 +78,11 @@ internal fun CustomBudgetSection(vm: AppViewModel) {
                     IconBadge(Icons.Rounded.Flag, Purple, size = 30.dp, iconSize = 17.dp, radius = 10.dp)
                     Spacer(Modifier.width(11.dp))
                     Column {
-                        Text("还没有自定义预算", fontSize = 13.5.sp, color = Ink)
+                        Text("还没有自定义预算", fontSize = TypeScale.body, color = Ink)
                         Spacer(Modifier.height(3.dp))
                         Text(
                             "可为「旅游基金」这类事项单独设时间段与金额上限",
-                            fontSize = 11.sp,
+                            fontSize = TypeScale.caption,
                             color = Sub
                         )
                     }
@@ -93,7 +94,7 @@ internal fun CustomBudgetSection(vm: AppViewModel) {
         Spacer(Modifier.height(4.dp))
         Text(
             "时间段默认当前自然月，可自由改起止日期；预算与「月度预算」并存，互不影响。",
-            fontSize = 11.sp,
+            fontSize = TypeScale.caption,
             color = Sub,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
@@ -114,7 +115,7 @@ internal fun CustomBudgetSection(vm: AppViewModel) {
         Spacer(Modifier.height(4.dp))
         Text(
             "与「月度预算」并存展示，互不冲突；删除预算只删定义，历史统计保留。",
-            fontSize = 11.sp,
+            fontSize = TypeScale.caption,
             color = Sub,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
@@ -124,7 +125,7 @@ internal fun CustomBudgetSection(vm: AppViewModel) {
 /** 总览页的自定义预算进度（N30）：没有自定义预算时什么都不显示，不占空间 */
 @Composable
 internal fun CustomBudgetOverview(vm: AppViewModel) {
-    val progress by vm.budgetProgress.collectAsState()
+    val progress by vm.budgetProgress.collectAsStateWithLifecycle()
     if (progress.isEmpty()) return
 
     SectionTitle("自定义预算", trailing = "在设置里管理 ›")
@@ -145,7 +146,7 @@ private fun AddBudgetRow(onClick: () -> Unit) {
     ) {
         Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
-        Text("新建自定义预算", fontSize = 13.5.sp, color = Primary, fontWeight = FontWeight.Bold)
+        Text("新建自定义预算", fontSize = TypeScale.body, color = Primary, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -188,7 +189,7 @@ internal fun BudgetCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         b.name,
-                        fontSize = 14.5.sp,
+                        fontSize = TypeScale.body,
                         fontWeight = FontWeight.SemiBold,
                         color = Ink,
                         maxLines = 1
@@ -206,7 +207,7 @@ internal fun BudgetCard(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     rangeText + (if (bindings.isEmpty()) "" else " · 限" + bindings.joinToString("、")),
-                    fontSize = 11.sp,
+                    fontSize = TypeScale.caption,
                     color = Sub,
                     maxLines = 1
                 )
@@ -225,11 +226,11 @@ internal fun BudgetCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "已用 ¥" + Money.text(p.usedCents) + " / 预算 ¥" + Money.text(b.amountCents),
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub2
             )
             Spacer(Modifier.weight(1f))
-            Text(pct(p.usedCents, b.amountCents), fontSize = 11.5.sp, color = Sub2)
+            Text(pct(p.usedCents, b.amountCents), fontSize = TypeScale.caption, color = Sub2)
         }
         Spacer(Modifier.height(5.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -238,7 +239,7 @@ internal fun BudgetCard(
                     p.overspent -> "已超支 ¥" + Money.text(p.overspentCents)
                     else -> "剩余 ¥" + Money.text(p.remainingCents)
                 },
-                fontSize = 12.5.sp,
+                fontSize = TypeScale.sub,
                 fontWeight = FontWeight.SemiBold,
                 color = if (p.overspent) Expense else Income
             )
@@ -246,11 +247,11 @@ internal fun BudgetCard(
             if (!compact && onToggle != null) {
                 Text(
                     if (b.enabled) "暂停" else "启用",
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.sub,
                     fontWeight = FontWeight.SemiBold,
                     color = if (b.enabled) Sub2 else Primary,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(Radius.md))
                         .clickable { onToggle() }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 )
@@ -266,7 +267,7 @@ private fun BudgetBarLine(ratio: Float, color: Color) {
         Modifier
             .fillMaxWidth()
             .height(8.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(Radius.xs))
             .background(Track)
     ) {
         val r = ratio.coerceIn(0f, 1f)
@@ -275,7 +276,7 @@ private fun BudgetBarLine(ratio: Float, color: Color) {
                 Modifier
                     .fillMaxWidth(r)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(Radius.xs))
                     .background(color)
             )
         }
@@ -284,10 +285,10 @@ private fun BudgetBarLine(ratio: Float, color: Color) {
 
 @Composable
 private fun BudgetTag(text: String) {
-    Surface(shape = RoundedCornerShape(6.dp), color = FieldBg) {
+    Surface(shape = RoundedCornerShape(Radius.sm), color = FieldBg) {
         Text(
             text,
-            fontSize = 10.sp,
+            fontSize = TypeScale.caption,
             color = Sub,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

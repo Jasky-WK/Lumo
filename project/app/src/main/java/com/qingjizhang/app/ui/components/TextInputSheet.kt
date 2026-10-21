@@ -1,5 +1,7 @@
 package com.qingjizhang.app.ui.components
 
+import com.qingjizhang.app.ui.theme.TypeScale
+import com.qingjizhang.app.ui.theme.Radius
 import android.graphics.Rect
 import android.view.ViewTreeObserver
 import android.view.WindowManager
@@ -224,7 +226,7 @@ private fun TextInputPanel(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(title, fontSize = TypeScale.large, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.weight(1f))
                 if (onOpenSettings != null) {
                     Box(
@@ -255,7 +257,7 @@ private fun TextInputPanel(
                     if (draft.isEmpty()) {
                         Text(
                             if (placeholder.isNotBlank()) placeholder else "。。",
-                            fontSize = 16.sp,
+                            fontSize = TypeScale.title,
                             color = Muted,
                             maxLines = if (singleLine) 1 else 2
                         )
@@ -264,7 +266,7 @@ private fun TextInputPanel(
                         value = draft,
                         onValueChange = onDraftChange,
                         singleLine = singleLine,
-                        textStyle = TextStyle(fontSize = 16.sp, color = Ink, lineHeight = 24.sp),
+                        textStyle = TextStyle(fontSize = TypeScale.title, color = Ink, lineHeight = 24.sp),
                         cursorBrush = SolidColor(Primary),
                         keyboardOptions = if (numberOnly) {
                             KeyboardOptions(keyboardType = KeyboardType.Number)
@@ -296,7 +298,7 @@ private fun TextInputPanel(
             // 联想候选：输入框下方列表，不遮挡光标；点一条直接填入（可继续编辑）
             if (candidates.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                Text("最近用过", fontSize = 11.5.sp, color = Muted)
+                Text("最近用过", fontSize = TypeScale.caption, color = Muted)
                 Spacer(Modifier.height(4.dp))
                 Column(
                     Modifier
@@ -309,7 +311,7 @@ private fun TextInputPanel(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(Radius.md))
                                 .clickable { onPickCandidate(c) }
                                 .padding(horizontal = 6.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -323,7 +325,7 @@ private fun TextInputPanel(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 c,
-                                fontSize = 14.sp,
+                                fontSize = TypeScale.body,
                                 color = Ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

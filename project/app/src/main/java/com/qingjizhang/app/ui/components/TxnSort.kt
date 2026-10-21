@@ -1,5 +1,7 @@
 package com.qingjizhang.app.ui.components
 
+import com.qingjizhang.app.ui.theme.TypeScale
+import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -93,7 +95,7 @@ fun TxnSortChip(
     Box(modifier) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(9.dp))
+                .clip(RoundedCornerShape(Radius.sm))
                 .background(FieldBg)
                 .clickable { open = true }
                 .padding(start = 7.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),
@@ -106,7 +108,7 @@ fun TxnSortChip(
                 modifier = Modifier.size(14.dp)
             )
             Spacer(Modifier.width(4.dp))
-            Text(current.short, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Primary)
+            Text(current.short, fontSize = TypeScale.caption, fontWeight = FontWeight.SemiBold, color = Primary)
             Spacer(Modifier.width(2.dp))
             Icon(
                 Icons.Rounded.ArrowDropDown,
@@ -122,7 +124,7 @@ fun TxnSortChip(
                     text = {
                         Text(
                             s.label,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.body,
                             color = if (on) Primary else Ink,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
                         )

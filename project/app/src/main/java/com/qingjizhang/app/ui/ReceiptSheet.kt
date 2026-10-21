@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,11 +61,11 @@ private val receiptFilters = listOf("显示全部", "只看支出", "只看收�
 fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val txns by vm.txns.collectAsState()
-    val categories by vm.categories.collectAsState()
-    val ledger by vm.currentLedger.collectAsState()
+    val txns by vm.txns.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val ledger by vm.currentLedger.collectAsStateWithLifecycle()
     // N20：小票是统计口径的汇总，不计入净资产的账户不参与
-    val statsExcluded by vm.statsExcludedAccountIds.collectAsState()
+    val statsExcluded by vm.statsExcludedAccountIds.collectAsStateWithLifecycle()
 
     var rangeIdx by remember { mutableIntStateOf(0) }
     var filterIdx by remember { mutableIntStateOf(0) }
@@ -122,7 +123,7 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState())
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(Radius.pill))
                 .background(CardWhite)
                 .padding(horizontal = 18.dp, vertical = 16.dp)
         ) {
@@ -140,7 +141,7 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             Text(
                 "Lumo",
-                fontSize = 24.sp,
+                fontSize = TypeScale.large,
                 fontWeight = FontWeight.Bold,
                 color = Ink,
                 modifier = Modifier.fillMaxWidth(),
@@ -149,7 +150,7 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text(
                 "小票",
-                fontSize = 15.sp,
+                fontSize = TypeScale.title,
                 color = Ink,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center
@@ -166,10 +167,10 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             Spacer(Modifier.height(12.dp))
 
             Row(Modifier.fillMaxWidth()) {
-                Text("分类", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Sub, modifier = Modifier.weight(1f))
+                Text("分类", fontSize = TypeScale.sub, fontWeight = FontWeight.Bold, color = Sub, modifier = Modifier.weight(1f))
                 Text(
                     "笔数",
-                    fontSize = 12.5.sp,
+                    fontSize = TypeScale.sub,
                     fontWeight = FontWeight.Bold,
                     color = Sub,
                     modifier = Modifier.width(56.dp),
@@ -177,7 +178,7 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 )
                 Text(
                     "金额",
-                    fontSize = 12.5.sp,
+                    fontSize = TypeScale.sub,
                     fontWeight = FontWeight.Bold,
                     color = Sub,
                     modifier = Modifier.width(96.dp),
@@ -189,7 +190,7 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             if (data.rows.isEmpty()) {
                 Text(
                     "暂无数据",
-                    fontSize = 12.5.sp,
+                    fontSize = TypeScale.sub,
                     color = Sub,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -199,17 +200,17 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             } else {
                 data.rows.take(16).forEach { r ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        Text(r.label, fontSize = 13.5.sp, color = Ink, modifier = Modifier.weight(1f))
+                        Text(r.label, fontSize = TypeScale.body, color = Ink, modifier = Modifier.weight(1f))
                         Text(
                             r.count.toString(),
-                            fontSize = 13.5.sp,
+                            fontSize = TypeScale.body,
                             color = Ink,
                             modifier = Modifier.width(56.dp),
                             textAlign = TextAlign.Center
                         )
                         Text(
                             "¥" + Money.text(r.cents),
-                            fontSize = 13.5.sp,
+                            fontSize = TypeScale.body,
                             color = Ink,
                             modifier = Modifier.width(96.dp),
                             textAlign = TextAlign.End
@@ -219,7 +220,7 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 if (data.rows.size > 16) {
                     Text(
                         "其他 ${data.rows.size - 16} 类",
-                        fontSize = 12.sp,
+                        fontSize = TypeScale.sub,
                         color = Sub,
                         modifier = Modifier.padding(top = 4.dp)
                     )
@@ -236,11 +237,11 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             ReceiptField("收入合计：", "¥" + Money.text(data.incomeCents))
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("结余：", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("结余：", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.weight(1f))
                 Text(
                     "¥" + Money.text(data.balanceCents),
-                    fontSize = 17.sp,
+                    fontSize = TypeScale.title,
                     fontWeight = FontWeight.Bold,
                     color = Ink
                 )
@@ -251,7 +252,7 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             Text(
                 "*" + data.no + "*",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Ink,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center
@@ -261,7 +262,7 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             Text(
                 "小票在本机生成，保存或分享出去可用来跟家人 / 同事核对账目。" +
                     receiptRanges[rangeIdx] + " · " + receiptFilters[filterIdx] + " · 共 ${data.txnCount} 笔",
-                fontSize = 11.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center
@@ -298,13 +299,13 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
 private fun Pill(text: String, clickable: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(Radius.pill))
             .background(FieldBg)
             .then(if (clickable) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 11.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text, fontSize = 11.5.sp, color = if (clickable) Ink else Sub2)
+        Text(text, fontSize = TypeScale.caption, color = if (clickable) Ink else Sub2)
         if (clickable) {
             Spacer(Modifier.width(3.dp))
             Icon(Icons.Rounded.ExpandMore, null, tint = Sub, modifier = Modifier.size(13.dp))
@@ -315,9 +316,9 @@ private fun Pill(text: String, clickable: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ReceiptField(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 13.5.sp, color = Ink)
+        Text(label, fontSize = TypeScale.body, color = Ink)
         Spacer(Modifier.weight(1f))
-        Text(value, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(value, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink)
     }
 }
 
@@ -370,7 +371,7 @@ private fun RowScope.ReceiptButton(text: String, icon: androidx.compose.ui.graph
     Row(
         modifier = Modifier
             .weight(1f)
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(if (enabled) PrimaryBg else FieldBg)
             .clickable(enabled = enabled) { onClick() }
             .padding(vertical = 11.dp),
@@ -381,7 +382,7 @@ private fun RowScope.ReceiptButton(text: String, icon: androidx.compose.ui.graph
         Spacer(Modifier.width(5.dp))
         Text(
             text,
-            fontSize = 12.5.sp,
+            fontSize = TypeScale.sub,
             fontWeight = FontWeight.SemiBold,
             color = if (enabled) Primary else Sub
         )

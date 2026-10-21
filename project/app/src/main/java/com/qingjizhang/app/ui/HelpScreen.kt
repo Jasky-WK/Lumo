@@ -75,11 +75,11 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                         IconBadge(Icons.Rounded.Book, Primary, size = 42.dp, iconSize = 21.dp)
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text("Lumo", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text("Lumo", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 "版本 v" + BuildConfig.VERSION_NAME + " · Light up your wealth",
-                                fontSize = 11.5.sp,
+                                fontSize = TypeScale.caption,
                                 color = Sub
                             )
                         }
@@ -171,22 +171,22 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         "v" + e.version,
-                                        fontSize = 14.sp,
+                                        fontSize = TypeScale.body,
                                         fontWeight = FontWeight.Bold,
                                         color = Ink
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         e.status,
-                                        fontSize = 10.5.sp,
+                                        fontSize = TypeScale.caption,
                                         color = if (e.status.startsWith("已打包")) Income else Sub,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(RoundedCornerShape(Radius.sm))
                                             .background(if (e.status.startsWith("已打包")) FieldBg else FieldBg)
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                     Spacer(Modifier.weight(1f))
-                                    Text("${e.items.size} 条", fontSize = 11.sp, color = Sub)
+                                    Text("${e.items.size} 条", fontSize = TypeScale.caption, color = Sub)
                                     Icon(
                                         if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                         contentDescription = if (expanded) "收起" else "展开",
@@ -202,12 +202,12 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                                             Modifier
                                                 .padding(top = 6.dp, end = 7.dp)
                                                 .size(4.dp)
-                                                .clip(RoundedCornerShape(2.dp))
+                                                .clip(RoundedCornerShape(Radius.xs))
                                                 .background(Primary)
                                         )
                                         Text(
                                             item,
-                                            fontSize = 12.5.sp,
+                                            fontSize = TypeScale.sub,
                                             color = Sub2,
                                             lineHeight = 19.sp,
                                             modifier = Modifier.weight(1f)
@@ -237,7 +237,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     qa.first,
-                                    fontSize = 13.5.sp,
+                                    fontSize = TypeScale.body,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Ink,
                                     modifier = Modifier.weight(1f)
@@ -251,7 +251,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                             }
                             if (open) {
                                 Spacer(Modifier.height(7.dp))
-                                Text(qa.second, fontSize = 12.5.sp, color = Sub2, lineHeight = 20.sp)
+                                Text(qa.second, fontSize = TypeScale.sub, color = Sub2, lineHeight = 20.sp)
                             }
                         }
                     }
@@ -331,7 +331,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Text(
                         "备份与日志都写在本机：优先写到手机「下载」目录，App 私有目录再留一份兜底；" +
                             "全程不联网、不上传。",
-                        fontSize = 11.sp,
+                        fontSize = TypeScale.caption,
                         color = Sub,
                         lineHeight = 17.sp,
                         modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp)
@@ -347,7 +347,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
 @Composable
 private fun SmallButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(11.dp),
+        shape = RoundedCornerShape(Radius.md),
         color = PrimaryBg,
         modifier = Modifier.clickable { onClick() }
     ) {
@@ -357,7 +357,7 @@ private fun SmallButton(text: String, icon: androidx.compose.ui.graphics.vector.
         ) {
             Icon(icon, null, tint = Primary, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(5.dp))
-            Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Primary)
+            Text(text, fontSize = TypeScale.sub, fontWeight = FontWeight.SemiBold, color = Primary)
         }
     }
 }
@@ -378,9 +378,9 @@ private fun InfoRow(
         IconBadge(icon, tint, size = 30.dp, iconSize = 16.dp, radius = 10.dp)
         Spacer(Modifier.width(11.dp))
         Column {
-            Text(title, fontSize = 13.5.sp, color = Ink)
+            Text(title, fontSize = TypeScale.body, color = Ink)
             Spacer(Modifier.height(3.dp))
-            Text(desc, fontSize = 11.5.sp, color = Sub, lineHeight = 17.sp)
+            Text(desc, fontSize = TypeScale.caption, color = Sub, lineHeight = 17.sp)
         }
     }
 }
@@ -428,14 +428,14 @@ private fun DirRow(
         IconBadge(icon, Primary, size = 30.dp, iconSize = 16.dp, radius = 10.dp)
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.5.sp, color = Ink)
+            Text(title, fontSize = TypeScale.body, color = Ink)
             Spacer(Modifier.height(3.dp))
-            Text(path, fontSize = 11.sp, color = Sub, lineHeight = 16.sp)
+            Text(path, fontSize = TypeScale.caption, color = Sub, lineHeight = 16.sp)
             Spacer(Modifier.height(3.dp))
             Text(
                 if (stat.count == 0) "App 私有目录暂无文件"
                 else "共 ${stat.count} 个文件 · 最新：${stat.latest}",
-                fontSize = 11.sp,
+                fontSize = TypeScale.caption,
                 color = Sub2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -459,7 +459,7 @@ private fun DirAction(
     ) {
         Icon(icon, null, tint = Primary, modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(9.dp))
-        Text(text, fontSize = 13.5.sp, color = Primary, fontWeight = FontWeight.SemiBold)
+        Text(text, fontSize = TypeScale.body, color = Primary, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -473,7 +473,7 @@ private fun DirAction(
 private fun ReminderHelpDialog(context: Context, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("收不到提醒？", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("收不到提醒？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 Modifier
@@ -482,7 +482,7 @@ private fun ReminderHelpDialog(context: Context, onDismiss: () -> Unit) {
             ) {
                 Text(
                     "Lumo 的提醒走系统本地闹钟（不联网、不上传）。下面任意一项没开，提醒都可能不响：",
-                    fontSize = 13.sp,
+                    fontSize = TypeScale.body,
                     color = Sub2,
                     lineHeight = 20.sp
                 )
@@ -493,13 +493,13 @@ private fun ReminderHelpDialog(context: Context, onDismiss: () -> Unit) {
                     "3. 自启动 / 后台白名单：MIUI、ColorOS、EMUI 等各有开关，在「应用信息 → 权限 / 自启动」里。",
                     "4. 打开一次 App 会自动重排提醒——被清掉之后，通常打开一次就恢复了。"
                 ).forEach { line ->
-                    Text(line, fontSize = 12.5.sp, color = Sub2, lineHeight = 19.sp)
+                    Text(line, fontSize = TypeScale.sub, color = Sub2, lineHeight = 19.sp)
                     Spacer(Modifier.height(6.dp))
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "按上面的顺序检查一遍，多数情况下就能恢复。",
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.sub,
                     color = Sub,
                     lineHeight = 18.sp
                 )

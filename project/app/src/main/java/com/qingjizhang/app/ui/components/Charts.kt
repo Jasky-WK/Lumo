@@ -1,5 +1,7 @@
 package com.qingjizhang.app.ui.components
 
+import com.qingjizhang.app.ui.theme.TypeScale
+import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -79,7 +81,7 @@ fun DonutChart(
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(centerLabel, fontSize = 10.5.sp, color = Sub, fontWeight = FontWeight.SemiBold)
+            Text(centerLabel, fontSize = TypeScale.caption, color = Sub, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(2.dp))
             val text = Money.text(totalCents)
             Text(
@@ -106,7 +108,7 @@ fun LegendList(
                     .fillMaxWidth()
                     .then(
                         if (onSliceClick != null) Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(Radius.sm))
                             .clickable { onSliceClick(s) }
                         else Modifier
                     )
@@ -117,16 +119,16 @@ fun LegendList(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     s.label,
-                    fontSize = 12.5.sp,
+                    fontSize = TypeScale.sub,
                     color = Ink,
                     maxLines = 1,
                     modifier = Modifier.weight(1f)
                 )
-                Text(Money.text(s.valueCents), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(Money.text(s.valueCents), fontSize = TypeScale.sub, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     pct(s.valueCents, totalCents),
-                    fontSize = 11.sp,
+                    fontSize = TypeScale.caption,
                     color = Sub,
                     modifier = Modifier.width(34.dp)
                 )
@@ -158,26 +160,26 @@ fun CompareBars(
                     .fillMaxWidth()
                     .then(
                         if (onRowClick != null) Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(Radius.sm))
                             .clickable { onRowClick(index) }
                         else Modifier
                     )
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(label, fontSize = 13.sp, color = com.qingjizhang.app.ui.theme.Sub2, modifier = Modifier.width(40.dp))
+                Text(label, fontSize = TypeScale.body, color = com.qingjizhang.app.ui.theme.Sub2, modifier = Modifier.width(40.dp))
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(9.dp)
-                        .clip(RoundedCornerShape(5.dp))
+                        .clip(RoundedCornerShape(Radius.xs))
                         .background(FieldBg)
                 ) {
                     Box(
                         Modifier
                             .fillMaxHeight()
                             .fillMaxWidth((Math.abs(value).toFloat() / max).coerceIn(0f, 1f))
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(RoundedCornerShape(Radius.xs))
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(color.copy(alpha = 0.75f), color)
@@ -188,7 +190,7 @@ fun CompareBars(
                 Spacer(Modifier.width(12.dp))
                 Text(
                     Money.text(Math.abs(value)),
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.body,
                     fontWeight = FontWeight.Bold,
                     color = color,
                     modifier = Modifier.width(84.dp)
@@ -274,7 +276,7 @@ fun XAxis(labels: List<String>, modifier: Modifier = Modifier) {
             .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        labels.forEach { Text(it, fontSize = 10.5.sp, color = Sub) }
+        labels.forEach { Text(it, fontSize = TypeScale.caption, color = Sub) }
     }
 }
 
@@ -301,7 +303,7 @@ fun CumulativeChart(
     val fieldBg = FieldBg
     if (cumExpense.size < 2) {
         Box(modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
-            Text("本月累计数据不足", fontSize = 12.sp, color = Sub)
+            Text("本月累计数据不足", fontSize = TypeScale.sub, color = Sub)
         }
         return
     }

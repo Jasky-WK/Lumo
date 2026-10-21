@@ -1,5 +1,6 @@
 package com.qingjizhang.app.data
 
+import com.qingjizhang.app.util.UserError
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
@@ -703,9 +704,9 @@ object BackupManager {
             val warnings = mutableListOf<String>()
             warnings += preWarnings
             runCatching { applyPrefs(context, root.optJSONObject("prefs")) }
-                .onFailure { warnings += "设置项写回失败：" + (it.message ?: "") }
+                .onFailure { warnings += UserError.text("设置项写回失败", it) }
             runCatching { fixCurrentLedger(context, raw) }
-                .onFailure { warnings += "当前账本修正失败：" + (it.message ?: "") }
+                .onFailure { warnings += UserError.text("当前账本修正失败", it) }
             if (skipped.isNotEmpty()) {
                 warnings += "备份里有当前版本不支持的表，已跳过：" + skipped.joinToString("、")
             }

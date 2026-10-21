@@ -265,11 +265,11 @@ fun AccountSortScreen(
         BackTopBar(title = "账户顺序", onBack = onBack) {
             Text(
                 "完成",
-                fontSize = 14.sp,
+                fontSize = TypeScale.body,
                 fontWeight = FontWeight.Bold,
                 color = Primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(Radius.lg))
                     .clickable { onBack() }
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             )
@@ -277,7 +277,7 @@ fun AccountSortScreen(
 
         Text(
             "拖动右侧 ≡ 调整同一类型内的顺序，松开即保存",
-            fontSize = 11.5.sp,
+            fontSize = TypeScale.caption,
             color = Sub,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
@@ -286,7 +286,7 @@ fun AccountSortScreen(
         if (entries.none { it is SortEntry.Row }) {
             Text(
                 "当前账本还没有账户",
-                fontSize = 12.5.sp,
+                fontSize = TypeScale.sub,
                 color = Sub,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -405,13 +405,13 @@ private fun GroupHeader(
     ) {
         Text(
             typeName,
-            fontSize = 11.5.sp,
+            fontSize = TypeScale.caption,
             fontWeight = FontWeight.Bold,
             color = Muted2,
             letterSpacing = 0.5.sp
         )
         Spacer(Modifier.width(6.dp))
-        Text("$count", fontSize = 11.sp, color = Muted2)
+        Text("$count", fontSize = TypeScale.caption, color = Muted2)
     }
 }
 
@@ -437,8 +437,8 @@ private fun AccountSortRow(
             Modifier
                 .fillMaxWidth()
                 .height(rowHeight)
-                .then(if (dragging) Modifier.shadow(10.dp, RoundedCornerShape(14.dp)) else Modifier)
-                .background(if (dragging) PrimaryBg else CardWhite, RoundedCornerShape(14.dp))
+                .then(if (dragging) Modifier.shadow(10.dp, RoundedCornerShape(Radius.lg)) else Modifier)
+                .background(if (dragging) PrimaryBg else CardWhite, RoundedCornerShape(Radius.lg))
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -458,7 +458,7 @@ private fun AccountSortRow(
             Column(Modifier.weight(1f)) {
                 Text(
                     account.name,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.body,
                     color = Ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -472,7 +472,7 @@ private fun AccountSortRow(
             // 余额：和账户页一致的口径（初始余额 + 流水净影响），用来辨认账户
             Text(
                 Money.text(balanceCents),
-                fontSize = 13.sp,
+                fontSize = TypeScale.body,
                 fontWeight = FontWeight.SemiBold,
                 color = if (balanceCents == 0L) Muted2 else Ink,
                 maxLines = 1
@@ -482,7 +482,7 @@ private fun AccountSortRow(
             Box(
                 Modifier
                     .size(width = 48.dp, height = 44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(Radius.md))
                     .background(if (dragging) Primary.copy(alpha = 0.14f) else Color.Transparent)
                     .pointerInput(account.id) {
                         detectDragGestures(

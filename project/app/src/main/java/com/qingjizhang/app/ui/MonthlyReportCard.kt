@@ -175,7 +175,7 @@ private fun ActionPill(
 ) {
     Row(
         Modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(Radius.lg))
             .background(CardWhite)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -183,7 +183,7 @@ private fun ActionPill(
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(5.dp))
-        Text(text, fontSize = 12.5.sp, color = color, fontWeight = FontWeight.SemiBold)
+        Text(text, fontSize = TypeScale.sub, color = color, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -208,7 +208,7 @@ private fun ReportCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(Radius.pill))
             .background(CardWhite)
             .padding(18.dp)
     ) {
@@ -216,27 +216,27 @@ private fun ReportCard(
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(Radius.pill))
                 .background(Brush.linearGradient(listOf(Primary, PrimaryLight)))
                 .padding(horizontal = 14.dp, vertical = 13.dp)
         ) {
             Column {
-                Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.height(3.dp))
                 Text(
                     "$ledgerName · Lumo月度小结",
-                    fontSize = 11.5.sp,
+                    fontSize = TypeScale.caption,
                     color = Color.White.copy(alpha = 0.85f)
                 )
             }
         }
 
         Spacer(Modifier.height(14.dp))
-        Text("本月结余", fontSize = 11.5.sp, color = Sub)
+        Text("本月结余", fontSize = TypeScale.caption, color = Sub)
         Spacer(Modifier.height(2.dp))
         Text(
             (if (net >= 0) "+" else "−") + Money.withSymbol(Math.abs(net)),
-            fontSize = 30.sp,
+            fontSize = TypeScale.hero,
             fontWeight = FontWeight.Bold,
             color = if (net >= 0) Primary else Expense
         )
@@ -261,39 +261,39 @@ private fun ReportCard(
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth()) {
                 if (expenseDelta != null) {
-                    Text("支出环比 $expenseDelta", fontSize = 11.5.sp, color = Sub, modifier = Modifier.weight(1f))
+                    Text("支出环比 $expenseDelta", fontSize = TypeScale.caption, color = Sub, modifier = Modifier.weight(1f))
                 }
                 if (incomeDelta != null) {
-                    Text("收入环比 $incomeDelta", fontSize = 11.5.sp, color = Sub)
+                    Text("收入环比 $incomeDelta", fontSize = TypeScale.caption, color = Sub)
                 }
             }
         }
 
         if (topCats.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
-            Text("花得最多的三件事", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("花得最多的三件事", fontSize = TypeScale.sub, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(8.dp))
             val max = topCats.first().second.coerceAtLeast(1L)
             topCats.forEach { (name, cents) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, fontSize = 12.5.sp, color = Ink, modifier = Modifier.width(64.dp), maxLines = 1)
+                    Text(name, fontSize = TypeScale.sub, color = Ink, modifier = Modifier.width(64.dp), maxLines = 1)
                     Box(
                         Modifier
                             .weight(1f)
                             .height(9.dp)
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(RoundedCornerShape(Radius.xs))
                             .background(Track)
                     ) {
                         Box(
                             Modifier
                                 .fillMaxWidth((cents.toFloat() / max).coerceIn(0.04f, 1f))
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(5.dp))
+                                .clip(RoundedCornerShape(Radius.xs))
                                 .background(Expense.copy(alpha = 0.85f))
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text(Money.text(cents), fontSize = 12.sp, color = Sub2)
+                    Text(Money.text(cents), fontSize = TypeScale.sub, color = Sub2)
                 }
             }
         }
@@ -317,7 +317,7 @@ private fun ReportCard(
             val percent = (budgetUsed * 100 / budgetCents).toInt()
             Text(
                 "预算执行 " + percent + "%（" + Money.withSymbol(budgetUsed) + " / " + Money.withSymbol(budgetCents) + "）",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = if (budgetUsed > budgetCents) Expense else Sub
             )
             Spacer(Modifier.height(6.dp))
@@ -325,14 +325,14 @@ private fun ReportCard(
                 Modifier
                     .fillMaxWidth()
                     .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(Radius.xs))
                     .background(Track)
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth((percent.toFloat() / 100f).coerceIn(0.02f, 1f))
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(Radius.xs))
                         .background(if (budgetUsed > budgetCents) Expense else Primary)
                 )
             }
@@ -341,7 +341,7 @@ private fun ReportCard(
         Spacer(Modifier.height(16.dp))
         Text(
             "Light up your wealth",
-            fontSize = 10.5.sp,
+            fontSize = TypeScale.caption,
             color = Muted2,
             modifier = Modifier.fillMaxWidth()
         )
@@ -357,11 +357,11 @@ private fun StatCell(
     hint: String? = null
 ) {
     Column(modifier) {
-        Text(label, fontSize = 11.sp, color = Sub)
+        Text(label, fontSize = TypeScale.caption, color = Sub)
         Spacer(Modifier.height(3.dp))
-        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Text(value, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
         if (!hint.isNullOrBlank()) {
-            Text(hint, fontSize = 10.5.sp, color = Muted2, maxLines = 1)
+            Text(hint, fontSize = TypeScale.caption, color = Muted2, maxLines = 1)
         }
     }
 }

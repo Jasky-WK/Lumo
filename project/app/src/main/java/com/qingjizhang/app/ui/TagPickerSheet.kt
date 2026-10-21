@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -46,7 +47,7 @@ internal fun TagPickerDialog(
     onConfirm: (List<Long>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val tags by vm.tags.collectAsState()
+    val tags by vm.tags.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val haptic = LocalKeyHaptic.current
     // 草稿态：确认前不写回记一笔面板，取消即丢弃
@@ -73,7 +74,7 @@ internal fun TagPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
-        title = { Text("选择标签", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("选择标签", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 Modifier
@@ -83,14 +84,14 @@ internal fun TagPickerDialog(
             ) {
                 Text(
                     "可多选；也可以在下面快捷新建。标签只保存在本机，不联网。",
-                    fontSize = 11.5.sp,
+                    fontSize = TypeScale.caption,
                     color = Sub,
                     lineHeight = 17.sp
                 )
                 Spacer(Modifier.height(10.dp))
 
                 if (tags.isEmpty()) {
-                    Text("还没有标签，点下面的「新建标签」添加", fontSize = 13.sp, color = Sub)
+                    Text("还没有标签，点下面的「新建标签」添加", fontSize = TypeScale.body, color = Sub)
                     Spacer(Modifier.height(10.dp))
                 } else {
                     tags.forEach { t ->
@@ -99,7 +100,7 @@ internal fun TagPickerDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 3.dp)
-                                .clip(RoundedCornerShape(11.dp))
+                                .clip(RoundedCornerShape(Radius.md))
                                 .background(if (on) PrimaryBg else FieldBg)
                                 .clickable {
                                     haptic()
@@ -117,7 +118,7 @@ internal fun TagPickerDialog(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 t.name,
-                                fontSize = 14.sp,
+                                fontSize = TypeScale.body,
                                 color = if (on) Primary else Ink,
                                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
@@ -139,9 +140,9 @@ internal fun TagPickerDialog(
                 Surface(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(Radius.md))
                         .clickable { haptic(); creating = true },
-                    shape = RoundedCornerShape(11.dp),
+                    shape = RoundedCornerShape(Radius.md),
                     color = FieldBgAlt
                 ) {
                     Row(
@@ -150,7 +151,7 @@ internal fun TagPickerDialog(
                     ) {
                         Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("新建标签", fontSize = 13.5.sp, color = Primary, fontWeight = FontWeight.SemiBold)
+                        Text("新建标签", fontSize = TypeScale.body, color = Primary, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

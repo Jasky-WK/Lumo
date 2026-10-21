@@ -1,5 +1,7 @@
 package com.qingjizhang.app.ui
 
+import com.qingjizhang.app.util.UserError
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,13 +62,13 @@ fun BackupScreen(
     vm: AppViewModel,
     onBack: () -> Unit
 ) {
-    val backups by vm.backups.collectAsState()
-    val lastBackup by vm.lastBackupText.collectAsState()
-    val busy by vm.busy.collectAsState()
-    val autoOn by vm.autoBackupOn.collectAsState()
+    val backups by vm.backups.collectAsStateWithLifecycle()
+    val lastBackup by vm.lastBackupText.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val autoOn by vm.autoBackupOn.collectAsStateWithLifecycle()
     // v2.9.1：恢复影响对比需要「当前设备有多少数据」，按当前账本实时读取
-    val currentTxns by vm.txns.collectAsState()
-    val currentLedgers by vm.ledgers.collectAsState()
+    val currentTxns by vm.txns.collectAsStateWithLifecycle()
+    val currentLedgers by vm.ledgers.collectAsStateWithLifecycle()
     val currentTxnCount = currentTxns.size
     val currentLedgerCount = currentLedgers.size
     val context = LocalContext.current
@@ -107,7 +109,7 @@ fun BackupScreen(
                         preview = p
                         pendingFile = tmp
                     }
-                    .onFailure { vm.toast("备份文件读取失败：" + (it.message ?: "格式不正确")) }
+                    .onFailure { vm.toast(UserError.text("备份文件读取失败", it)) }
             }
             localBusy = false
         }
@@ -125,7 +127,7 @@ fun BackupScreen(
                         preview = p
                         pendingFile = f
                     }
-                    .onFailure { vm.toast("备份文件读取失败：" + (it.message ?: "格式不正确")) }
+                    .onFailure { vm.toast(UserError.text("备份文件读取失败", it)) }
                 localBusy = false
             }
         }
@@ -140,7 +142,7 @@ fun BackupScreen(
                     preview = p
                     pendingFile = file
                 }
-                .onFailure { vm.toast("备份文件读取失败：" + (it.message ?: "格式不正确")) }
+                .onFailure { vm.toast(UserError.text("备份文件读取失败", it)) }
             localBusy = false
         }
     }
@@ -153,7 +155,7 @@ fun BackupScreen(
                     fulls = loadFulls()
                     vm.toast("完整备份已导出：" + f.name)
                 }
-                .onFailure { vm.toast("导出失败：" + (it.message ?: "")) }
+                .onFailure { vm.toast(UserError.text("导出失败", it)) }
             localBusy = false
         }
     }
@@ -257,7 +259,7 @@ fun BackupScreen(
             onBack = onBack,
             actions = {
                 if (busy || localBusy) {
-                    Text("处理中…", fontSize = 12.sp, color = Sub, modifier = Modifier.padding(end = 10.dp))
+                    Text("处理中…", fontSize = TypeScale.sub, color = Sub, modifier = Modifier.padding(end = 10.dp))
                 }
             }
         )
@@ -292,14 +294,14 @@ fun BackupScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clickable(enabled = !busy && !localBusy) { exportFull() },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.lg),
                     color = Primary
                 ) {
                     Text(
                         if (localBusy) "处理中…" else "导出完整备份",
                         modifier = Modifier.padding(vertical = 13.dp),
                         textAlign = TextAlign.Center,
-                        fontSize = 14.sp,
+                        fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
@@ -309,14 +311,14 @@ fun BackupScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clickable(enabled = !busy && !localBusy) { picker.launch(arrayOf("*/*")) },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(Radius.lg),
                     color = CardWhite
                 ) {
                     Text(
                         "导入完整备份",
                         modifier = Modifier.padding(vertical = 13.dp),
                         textAlign = TextAlign.Center,
-                        fontSize = 14.sp,
+                        fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
                         color = Primary
                     )
@@ -348,7 +350,7 @@ fun BackupScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         f.name,
-                                        fontSize = 12.5.sp,
+                                        fontSize = TypeScale.sub,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Ink,
                                         maxLines = 1,
@@ -357,7 +359,7 @@ fun BackupScreen(
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         "${f.timeText} · ${f.sizeText}",
-                                        fontSize = 11.sp,
+                                        fontSize = TypeScale.caption,
                                         color = Sub,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -365,13 +367,13 @@ fun BackupScreen(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(Radius.sm),
                                     color = PrimaryBg,
                                     modifier = Modifier.clickable(enabled = !busy && !localBusy) { openPreview(f.file) }
                                 ) {
                                     Text(
                                         "导入",
-                                        fontSize = 11.5.sp,
+                                        fontSize = TypeScale.caption,
                                         fontWeight = FontWeight.Bold,
                                         color = Primary,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -393,7 +395,7 @@ fun BackupScreen(
             Text(
                 "导入是「覆盖式」的：确认后会先给当前数据留档到「下载/Lumo日志」，再整体写入；" +
                     "写入与校验都在一个事务里完成，中途任何一步失败都会整体回滚，不会留下半份数据。",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 lineHeight = 17.sp,
                 modifier = Modifier.padding(horizontal = 4.dp)
@@ -413,11 +415,11 @@ fun BackupScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("每月自动备份", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                            Text("每月自动备份", fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink)
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 "存到 Documents/Lumo/自动备份 · 保留 3 份，多了会提醒你删",
-                                fontSize = 11.sp,
+                                fontSize = TypeScale.caption,
                                 color = Sub,
                                 lineHeight = 16.sp
                             )
@@ -433,18 +435,18 @@ fun BackupScreen(
                     ) {
                         Text(
                             if (autos.isEmpty()) "还没有自动备份" else "上次：" + autos.first().timeText,
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.sub,
                             color = Sub,
                             modifier = Modifier.weight(1f)
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(Radius.sm),
                             color = PrimaryBg,
                             modifier = Modifier.clickable(enabled = !localBusy) { vm.autoBackupNow() }
                         ) {
                             Text(
                                 "立即备份",
-                                fontSize = 11.5.sp,
+                                fontSize = TypeScale.caption,
                                 fontWeight = FontWeight.Bold,
                                 color = Primary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -477,7 +479,7 @@ fun BackupScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         e.name,
-                                        fontSize = 12.5.sp,
+                                        fontSize = TypeScale.sub,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Ink,
                                         maxLines = 1,
@@ -486,7 +488,7 @@ fun BackupScreen(
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         "${e.timeText} · ${e.sizeText}",
-                                        fontSize = 11.sp,
+                                        fontSize = TypeScale.caption,
                                         color = Sub,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -494,13 +496,13 @@ fun BackupScreen(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(Radius.sm),
                                     color = PrimaryBg,
                                     modifier = Modifier.clickable(enabled = !localBusy) { openAutoPreview(e) }
                                 ) {
                                     Text(
                                         "恢复",
-                                        fontSize = 11.5.sp,
+                                        fontSize = TypeScale.caption,
                                         fontWeight = FontWeight.Bold,
                                         color = Primary,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -518,7 +520,7 @@ fun BackupScreen(
             Text(
                 "自动备份与上面的手动备份是同一份格式，恢复时同样先预览、再校验、失败整体回滚。" +
                     "最旧的自动备份不会自动删除——App 只会提醒，删不删由你决定。",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 lineHeight = 17.sp,
                 modifier = Modifier.padding(horizontal = 4.dp)
@@ -550,14 +552,14 @@ fun BackupScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = !busy && !localBusy) { vm.backupNow() },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 color = CardWhite
             ) {
                 Text(
                     if (busy) "处理中…" else "立即快照（仅数据库文件）",
                     modifier = Modifier.padding(vertical = 13.dp),
                     textAlign = TextAlign.Center,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.body,
                     fontWeight = FontWeight.Bold,
                     color = Primary
                 )
@@ -586,7 +588,7 @@ fun BackupScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         b.name,
-                                        fontSize = 12.5.sp,
+                                        fontSize = TypeScale.sub,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Ink,
                                         maxLines = 1,
@@ -595,7 +597,7 @@ fun BackupScreen(
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         "${b.timeText} · ${b.sizeText}",
-                                        fontSize = 11.sp,
+                                        fontSize = TypeScale.caption,
                                         color = Sub,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -603,13 +605,13 @@ fun BackupScreen(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(Radius.sm),
                                     color = PrimaryBg,
                                     modifier = Modifier.clickable(enabled = !busy) { restoreTarget = b }
                                 ) {
                                     Text(
                                         "恢复",
-                                        fontSize = 11.5.sp,
+                                        fontSize = TypeScale.caption,
                                         fontWeight = FontWeight.Bold,
                                         color = Primary,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -631,7 +633,7 @@ fun BackupScreen(
             Text(
                 "说明：账单 CSV 属于数据交换格式（在「导入导出 CSV」页），它不会保留账户配置与借贷明细，" +
                     "导入后可能出现「未知账户」，因此不能当备份用。需要「换机完全复原」请用上面的完整备份。",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 lineHeight = 17.sp,
                 modifier = Modifier.padding(horizontal = 4.dp)
@@ -653,7 +655,7 @@ private fun FullBackupPreviewDialog(
     val risk = BackupManager.riskLevel(impact)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("导入这份完整备份？", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("导入这份完整备份？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 Modifier
@@ -725,21 +727,21 @@ private fun RestoreImpactBlock(
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(Radius.md),
         color = bg
     ) {
         Column(Modifier.padding(12.dp)) {
-            Text(headline, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = fg)
+            Text(headline, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = fg)
             Spacer(Modifier.height(5.dp))
             Text(
                 "备份 ${impact.backupTxns} 笔 · 本机当前 ${impact.currentTxns} 笔",
-                fontSize = 12.sp, color = fg
+                fontSize = TypeScale.sub, color = fg
             )
             if (impact.backupLedgers != impact.currentLedgers) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "账本：备份 ${impact.backupLedgers} 个 · 本机 ${impact.currentLedgers} 个",
-                    fontSize = 12.sp, color = fg
+                    fontSize = TypeScale.sub, color = fg
                 )
             }
             if (risk >= 1) {
@@ -747,7 +749,7 @@ private fun RestoreImpactBlock(
                 Text(
                     if (risk >= 2) "恢复后这些账单将无法找回，请确认这是你要的备份"
                     else "恢复后比现在少一部分账单，确认没有记错备份",
-                    fontSize = 11.5.sp, color = fg, lineHeight = 17.sp
+                    fontSize = TypeScale.caption, color = fg, lineHeight = 17.sp
                 )
             }
         }
@@ -766,7 +768,7 @@ private fun FullImportResultDialog(
         title = {
             Text(
                 if (result.success) "导入完成" else "导入失败",
-                fontSize = 16.sp,
+                fontSize = TypeScale.title,
                 fontWeight = FontWeight.Bold,
                 color = if (result.success) Income else Expense
             )
@@ -806,21 +808,21 @@ private fun FullImportResultDialog(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "数据已经写好了。如果界面上的账本不是刚导入的那一份，点「重启应用」就能完全刷新。",
-                        fontSize = 12.5.sp,
+                        fontSize = TypeScale.sub,
                         color = Sub2,
                         lineHeight = 18.sp
                     )
                 } else {
                     Text(
                         result.error ?: "未知错误",
-                        fontSize = 13.sp,
+                        fontSize = TypeScale.body,
                         color = Expense,
                         lineHeight = 20.sp
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "当前数据没有被修改（写入与校验在同一个事务里，失败已整体回滚）。",
-                        fontSize = 12.5.sp,
+                        fontSize = TypeScale.sub,
                         color = Sub2,
                         lineHeight = 18.sp
                     )
@@ -851,8 +853,8 @@ private fun FullImportResultDialog(
 @Composable
 private fun PreviewLine(label: String, value: String) {
     Row(Modifier.padding(vertical = 2.dp)) {
-        Text("$label：", fontSize = 12.sp, color = Sub, modifier = Modifier.width(66.dp))
-        Text(value, fontSize = 12.sp, color = Sub2, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+        Text("$label：", fontSize = TypeScale.sub, color = Sub, modifier = Modifier.width(66.dp))
+        Text(value, fontSize = TypeScale.sub, color = Sub2, lineHeight = 17.sp, modifier = Modifier.weight(1f))
     }
 }
 
@@ -866,7 +868,7 @@ private fun WarningLine(text: String) {
             modifier = Modifier.size(15.dp)
         )
         Spacer(Modifier.width(6.dp))
-        Text(text, fontSize = 12.sp, color = WarnFg, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+        Text(text, fontSize = TypeScale.sub, color = WarnFg, lineHeight = 17.sp, modifier = Modifier.weight(1f))
     }
 }
 

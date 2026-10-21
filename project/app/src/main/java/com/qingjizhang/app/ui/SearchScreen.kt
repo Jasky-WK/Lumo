@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -47,11 +48,11 @@ fun SearchScreen(
     /** N54：搜索命中标签后跳到「该标签的账单列表」 */
     onOpenTxnList: () -> Unit = {}
 ) {
-    val query by vm.searchQuery.collectAsState()
+    val query by vm.searchQuery.collectAsStateWithLifecycle()
     // N60：搜索结果改 SQL 下推（输入变化时按维度收窄，命中原因再在结果集上算）
-    val searchResults by vm.searchResults.collectAsState()
-    val accounts by vm.accounts.collectAsState()
-    val categories by vm.categories.collectAsState()
+    val searchResults by vm.searchResults.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
 
     var input by remember { mutableStateOf(query) }
     val focus = remember { FocusRequester() }
@@ -66,9 +67,9 @@ fun SearchScreen(
     val catById = remember(categories) { categories.associateBy { it.id } }
     val accById = remember(accounts) { accounts.associateBy { it.id } }
     // N38：标签名（txnId -> 标签），搜索结果副标题里展示
-    val tagMap by vm.txnTagMap.collectAsState()
+    val tagMap by vm.txnTagMap.collectAsStateWithLifecycle()
     // N54：标签搜索——命中的标签单独列出来，点进去看该标签下的全部账单
-    val tags by vm.tags.collectAsState()
+    val tags by vm.tags.collectAsStateWithLifecycle()
     val tagHits = remember(input, tags) {
         if (input.isBlank()) emptyList()
         else tags.filter { it.name.contains(input.trim(), ignoreCase = true) }
@@ -107,7 +108,7 @@ fun SearchScreen(
             // 搜索框
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.lg),
                 color = CardWhite,
                 shadowElevation = 2.dp
             ) {
@@ -128,7 +129,7 @@ fun SearchScreen(
                             .focusRequester(focus),
                         singleLine = true,
                         placeholder = {
-                            Text("金额 / 备注 / 分类 / 账户 / 类型", fontSize = 14.sp, color = Muted)
+                            Text("金额 / 备注 / 分类 / 账户 / 类型", fontSize = TypeScale.body, color = Muted)
                         },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         colors = TextFieldDefaults.colors(
@@ -140,7 +141,7 @@ fun SearchScreen(
                             unfocusedTextColor = Ink,
                             cursorColor = Primary
                         ),
-                        textStyle = TextStyle(fontSize = 14.5.sp)
+                        textStyle = TextStyle(fontSize = TypeScale.body)
                     )
                     if (input.isNotEmpty()) {
                         IconAction(Icons.Rounded.Close, {
@@ -164,7 +165,7 @@ fun SearchScreen(
 
             // N54：命中的标签
             if (tagHits.isNotEmpty()) {
-                Text("标签", fontSize = 12.sp, color = Sub)
+                Text("标签", fontSize = TypeScale.sub, color = Sub)
                 Spacer(Modifier.height(6.dp))
                 CardBox {
                     Column {
@@ -182,11 +183,11 @@ fun SearchScreen(
                                 IconBadge(Icons.Rounded.Label, Teal, size = 32.dp, iconSize = 17.dp)
                                 Spacer(Modifier.width(11.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(t.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
+                                    Text(t.name, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
                                     Spacer(Modifier.height(3.dp))
-                                    Text("${vm.tagUsage(t)} 笔账单", fontSize = 11.sp, color = Sub)
+                                    Text("${vm.tagUsage(t)} 笔账单", fontSize = TypeScale.caption, color = Sub)
                                 }
-                                Text("查看 ›", fontSize = 12.sp, color = Primary)
+                                Text("查看 ›", fontSize = TypeScale.sub, color = Primary)
                             }
                             if (i != tagHits.lastIndex) RowDivider()
                         }
@@ -203,9 +204,9 @@ fun SearchScreen(
                     ) {
                         Icon(Icons.Rounded.Search, null, tint = Chevron, modifier = Modifier.size(44.dp))
                         Spacer(Modifier.height(12.dp))
-                        Text("输入金额、备注、分类、账户或类型", fontSize = 13.sp, color = Sub2)
+                        Text("输入金额、备注、分类、账户或类型", fontSize = TypeScale.body, color = Sub2)
                         Spacer(Modifier.height(6.dp))
-                        Text("例如：88 / 晚餐 / 牙膏 / 支出 / 支付宝", fontSize = 12.sp, color = Sub)
+                        Text("例如：88 / 晚餐 / 牙膏 / 支出 / 支付宝", fontSize = TypeScale.sub, color = Sub)
                     }
                 }
             } else if (hits.isEmpty() && tagHits.isEmpty()) {
@@ -216,9 +217,9 @@ fun SearchScreen(
                     ) {
                         Icon(Icons.Rounded.SearchOff, null, tint = Chevron, modifier = Modifier.size(44.dp))
                         Spacer(Modifier.height(12.dp))
-                        Text("没有找到符合条件的账单", fontSize = 13.sp, color = Sub2)
+                        Text("没有找到符合条件的账单", fontSize = TypeScale.body, color = Sub2)
                         Spacer(Modifier.height(6.dp))
-                        Text("换个关键词试试", fontSize = 12.sp, color = Sub)
+                        Text("换个关键词试试", fontSize = TypeScale.sub, color = Sub)
                     }
                 }
             } else {
@@ -228,14 +229,14 @@ fun SearchScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("找到 ", fontSize = 12.sp, color = Sub)
-                        Text("${hits.size}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Ink)
-                        Text(" 笔", fontSize = 12.sp, color = Sub)
+                        Text("找到 ", fontSize = TypeScale.sub, color = Sub)
+                        Text("${hits.size}", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(" 笔", fontSize = TypeScale.sub, color = Sub)
                         Spacer(Modifier.weight(1f))
-                        Text("净额 ", fontSize = 12.sp, color = Sub)
+                        Text("净额 ", fontSize = TypeScale.sub, color = Sub)
                         AmountText(
                             net,
-                            fontSize = 13.5.sp,
+                            fontSize = TypeScale.body,
                             color = if (net < 0) Expense else Primary
                         )
                     }
@@ -302,13 +303,13 @@ private fun FlowRowChips(items: List<String>, onPick: (String) -> Unit) {
     ) {
         items.forEach { k ->
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(Radius.md),
                 color = FieldBg,
                 modifier = Modifier.clickable { onPick(k) }
             ) {
                 Text(
                     k,
-                    fontSize = 12.sp,
+                    fontSize = TypeScale.sub,
                     color = Sub2,
                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                 )
