@@ -85,10 +85,11 @@ private val ThinSpec = GlassSpec(
 )
 
 private val RegularSpec = GlassSpec(
-    // v2.11.3：0.55 → 0.68。原来太透，下方深色内容（净资产卡、账单文字）会透成一片灰黑
-    tintLight = Color.White.copy(alpha = 0.68f),
-    tintDark = Color(0xFF161C24).copy(alpha = 0.70f),
-    borderLight = Color.White.copy(alpha = 0.90f),
+    // v2.11.4：0.68 → 0.90。底栏不再做背景模糊，靠高不透明度保证任何页面下都干净
+    tintLight = Color.White.copy(alpha = 0.90f),
+    tintDark = Color(0xFF161C24).copy(alpha = 0.92f),
+    // 浅色：底色已经 0.90 白，再用白边等于没边；改成极淡灰边，边界清晰但不显"阴影"
+    borderLight = Color.Black.copy(alpha = 0.06f),
     borderDark = Color.White.copy(alpha = 0.14f),
     innerLight = Color.White.copy(alpha = 0.22f),
     innerDark = Color.White.copy(alpha = 0.08f),

@@ -33,7 +33,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -306,8 +309,8 @@ fun AppRoot(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    // 底栏的模糊取样源（haze）：内容会从胶囊底下穿过
-                    .hazeSource(hazeState)
+                    // v2.11.4：底栏不再采样背景，这里也就不需要取样源了
+                    // （保留注释方便以后想恢复真模糊时找回）
             ) {
                 NavHost(
                     navController = nav,
@@ -680,6 +683,8 @@ private fun BottomBar(
         label = "iconSize"
     )
     val pill = GlassShapes.Pill
+    val dark = IsDarkTheme
+    val pillColor = if (dark) Primary.copy(alpha = 0.22f) else PrimaryBg
 
     Box(
         modifier = modifier
@@ -691,9 +696,11 @@ private fun BottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(barHeight)
-                // 液态玻璃：Regular 档（全 App 唯一做真实背景模糊的地方）
-                // 不落影：双层阴影会在胶囊外沿形成一圈灰边（v2.11.1 修复「胶囊外框有阴影」）
-                .liquidGlass(GlassLevel.Regular, pill, hazeState, showShadow = false)
+                // v2.11.4：底栏**不再做实时背景模糊**。
+                // 真模糊（haze 采样）在切换页面时会留下缓存色块（用户截图里那块超出底栏的灰），
+                // 而且下方深色内容透上来会发黑。改成高不透明度的「仿制玻璃」：
+                // 高光 + 厚度边 + 环境色都在，只是不透光——换来的是任何页面上都稳定一致。
+                .liquidGlass(GlassLevel.Regular, pill, hazeState = null, showShadow = false)
                 .padding(horizontal = 6.dp)
         ) {
             val slot = maxWidth / items.size
@@ -703,19 +710,24 @@ private fun BottomBar(
                 animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
                 label = "pillOffset"
             )
-            val pillHeight = maxHeight - 12.dp
+            // 胶囊比底栏矮 12dp（上下各 6dp），保证完全落在胶囊内部
+    val pillHeight = maxHeight - 12.dp
 
-            // 选中胶囊：滑动过去，而不是直接换背景
+            // 选中胶囊：滑动过去，而不是直接换背景。
+            // v2.11.4：改成 drawBehind 自绘圆角矩形——原来 background + clip 的组合
+            // 在这台机器上会画出一块「超出底栏、边缘发灰」的矩形，看着像两个底栏中间夹了条竖线。
             Box(
                 Modifier
                     .offset(x = pillOffset)
                     .width(slot)
                     .height(pillHeight)
                     .align(Alignment.CenterStart)
-                    .clip(pill)
-                    // v2.11.2：用不透明的浅品牌底，而不是 Primary 半透明——
-                    // 半透明绿叠在「会透出下方内容」的玻璃上，深浅不均，看着像一圈阴影
-                    .background(PrimaryBg)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = pillColor,
+                            cornerRadius = CornerRadius(size.height / 2f)
+                        )
+                    }
             )
 
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -730,7 +742,11 @@ private fun BottomBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clickable { onSelect(route) },
+                            // 不要涟漪：玻璃底上半透明的波纹会糊成一块灰，看着像多出来一层
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onSelect(route) },
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
