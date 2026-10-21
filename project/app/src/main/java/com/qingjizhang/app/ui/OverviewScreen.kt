@@ -134,6 +134,7 @@ fun OverviewScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
+                .chromeCollapseOnScroll()
                 // P1：底栏改成悬浮胶囊后不再占位，页面自己留出底部空间，
                 // 内容滚动时仍会从胶囊底下穿过（毛玻璃取样）
                 .padding(bottom = 96.dp)

@@ -6,6 +6,33 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.11.0 · 2026-10-21
+
+> 版本号：versionCode 56 / versionName 2.11.0（数据库仍 v17）
+> 界面版：液态玻璃材质重做（批次 A：控件层）。
+
+### 1. 三档材质（GlassLevel）
+- `ui/theme/LiquidGlass.kt`：Thin（大浮层）/ Regular（导航层）/ Thick（小控件）
+- 每档五层合成：远近视差阴影 + 环境色 tint + 顶部高光 + 底部反射 + 上下厚度边
+- 统一入口 `Modifier.liquidGlass(level, shape, hazeState, accent)`
+
+### 2. 底栏
+- 滚动收缩 56 → 50dp、左右内边距 14 → 20dp、图标 21 → 19dp，spring(0.85)
+- 选中胶囊滑动（`animateDpAsState`），不再是跳变；图标选中放大 1.06
+
+### 3. 顶栏
+- 滚动后浮现 Regular 玻璃（矩形、无阴影），高度 44 → 40dp
+- 不采样背景，全 App 只有底栏一个 hazeEffect
+
+### 4. FAB 与一句话小圆
+- 改 Thick 档：品牌色 0.88 / 卡片色 0.94，内高光 + 双层边缘
+
+### 5. 无障碍
+- 「减弱视觉效果」→ 全部退化为实心 `glass.background + border`，无高光无阴影
+- 滚动状态在切页时复位，避免非主页面顶着玻璃顶栏
+
+---
+
 ## v2.10.0 · 2026-10-21
 
 > 版本号：versionCode 55 / versionName 2.10.0（数据库仍 v17）

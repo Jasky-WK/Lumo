@@ -83,6 +83,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
 import com.qingjizhang.app.ui.theme.CardWhite
 import com.qingjizhang.app.ui.theme.GlassShapes
+import com.qingjizhang.app.ui.theme.GlassLevel
+import com.qingjizhang.app.ui.theme.LocalChromeCollapsed
+import com.qingjizhang.app.ui.theme.liquidGlass
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import com.qingjizhang.app.ui.theme.glass
 import com.qingjizhang.app.ui.theme.glassSurface
 import com.qingjizhang.app.ui.theme.Chevron
@@ -340,11 +346,31 @@ fun TopBar(
     val titleClick = rememberUpdatedState(onTitleClick)
     val titleLongPress = rememberUpdatedState(onTitleLongPress)
 
+    // v2.11.0：内容往下滚之后，顶栏浮出一层玻璃（视觉仿制，不采样背景——
+    // 全 App 只有底栏做真实模糊，避免每屏两个 hazeEffect 拖帧）
+    val collapsed by LocalChromeCollapsed.current
+    val barHeight by animateDpAsState(
+        targetValue = if (collapsed) 40.dp else 44.dp,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "topBarHeight"
+    )
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (collapsed) {
+                    Modifier.liquidGlass(
+                        level = GlassLevel.Regular,
+                        shape = RectangleShape,
+                        showShadow = false
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 6.dp, vertical = 6.dp)
-            .height(44.dp),
+            .height(barHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onMenu != null) {

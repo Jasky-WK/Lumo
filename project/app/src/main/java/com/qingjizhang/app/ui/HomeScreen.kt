@@ -141,7 +141,8 @@ fun HomeScreen(
     )
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        // v2.11.0：滚动驱动底栏收缩与顶栏玻璃浮现
+        modifier = Modifier.fillMaxSize().chromeCollapseOnScroll(),
         contentPadding = PaddingValues(bottom = if (multi.active) 200.dp else 140.dp)
     ) {
         // v2.10.0：本次启动补记了周期账单——给一次「撤销」机会（重启后就落定）

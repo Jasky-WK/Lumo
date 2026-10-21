@@ -29,6 +29,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -141,7 +147,12 @@ fun AppRoot(
         return
     }
 
-    CompositionLocalProvider(LocalReduceEffects provides reduceEffects) {
+    // v2.11.0：滚动状态由底栏（收缩）与顶栏（玻璃浮现）共用
+    val chromeCollapsed = remember { mutableStateOf(false) }
+    CompositionLocalProvider(
+        LocalReduceEffects provides reduceEffects,
+        LocalChromeCollapsed provides chromeCollapsed
+    ) {
 
     LaunchedEffect(Unit) {
         vm.snack.collect { snackbarHostState.showSnackbar(it) }
@@ -149,6 +160,9 @@ fun AppRoot(
 
     // 打开 App 时顺手清理回收站里超过 30 天的记录
     LaunchedEffect(Unit) { vm.purgeExpiredTrash() }
+
+    // v2.11.0：换页面就复位滚动状态（否则从首页滚下去进设置，设置页顶栏也是玻璃）
+    LaunchedEffect(backStackEntry) { chromeCollapsed.value = false }
 
     // 首帧之后才启动后台监听（构造期启动会读到还没赋值的 StateFlow）
     LaunchedEffect(Unit) { vm.startBackgroundObservers() }
@@ -234,10 +248,13 @@ fun AppRoot(
                         if (advQuickEntry) {
                             Box(
                                 Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(CardWhite)
-                                    .border(1.dp, Primary.copy(alpha = 0.45f), CircleShape)
+                                    .size(30.dp)
+                                    // v2.11.0：与加号同一档材质（白色 Thick），两者叠在一起像一坨液体
+                                    .liquidGlass(
+                                        level = GlassLevel.Thick,
+                                        shape = CircleShape,
+                                        accent = CardWhite.copy(alpha = 0.94f)
+                                    )
                                     .clickable { showQuickEntry = true },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -259,16 +276,20 @@ fun AppRoot(
                                 keyDing(KeySound.Scene.ENTER)
                                 addSheet = AddSheetRequest(initialType = lastType)
                             },
-                            containerColor = Primary.copy(alpha = 0.94f),
+                            // v2.11.0：Thick 档玻璃——品牌色几乎实心，靠内高光与双层边缘表达厚度
+                            containerColor = Color.Transparent,
                             contentColor = Color.White,
                             shape = CircleShape,
-                            // P1 液态玻璃：FAB 加一圈高光边（「减弱视觉效果」时自动去掉）
-                            modifier = Modifier.then(
-                                if (glass.decorated) {
-                                    Modifier.border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
-                                } else {
-                                    Modifier
-                                }
+                            elevation = FloatingActionButtonDefaults.elevation(
+                                defaultElevation = 0.dp,
+                                pressedElevation = 0.dp,
+                                focusedElevation = 0.dp,
+                                hoveredElevation = 0.dp
+                            ),
+                            modifier = Modifier.liquidGlass(
+                                level = GlassLevel.Thick,
+                                shape = CircleShape,
+                                accent = Primary.copy(alpha = 0.88f)
                             )
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "记一笔", modifier = Modifier.size(26.dp))
@@ -631,88 +652,94 @@ private fun BottomBar(
         Triple(Routes.ACCOUNTS, "账户", Icons.Rounded.AccountBalanceWallet),
         Triple(Routes.OVERVIEW, "总览", Icons.Rounded.PieChart)
     )
-    val style = glass
-    val dark = IsDarkTheme
-
-    // haze 玻璃配方：底色很淡，靠皮肤透出背后内容；低版本用 fallbackTint 兜底（不透明也不突兀）
-    val hazeStyle = HazeStyle(
-        backgroundColor = if (dark) Color(0xFF161C24).copy(alpha = 0.58f)
-        else Color.White.copy(alpha = 0.55f),
-        tints = listOf(
-            HazeTint(if (dark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.25f))
-        ),
-        blurRadius = 22.dp,
-        noiseFactor = 0.04f,
-        fallbackTint = HazeTint(
-            if (dark) Color(0xFF1A2028).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.97f)
-        )
+    // v2.11.0：滚动时收缩（56 → 50dp、内边距收紧），回到顶部再展开
+    val collapsed by LocalChromeCollapsed.current
+    val barHeight by animateDpAsState(
+        targetValue = if (collapsed) 50.dp else 56.dp,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "barHeight"
     )
+    val barInset by animateDpAsState(
+        targetValue = if (collapsed) 20.dp else 14.dp,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "barInset"
+    )
+    val iconSize by animateDpAsState(
+        targetValue = if (collapsed) 19.dp else 21.dp,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "iconSize"
+    )
+    val pill = GlassShapes.Pill
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
+            .padding(start = barInset, end = barInset, bottom = 10.dp)
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
-                .clip(GlassShapes.Pill)
-                .then(
-                    if (style.decorated) {
-                        // 真实毛玻璃（haze 内部对 API < 31 自动降级为 fallbackTint）
-                        Modifier
-                            .shadow(10.dp, GlassShapes.Pill, clip = false)
-                            .hazeEffect(state = hazeState, style = hazeStyle)
-                            .border(1.dp, style.border, GlassShapes.Pill)
-                    } else {
-                        // 减弱视觉效果：直接不透明卡片
-                        Modifier
-                            .shadow(6.dp, GlassShapes.Pill, clip = false)
-                            .background(CardWhite)
-                    }
-                )
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .height(barHeight)
+                // 液态玻璃：Regular 档（全 App 唯一做真实背景模糊的地方）
+                .liquidGlass(GlassLevel.Regular, pill, hazeState)
+                .padding(horizontal = 6.dp)
         ) {
-            items.forEach { (route, label, icon) ->
-                val on = route == current
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .padding(vertical = 7.dp)
-                        .clip(GlassShapes.Pill)
-                        .then(
-                            if (on) {
-                                Modifier.background(
-                                    if (style.decorated) Primary.copy(alpha = 0.14f) else PrimaryBg
-                                )
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .clickable { onSelect(route) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+            val slot = maxWidth / items.size
+            val index = items.indexOfFirst { it.first == current }.coerceAtLeast(0)
+            val pillOffset by animateDpAsState(
+                targetValue = slot * index,
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+                label = "pillOffset"
+            )
+            val pillHeight = maxHeight - 12.dp
+
+            // 选中胶囊：滑动过去，而不是直接换背景
+            Box(
+                Modifier
+                    .offset(x = pillOffset)
+                    .width(slot)
+                    .height(pillHeight)
+                    .align(Alignment.CenterStart)
+                    .clip(pill)
+                    .background(Primary.copy(alpha = 0.14f))
+            )
+
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                items.forEach { (route, label, icon) ->
+                    val on = route == current
+                    val scale by animateFloatAsState(
+                        targetValue = if (on) 1.06f else 1f,
+                        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                        label = "iconScale"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { onSelect(route) },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            icon,
-                            contentDescription = label,
-                            tint = if (on) Primary else Muted2,
-                            modifier = Modifier.size(21.dp)
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            label,
-                            fontSize = TypeScale.caption,
-                            color = if (on) Primary else Muted2,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = label,
+                                tint = if (on) Primary else Muted2,
+                                modifier = Modifier
+                                    .size(iconSize)
+                                    .graphicsLayer { scaleX = scale; scaleY = scale }
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                label,
+                                fontSize = TypeScale.caption,
+                                color = if (on) Primary else Muted2,
+                                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
                     }
                 }
             }
