@@ -1,6 +1,7 @@
 package com.qingjizhang.app.vm
 
 import android.net.Uri
+import androidx.room.withTransaction
 import com.qingjizhang.app.data.*
 import com.qingjizhang.app.ui.autoIconKeyFor
 import com.qingjizhang.app.ui.theme.ThemeColor
@@ -194,7 +195,12 @@ internal suspend fun AppViewModel.reloadAfterRestore() {
         val first = db.ledgerDao().all().firstOrNull()
         _currentLedgerId.value = first?.id ?: 0L
         // P2-2：旧备份里没有 account_ledgers 行，恢复后按 CSV 重建一次，账户立刻可见
-        AccountLedgerSync.sync(db.openHelper.writableDatabase)
+        // v2.9.1v2：事务内重建，避免恢复后账户页短暂/永久空白
+        withContext(Dispatchers.IO) {
+            db.withTransaction {
+                AccountLedgerSync.sync(db.openHelper.writableDatabase)
+            }
+        }
         refreshBackups()
     }
 

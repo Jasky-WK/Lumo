@@ -74,21 +74,21 @@ class Repository(private val db: AppDatabase) {
 
     suspend fun txnById(id: Long) = db.txnDao().byId(id)
 
-    suspend fun addAccount(account: Account): Long {
+    suspend fun addAccount(account: Account): Long = db.withTransaction {
         val id = db.accountDao().insert(account)
-        syncAccountLedgers()
-        return id
+        AccountLedgerSync.sync(db.openHelper.writableDatabase)
+        id
     }
 
-    suspend fun updateAccount(account: Account) {
+    suspend fun updateAccount(account: Account) = db.withTransaction {
         db.accountDao().update(account)
-        syncAccountLedgers()
+        AccountLedgerSync.sync(db.openHelper.writableDatabase)
     }
 
     /** 批量更新账户（账户排序用） */
-    suspend fun updateAccounts(accounts: List<Account>) {
+    suspend fun updateAccounts(accounts: List<Account>) = db.withTransaction {
         db.accountDao().updateAll(accounts)
-        syncAccountLedgers()
+        AccountLedgerSync.sync(db.openHelper.writableDatabase)
     }
 
     /**

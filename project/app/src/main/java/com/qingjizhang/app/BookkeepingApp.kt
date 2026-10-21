@@ -1,6 +1,7 @@
 package com.qingjizhang.app
 
 import android.app.Application
+import androidx.room.withTransaction
 import com.qingjizhang.app.data.AccountLedgerSync
 import com.qingjizhang.app.data.AppDatabase
 import com.qingjizhang.app.data.DbGuard
@@ -41,7 +42,10 @@ class BookkeepingApp : Application() {
                 BootLog.log(this@BookkeepingApp, "数据库自检：" + check.summary)
                 // P2-2：把 account.ledgerIdsCsv 幂等同步进 account_ledgers 关系表
                 // （老库升级 / 从旧备份恢复后，关系表都能在这里补齐）
-                AccountLedgerSync.sync(db.openHelper.writableDatabase)
+                // v2.9.1v2：放在事务里，避免账户页在「删完还没插」的空窗期查到空列表
+                db.withTransaction {
+                    AccountLedgerSync.sync(db.openHelper.writableDatabase)
+                }
                 Seed.initIfEmpty(db)
                 BootLog.log(this@BookkeepingApp, "预设数据已确保")
                 RecurringEngine.catchUp(db)

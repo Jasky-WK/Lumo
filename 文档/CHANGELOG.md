@@ -6,6 +6,22 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.9.1v2 · 2026-10-21
+
+> 版本号：versionCode 53 / versionName 2.9.1v2（数据库仍 v17）
+> 修复：修改账户类型后账户页丢失所有账户（重启才恢复）。
+
+### 1. 修复账户页丢失所有账户
+- 现象：在账户编辑页把账户类型改掉并保存后，账户页变成「当前账本还没有账户」，净资产归零；重启 App 恢复
+- 根因：账户与账本的关联表（`account_ledgers`）由 `AccountLedgerSync.sync` 按「先 DELETE、再 INSERT」重建，但四条语句各自自动提交、**没有事务**。账户页的 Flow 若在删完、插完之间重查，会拿到空列表；后续 INSERT 的失效通知被合并时，界面就一直是空的
+- 修复：同步整体放进一个事务（已在外层事务中则直接参与，不嵌套）；`addAccount` / `updateAccount` / `updateAccounts` 与关联表重建用 `withTransaction` 包在一起
+- 顺带加固：启动同步、备份恢复后的重建也在事务内完成
+
+### 2. 测试
+- 新增 `AccountLedgerSyncTest` 3 个用例：反复同步幂等且不丢账户、改类型期间账户 Flow 不出现空列表、跨账本共享账户保存后两个账本都还在
+
+---
+
 ## v2.9.1v1 · 2026-10-21
 
 > 版本号：versionCode 52 / versionName 2.9.1v1（数据库仍 v17）
