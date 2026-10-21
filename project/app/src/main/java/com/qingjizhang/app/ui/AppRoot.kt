@@ -253,7 +253,8 @@ fun AppRoot(
                                     .liquidGlass(
                                         level = GlassLevel.Thick,
                                         shape = CircleShape,
-                                        accent = CardWhite.copy(alpha = 0.94f)
+                                        accent = CardWhite.copy(alpha = 0.94f),
+                                        round = true
                                     )
                                     .clickable { showQuickEntry = true },
                                 contentAlignment = Alignment.Center
@@ -289,7 +290,10 @@ fun AppRoot(
                             modifier = Modifier.liquidGlass(
                                 level = GlassLevel.Thick,
                                 shape = CircleShape,
-                                accent = Primary.copy(alpha = 0.88f)
+                                accent = Primary.copy(alpha = 0.88f),
+                                round = true,
+                                // 按下时高光跟到手指，像真的在摸一块玻璃
+                                interactive = true
                             )
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "记一笔", modifier = Modifier.size(26.dp))
@@ -682,7 +686,8 @@ private fun BottomBar(
                 .fillMaxWidth()
                 .height(barHeight)
                 // 液态玻璃：Regular 档（全 App 唯一做真实背景模糊的地方）
-                .liquidGlass(GlassLevel.Regular, pill, hazeState)
+                // 不落影：双层阴影会在胶囊外沿形成一圈灰边（v2.11.1 修复「胶囊外框有阴影」）
+                .liquidGlass(GlassLevel.Regular, pill, hazeState, showShadow = false)
                 .padding(horizontal = 6.dp)
         ) {
             val slot = maxWidth / items.size
@@ -727,7 +732,9 @@ private fun BottomBar(
                             Icon(
                                 icon,
                                 contentDescription = label,
-                                tint = if (on) Primary else Muted2,
+                                // v2.11.1 对比度：未选中用 Sub2 而不是 Muted2
+                                // （Muted2 在浅色玻璃上只有约 2.2:1，低于图标 3:1 的底线）
+                                tint = if (on) Primary else Sub2,
                                 modifier = Modifier
                                     .size(iconSize)
                                     .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -736,7 +743,7 @@ private fun BottomBar(
                             Text(
                                 label,
                                 fontSize = TypeScale.caption,
-                                color = if (on) Primary else Muted2,
+                                color = if (on) Primary else Sub2,
                                 fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
                             )
                         }

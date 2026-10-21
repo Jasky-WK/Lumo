@@ -153,3 +153,39 @@ fun Modifier.liquidGlass(
 1. **打磨范围**：只做控件层（底栏+顶栏+FAB+搜索框，推荐）/ 再加浮层（对话框+面板）/ 全站含内容卡（不推荐，违背规范）。
 2. **顶栏是否上真模糊**：上（一致，多一次采样）/ 只做视觉仿制（省性能，推荐）。
 3. **底栏收缩是否要**：要（最接近 iOS 的观感）/ 不要（保持常驻 56dp，更稳）。
+
+---
+
+## 十、实施记录
+
+### v2.11.0（批次 A：控件层）
+
+| 项 | 结果 |
+|---|---|
+| 三档材质 | `ui/theme/LiquidGlass.kt`：`GlassLevel{Thin, Regular, Thick}` + `Modifier.liquidGlass(level, shape, hazeState, accent, showShadow)` |
+| 底栏 | 滚动收缩 56 → 50dp、内边距 14 → 20dp、图标 21 → 19dp（spring 0.85）；选中胶囊滑动 + 图标放大 1.06 |
+| 顶栏 | 滚动 8dp 后浮现 `Regular` 玻璃（`RectangleShape`，无阴影），高度 44 → 40dp |
+| FAB / 小圆 | `Thick` 档，品牌色 0.88 / 卡片色 0.94 |
+| 滚动状态 | `LocalChromeCollapsed` + `Modifier.chromeCollapseOnScroll()`（nestedScroll 旁听），切页复位 |
+| 无障碍 | 「减弱视觉效果」→ 全实心，无高光无阴影 |
+
+### v2.11.1（三个反馈修复 + 批次 B/C）
+
+**修复**
+- 底栏胶囊外框灰影：双层落影（10 + 28dp）在胶囊外沿叠出灰边 → 底栏 `showShadow = false`
+- 账户/总览不收缩：`chromeCollapseOnScroll()` 必须在 `.verticalScroll()` **外层**（nestedScroll 只向上传递）；首页因为把 modifier 交给了 LazyColumn 外层才正常
+- 加号下方小白圈：矩形材质的「直线厚度边 + 底部反光」落在圆形上会露出半圈白，外加 95% 白描边 → 新增 `round` 模式（径向高光 + 细边缘环），描边降到 42%
+
+**批次 B**
+- 搜索框 → `Regular`（不采样）
+- `ConfirmDialog` / `DeleteDialog` / 记一笔「备注设置」→ `Thin` + `containerColor = Transparent` + `tonalElevation = 0.dp`
+- 记一笔主面板保持不透明（大面积输入区透出账单会乱，这是 v2.5.1 的结论，本次沿用）
+
+**批次 C**
+- 加号镜面高光跟随手指：`PointerEventPass.Initial` 旁听，不消费事件
+- 底栏未选中项 `Muted2 → Sub2`：浅色玻璃上的对比度 2.2:1 → 约 6:1
+
+**仍未覆盖**
+- 低端机滚动帧率（需真机 `gfxinfo`）
+- 3 主题 × 深浅的逐页目视对比度抽查
+- iOS 那样的「玻璃合并（morph）」：Compose 需要共享 haze 采样 + 路径插值，成本远高于收益，暂无计划

@@ -133,8 +133,10 @@ fun OverviewScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(scrollState)
+                // ⚠️ 顺序不能反：nestedScroll 必须包在 verticalScroll **外层**，
+                // 反了就成了 scrollable 的子节点，永远收不到滚动（v2.11.1 修复账户/总览不收缩）
                 .chromeCollapseOnScroll()
+                .verticalScroll(scrollState)
                 // P1：底栏改成悬浮胶囊后不再占位，页面自己留出底部空间，
                 // 内容滚动时仍会从胶囊底下穿过（毛玻璃取样）
                 .padding(bottom = 96.dp)

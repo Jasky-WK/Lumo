@@ -6,6 +6,31 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.11.1 · 2026-10-21
+
+> 版本号：versionCode 57 / versionName 2.11.1（数据库仍 v17）
+> 修三个反馈问题 + 液态玻璃批次 B/C。
+
+### 修复
+1. **底栏胶囊外框有灰影**：`liquidGlass` 的双层落影（10dp + 28dp）在胶囊外沿形成灰边 → 底栏改为 `showShadow = false`，层次交给模糊与边缘光。
+2. **账户/总览页滚动不收缩**：`.chromeCollapseOnScroll()` 挂在 `.verticalScroll()` 之后，成了 scrollable 的子节点，收不到滚动 → 两页都调到外层（首页的 LazyColumn 本来就是把 modifier 交给外层，所以只有它正常）。
+3. **加号下方若有若无的小白圈**：圆形控件沿用了矩形材质的「直线厚度边 + 底部反光」，外加 Thick 档 95% 白描边 → 新增 `round` 模式：径向高光（光源左上）+ 细边缘环，不画直线与底部雾；Thick 描边降到 42%。
+
+### 批次 B（浮层材质统一）
+- 搜索框 → `Regular`（不采样，全 App 仍只有底栏一个 hazeEffect）
+- `ConfirmDialog` / `DeleteDialog` / `ConfirmSheet` 等三个 AlertDialog + 记一笔「备注设置」弹窗 → `Thin`，并设 `containerColor = Transparent` + `tonalElevation = 0.dp`
+- 记一笔主面板**保持不透明**：大面积输入区透出背后账单会非常乱（v2.5.1 的结论），只在边缘保留厚度感
+
+### 批次 C（细节与无障碍）
+- 加号按下时镜面高光跟随手指（`PointerEventPass.Initial` 旁听，不消费事件，不影响点击）
+- 底栏未选中图标/文字：`Muted2` → `Sub2`（浅色玻璃上 2.2:1 → 约 6:1，过 3:1 图标底线）
+
+### 仍待真机
+- 低端机滚动帧率（`gfxinfo`）；本条无法在代码层验证
+- 三个主题 × 深浅的逐页目视对比度抽查
+
+---
+
 ## v2.11.0 · 2026-10-21
 
 > 版本号：versionCode 56 / versionName 2.11.0（数据库仍 v17）

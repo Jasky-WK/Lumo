@@ -3,15 +3,22 @@ package com.qingjizhang.app.ui.theme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
@@ -95,8 +102,9 @@ private val ThickSpec = GlassSpec(
     // Thick 一般由调用方传品牌色（accent），这里的白底是「白色控件」兜底
     tintLight = Color.White.copy(alpha = 0.88f),
     tintDark = Color.White.copy(alpha = 0.10f),
-    borderLight = Color.White.copy(alpha = 0.95f),
-    borderDark = Color.White.copy(alpha = 0.22f),
+    // 圆形控件上一圈 95% 白会变成「若有若无的小白圈」（v2.11.1 修复），压到 0.42
+    borderLight = Color.White.copy(alpha = 0.42f),
+    borderDark = Color.White.copy(alpha = 0.18f),
     innerLight = Color.White.copy(alpha = 0.45f),
     innerDark = Color.White.copy(alpha = 0.12f),
     highlight = 0.28f,
@@ -127,7 +135,14 @@ fun Modifier.liquidGlass(
     shape: Shape = GlassShapes.Dialog,
     hazeState: HazeState? = null,
     accent: Color? = null,
-    showShadow: Boolean = true
+    showShadow: Boolean = true,
+    /** 圆形控件（FAB / 小圆）：改用径向高光 + 边缘环，不画直线厚度边与底部反射 */
+    round: Boolean = false,
+    /**
+     * 镜面高光跟随手指（只有圆形小控件开）。
+     * 只旁听指针事件（PointerEventPass.Initial、不消费），不会影响点击。
+     */
+    interactive: Boolean = false
 ): Modifier {
     val c = LocalAppColors.current
     val dark = c.isDark
@@ -141,6 +156,7 @@ fun Modifier.liquidGlass(
             .border(1.dp, c.line, shape)
     }
 
+    var touch by remember { mutableStateOf<Offset?>(null) }
     val tint = accent ?: if (dark) spec.tintDark else spec.tintLight
     val borderColor = if (dark) spec.borderDark else spec.borderLight
     val innerColor = if (dark) spec.innerDark else spec.innerLight
@@ -179,6 +195,28 @@ fun Modifier.liquidGlass(
 
     m = m.drawWithContent {
         val w = 1.dp.toPx()
+        if (round) {
+            // 圆形：光源从左上打过来，边缘一圈细亮环模拟折射，不加任何直线与底部雾
+            val minSide = size.minDimension
+            // 默认光源在左上（0.34, 0.24）；按下时移到手指，松手回到默认
+            val lightCenter = touch?.let {
+                Offset(it.x.coerceIn(0f, size.width), it.y.coerceIn(0f, size.height))
+            } ?: Offset(size.width * 0.34f, size.height * 0.24f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(highTop, Color.Transparent),
+                    center = lightCenter,
+                    radius = minSide * 0.78f
+                )
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = if (dark) 0.10f else 0.22f),
+                radius = minSide / 2f - w,
+                style = Stroke(width = w)
+            )
+            drawContent()
+            return@drawWithContent
+        }
         // 顶部高光（光从上方来，覆盖上部 45%）
         val highlightHeight = size.height * 0.45f
         drawRect(
@@ -210,6 +248,18 @@ fun Modifier.liquidGlass(
             strokeWidth = w * 0.6f
         )
         drawContent()
+    }
+
+    if (interactive) {
+        m = m.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull()
+                    touch = if (change != null && change.pressed) change.position else null
+                }
+            }
+        }
     }
 
     return m.border(1.dp, borderColor, shape)

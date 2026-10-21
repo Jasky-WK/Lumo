@@ -118,10 +118,13 @@ fun SearchScreen(
 
             // 搜索框
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                // v2.11.1：搜索框用 Regular 材质（不采样背景，全 App 只有底栏做真模糊）
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(GlassLevel.Regular, RoundedCornerShape(Radius.lg), showShadow = false),
                 shape = RoundedCornerShape(Radius.lg),
-                color = CardWhite,
-                shadowElevation = 2.dp
+                color = Color.Transparent,
+                shadowElevation = 0.dp
             ) {
                 Row(
                     Modifier.padding(horizontal = 13.dp, vertical = 4.dp),

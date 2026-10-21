@@ -677,10 +677,12 @@ fun ConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        // P1 液态玻璃：对话框用半透明玻璃底 + 高光边（「减弱视觉效果」时自动退化为不透明）
-        containerColor = glass.tint,
+        // v2.11.1：对话框统一走 Thin 档五层材质（阴影 + 环境色 + 顶高光 + 底反射 + 厚度边）
+        // 同时关掉 AlertDialog 自带的 tonal 阴影，否则会和材质阴影叠成两圈
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
         shape = GlassShapes.Dialog,
-        modifier = if (glass.decorated) Modifier.border(1.dp, glass.border, GlassShapes.Dialog) else Modifier,
+        modifier = Modifier.liquidGlass(GlassLevel.Thin, GlassShapes.Dialog),
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = { Text(text, fontSize = TypeScale.body, color = Sub2, lineHeight = 20.sp) },
         confirmButton = {
@@ -709,10 +711,12 @@ fun DeleteAccountDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        // P1 液态玻璃：对话框用半透明玻璃底 + 高光边（「减弱视觉效果」时自动退化为不透明）
-        containerColor = glass.tint,
+        // v2.11.1：对话框统一走 Thin 档五层材质（阴影 + 环境色 + 顶高光 + 底反射 + 厚度边）
+        // 同时关掉 AlertDialog 自带的 tonal 阴影，否则会和材质阴影叠成两圈
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
         shape = GlassShapes.Dialog,
-        modifier = if (glass.decorated) Modifier.border(1.dp, glass.border, GlassShapes.Dialog) else Modifier,
+        modifier = Modifier.liquidGlass(GlassLevel.Thin, GlassShapes.Dialog),
         title = { Text("删除账户「$accountName」？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
@@ -768,10 +772,12 @@ fun InputDialog(
     var value by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        // P1 液态玻璃：对话框用半透明玻璃底 + 高光边（「减弱视觉效果」时自动退化为不透明）
-        containerColor = glass.tint,
+        // v2.11.1：对话框统一走 Thin 档五层材质（阴影 + 环境色 + 顶高光 + 底反射 + 厚度边）
+        // 同时关掉 AlertDialog 自带的 tonal 阴影，否则会和材质阴影叠成两圈
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
         shape = GlassShapes.Dialog,
-        modifier = if (glass.decorated) Modifier.border(1.dp, glass.border, GlassShapes.Dialog) else Modifier,
+        modifier = Modifier.liquidGlass(GlassLevel.Thin, GlassShapes.Dialog),
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             OutlinedTextField(
