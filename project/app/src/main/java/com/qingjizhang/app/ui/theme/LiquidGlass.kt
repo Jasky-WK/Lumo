@@ -94,7 +94,7 @@ private val RegularSpec = GlassSpec(
     highlight = 0.16f,
     shadowNear = 10.dp,
     shadowFar = 28.dp,
-    blur = 22.dp,
+    blur = 18.dp,
     noise = 0.04f
 )
 
@@ -108,8 +108,9 @@ private val ThickSpec = GlassSpec(
     innerLight = Color.White.copy(alpha = 0.45f),
     innerDark = Color.White.copy(alpha = 0.12f),
     highlight = 0.28f,
-    shadowNear = 12.dp,
-    shadowFar = 24.dp,
+    // v2.11.2：落影减半——原来 12/24dp 在加号下方看得见一片暗影
+    shadowNear = 6.dp,
+    shadowFar = 14.dp,
     blur = 0.dp,
     noise = 0f
 )
@@ -164,7 +165,8 @@ fun Modifier.liquidGlass(
     val highTop = Color.White.copy(alpha = spec.highlight)
     val sheenBottom = Color.White.copy(alpha = if (dark) 0.03f else 0.05f)
     val edgeTop = Color.White.copy(alpha = if (dark) 0.10f else 0.35f)
-    val edgeBottom = Color.Black.copy(alpha = if (dark) 0.10f else 0.04f)
+    // v2.11.2：去掉下沿暗线（浅色玻璃上会形成一道灰边，看着像阴影残留）
+    val edgeBottom = Color.Transparent
     val innerEdge = innerColor
 
     var m: Modifier = this
@@ -198,21 +200,29 @@ fun Modifier.liquidGlass(
         if (round) {
             // 圆形：光源从左上打过来，边缘一圈细亮环模拟折射，不加任何直线与底部雾
             val minSide = size.minDimension
-            // 默认光源在左上（0.34, 0.24）；按下时移到手指，松手回到默认
-            val lightCenter = touch?.let {
-                Offset(it.x.coerceIn(0f, size.width), it.y.coerceIn(0f, size.height))
-            } ?: Offset(size.width * 0.34f, size.height * 0.24f)
+            // v2.11.2：圆形高光改「垂直 + 小半径柔光」。
+            // 之前用半径 0.78×直径 的径向渐变，渐变到圆底还没衰减完就被 clip 裁断，
+            // 于是在加号下方留下一道月牙形的白弧（用户反馈的「小白圈」）。
             drawCircle(
-                brush = Brush.radialGradient(
+                brush = Brush.verticalGradient(
                     colors = listOf(highTop, Color.Transparent),
-                    center = lightCenter,
-                    radius = minSide * 0.78f
+                    startY = 0f,
+                    endY = size.height * 0.55f
                 )
             )
+            // 按下时在手指位置补一小团柔光（半径只有半个直径，圆内就能完全衰减）
+            val lightCenter = touch?.let {
+                Offset(it.x.coerceIn(0f, size.width), it.y.coerceIn(0f, size.height))
+            } ?: Offset(size.width * 0.30f, size.height * 0.22f)
             drawCircle(
-                color = Color.White.copy(alpha = if (dark) 0.10f else 0.22f),
-                radius = minSide / 2f - w,
-                style = Stroke(width = w)
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = spec.highlight * 0.55f),
+                        Color.Transparent
+                    ),
+                    center = lightCenter,
+                    radius = minSide * 0.50f
+                )
             )
             drawContent()
             return@drawWithContent
@@ -262,5 +272,7 @@ fun Modifier.liquidGlass(
         }
     }
 
+    // 圆形不加整圈描边（同上）：矩形/胶囊需要边缘光来表达边界，圆形靠自身颜色对比即可
+    if (round) return m
     return m.border(1.dp, borderColor, shape)
 }

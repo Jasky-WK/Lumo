@@ -49,7 +49,15 @@ import com.qingjizhang.app.vm.shiftPeriod
  * - 看图请去「总览」。
  */
 @Composable
-fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
+fun ReportsScreen(
+    vm: AppViewModel,
+    onBack: () -> Unit,
+    /**
+     * v2.11.2：`vm.openTxnList(spec)` 只写规格、不做导航。
+     * 之前报表页所有下钻（月柱 / 支出分类 / 收入分类）都只设置了规格却没跳页面，等于点了没反应。
+     */
+    onDrillDown: () -> Unit = {}
+) {
     val stats by vm.reportStats.collectAsStateWithLifecycle()
     val kind by vm.periodKind.collectAsStateWithLifecycle()
     val anchor by vm.anchor.collectAsStateWithLifecycle()
@@ -202,6 +210,7 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                                     title = "${idx + 1}月账单"
                                 )
                             )
+                            onDrillDown()
                         }
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
@@ -233,6 +242,7 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                             rangeEnd = rangeEnd
                         )
                     )
+                    onDrillDown()
                 }
             )
 
@@ -255,6 +265,7 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                             rangeEnd = rangeEnd
                         )
                         )
+                        onDrillDown()
                     }
                 )
             }
@@ -326,6 +337,7 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                                             monthEnd = DateFmt.toMillis(end)
                                         )
                                     )
+                                    onDrillDown()
                                 }
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                         )

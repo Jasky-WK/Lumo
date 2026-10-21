@@ -435,7 +435,13 @@ fun AppRoot(
                         )
                     }
                     composable(Routes.REPORTS) {
-                        ReportsScreen(vm = vm, onBack = { safeBack() })
+                        ReportsScreen(
+                            vm = vm,
+                            onBack = { safeBack() },
+                            onDrillDown = {
+                                nav.navigate(Routes.TXN_LIST) { launchSingleTop = true }
+                            }
+                        )
                     }
                     composable(Routes.HELP) {
                         HelpScreen(vm = vm, onBack = { safeBack() })
@@ -707,7 +713,9 @@ private fun BottomBar(
                     .height(pillHeight)
                     .align(Alignment.CenterStart)
                     .clip(pill)
-                    .background(Primary.copy(alpha = 0.14f))
+                    // v2.11.2：用不透明的浅品牌底，而不是 Primary 半透明——
+                    // 半透明绿叠在「会透出下方内容」的玻璃上，深浅不均，看着像一圈阴影
+                    .background(PrimaryBg)
             )
 
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
