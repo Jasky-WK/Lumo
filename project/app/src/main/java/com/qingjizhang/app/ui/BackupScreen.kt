@@ -64,6 +64,8 @@ fun BackupScreen(
 ) {
     val backups by vm.backups.collectAsStateWithLifecycle()
     val lastBackup by vm.lastBackupText.collectAsStateWithLifecycle()
+    // v2.10.0：上次校验备份的时间（预览成功即算一次）
+    val lastVerify by vm.lastVerifyAt.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val autoOn by vm.autoBackupOn.collectAsStateWithLifecycle()
     // v2.9.1：恢复影响对比需要「当前设备有多少数据」，按当前账本实时读取
@@ -172,6 +174,9 @@ fun BackupScreen(
             fulls = loadFulls()
         }
     }
+
+    // v2.10.0：预览成功 = 确认过这份备份能打开，记一次校验时间
+    LaunchedEffect(preview) { if (preview != null) vm.markBackupVerified() }
 
     preview?.let { p ->
         FullBackupPreviewDialog(
@@ -286,6 +291,15 @@ fun BackupScreen(
                     fg = WarnFg
                 )
             }
+            // v2.10.0 备份演练：备份文件在不在是一回事，能不能打开是另一回事
+            Spacer(Modifier.height(8.dp))
+            Text(
+                verifyHintText(lastVerify),
+                fontSize = TypeScale.caption,
+                color = Sub,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
             Spacer(Modifier.height(14.dp))
 
             SectionTitle("完整备份", trailing = if (fulls.isEmpty()) null else "${fulls.size} 份")
@@ -895,5 +909,23 @@ private fun shareBackup(context: Context, file: File, mime: String) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(intent, "分享备份文件"))
+    }
+}
+
+/**
+ * v2.10.0：备份「演练」提示文案。
+ *
+ * 90 天是个够宽松的阈值——只在真的很久没确认过时提醒，不制造焦虑。
+ * 校验动作本身就是「点开一份备份看预览」，不改任何数据。
+ */
+private fun verifyHintText(lastVerifyAt: Long): String {
+    if (lastVerifyAt <= 0L) {
+        return "还没确认过备份能不能打开。点任意一份备份的「预览」，能看到内容与笔数就说明文件是好的。"
+    }
+    val days = ((System.currentTimeMillis() - lastVerifyAt) / 86_400_000L).coerceAtLeast(0L)
+    return if (days < 90) {
+        "上次校验备份：$days 天前"
+    } else {
+        "上次校验备份已是 $days 天前，建议再预览一次，确认备份仍然可读"
     }
 }

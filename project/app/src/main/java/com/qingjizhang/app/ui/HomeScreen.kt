@@ -32,7 +32,9 @@ import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.deleteTxn
+import com.qingjizhang.app.vm.dismissCatchUpNotice
 import com.qingjizhang.app.vm.switchLedger
+import com.qingjizhang.app.vm.undoCatchUp
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -68,6 +70,8 @@ fun HomeScreen(
     val soundOn by vm.keySound.collectAsStateWithLifecycle()
     // P1-3：异常账单提示（疑似重复扣款 / 金额偏高），忽略过的不会再出现
     val anomalies by vm.anomalies.collectAsStateWithLifecycle()
+    // v2.10.0：本次启动自动补记的周期账单（可撤销，只在本次运行内有效）
+    val catchUp by vm.catchUpNotice.collectAsStateWithLifecycle()
     val keyDing = rememberKeySound(soundOn)
 
     val catById = remember(categories) { categories.associateBy { it.id } }
@@ -140,6 +144,54 @@ fun HomeScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = if (multi.active) 200.dp else 140.dp)
     ) {
+        // v2.10.0：本次启动补记了周期账单——给一次「撤销」机会（重启后就落定）
+        catchUp?.let { notice ->
+            item {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    CardBox {
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconBadge(Icons.Rounded.EventRepeat, Primary, size = 30.dp, iconSize = 16.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "已自动补记 ${notice.count} 笔周期账单",
+                                    fontSize = TypeScale.body,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Ink
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "补错了可以撤销，规则会回到补记前",
+                                    fontSize = TypeScale.caption,
+                                    color = Sub
+                                )
+                            }
+                            Text(
+                                "撤销",
+                                fontSize = TypeScale.sub,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(Radius.sm))
+                                    .clickable { vm.undoCatchUp() }
+                                    .padding(horizontal = 9.dp, vertical = 6.dp)
+                            )
+                            Spacer(Modifier.width(2.dp))
+                            IconAction(
+                                Icons.Rounded.Close,
+                                { vm.dismissCatchUpNotice() },
+                                tint = Sub,
+                                size = 16.dp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // P1-3：异常账单横幅（最多 3 条，可逐条忽略；忽略后写在本地，不再提示）
         if (anomalies.isNotEmpty()) {
             item {

@@ -104,6 +104,11 @@ class MainActivity : ComponentActivity() {
                 intent.removeExtra("open")
                 return "backup"
             }
+            // v2.10.0：剩余预算小组件「已设预算」时落到总览（预算进度就在那儿）
+            "overview" -> {
+                intent.removeExtra("open")
+                return "overview"
+            }
         }
         // N42：桌面快捷方式「本月明细」带的是 extra_open（字符串），直达本月账单明细页
         when (intent.getStringExtra("extra_open")) {

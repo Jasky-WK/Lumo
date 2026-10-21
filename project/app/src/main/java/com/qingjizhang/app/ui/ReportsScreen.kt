@@ -29,7 +29,10 @@ import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
+import com.qingjizhang.app.util.shareFile
+import java.io.File
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.exportExcel
 import com.qingjizhang.app.vm.openTxnList
 import com.qingjizhang.app.vm.setCustomRange
@@ -52,6 +55,8 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
     val anchor by vm.anchor.collectAsStateWithLifecycle()
     val rangeStart by vm.rangeStart.collectAsStateWithLifecycle()
     val rangeEnd by vm.rangeEnd.collectAsStateWithLifecycle()
+    // v2.10.0：最近一次导出的 Excel，导出后直接给「分享」入口
+    val lastExcel by vm.lastExcelPath.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var showReportCard by remember { mutableStateOf(false) }
@@ -181,10 +186,23 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
             }
 
             if (kind == 2 && stats.months.size >= 2) {
-                SectionTitle("月度收支", trailing = "收入 / 支出")
+                SectionTitle("月度收支", trailing = "收入 / 支出 · 点柱子看明细")
                 CardBox {
                     Column(Modifier.padding(vertical = 10.dp)) {
-                        MonthBars(stats.months, Modifier.padding(horizontal = 12.dp))
+                        MonthBars(
+                            stats.months,
+                            Modifier.padding(horizontal = 12.dp)
+                        ) { idx ->
+                            // v2.10.0：点某个月 → 该月账单明细（月份下标从 0 开始，+1 即月份）
+                            vm.openTxnList(
+                                TxnListSpecs.period(
+                                    kind = 1,
+                                    anchor = java.time.LocalDate.of(anchor.year, idx + 1, 1),
+                                    filter = 0,
+                                    title = "${idx + 1}月账单"
+                                )
+                            )
+                        }
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -284,6 +302,33 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                                 stats.trendMonths[11]
                             )
                         )
+                        // v2.10.0：趋势只能看形状，点这里看「这个分类最近 12 个月」的每一笔
+                        Text(
+                            "查看「${selected.name}」近 12 个月账单 ›",
+                            fontSize = TypeScale.sub,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primary,
+                            modifier = Modifier
+                                .padding(start = 12.dp, top = 4.dp)
+                                .clip(RoundedCornerShape(Radius.sm))
+                                .clickable {
+                                    val end = java.time.LocalDate.now().withDayOfMonth(1).plusMonths(1)
+                                    val start = end.minusMonths(12)
+                                    vm.openTxnList(
+                                        TxnListSpec(
+                                            title = "分类 · ${selected.name}",
+                                            subtitle = DateFmt.isoDate(DateFmt.toMillis(start)) + " ~ " +
+                                                DateFmt.isoDate(DateFmt.toMillis(end) - 1) + " · 含子分类",
+                                            filter = 1,
+                                            categoryId = selected.id,
+                                            categoryName = selected.name,
+                                            monthStart = DateFmt.toMillis(start),
+                                            monthEnd = DateFmt.toMillis(end)
+                                        )
+                                    )
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
                     }
                 }
             }
@@ -306,6 +351,56 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     Income,
                     Modifier.weight(1f)
                 ) { vm.exportExcel() }
+            }
+
+            // v2.10.0：导完直接分享，不用再去文件管理器里找
+            lastExcel?.let { path ->
+                Spacer(Modifier.height(8.dp))
+                CardBox {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Description, null, tint = Income, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "已导出 Excel",
+                                fontSize = TypeScale.body,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Ink
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                File(path).name,
+                                fontSize = TypeScale.caption,
+                                color = Sub,
+                                maxLines = 1
+                            )
+                        }
+                        Text(
+                            "分享",
+                            fontSize = TypeScale.sub,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Radius.md))
+                                .clickable {
+                                    runCatching {
+                                        shareFile(
+                                            context,
+                                            File(path),
+                                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                            "分享账单表格"
+                                        )
+                                    }.onFailure {
+                                        Toast.makeText(context, "分享失败：找不到文件", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(10.dp))

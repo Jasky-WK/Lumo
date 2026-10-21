@@ -64,7 +64,11 @@ object BudgetViews {
 
     fun build(context: Context, snap: BudgetSnapshot): RemoteViews =
         RemoteViews(context.packageName, R.layout.widget_budget).apply {
-            setOnClickPendingIntent(R.id.w_b_root, WidgetIntents.openBudget(context))
+            // v2.10.0 落点统一：已设预算 → 总览看进度；未设 → 设置页去配
+            setOnClickPendingIntent(
+                R.id.w_b_root,
+                if (snap.hasBudget) WidgetIntents.openOverview(context) else WidgetIntents.openBudget(context)
+            )
             if (!snap.hasBudget) {
                 setTextViewText(R.id.w_b_label, "本月剩余预算")
                 setTextViewText(R.id.w_b_amount, "未设置预算")

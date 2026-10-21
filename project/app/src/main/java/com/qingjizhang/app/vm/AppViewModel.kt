@@ -89,7 +89,40 @@ data class BudgetProgress(
             2 -> "已结束"
             else -> "进行中"
         }
+
+    /** v2.10.0：距结束还剩几天（含今天）；已结束返回 0 */
+    val daysLeft: Int get() = daysLeftInclusive(budget.endMillis)
+
+    /**
+     * v2.10.0：日均可用——剩余预算摊到剩余天数上。
+     * 只在「进行中且没超支」时给数字，其余情况返回 0（UI 不显示）。
+     */
+    val dailyAllowanceCents: Long
+        get() = if (phase != 1 || overspent) 0L else dailyAllowance(remainingCents, daysLeft)
 }
+
+/**
+ * 剩余天数（含今天）：结束当天本身还能花，所以是 +1。
+ * 用 LocalDate 而不是毫秒差，避免「23:59 到 00:00 算 0.0006 天」这类误差。
+ */
+internal fun daysLeftInclusive(endMillis: Long, today: java.time.LocalDate = java.time.LocalDate.now()): Int {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(today, DateFmt.dateOf(endMillis)) + 1
+    return days.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+}
+
+/** 日均可用：剩余 ÷ 剩余天数，向下取整（少算不多算）；没有剩余或没有天数时 0 */
+internal fun dailyAllowance(remainingCents: Long, daysLeft: Int): Long =
+    if (daysLeft <= 0 || remainingCents <= 0L) 0L else remainingCents / daysLeft
+
+/**
+ * v2.10.0：首页「已自动补记 N 笔」提示。
+ * [txnIds] 用于撤销时删账单，[snapshots] 用于把周期规则退回补记前的状态。
+ */
+data class CatchUpNotice(
+    val count: Int,
+    val txnIds: List<Long>,
+    val snapshots: List<RecurringRule>
+)
 
 /** 净资产 = 总资产 - 总负债（只统计「计入净资产」的账户） */
 data class NetWorth(
@@ -216,6 +249,21 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     internal val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery
 
+    /** v2.10.0：搜索的组合筛选条件（时间 / 账户 / 分类 / 金额区间） */
+    internal val _searchFilter = MutableStateFlow(SearchFilter.EMPTY)
+    val searchFilter: StateFlow<SearchFilter> = _searchFilter
+
+    /**
+     * v2.10.0：本次启动补记的周期账单（首页给一条可撤销的提示）。
+     * 放在 init 之前声明——init 里的启动补记会写它（参见 InitOrderTest）。
+     */
+    internal val _catchUpNotice = MutableStateFlow<CatchUpNotice?>(null)
+    val catchUpNotice: StateFlow<CatchUpNotice?> = _catchUpNotice
+
+    /** v2.10.0：最近一次导出 Excel 的文件路径，报表页据此显示「分享」入口 */
+    internal val _lastExcelPath = MutableStateFlow<String?>(null)
+    val lastExcelPath: StateFlow<String?> = _lastExcelPath
+
     /** CSV 导入结果（导入完弹一个明细，说明哪几行没进来） */
     internal val _importReport = MutableStateFlow<ImportReport?>(null)
     val importReport: StateFlow<ImportReport?> = _importReport
@@ -249,8 +297,16 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
                         ?: first.id
                     prefs.edit().putLong("current_ledger_id", _currentLedgerId.value).apply()
                 }
-                val n = RecurringEngine.catchUp(db)
-                if (n > 0) _snack.emit("已自动补记 $n 笔周期账单")
+                // v2.10.0：补记结果带上 id 与规则快照，首页据此给「已补记 N 笔 · 撤销」
+                val catchUp = RecurringEngine.catchUp(db)
+                if (catchUp.count > 0) {
+                    _catchUpNotice.value = CatchUpNotice(
+                        count = catchUp.count,
+                        txnIds = catchUp.txnIds,
+                        snapshots = catchUp.ruleSnapshots
+                    )
+                    _snack.emit("已自动补记 ${catchUp.count} 笔周期账单")
+                }
             }
             refreshBackups()
         }
@@ -987,6 +1043,22 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     internal val _onboarded = MutableStateFlow(prefs.getBoolean("onboarded", prefs.all.isNotEmpty()))
     val onboarded: StateFlow<Boolean> = _onboarded
 
+    /**
+     * v2.10.0：上次「校验备份」的时间（备份预览成功即算校验过一次），0 = 从未校验。
+     *
+     * 为什么要记：多数人从没试过恢复，等换手机那天才发现备份是坏的。
+     * 备份页据此提示「多久没确认过备份能打开」。
+     */
+    internal val _lastVerifyAt = MutableStateFlow(prefs.getLong("backup_last_verify", 0L))
+    val lastVerifyAt: StateFlow<Long> = _lastVerifyAt
+
+    /** v2.10.0：预览成功 → 记一次校验时间 */
+    fun markBackupVerified() {
+        val now = System.currentTimeMillis()
+        prefs.edit().putLong("backup_last_verify", now).apply()
+        _lastVerifyAt.value = now
+    }
+
     fun finishOnboarding() {
         prefs.edit().putBoolean("onboarded", true).apply()
         _onboarded.value = true
@@ -1149,6 +1221,29 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         val cats: List<Category>,
         val accs: List<Account>,
         val ledgerId: Long
+    )
+
+    /**
+     * v2.10.0：关键词 + 组合筛选取交集后的搜索列表。
+     *
+     * 关键词为空时以当前账本全部账单为底，此时若也没开筛选就返回空——
+     * 保持「先输入才出结果」的旧体验，不会因为打开搜索页就全量列表。
+     * 筛选本身在后台线程做（万笔账本也不卡输入）。
+     */
+    val searchFiltered: StateFlow<List<Txn>> =
+        combine(_searchQuery, searchResults, txns, _searchFilter, categories) { q, res, all, f, cats ->
+            SearchFilterInput(q.trim(), res, all, f, cats)
+        }.map { input ->
+            val base = if (input.query.isEmpty()) input.all else input.results
+            filterBySearch(base, input.filter, input.cats)
+        }.flowOn(Dispatchers.Default).stateInLazy(emptyList())
+
+    internal data class SearchFilterInput(
+        val query: String,
+        val results: List<Txn>,
+        val all: List<Txn>,
+        val filter: SearchFilter,
+        val cats: List<Category>
     )
 
 

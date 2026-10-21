@@ -274,6 +274,8 @@ fun AppViewModel.exportExcel() {
                 )
                 val name = "Lumo账单-" + DateFmt.isoDate(System.currentTimeMillis()) + ".xlsx"
                 val path = CsvManager.saveToDownloads(app, name, bytes, XlsxExporter.MIME)
+                // v2.10.0：记住最近一次导出，报表页可以一键分享出去
+                _lastExcelPath.value = path
                 _snack.emit("已导出到 $path")
             }.onFailure { _snack.emit(UserError.text("导出失败", it)) }
             _busy.value = false
@@ -296,6 +298,10 @@ fun AppViewModel.beginCsvImport(uri: Uri) {
                 val rows = if (hasHeader) all.drop(1) else all
                 if (rows.isEmpty()) throw IllegalArgumentException("文件里只有表头，没有数据行")
                 val mapping = CsvManager.autoMap(headers, hasHeader)
+                // v2.10.0：先和账本里已有账单对一遍指纹，疑似重复的行默认跳过（可手动恢复）
+                val existing = CsvManager.existingKeysOf(txns.value)
+                val preview = CsvManager.previewRows(rows, mapping, hasHeader, existing)
+                val duplicateRows = preview.indices.filter { preview[it].duplicate }.toSet()
                 _csvDraft.value = CsvManager.Draft(
                     fileName = CsvManager.displayName(app, uri),
                     headers = headers,
@@ -303,8 +309,9 @@ fun AppViewModel.beginCsvImport(uri: Uri) {
                     hasHeader = hasHeader,
                     delimiter = delimiter,
                     mapping = mapping,
-                    excluded = emptySet(),
-                    preview = CsvManager.previewRows(rows, mapping, hasHeader)
+                    excluded = duplicateRows,
+                    preview = preview,
+                    existingKeys = existing
                 )
             }.onFailure { _snack.emit(UserError.text("读取失败", it)) }
             _busy.value = false
@@ -321,7 +328,7 @@ fun AppViewModel.setCsvField(field: CsvManager.Field, col: Int) {
         val mapping = d.mapping.toMutableMap().apply { put(field, col) }
         _csvDraft.value = d.copy(
             mapping = mapping,
-            preview = CsvManager.previewRows(d.rows, mapping, d.hasHeader)
+            preview = CsvManager.previewRows(d.rows, mapping, d.hasHeader, d.existingKeys)
         )
     }
 
@@ -333,10 +340,10 @@ fun AppViewModel.toggleCsvRow(index: Int) {
         _csvDraft.value = d.copy(excluded = next)
     }
 
-    /** 一键跳过所有解析不了的行 */
+    /** 一键跳过所有「解析不了 + 疑似重复」的行 */
 fun AppViewModel.excludeCsvProblemRows() {
         val d = _csvDraft.value ?: return
-        val bad = d.preview.indices.filter { !d.preview[it].ok }.toSet()
+        val bad = d.preview.indices.filter { !d.preview[it].clean }.toSet()
         _csvDraft.value = d.copy(excluded = d.excluded + bad)
     }
 

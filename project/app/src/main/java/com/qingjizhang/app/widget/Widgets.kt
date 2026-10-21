@@ -88,6 +88,8 @@ object WidgetViews {
                     " · " + snap.count + " 笔"
             )
             setOnClickPendingIntent(R.id.w_root, WidgetIntents.openApp(context))
+            // v2.10.0：点「今日支出」那行数字 → 本月账单明细（点空白仍然回首页）
+            setOnClickPendingIntent(R.id.w_amount, WidgetIntents.openMonthTxns(context))
         }
 
     fun quickAdd(context: Context, snap: TodaySnapshot): RemoteViews =
@@ -143,6 +145,8 @@ internal object WidgetIntents {
     private const val REQ_QUICK = 4102
     private const val REQ_BUDGET = 4103
     private const val REQ_TEMPLATE = 4110
+    private const val REQ_MONTH = 4111
+    private const val REQ_OVERVIEW = 4112
 
     fun openApp(context: Context) = android.app.PendingIntent.getActivity(
         context,
@@ -163,7 +167,29 @@ internal object WidgetIntents {
         flags()
     )
 
-    /** 剩余预算小组件：打开 App 并带上 open=budget，交给 App 侧决定是否落到预算设置 */
+    /** v2.10.0：今日收支小组件点数字 → 本月账单明细（和桌面「本月明细」快捷方式同一个落点） */
+    fun openMonthTxns(context: Context) = android.app.PendingIntent.getActivity(
+        context,
+        REQ_MONTH,
+        Intent(context, com.qingjizhang.app.MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("extra_open", "month_txns")
+        },
+        flags()
+    )
+
+    /** v2.10.0：剩余预算小组件「已设预算」→ 总览（预算进度在那里） */
+    fun openOverview(context: Context) = android.app.PendingIntent.getActivity(
+        context,
+        REQ_OVERVIEW,
+        Intent(context, com.qingjizhang.app.MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("open", "overview")
+        },
+        flags()
+    )
+
+    /** 剩余预算小组件「未设预算」：打开 App 并带上 open=budget，落到设置页配预算 */
     fun openBudget(context: Context) = android.app.PendingIntent.getActivity(
         context,
         REQ_BUDGET,

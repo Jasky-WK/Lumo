@@ -245,9 +245,13 @@ object CsvManager {
         val accText: String,
         val amountText: String,
         val noteText: String,
-        val error: String?
+        val error: String?,
+        /** v2.10.0：与账本里已有账单「同日期 + 同金额 + 同备注」——疑似重复导入 */
+        val duplicate: Boolean = false
     ) {
         val ok: Boolean get() = error == null
+        /** 能导入且不是疑似重复 */
+        val clean: Boolean get() = ok && !duplicate
     }
 
     /** 导入草稿：先看再导，中途可以改列映射、可以逐行跳过 */
@@ -259,9 +263,12 @@ object CsvManager {
         val delimiter: Char,
         val mapping: Map<Field, Int>,
         val excluded: Set<Int>,
-        val preview: List<RowPreview>
+        val preview: List<RowPreview>,
+        /** v2.10.0：账本里已有账单的指纹（日期|金额|备注），用于把疑似重复的行默认跳过 */
+        val existingKeys: Set<String> = emptySet()
     ) {
         val includedCount: Int get() = preview.filterIndexed { i, p -> p.ok && i !in excluded }.size
+        val duplicateCount: Int get() = preview.count { it.duplicate }
     }
 
     private val knownHeaderNames = listOf(
@@ -306,7 +313,8 @@ object CsvManager {
     fun previewRows(
         rows: List<List<String>>,
         mapping: Map<Field, Int>,
-        hasHeader: Boolean
+        hasHeader: Boolean,
+        existingKeys: Set<String> = emptySet()
     ): List<RowPreview> = rows.mapIndexed { i, r ->
         val cellOf = { f: Field -> cell(r, mapping, f) }
         val amountText = cellOf(Field.AMOUNT)
@@ -334,8 +342,28 @@ object CsvManager {
             accText = cellOf(Field.ACCOUNT),
             amountText = amountText,
             noteText = cellOf(Field.NOTE),
-            error = error
+            error = error,
+            // 只在能正常解析时判断重复：坏行另有 error 提示，不叠加噪音
+            duplicate = error == null &&
+                duplicateKeyOf(dateText, amountText, cellOf(Field.NOTE))?.let { it in existingKeys } == true
         )
+    }
+
+    /**
+     * v2.10.0：一条账单的「重复指纹」= 日期 + 金额（分）+ 备注。
+     *
+     * 为什么不带账户 / 分类：CSV 里的名字可能和账本里的叫法不一样（「支付宝」vs「支付宝余额」），
+     * 带上反而漏判；而「同一天、同一金额、同一个备注」已经足够可疑，交给用户决定导不导。
+     */
+    fun duplicateKeyOf(dateText: String, amountText: String, note: String): String? {
+        val date = parseDate(dateText) ?: return null
+        val amount = parseAmount(amountText)?.first ?: return null
+        return date.toString() + "|" + amount + "|" + note.trim()
+    }
+
+    /** 把账本里已有账单转成指纹集合（供 [previewRows] 判断重复） */
+    fun existingKeysOf(txns: List<Txn>): Set<String> = txns.mapTo(mutableSetOf()) { t ->
+        DateFmt.dateOf(t.dateMillis).toString() + "|" + t.amountCents + "|" + t.note.trim()
     }
 
     fun isKnownType(text: String): Boolean = when (text) {

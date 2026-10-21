@@ -5,6 +5,7 @@ import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -372,13 +374,25 @@ fun CumulativeChart(
 fun MonthBars(
     months: List<ReportMonth>,
     modifier: Modifier = Modifier,
-    height: Dp = 118.dp
+    height: Dp = 118.dp,
+    /** v2.10.0：点某根柱子/它的槽位 → 回调月份下标（用于下钻该月明细） */
+    onBarClick: ((Int) -> Unit)? = null
 ) {
     if (months.isEmpty()) return
     val incomeColor = Income
     val expenseColor = Expense
     val fieldBg = FieldBg
-    Canvas(modifier.fillMaxWidth().height(height)) {
+    // 命中区域按「槽位」而不是柱子本身：柱子很细，手指点不准
+    val clickModifier = if (onBarClick == null) Modifier else Modifier.pointerInput(months.size) {
+        detectTapGestures { offset ->
+            val width = size.width.toFloat()
+            val slot = width / months.size
+            if (slot <= 0f) return@detectTapGestures
+            val idx = (offset.x / slot).toInt().coerceIn(0, months.size - 1)
+            onBarClick(idx)
+        }
+    }
+    Canvas(modifier.fillMaxWidth().height(height).then(clickModifier)) {
         val maxV = months.maxOf { maxOf(it.incomeCents, it.expenseCents) }.coerceAtLeast(1L).toFloat()
         val bottom = size.height - 4.dp.toPx()
         val usable = bottom - 4.dp.toPx()

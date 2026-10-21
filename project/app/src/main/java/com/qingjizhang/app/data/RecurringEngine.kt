@@ -14,6 +14,19 @@ import java.time.ZoneId
  */
 object RecurringEngine {
 
+    /**
+     * 一次补记的结果（v2.10.0）。
+     *
+     * [txnIds] 是本次真正写库的账单 id；[ruleSnapshots] 是这些账单对应规则**推进前**的状态。
+     * 撤销时两者一起用：删掉账单 + 把规则退回去，这样下次启动才会重新补上。
+     */
+    data class CatchUpResult(
+        val txnIds: List<Long> = emptyList(),
+        val ruleSnapshots: List<RecurringRule> = emptyList()
+    ) {
+        val count: Int get() = txnIds.size
+    }
+
     private const val MAX_ITERATION = 600
 
     /** 补齐可能被并发触发（Application 启动 + ViewModel 初始化），加锁避免重复入账 */
@@ -114,15 +127,18 @@ object RecurringEngine {
 
     /**
      * 启动时把所有启用规则的欠账补齐。
-     * @return 本次生成的账单数
+     *
+     * v2.10.0：返回值从「笔数」升级成 [CatchUpResult]，带上本次生成的账单 id
+     * 与被推进规则的原状态——这样首页可以给一条「已补记 N 笔」的提示并支持撤销。
      */
-    suspend fun catchUp(db: AppDatabase, now: Long = System.currentTimeMillis()): Int =
+    suspend fun catchUp(db: AppDatabase, now: Long = System.currentTimeMillis()): CatchUpResult =
         catchUpMutex.withLock {
             doCatchUp(db, now)
         }
 
-    private suspend fun doCatchUp(db: AppDatabase, now: Long): Int {
-        var generated = 0
+    private suspend fun doCatchUp(db: AppDatabase, now: Long): CatchUpResult {
+        val ids = mutableListOf<Long>()
+        val snapshots = mutableListOf<RecurringRule>()
         // N59：账本软删除后它的周期规则不再补生成账单，还原账本后照旧继续
         for (rule in db.ruleDao().enabledRulesOfLiveLedgers()) {
             val due = dueDates(rule, now)
@@ -143,16 +159,16 @@ object RecurringEngine {
                     ruleId = rule.id
                 )
             }
-            db.txnDao().insertAll(txns)
+            ids += db.txnDao().insertAll(txns)
+            snapshots += rule
             db.ruleDao().update(
                 rule.copy(
                     lastGeneratedMillis = due.last(),
                     generatedCount = rule.generatedCount + due.size
                 )
             )
-            generated += txns.size
         }
-        return generated
+        return CatchUpResult(ids, snapshots)
     }
 
     /** 某条规则当前有多少笔待生成（用于「本月有 N 笔待生成」提示） */

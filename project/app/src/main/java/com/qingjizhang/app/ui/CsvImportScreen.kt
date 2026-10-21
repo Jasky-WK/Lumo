@@ -61,6 +61,7 @@ fun CsvImportScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     val okCount = d.preview.filterIndexed { i, p -> p.ok && i !in d.excluded }.size
     val badCount = d.preview.count { !it.ok }
+    val dupCount = d.preview.count { it.duplicate }
     val skippedCount = d.excluded.size
 
     Column(Modifier.fillMaxSize()) {
@@ -113,15 +114,17 @@ fun CsvImportScreen(vm: AppViewModel, onBack: () -> Unit) {
 
                     SectionTitle(
                         "逐行预览",
-                        trailing = "可导入 $okCount 笔" + (if (badCount > 0) " · 有问题 $badCount 笔" else "")
+                        trailing = "可导入 $okCount 笔" +
+                            (if (badCount > 0) " · 有问题 $badCount 笔" else "") +
+                            (if (dupCount > 0) " · 疑似重复 $dupCount 笔" else "")
                     )
                     if (badCount > 0 || skippedCount > 0) {
                         Row(
                             Modifier.fillMaxWidth().padding(bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (badCount > 0) {
-                                SmallChip("跳过有问题的 $badCount 行") { vm.excludeCsvProblemRows() }
+                            if (badCount > 0 || dupCount > 0) {
+                                SmallChip("跳过有问题/重复的行") { vm.excludeCsvProblemRows() }
                             }
                             if (skippedCount > 0) {
                                 SmallChip("恢复已跳过的 $skippedCount 行") { vm.includeAllCsvRows() }
@@ -244,8 +247,10 @@ private fun ColumnMappingRow(
 @Composable
 private fun CsvPreviewRow(index: Int, preview: CsvManager.RowPreview, skipped: Boolean, onToggle: () -> Unit) {
     val ok = preview.ok
+    val dup = preview.duplicate
     val tint = when {
-        skipped -> Sub
+        skipped && !dup -> Sub
+        dup -> Amber
         ok -> Income
         else -> Expense
     }
@@ -261,6 +266,7 @@ private fun CsvPreviewRow(index: Int, preview: CsvManager.RowPreview, skipped: B
     ) {
         Icon(
             when {
+                dup -> Icons.Rounded.ContentCopy
                 skipped -> Icons.Rounded.RemoveCircleOutline
                 ok -> Icons.Rounded.CheckCircle
                 else -> Icons.Rounded.ErrorOutline
@@ -282,12 +288,15 @@ private fun CsvPreviewRow(index: Int, preview: CsvManager.RowPreview, skipped: B
             Spacer(Modifier.height(3.dp))
             Text(
                 when {
+                    // 重复行：默认已跳过，明确告诉用户「像是不小心导了两次」
+                    skipped && dup -> "疑似重复（同日期 + 同金额 + 同备注），点一下仍然导入"
+                    dup -> "疑似与已有账单重复，点一下跳过"
                     skipped -> "已跳过，点一下恢复导入"
                     ok -> "点一下可以跳过这一行"
                     else -> preview.error ?: "格式不对"
                 },
                 fontSize = TypeScale.caption,
-                color = if (!ok && !skipped) Expense else Sub,
+                color = if (dup) Amber else if (!ok && !skipped) Expense else Sub,
                 maxLines = 2
             )
         }

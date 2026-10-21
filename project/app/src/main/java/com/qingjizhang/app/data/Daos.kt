@@ -521,8 +521,13 @@ interface TxnDao {
     @Insert
     suspend fun insert(txn: Txn): Long
 
+    /** v2.10.0：返回新生成的 id，周期补记要靠它支持「撤销」 */
     @Insert
-    suspend fun insertAll(txns: List<Txn>)
+    suspend fun insertAll(txns: List<Txn>): List<Long>
+
+    /** v2.10.0：撤销周期补记时按 id 硬删（这批账单是本次自动生成的，不该留在回收站） */
+    @Query("DELETE FROM txn WHERE id IN (:ids)")
+    suspend fun purgeByIds(ids: List<Long>)
 
     @Update
     suspend fun update(txn: Txn)

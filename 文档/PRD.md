@@ -2,7 +2,8 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`BookkeepingApp/`（Kotlin + Jetpack Compose + Room）
-> 当前版本：**v2.9.2（versionCode 54，数据库 v17）**，产物 `记账App-v2.9.2.apk`（Release，已开启 R8）
+> 当前版本：**v2.10.0（versionCode 55，数据库 v17）**，产物 `记账App-v2.10.0.apk`（Release，已开启 R8）
+> v2.10.0 内容（功能版）：**搜索组合筛选**（时间 / 账户 / 分类含子类 / 金额区间，与关键词取交集，可只靠筛选浏览）；**预算日均可用**（剩余摊到剩余天数）；**周期补记可撤销**（CatchUpResult 带账单 id 与规则快照，撤销同事务删账单 + 规则回退）；**报表下钻补全**（月柱点击进该月明细、分类趋势查看近 12 个月账单、导出 Excel 后直接分享）；**备份演练提醒**（预览即校验，超 90 天 / 从未校验提示）；**CSV 重复检测**（日期 + 金额 + 备注指纹，默认跳过可恢复）；**小组件落点统一**；**结构拆分**（AddEntrySheet → EntryPickers、BackupManager → BackupJson、AppRoot → AppIntents）；测试新增 27 例（SearchFilter 15 / BudgetAllowance 6 / CsvDuplicate 6）
 > v2.9.2 内容（清理版）：设计 token 收敛（圆角 178 处→5 档、字号 595 处→6 档）；SwitchRow 合并；IconAction 无障碍修复；162 处 collectAsState 改生命周期感知（lifecycle 2.8.5）；剩余 6 处原始异常改 UserError；记账键盘四个纯函数抽到 EntryKeyboard.kt + KeyboardMathTest 19 用例
 > v2.9.1v2 内容（热修）：**修复修改账户类型后账户页丢失所有账户**——`AccountLedgerSync.sync` 的「DELETE + INSERT」重建没有事务，账户 Flow 可能读到空窗期；现在整体事务化（已在外层事务中则参与不嵌套），账户写入 `addAccount/updateAccount/updateAccounts` 与关联表重建用 `withTransaction` 包住；启动同步与恢复后重建同样事务化。新增 `AccountLedgerSyncTest` 三个回归用例
 > v2.9.1v1 内容（以 2.9.1 为基线的修订版）：**账户类型排序**（管理类型面板每行上移/下移箭头，写 `account_types.sortOrder`，账户页与排序页分组顺序同步，组内账户顺序不变）；**提醒可靠性**（每次启动用 `enabledRulesOfLiveLedgers` 重排周期提醒 + 信用卡提醒 + 预算检查，扛国产 ROM 清闹钟；帮助页「收不到提醒？」四项排查 + 通知/电池/应用信息三入口）；**诊断日志导出**（帮助页一键导出到 下载/Lumo日志：设备与版本、通知渠道与电池优化状态、提醒开关、待入账数、数据量、会话打点 200 条、最近 7 天崩溃；不含金额/备注/账户名）；启动打点改内存环形缓冲（正式版不再写 boot 文件）

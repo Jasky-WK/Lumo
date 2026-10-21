@@ -6,6 +6,46 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.10.0 · 2026-10-21
+
+> 版本号：versionCode 55 / versionName 2.10.0（数据库仍 v17）
+> 功能版：九项体验打磨 + 三个巨型文件拆分。
+
+### 1. 搜索组合筛选
+- 时间（本月 / 上月 / 近三月 / 今年）、账户、一级分类（含子类）、金额区间
+- 与关键词取交集；不输关键词也能只靠筛选浏览（`SearchFilter` + `filterBySearch` 纯函数）
+
+### 2. 预算日均可用
+- 预算卡补「日均可用 ¥x · 还剩 N 天」；剩余天数含今天，日均向下取整
+
+### 3. 周期补记可撤销
+- `RecurringEngine.catchUp` 返回 `CatchUpResult`（账单 id + 规则快照）
+- 首页提示条「已自动补记 N 笔 · 撤销」；撤销删账单 + 规则回退，同一事务
+
+### 4. 报表下钻与分享
+- 月度收支柱状图点柱子 → 该月明细
+- 分类逐月趋势 → 「查看该分类近 12 个月账单」
+- 导出 Excel 后直接「分享」（`shareFile`，走 cache/share 白名单）
+
+### 5. 备份演练提醒
+- 预览备份即记一次校验时间，备份页显示「上次校验 X 天前」，超 90 天 / 从未校验给提醒
+
+### 6. CSV 导入冲突
+- 按「日期 + 金额 + 备注」判重，疑似重复行默认跳过、可手动恢复，与解析失败区分提示
+
+### 7. 小组件落点统一
+- 今日收支：点数字 → 本月明细；剩余预算：已设 → 总览、未设 → 设置；模板记账直达记一笔
+
+### 8. 代码结构
+- `AddEntrySheet.kt` 2006 → 1485 行，拆出 `EntryPickers.kt`（589 行）
+- `BackupManager.kt` 945 → 861 行，拆出 `BackupJson.kt`（106 行）
+- `AppRoot.kt` 896 → 867 行，动作处理抽成 `AppIntents.kt`（72 行）
+
+### 9. 测试
+- 新增 `SearchFilterTest` 15 例、`BudgetAllowanceTest` 6 例、`CsvDuplicateTest` 6 例
+
+---
+
 ## v2.9.2 · 2026-10-21
 
 > 版本号：versionCode 54 / versionName 2.9.2（数据库仍 v17）

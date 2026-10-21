@@ -257,6 +257,15 @@ internal fun BudgetCard(
                 )
             }
         }
+        // v2.10.0：日均可用——剩余预算摊到剩余天数，回答「照这个节奏还能不能撑到月底」
+        if (!compact && p.phase == 1 && !p.overspent && p.dailyAllowanceCents > 0) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "日均可用 ¥" + Money.text(p.dailyAllowanceCents) + " · 还剩 " + p.daysLeft + " 天",
+                fontSize = TypeScale.caption,
+                color = Sub
+            )
+        }
     }
 }
 

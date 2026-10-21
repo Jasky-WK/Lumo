@@ -210,14 +210,14 @@ object BackupManager {
     const val FULL_KIND = "full-backup"
     const val FULL_FORMAT_VERSION = 1
 
-    private const val PREFS_NAME = "bookkeeping_prefs"
-    private const val BLOB_PREFIX = "b64:"
+    internal const val PREFS_NAME = "bookkeeping_prefs"
+    internal const val BLOB_PREFIX = "b64:"
 
     /** 顺序与 ui/theme/Theme.kt 里的 ThemeColor / ThemeMode 一致（只为预览文案，不参与数据） */
     private val THEME_COLOR_LABELS = listOf("蓝", "绿", "白")
     private val THEME_MODE_LABELS = listOf("跟随系统", "浅色", "深色")
 
-    private enum class Kind { INT, REAL, TEXT, BLOB }
+    internal enum class Kind { INT, REAL, TEXT, BLOB }
 
     /** 完整备份文件（.bak） */
     data class FullBackupFile(
@@ -432,7 +432,7 @@ object BackupManager {
 
     suspend fun createFullBackup(context: Context, toDownloads: Boolean = true): File =
         withContext(Dispatchers.IO) {
-            val json = buildFullJson(context)
+            val json = BackupJson.fullJson(context)
             val target = File(backupDir(context), fullFileName())
             target.writeText(json, Charsets.UTF_8)
             // 同时丢一份到「下载/Lumo备份」，换手机时可以直接拷走
@@ -445,91 +445,7 @@ object BackupManager {
      * 与手动完整备份同一份格式，恢复走同一条预览 → 校验 → 回滚路径。
      */
     suspend fun fullBackupJson(context: Context): String =
-        withContext(Dispatchers.IO) { buildFullJson(context) }
-
-    @SuppressLint("RestrictedApi")
-    private fun buildFullJson(context: Context): String {
-        // 走 Room 自己的连接读，看到的一定是当前最新数据（含还在 WAL 里的那些）
-        val raw = AppDatabase.get(context.applicationContext).openHelper.writableDatabase
-        val root = JSONObject()
-        root.put("app", "qingjizhang")
-        root.put("kind", FULL_KIND)
-        root.put("formatVersion", FULL_FORMAT_VERSION)
-        root.put("createdAt", System.currentTimeMillis())
-        root.put("createdAtText", DateFmt.isoDateTime(System.currentTimeMillis()))
-        root.put("appVersionName", BuildConfig.VERSION_NAME)
-        // Room 的 user_version：导入时用来告诉用户备份来自哪个库结构版本
-        root.put("schemaVersion", raw.version)
-        root.put("prefs", dumpPrefs(context))
-        val tables = JSONObject()
-        DbSql.userTables(raw).forEach { name -> tables.put(name, dumpTable(raw, name)) }
-        root.put("tables", tables)
-        return root.toString()
-    }
-
-    /** 整表导出（含回收站里 deletedAt>0 的行）：列名、列类型、全部行 */
-    private fun dumpTable(raw: SupportSQLiteDatabase, table: String): JSONObject {
-        val typeOf = DbSql.tableInfo(raw, table).associate { it.name to it.type }
-        val obj = JSONObject()
-        val cols = JSONArray()
-        val types = JSONObject()
-        val rows = JSONArray()
-        raw.query("SELECT * FROM `$table`").use { c ->
-            // 列名直接用游标给的（与每一行的下标严格对齐），类型按列名取
-            val names = c.columnNames
-            val kinds = names.map { kindOf(typeOf[it] ?: "") }
-            names.forEach { n ->
-                cols.put(n)
-                types.put(n, typeOf[n] ?: "")
-            }
-            while (c.moveToNext()) {
-                val row = JSONArray()
-                for (i in names.indices) {
-                    // 一律按字符串存（类型写在 types 里），避免 JSON 数字精度问题
-                    val v: Any = when {
-                        c.isNull(i) -> JSONObject.NULL
-                        kinds[i] == Kind.BLOB ->
-                            BLOB_PREFIX + Base64.encodeToString(c.getBlob(i), Base64.NO_WRAP)
-                        else -> c.getString(i) ?: ""
-                    }
-                    row.put(v)
-                }
-                rows.put(row)
-            }
-        }
-        obj.put("columns", cols)
-        obj.put("types", types)
-        obj.put("rows", rows)
-        return obj
-    }
-
-    /** 设置项全量导出（不逐 key 硬编码，以后加设置项也不用改）：key -> {t:类型, v:值} */
-    private fun dumpPrefs(context: Context): JSONObject {
-        val values = JSONObject()
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).all.forEach { (k, v) ->
-            val entry = JSONObject()
-            when (v) {
-                is Boolean -> { entry.put("t", "bool"); entry.put("v", v.toString()) }
-                is Int -> { entry.put("t", "int"); entry.put("v", v.toString()) }
-                is Long -> { entry.put("t", "long"); entry.put("v", v.toString()) }
-                is Float -> { entry.put("t", "float"); entry.put("v", v.toString()) }
-                is String -> { entry.put("t", "string"); entry.put("v", v) }
-                is Set<*> -> {
-                    entry.put("t", "set")
-                    val arr = JSONArray()
-                    v.forEach { s -> arr.put(s?.toString() ?: "") }
-                    entry.put("v", arr)
-                }
-                else -> return@forEach
-            }
-            values.put(k, entry)
-        }
-        val files = JSONObject()
-        files.put(PREFS_NAME, values)
-        val root = JSONObject()
-        root.put("files", files)
-        return root
-    }
+        withContext(Dispatchers.IO) { BackupJson.fullJson(context) }
 
     // ---------------------------------------------------------------- 预览
 
@@ -932,7 +848,7 @@ object BackupManager {
         }
     }
 
-    private fun kindOf(type: String): Kind {
+    internal fun kindOf(type: String): Kind {
         val t = type.uppercase(Locale.US)
         return when {
             t.contains("INT") -> Kind.INT

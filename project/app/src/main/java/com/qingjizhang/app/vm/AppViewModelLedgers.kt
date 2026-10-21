@@ -1,6 +1,7 @@
 package com.qingjizhang.app.vm
 
 import android.net.Uri
+import androidx.room.withTransaction
 import com.qingjizhang.app.data.*
 import com.qingjizhang.app.ui.autoIconKeyFor
 import com.qingjizhang.app.ui.theme.ThemeColor
@@ -141,8 +142,8 @@ fun AppViewModel.saveRule(rule: RecurringRule, isNew: Boolean, runCatchUp: Boole
             runCatching {
                 if (isNew) repo().addRule(rule) else repo().updateRule(rule)
                 if (runCatchUp) {
-                    val n = RecurringEngine.catchUp(requireDb())
-                    _snack.emit(if (n > 0) "规则已保存，补记 $n 笔" else "规则已保存")
+                    val r = RecurringEngine.catchUp(requireDb())
+                    _snack.emit(if (r.count > 0) "规则已保存，补记 ${r.count} 笔" else "规则已保存")
                 } else {
                     _snack.emit("规则已保存")
                 }
@@ -155,8 +156,8 @@ fun AppViewModel.toggleRule(rule: RecurringRule, enabled: Boolean) {
             runCatching {
                 repo().updateRule(rule.copy(enabled = enabled))
                 if (enabled) {
-                    val n = RecurringEngine.catchUp(requireDb())
-                    if (n > 0) _snack.emit("已补记 $n 笔")
+                    val r = RecurringEngine.catchUp(requireDb())
+                    if (r.count > 0) _snack.emit("已补记 ${r.count} 笔")
                 }
             }.onFailure { _snack.emit(UserError.text("操作失败", it)) }
         }
@@ -178,11 +179,46 @@ fun AppViewModel.ruleById(id: Long, onResult: (RecurringRule?) -> Unit) {
 fun AppViewModel.catchUpNow() {
         scope.launch {
             runCatching {
-                val n = RecurringEngine.catchUp(requireDb())
-                _snack.emit(if (n > 0) "已补记 $n 笔周期账单" else "没有需要补记的账单")
+                val r = RecurringEngine.catchUp(requireDb())
+                _snack.emit(if (r.count > 0) "已补记 ${r.count} 笔周期账单" else "没有需要补记的账单")
             }.onFailure { _snack.emit(UserError.text("补记失败", it)) }
         }
     }
+
+/** v2.10.0：关掉首页的补记提示（账单保留，只是不再打扰） */
+fun AppViewModel.dismissCatchUpNotice() {
+    _catchUpNotice.value = null
+}
+
+/**
+ * v2.10.0：撤销本次启动的自动补记。
+ *
+ * 两步一起做（同一个事务）：
+ * 1. 删掉本次生成的账单（硬删——它们从没存在过，不该占回收站）；
+ * 2. 把对应的周期规则退回补记前的 `lastGeneratedMillis` / `generatedCount`，
+ *    否则规则会认为「已经生成过」，撤销后就再也不补了。
+ *
+ * 只对本进程内的这一批有效：重启后提示消失，补记就落定了。
+ */
+fun AppViewModel.undoCatchUp() {
+    val notice = _catchUpNotice.value ?: return
+    val ids = notice.txnIds
+    if (ids.isEmpty()) {
+        _catchUpNotice.value = null
+        return
+    }
+    scope.launch {
+        runCatching {
+            val db = requireDb()
+            db.withTransaction {
+                db.txnDao().purgeByIds(ids)
+                notice.snapshots.forEach { db.ruleDao().update(it) }
+            }
+            _catchUpNotice.value = null
+            _snack.emit("已撤销 ${notice.count} 笔补记")
+        }.onFailure { _snack.emit(UserError.text("撤销失败", it)) }
+    }
+}
 
 fun AppViewModel.restoreTxn(txn: Txn) {
         scope.launch {

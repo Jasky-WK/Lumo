@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.data.*
@@ -30,9 +31,12 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.SearchHit
+import com.qingjizhang.app.vm.SearchFilter
 import com.qingjizhang.app.vm.buildHits
+import com.qingjizhang.app.vm.clearSearchFilter
 import com.qingjizhang.app.vm.deleteTxn
 import com.qingjizhang.app.vm.openTxnList
+import com.qingjizhang.app.vm.setSearchFilter
 import com.qingjizhang.app.vm.setSearchQuery
 import com.qingjizhang.app.vm.tagUsage
 
@@ -49,12 +53,14 @@ fun SearchScreen(
     onOpenTxnList: () -> Unit = {}
 ) {
     val query by vm.searchQuery.collectAsStateWithLifecycle()
-    // N60：搜索结果改 SQL 下推（输入变化时按维度收窄，命中原因再在结果集上算）
-    val searchResults by vm.searchResults.collectAsStateWithLifecycle()
+    // v2.10.0：关键词 + 组合筛选取交集（筛选没开时 searchFiltered 只有关键词这一层）
+    val filtered by vm.searchFiltered.collectAsStateWithLifecycle()
+    val filter by vm.searchFilter.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
 
     var input by remember { mutableStateOf(query) }
+    var filterOpen by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     var pendingDelete by remember { mutableStateOf<Txn?>(null) }
     var editing by remember { mutableStateOf<Txn?>(null) }
@@ -75,9 +81,14 @@ fun SearchScreen(
         else tags.filter { it.name.contains(input.trim(), ignoreCase = true) }
     }
 
-    // N60：SQL 已按关键词收窄，这里只补「命中原因」（纯内存，集合已经很小）
-    val hits: List<SearchHit> = remember(searchResults, input) {
-        if (input.isBlank()) emptyList() else vm.buildHits(searchResults, input)
+    // N60 + v2.10.0：SQL 已按关键词收窄、筛选再叠一层，这里只补「命中原因」（纯内存）
+    val hits: List<SearchHit> = remember(filtered, input, filter.active) {
+        when {
+            input.isNotBlank() -> vm.buildHits(filtered, input)
+            // 只开筛选、没输关键词：结果照常列出来，命中原因统一标「筛选」
+            filter.active -> filtered.map { SearchHit(it, listOf("筛选")) }
+            else -> emptyList()
+        }
     }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -152,6 +163,64 @@ fun SearchScreen(
                 }
             }
 
+            // v2.10.0：筛选入口（时间 / 账户 / 分类 / 金额区间），展开后原地筛选
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(Radius.lg),
+                    color = if (filter.active) PrimaryBg else FieldBg,
+                    modifier = Modifier.clickable { filterOpen = !filterOpen }
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.Tune, null,
+                            tint = if (filter.active) Primary else Sub,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (filter.badgeCount > 0) "筛选 · ${filter.badgeCount}" else "筛选",
+                            fontSize = TypeScale.sub,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (filter.active) Primary else Sub2
+                        )
+                        Icon(
+                            if (filterOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            null,
+                            tint = if (filter.active) Primary else Sub,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                if (filter.active) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "清除筛选",
+                        fontSize = TypeScale.sub,
+                        color = Sub,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Radius.md))
+                            .clickable {
+                                vm.clearSearchFilter()
+                                filterOpen = false
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            if (filterOpen) {
+                Spacer(Modifier.height(8.dp))
+                SearchFilterPanel(
+                    filter = filter,
+                    accounts = accounts,
+                    categories = categories,
+                    onChange = { vm.setSearchFilter(it) }
+                )
+            }
+
             // 关键词建议
             FlowRowChips(
                 items = listOf("88", "晚餐", "打车", "牙膏", "支出", "收入", "互转", "借贷", "支付宝", "漏款"),
@@ -196,7 +265,7 @@ fun SearchScreen(
                 Spacer(Modifier.height(10.dp))
             }
 
-            if (input.isBlank()) {
+            if (input.isBlank() && !filter.active) {
                 CardBox {
                     Column(
                         Modifier.fillMaxWidth().padding(vertical = 40.dp),
@@ -312,6 +381,135 @@ private fun FlowRowChips(items: List<String>, onPick: (String) -> Unit) {
                     fontSize = TypeScale.sub,
                     color = Sub2,
                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * v2.10.0：搜索的组合筛选面板。
+ *
+ * 四组条件：时间档位、账户、一级分类（选一级连它的二级一起命中）、金额区间。
+ * 每组都有「不限/全部」，不选就是不过滤；现金额按「实际金额」比较，与列表显示一致。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchFilterPanel(
+    filter: SearchFilter,
+    accounts: List<Account>,
+    categories: List<Category>,
+    onChange: (SearchFilter) -> Unit
+) {
+    val timeOptions = listOf(0 to "不限", 1 to "本月", 2 to "上月", 3 to "近三月", 4 to "今年")
+    val topCats = remember(categories) { categories.filter { it.parentId == 0L } }
+
+    CardBox(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            FilterGroup(
+                title = "时间",
+                labels = timeOptions.map { it.second },
+                selected = timeOptions.indexOfFirst { it.first == filter.timeKind }
+            ) { i -> onChange(filter.copy(timeKind = timeOptions[i].first)) }
+
+            FilterGroup(
+                title = "账户",
+                labels = listOf("全部") + accounts.map { it.name },
+                selected = accounts.indexOfFirst { it.id == filter.accountId } + 1
+            ) { i -> onChange(filter.copy(accountId = if (i == 0) 0L else accounts[i - 1].id)) }
+
+            if (topCats.isNotEmpty()) {
+                FilterGroup(
+                    title = "分类",
+                    labels = listOf("全部") + topCats.map { it.name },
+                    selected = topCats.indexOfFirst { it.id == filter.categoryId } + 1
+                ) { i -> onChange(filter.copy(categoryId = if (i == 0) 0L else topCats[i - 1].id)) }
+            }
+
+            Text("金额", fontSize = TypeScale.caption, color = Sub)
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AmountBound("最低", filter.minCents) { onChange(filter.copy(minCents = it)) }
+                Text("—", fontSize = TypeScale.body, color = Chevron, modifier = Modifier.padding(horizontal = 8.dp))
+                AmountBound("最高", filter.maxCents) { onChange(filter.copy(maxCents = it)) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterGroup(
+    title: String,
+    labels: List<String>,
+    selected: Int,
+    onPick: (Int) -> Unit
+) {
+    if (labels.isEmpty()) return
+    Text(title, fontSize = TypeScale.caption, color = Sub)
+    Spacer(Modifier.height(6.dp))
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            Surface(
+                shape = RoundedCornerShape(Radius.md),
+                color = if (on) PrimaryBg else FieldBg,
+                modifier = Modifier.clickable { onPick(i) }
+            ) {
+                Text(
+                    label,
+                    fontSize = TypeScale.sub,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) Primary else Sub2,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+}
+
+/** 金额区间的一个端点输入框：只收数字与小数点，空串 / 非法输入按 0（不限）处理 */
+@Composable
+private fun AmountBound(label: String, cents: Long, onChange: (Long) -> Unit) {
+    var text by remember {
+        mutableStateOf(if (cents > 0) Money.text(cents).replace(",", "") else "")
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = TypeScale.sub, color = Sub2)
+        Spacer(Modifier.width(6.dp))
+        Surface(shape = RoundedCornerShape(Radius.sm), color = FieldBg) {
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("¥", fontSize = TypeScale.sub, color = Sub)
+                TextField(
+                    value = text,
+                    onValueChange = { s ->
+                        val clean = s.filter { it.isDigit() || it == '.' }.take(12)
+                        text = clean
+                        onChange(Money.parse(clean) ?: 0L)
+                    },
+                    modifier = Modifier.width(78.dp),
+                    singleLine = true,
+                    placeholder = { Text("不限", fontSize = TypeScale.sub, color = Muted) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        focusedTextColor = Ink,
+                        unfocusedTextColor = Ink,
+                        cursorColor = Primary
+                    ),
+                    textStyle = TextStyle(fontSize = TypeScale.sub)
                 )
             }
         }
