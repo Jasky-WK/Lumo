@@ -85,8 +85,9 @@ private val ThinSpec = GlassSpec(
 )
 
 private val RegularSpec = GlassSpec(
-    tintLight = Color.White.copy(alpha = 0.55f),
-    tintDark = Color(0xFF161C24).copy(alpha = 0.58f),
+    // v2.11.3：0.55 → 0.68。原来太透，下方深色内容（净资产卡、账单文字）会透成一片灰黑
+    tintLight = Color.White.copy(alpha = 0.68f),
+    tintDark = Color(0xFF161C24).copy(alpha = 0.70f),
     borderLight = Color.White.copy(alpha = 0.90f),
     borderDark = Color.White.copy(alpha = 0.14f),
     innerLight = Color.White.copy(alpha = 0.22f),
@@ -170,19 +171,26 @@ fun Modifier.liquidGlass(
     val innerEdge = innerColor
 
     var m: Modifier = this
-    if (showShadow) {
+    // v2.11.3：圆形**不做** Modifier.shadow。它的圆形 outline 在部分机型上会被离散成
+    // 多边形：既把加号裁成「八边形」，又在底栏右上角砸出一团灰黑投影（用户截图两处都是它）。
+    if (showShadow && !round) {
         m = m
             .shadow(spec.shadowFar, shape, clip = false)
             .shadow(spec.shadowNear, shape, clip = false)
     }
-    m = m.clip(shape)
+    // 圆形不裁剪：形状完全由 drawCircle 决定，避免 outline 被离散成多边形（八边形）
+    if (!round) m = m.clip(shape)
 
-    m = if (hazeState != null && spec.blur > 0.dp) {
+    m = if (round) {
+        // v2.11.3：圆形的底色也交给 drawCircle 画（而不是 background 填矩形 + 依赖 clip）。
+        // 这样形状由绘制路径本身保证是正圆，不再受 outline 离散化影响。
+        m
+    } else if (hazeState != null && spec.blur > 0.dp) {
         m.hazeEffect(
             state = hazeState,
             style = HazeStyle(
                 backgroundColor = tint,
-                tints = listOf(HazeTint(Color.White.copy(alpha = if (dark) 0.04f else 0.16f))),
+                tints = listOf(HazeTint(Color.White.copy(alpha = if (dark) 0.05f else 0.22f))),
                 blurRadius = spec.blur,
                 noiseFactor = spec.noise,
                 fallbackTint = HazeTint(
@@ -198,30 +206,15 @@ fun Modifier.liquidGlass(
     m = m.drawWithContent {
         val w = 1.dp.toPx()
         if (round) {
-            // 圆形：光源从左上打过来，边缘一圈细亮环模拟折射，不加任何直线与底部雾
-            val minSide = size.minDimension
-            // v2.11.2：圆形高光改「垂直 + 小半径柔光」。
-            // 之前用半径 0.78×直径 的径向渐变，渐变到圆底还没衰减完就被 clip 裁断，
-            // 于是在加号下方留下一道月牙形的白弧（用户反馈的「小白圈」）。
+            drawCircle(color = tint)
+            // v2.11.3：圆形只用一条「从上到下」的渐变收尾，不再叠第二层径向柔光。
+            // 之前两层渐变 + 大半径叠加，在圆底留下了月牙状的亮弧。
+            // endY 用整高而不是 0.55×高：渐变在底部自然收到全透明，不存在「中途截断」的位置。
             drawCircle(
                 brush = Brush.verticalGradient(
                     colors = listOf(highTop, Color.Transparent),
                     startY = 0f,
-                    endY = size.height * 0.55f
-                )
-            )
-            // 按下时在手指位置补一小团柔光（半径只有半个直径，圆内就能完全衰减）
-            val lightCenter = touch?.let {
-                Offset(it.x.coerceIn(0f, size.width), it.y.coerceIn(0f, size.height))
-            } ?: Offset(size.width * 0.30f, size.height * 0.22f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = spec.highlight * 0.55f),
-                        Color.Transparent
-                    ),
-                    center = lightCenter,
-                    radius = minSide * 0.50f
+                    endY = size.height
                 )
             )
             drawContent()
