@@ -1,0 +1,29 @@
+# 构建产物（每次构建自动重建）
+project/build/
+project/app/build/
+project/benchmark/build/
+project/.gradle/
+project/local.properties
+project/.t-*.log
+
+# 签名文件与密钥（绝不入库）
+project/app/bookkeeping.jks
+*.jks
+*.keystore
+
+# IDE / 系统
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# 大件二进制与历史资料（用文件系统管理，不进 git）
+历史版本/
+归档/
+开源/
+Lumo-2.9.1/
+bug区/
+预览/
+
+# 项目记忆（含工作记录，个人向）
+.workbuddy/
