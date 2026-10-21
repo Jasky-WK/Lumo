@@ -21,10 +21,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 
 /**
  * 液态玻璃的**三档材质**（v2.11.0）。
@@ -64,10 +60,7 @@ private data class GlassSpec(
     /** 近处阴影（贴地的接触感） */
     val shadowNear: Dp,
     /** 远处阴影（悬浮感） */
-    val shadowFar: Dp,
-    /** haze 模糊半径；0 表示这一档不采样背景 */
-    val blur: Dp,
-    val noise: Float
+    val shadowFar: Dp
 )
 
 private val ThinSpec = GlassSpec(
@@ -80,8 +73,6 @@ private val ThinSpec = GlassSpec(
     highlight = 0.12f,
     shadowNear = 8.dp,
     shadowFar = 32.dp,
-    blur = 24.dp,
-    noise = 0.05f
 )
 
 private val RegularSpec = GlassSpec(
@@ -96,8 +87,6 @@ private val RegularSpec = GlassSpec(
     highlight = 0.16f,
     shadowNear = 10.dp,
     shadowFar = 28.dp,
-    blur = 18.dp,
-    noise = 0.04f
 )
 
 private val ThickSpec = GlassSpec(
@@ -113,8 +102,6 @@ private val ThickSpec = GlassSpec(
     // v2.11.2：落影减半——原来 12/24dp 在加号下方看得见一片暗影
     shadowNear = 6.dp,
     shadowFar = 14.dp,
-    blur = 0.dp,
-    noise = 0f
 )
 
 private fun specOf(level: GlassLevel): GlassSpec = when (level) {
@@ -136,7 +123,6 @@ private fun specOf(level: GlassLevel): GlassSpec = when (level) {
 fun Modifier.liquidGlass(
     level: GlassLevel = GlassLevel.Regular,
     shape: Shape = GlassShapes.Dialog,
-    hazeState: HazeState? = null,
     accent: Color? = null,
     showShadow: Boolean = true,
     /** 圆形控件（FAB / 小圆）：改用径向高光 + 边缘环，不画直线厚度边与底部反射 */
@@ -182,27 +168,10 @@ fun Modifier.liquidGlass(
     // 圆形不裁剪：形状完全由 drawCircle 决定，避免 outline 被离散成多边形（八边形）
     if (!round) m = m.clip(shape)
 
-    m = if (round) {
-        // v2.11.3：圆形的底色也交给 drawCircle 画（而不是 background 填矩形 + 依赖 clip）。
-        // 这样形状由绘制路径本身保证是正圆，不再受 outline 离散化影响。
-        m
-    } else if (hazeState != null && spec.blur > 0.dp) {
-        m.hazeEffect(
-            state = hazeState,
-            style = HazeStyle(
-                backgroundColor = tint,
-                tints = listOf(HazeTint(Color.White.copy(alpha = if (dark) 0.05f else 0.22f))),
-                blurRadius = spec.blur,
-                noiseFactor = spec.noise,
-                fallbackTint = HazeTint(
-                    if (dark) Color(0xFF1A2028).copy(alpha = 0.97f)
-                    else Color.White.copy(alpha = 0.97f)
-                )
-            )
-        )
-    } else {
-        m.background(tint)
-    }
+    // v2.11.5：不再支持背景模糊。haze 的实时采样在部分机型会留下未刷新的缓存色块
+    // （底栏那块「超出容器」的灰就是这么来的），统一用半透明/不透明底色。
+    // 圆形底色交给 drawCircle（见下方 drawWithContent），矩形/胶囊用 background。
+    m = if (round) m else m.background(tint)
 
     m = m.drawWithContent {
         val w = 1.dp.toPx()

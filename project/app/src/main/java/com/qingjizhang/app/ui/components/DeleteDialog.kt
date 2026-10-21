@@ -33,11 +33,9 @@ fun TxnDeleteDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        // v2.11.1：统一走 Thin 档五层材质，并关掉 AlertDialog 自带的 tonal 阴影
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
+        // v2.11.5：回实心（路线 A），不再透出背后的账单详情
+        containerColor = CardWhite,
         shape = GlassShapes.Dialog,
-        modifier = Modifier.liquidGlass(GlassLevel.Thin, GlassShapes.Dialog),
         confirmButton = {
             Button(
                 onClick = { onConfirm(keepBalance) },

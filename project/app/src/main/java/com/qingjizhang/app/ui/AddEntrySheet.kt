@@ -1218,10 +1218,8 @@ fun AddEntrySheet(
         if (showNoteSettings) {
             AlertDialog(
                 onDismissRequest = { showNoteSettings = false },
-                // v2.11.1：小弹窗统一 Thin 档
-                containerColor = Color.Transparent,
-                tonalElevation = 0.dp,
-                modifier = Modifier.liquidGlass(GlassLevel.Thin, GlassShapes.Dialog),
+                // v2.11.5：回实心（路线 A）
+                containerColor = CardWhite,
                 title = { Text("备注设置", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
                 text = {
                     SwitchRow(

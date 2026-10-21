@@ -62,7 +62,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -83,14 +82,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
 import com.qingjizhang.app.ui.theme.CardWhite
 import com.qingjizhang.app.ui.theme.GlassShapes
-import com.qingjizhang.app.ui.theme.GlassLevel
 import com.qingjizhang.app.ui.theme.LocalChromeCollapsed
-import com.qingjizhang.app.ui.theme.liquidGlass
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import com.qingjizhang.app.ui.theme.Bg
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
-import com.qingjizhang.app.ui.theme.glass
-import com.qingjizhang.app.ui.theme.glassSurface
 import com.qingjizhang.app.ui.theme.Chevron
 import com.qingjizhang.app.ui.theme.Expense
 import com.qingjizhang.app.ui.theme.FieldBg
@@ -346,29 +346,39 @@ fun TopBar(
     val titleClick = rememberUpdatedState(onTitleClick)
     val titleLongPress = rememberUpdatedState(onTitleLongPress)
 
-    // v2.11.0：内容往下滚之后，顶栏浮出一层玻璃（视觉仿制，不采样背景——
-    // 全 App 只有底栏做真实模糊，避免每屏两个 hazeEffect 拖帧）
+    // v2.11.5：顶栏不再用「矩形玻璃」（一条直角白条，比页面亮一截、瞬间出现，很突兀）。
+    // 改成与页面背景同色的纵向渐变：顶部压住内容、底部自然消失，
+    // 既没有边界也没有色差，滚上来的内容像被轻轻擦掉。
     val collapsed by LocalChromeCollapsed.current
+    val glassAlpha by animateFloatAsState(
+        targetValue = if (collapsed) 1f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "topGlassAlpha"
+    )
     val barHeight by animateDpAsState(
         targetValue = if (collapsed) 40.dp else 44.dp,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "topBarHeight"
     )
+    val veil = Bg
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (collapsed) {
-                    Modifier.liquidGlass(
-                        level = GlassLevel.Regular,
-                        shape = RectangleShape,
-                        showShadow = false
+            .drawBehind {
+                if (glassAlpha > 0.01f) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                veil.copy(alpha = 0.99f * glassAlpha),
+                                veil.copy(alpha = 0.93f * glassAlpha),
+                                veil.copy(alpha = 0.55f * glassAlpha),
+                                Color.Transparent
+                            )
+                        )
                     )
-                } else {
-                    Modifier
                 }
-            )
+            }
             .padding(horizontal = 6.dp, vertical = 6.dp)
             .height(barHeight),
         verticalAlignment = Alignment.CenterVertically
@@ -677,12 +687,10 @@ fun ConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        // v2.11.1：对话框统一走 Thin 档五层材质（阴影 + 环境色 + 顶高光 + 底反射 + 厚度边）
-        // 同时关掉 AlertDialog 自带的 tonal 阴影，否则会和材质阴影叠成两圈
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
+        // v2.11.5：浮层回实心（路线 A）。玻璃对话框叠在半透明上，背后文字全透上来读不清，
+        // 观感也和 App 里其它实心弹窗割裂。用不透明卡片 + 系统自带的柔和阴影。
+        containerColor = CardWhite,
         shape = GlassShapes.Dialog,
-        modifier = Modifier.liquidGlass(GlassLevel.Thin, GlassShapes.Dialog),
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = { Text(text, fontSize = TypeScale.body, color = Sub2, lineHeight = 20.sp) },
         confirmButton = {
@@ -711,12 +719,10 @@ fun DeleteAccountDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        // v2.11.1：对话框统一走 Thin 档五层材质（阴影 + 环境色 + 顶高光 + 底反射 + 厚度边）
-        // 同时关掉 AlertDialog 自带的 tonal 阴影，否则会和材质阴影叠成两圈
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
+        // v2.11.5：浮层回实心（路线 A）。玻璃对话框叠在半透明上，背后文字全透上来读不清，
+        // 观感也和 App 里其它实心弹窗割裂。用不透明卡片 + 系统自带的柔和阴影。
+        containerColor = CardWhite,
         shape = GlassShapes.Dialog,
-        modifier = Modifier.liquidGlass(GlassLevel.Thin, GlassShapes.Dialog),
         title = { Text("删除账户「$accountName」？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
@@ -772,12 +778,10 @@ fun InputDialog(
     var value by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        // v2.11.1：对话框统一走 Thin 档五层材质（阴影 + 环境色 + 顶高光 + 底反射 + 厚度边）
-        // 同时关掉 AlertDialog 自带的 tonal 阴影，否则会和材质阴影叠成两圈
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
+        // v2.11.5：浮层回实心（路线 A）。玻璃对话框叠在半透明上，背后文字全透上来读不清，
+        // 观感也和 App 里其它实心弹窗割裂。用不透明卡片 + 系统自带的柔和阴影。
+        containerColor = CardWhite,
         shape = GlassShapes.Dialog,
-        modifier = Modifier.liquidGlass(GlassLevel.Thin, GlassShapes.Dialog),
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             OutlinedTextField(

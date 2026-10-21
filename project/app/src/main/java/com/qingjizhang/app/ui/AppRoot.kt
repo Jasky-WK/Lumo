@@ -2,11 +2,6 @@ package com.qingjizhang.app.ui
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.offset
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -130,7 +125,6 @@ fun AppRoot(
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     // P1 液态玻璃：底栏的模糊取样状态（haze）
-    val hazeState = remember { HazeState() }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -557,7 +551,6 @@ fun AppRoot(
             // 多选本身是模态操作，隐藏导航栏更合理（加号也是同样的处理）
             if (showChrome && !homeMultiActive) {
                 BottomBar(
-                    hazeState = hazeState,
                     current = route ?: Routes.HOME,
                     onSelect = { target ->
                         if (target != route) {
@@ -655,7 +648,6 @@ private val FLOATING_BAR_HEIGHT = 66.dp
  */
 @Composable
 private fun BottomBar(
-    hazeState: HazeState,
     current: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -700,7 +692,7 @@ private fun BottomBar(
                 // 真模糊（haze 采样）在切换页面时会留下缓存色块（用户截图里那块超出底栏的灰），
                 // 而且下方深色内容透上来会发黑。改成高不透明度的「仿制玻璃」：
                 // 高光 + 厚度边 + 环境色都在，只是不透光——换来的是任何页面上都稳定一致。
-                .liquidGlass(GlassLevel.Regular, pill, hazeState = null, showShadow = false)
+                .liquidGlass(GlassLevel.Regular, pill, showShadow = false)
                 .padding(horizontal = 6.dp)
         ) {
             val slot = maxWidth / items.size

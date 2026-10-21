@@ -48,8 +48,6 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.qingjizhang.app.ui.theme.CardWhite
-import com.qingjizhang.app.ui.theme.glass
-import com.qingjizhang.app.ui.theme.glassSurface
 import com.qingjizhang.app.ui.theme.Chevron
 import com.qingjizhang.app.ui.theme.Ink
 import com.qingjizhang.app.ui.theme.Muted

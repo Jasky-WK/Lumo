@@ -6,6 +6,30 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.11.5 · 2026-10-21
+
+> 版本号：versionCode 61 / versionName 2.11.5（数据库仍 v17）
+> 路线 A：玻璃只留在导航层与主按钮，浮层全部回实心。
+
+### 1. 浮层回实心
+- `ConfirmDialog` ×2 / `DeleteDialog` / 记一笔「备注设置」：`liquidGlass(Thin)` → `containerColor = CardWhite` + 系统柔和阴影
+- 搜索框：`liquidGlass(Regular)` → 实心 `CardWhite`
+- 原因：Thin 档是 62% 半透明且**不模糊**（模糊已在前一版移除），背后文字直接透上来；且与 App 里十几个实心弹窗观感割裂
+
+### 2. 顶栏改「渐变蒙层」
+原来是 `liquidGlass(RectangleShape)`：直角、90% 白、瞬间出现 → 一条比页面亮的白条。
+改成与 `Bg` 同色的纵向渐变（0.99 → 0.93 → 0.55 → 透明）+ 220ms 淡入 + 高度 44→40。没有边界、没有色差，内容滚上来像被轻轻擦掉。
+
+### 3. 死代码清理
+- 移除 `hazeState`（AppRoot 变量、BottomBar 参数、5 个 import）
+- `liquidGlass` 删掉 `hazeState` 参数与模糊分支、`GlassSpec` 去掉 `blur/noise`
+- 删除 `GlassStyle` / `glass` / `Modifier.glassSurface` / `sheetShape` / `dialogShape`，`Glass.kt` 只保留 `LocalReduceEffects` + `GlassShapes`
+- 清理 `Common.kt` / `TextInputSheet` 的失效 import
+
+**现在用玻璃的只有 3 处**：底栏、记一笔加号、一句话记账小圆。
+
+---
+
 ## v2.11.4 · 2026-10-21
 
 > 版本号：versionCode 60 / versionName 2.11.4（数据库仍 v17）
