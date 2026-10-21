@@ -6,6 +6,28 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.11.6 · 2026-10-21
+
+> 版本号：versionCode 62 / versionName 2.11.6（数据库仍 v17）
+> 工程整理：跳转链路、发版流程、对比度验收。
+
+### 1. 跳转链路根治
+`openTxnList(spec)` 以前只写规格，跳页要靠每个调用方自己补一句 `nav.navigate`——报表页漏了四处。现在 VM 里的 `openTxnList` 同时发一次导航请求，AppRoot 统一消费（冷启动时先等 NavHost 挂图）。顺手删掉 SearchScreen / SettingsScreen / ReportsScreen 上那些只为导航存在的回调参数。
+
+### 2. 对比度验收
+- 底栏选中文字：原来直接用 `Primary`，浅色胶囊上蓝色 3.6:1、绿色 3.4:1（11sp 小字不足 4.5）。改为浅色向黑压 32%、深色向白提 32%，三种主题色均 ≥ 4.5:1
+- 新增 `ContrastTest`：按 WCAG 公式校验深浅两套主题的正文、底栏、FAB 图标对比度
+
+### 3. 一键发版脚本
+`project/build_release.ps1`：
+1. 校验三处文档已写新版本（缺一处直接中止——这是 v2.10.0~2.11.1 那三次"日志没进 App"的防线）
+2. 自动 versionCode +1、写 versionName
+3. `testDebugUnitTest + assembleRelease`
+4. aapt2 校验 versionCode/versionName/label，并拒绝带 INTERNET 权限的包
+5. 复制到 `历史版本/当前/`、映射到 `归档/mapping/`，打印大小与 MD5
+
+---
+
 ## v2.11.5 · 2026-10-21
 
 > 版本号：versionCode 61 / versionName 2.11.5（数据库仍 v17）

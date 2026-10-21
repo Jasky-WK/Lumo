@@ -250,6 +250,16 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     val searchQuery: StateFlow<String> = _searchQuery
 
     /** v2.10.0：搜索的组合筛选条件（时间 / 账户 / 分类 / 金额区间） */
+    /**
+     * 一次性导航请求（值 = 路由字符串），由 AppRoot 统一消费。
+     *
+     * v2.11.6：以前 `openTxnList(spec)` 只写规格、不跳页，每个调用方都要自己补一句
+     * `nav.navigate(Routes.TXN_LIST)`——报表页就漏了四处，点了没反应。
+     * 现在「写规格」和「跳页面」合成一个动作，调用方只管调这个函数。
+     */
+    internal val _navRequests = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val navRequests: SharedFlow<String> = _navRequests
+
     internal val _searchFilter = MutableStateFlow(SearchFilter.EMPTY)
     val searchFilter: StateFlow<SearchFilter> = _searchFilter
 

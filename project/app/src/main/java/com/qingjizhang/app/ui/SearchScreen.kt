@@ -48,9 +48,7 @@ import com.qingjizhang.app.vm.tagUsage
 fun SearchScreen(
     vm: AppViewModel,
     onBack: () -> Unit,
-    onOpenTxn: (Long) -> Unit,
-    /** N54：搜索命中标签后跳到「该标签的账单列表」 */
-    onOpenTxnList: () -> Unit = {}
+    onOpenTxn: (Long) -> Unit
 ) {
     val query by vm.searchQuery.collectAsStateWithLifecycle()
     // v2.10.0：关键词 + 组合筛选取交集（筛选没开时 searchFiltered 只有关键词这一层）
@@ -245,7 +243,6 @@ fun SearchScreen(
                                     .fillMaxWidth()
                                     .clickable {
                                         vm.openTxnList(TxnListSpecs.tag(t.name))
-                                        onOpenTxnList()
                                     }
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically

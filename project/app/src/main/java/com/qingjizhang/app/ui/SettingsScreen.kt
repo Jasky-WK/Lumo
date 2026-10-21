@@ -71,7 +71,6 @@ fun SettingsScreen(
     onOpenImportPreview: () -> Unit,
     onOpenHelp: () -> Unit,
     /** N54：从标签管理点标签后跳到「该标签的账单列表」 */
-    onOpenTxnList: () -> Unit = {},
     /** v2.7.0：二级页的区段 key（null = 设置首页菜单） */
     section: String? = null,
     /** 菜单点某一组 → 打开该组的二级页 */
@@ -140,7 +139,6 @@ fun SettingsScreen(
             onOpenTag = { t ->
                 vm.openTxnList(TxnListSpecs.tag(t.name))
                 showTagManager = false
-                onOpenTxnList()
             }
         )
     }

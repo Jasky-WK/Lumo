@@ -64,7 +64,6 @@ internal fun WidgetActionsEffect(
             // N42：桌面快捷方式「本月明细」→ 本月账单明细页
             "month_txns" -> {
                 vm.openTxnList(TxnListSpecs.month(0, "本月 1 号以来"))
-                nav.navigate(Routes.TXN_LIST) { launchSingleTop = true }
                 onActionHandled()
             }
         }

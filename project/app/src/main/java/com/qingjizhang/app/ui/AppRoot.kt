@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -163,6 +164,16 @@ fun AppRoot(
 
     // 首帧之后才启动后台监听（构造期启动会读到还没赋值的 StateFlow）
     LaunchedEffect(Unit) { vm.startBackgroundObservers() }
+
+    // v2.11.6：统一消费「打开账单明细」这类导航请求。
+    // VM 只负责发（openTxnList 里 tryEmit），这里统一跳——调用方不用再自己 navigate。
+    LaunchedEffect(Unit) {
+        vm.navRequests.collect { route ->
+            // 冷启动头几帧 NavHost 还没挂图，直接 navigate 会抛异常
+            if (nav.currentDestination == null) nav.currentBackStackEntryFlow.first()
+            nav.navigate(route) { launchSingleTop = true }
+        }
+    }
 
     // 自检版：确认首帧组合成功（写到「下载/Lumo日志」）
     LaunchedEffect(Unit) { com.qingjizhang.app.util.BootLog.log(context, "AppRoot 首帧组合成功") }
@@ -323,7 +334,6 @@ fun AppRoot(
                             onOpenTxn = { nav.navigate(Routes.DETAIL + "/" + it) },
                             onOpenMonthTxns = {
                                 vm.openTxnList(TxnListSpecs.month(0, "本月 1 号以来"))
-                                nav.navigate(Routes.TXN_LIST)
                             },
                             onOpenSearch = { nav.navigate(Routes.SEARCH) },
                             onOpenRecurring = { nav.navigate(Routes.RECURRING) },
@@ -354,7 +364,6 @@ fun AppRoot(
                             onBack = { safeBack() },
                             onOpenTxn = { nav.navigate(Routes.DETAIL + "/" + it) },
                             // N54：搜索命中标签 → 该标签的账单列表
-                            onOpenTxnList = { nav.navigate(Routes.TXN_LIST) { launchSingleTop = true } }
                         )
                     }
                     composable(Routes.CALENDAR) {
@@ -363,7 +372,6 @@ fun AppRoot(
                             onBack = { safeBack() },
                             onOpenDay = { date ->
                                 vm.openTxnList(TxnListSpecs.day(date))
-                                nav.navigate(Routes.TXN_LIST)
                             }
                         )
                     }
@@ -425,20 +433,11 @@ fun AppRoot(
                             onOpenReports = { nav.navigate(Routes.REPORTS) { launchSingleTop = true } },
                             // 应收应付汇总表格点进去看明细
                             onOpenArAp = { nav.navigate(Routes.AR_AP) },
-                            onDrillDown = { spec ->
-                                vm.openTxnList(spec)
-                                nav.navigate(Routes.TXN_LIST)
-                            }
+                            onDrillDown = { spec -> vm.openTxnList(spec) }
                         )
                     }
                     composable(Routes.REPORTS) {
-                        ReportsScreen(
-                            vm = vm,
-                            onBack = { safeBack() },
-                            onDrillDown = {
-                                nav.navigate(Routes.TXN_LIST) { launchSingleTop = true }
-                            }
-                        )
+                        ReportsScreen(vm = vm, onBack = { safeBack() })
                     }
                     composable(Routes.HELP) {
                         HelpScreen(vm = vm, onBack = { safeBack() })
@@ -461,7 +460,6 @@ fun AppRoot(
                             },
                             onOpenHelp = { nav.navigate(Routes.HELP) { launchSingleTop = true } },
                             // N54：标签管理里点标签 → 该标签的账单列表
-                            onOpenTxnList = { nav.navigate(Routes.TXN_LIST) { launchSingleTop = true } }
                         )
                     }
                     composable(Routes.RECYCLE) {
@@ -483,7 +481,6 @@ fun AppRoot(
                             onOpenRecycle = { nav.navigate(Routes.RECYCLE) { launchSingleTop = true } },
                             onOpenImportPreview = { nav.navigate(Routes.CSV_IMPORT) { launchSingleTop = true } },
                             onOpenHelp = { nav.navigate(Routes.HELP) { launchSingleTop = true } },
-                            onOpenTxnList = { nav.navigate(Routes.TXN_LIST) { launchSingleTop = true } }
                         )
                     }
                     composable(Routes.CATEGORIES) {
@@ -677,6 +674,11 @@ private fun BottomBar(
     val pill = GlassShapes.Pill
     val dark = IsDarkTheme
     val pillColor = if (dark) Primary.copy(alpha = 0.22f) else PrimaryBg
+    // v2.11.6 对比度：选中态文字只有 11sp。直接用 Primary 时，
+    // 蓝色约 3.6:1、绿色约 3.4:1（都不到 4.5），所以浅色往黑压 32%、深色往白提 32%，
+    // 三种主题色都能过 4.5:1（ContrastTest 守住这个下限）。
+    val selectedColor = if (dark) lerp(Primary, Color.White, 0.32f)
+    else lerp(Primary, Color.Black, 0.32f)
 
     Box(
         modifier = modifier
@@ -750,7 +752,7 @@ private fun BottomBar(
                                 contentDescription = label,
                                 // v2.11.1 对比度：未选中用 Sub2 而不是 Muted2
                                 // （Muted2 在浅色玻璃上只有约 2.2:1，低于图标 3:1 的底线）
-                                tint = if (on) Primary else Sub2,
+                                tint = if (on) selectedColor else Sub2,
                                 modifier = Modifier
                                     .size(iconSize)
                                     .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -759,7 +761,7 @@ private fun BottomBar(
                             Text(
                                 label,
                                 fontSize = TypeScale.caption,
-                                color = if (on) Primary else Sub2,
+                                color = if (on) selectedColor else Sub2,
                                 fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
                             )
                         }

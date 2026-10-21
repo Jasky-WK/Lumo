@@ -93,8 +93,15 @@ fun AppViewModel.toast(msg: String) {
         scope.launch { _snack.emit(msg) }
     }
 
+/**
+ * 打开「账单明细」页：写入规格 + 发一次导航请求。
+ *
+ * 路由字符串与 `ui.AppRoot.Routes.TXN_LIST` 保持同值（VM 不直接依赖 UI 包）。
+ * 调用方不用再自己 navigate——重复的导航会由 `launchSingleTop` 合并。
+ */
 fun AppViewModel.openTxnList(spec: TxnListSpec) {
         _txnListSpec.value = spec
+        _navRequests.tryEmit("txn_list")
     }
 
 fun AppViewModel.dismissImportReport() {
