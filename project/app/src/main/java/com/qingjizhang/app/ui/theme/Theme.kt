@@ -17,6 +17,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -25,9 +26,35 @@ import androidx.core.view.WindowCompat
 
 // ---------------- 主题色 / 深浅模式（N11） ----------------
 
-/** 主题色：只换主色，收入 / 支出等语义色不变 */
-enum class ThemeColor(val label: String) {
-    BLUE("蓝"), GREEN("绿"), WHITE("白")
+/**
+ * 主题色的两组风格（设置页按此分栏）。
+ */
+enum class ThemeGroup(val label: String) {
+    BUSINESS("沉稳"),
+    BRIGHT("多巴胺")
+}
+
+/**
+ * 主题色：只换主色，收入 / 支出等语义色、图表调色板都不变。
+ *
+ * v2.12.0：从 3 色扩到 10 色，色值直接写在枚举里，派生逻辑（[colorsFor]）按亮度自适应。
+ * - 沉稳固（商务）：墨蓝 / 石墨 / 棕 / 橄榄 —— 饱和度低，适合长期看不累；
+ * - 多巴胺（活泼）：蓝 / 绿 / 青 / 紫 / 粉 / 橙 —— 饱和度高，靠近图表色系。
+ *
+ * ⚠️ [WHITE] 是历史遗留的枚举名（旧版本设置里存的就是这个字符串），
+ * 现在显示为「石墨」，不要改名，否则老用户的主题选择会丢。
+ */
+enum class ThemeColor(val label: String, val accentArgb: Long, val group: ThemeGroup) {
+    BLUE("蓝", 0xFF4C7DF0, ThemeGroup.BRIGHT),
+    GREEN("绿", 0xFF2E9E6B, ThemeGroup.BRIGHT),
+    TEAL("青", 0xFF1F9E96, ThemeGroup.BRIGHT),
+    PURPLE("紫", 0xFF7B6BE0, ThemeGroup.BRIGHT),
+    PINK("粉", 0xFFE0578A, ThemeGroup.BRIGHT),
+    ORANGE("橙", 0xFFDE8A34, ThemeGroup.BRIGHT),
+    NAVY("墨蓝", 0xFF33507A, ThemeGroup.BUSINESS),
+    WHITE("石墨", 0xFF5A6472, ThemeGroup.BUSINESS),
+    BROWN("棕", 0xFF8C6A52, ThemeGroup.BUSINESS),
+    OLIVE("橄榄", 0xFF6B7A45, ThemeGroup.BUSINESS)
 }
 
 /** 深浅模式 */
@@ -100,13 +127,37 @@ data class AppColors(
     val splash: List<Color>
 )
 
-private fun accentOf(c: ThemeColor): Color = when (c) {
-    ThemeColor.BLUE -> BrandBlue
-    ThemeColor.GREEN -> Income
-    ThemeColor.WHITE -> Color(0xFF5A6472)
+private fun accentOf(c: ThemeColor): Color = Color(c.accentArgb)
+
+/**
+ * 主色上的前景色（按钮文字 / 图标）。
+ *
+ * v2.12.0：以前硬编码白色，浅色主题（橙、粉）上白字根本看不清。
+ * 现在按主色的相对亮度自动选深色或白色——扩多少主题色都不会翻车。
+ */
+private fun onAccentOf(accent: Color): Color =
+    // 0.30 是实测出来的分界：亮度高于它的主色（深色模式的提亮版、橙）配深字更清楚，
+    // 低于它的（品牌蓝、绿、紫）配白字。原来写 0.42 会让「深色模式下的蓝」白字只有 2.7:1。
+    if (accent.luminance() > 0.30f) Color(0xFF10161E) else Color.White
+
+/**
+ * 净资产卡（hero）的渐变。
+ *
+ * 卡上压着白色大数字，所以渐变必须够深。按主色亮度决定压暗幅度：
+ * 深色主色几乎不用压，浅色主色（橙）要压 34% 才够。
+ */
+private fun heroOf(accent: Color): List<Color> {
+    val l = accent.luminance()
+    val top = when {
+        l > 0.45f -> 0.34f
+        l > 0.25f -> 0.16f
+        else -> 0.02f
+    }
+    val bottom = (top + 0.16f).coerceAtMost(0.62f)
+    return listOf(lerp(accent, Color.Black, top), lerp(accent, Color.Black, bottom))
 }
 
-private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): AppColors {
+internal fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): AppColors {
     val dark = when (mode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
@@ -118,7 +169,7 @@ private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): 
         AppColors(
             isDark = true,
             primary = primary,
-            onPrimary = Color(0xFF10161E),
+            onPrimary = onAccentOf(primary),
             primaryLight = lerp(accent, Color.White, 0.32f),
             primaryLighter = lerp(accent, Color.White, 0.45f),
             primaryBg = lerp(accent, Color(0xFF0F1319), 0.78f),
@@ -145,7 +196,7 @@ private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): 
         AppColors(
             isDark = false,
             primary = accent,
-            onPrimary = Color.White,
+            onPrimary = onAccentOf(accent),
             primaryLight = lerp(accent, Color.White, 0.12f),
             primaryLighter = lerp(accent, Color.White, 0.3f),
             primaryBg = lerp(accent, Color.White, 0.88f),
@@ -165,7 +216,7 @@ private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): 
             warnBg = Color(0xFFFFF7E8),
             warnFg = Color(0xFFA9722A),
             warnIcon = Color(0xFFF09B2E),
-            hero = listOf(lerp(accent, Color.White, 0.12f), lerp(accent, Color.White, 0.3f)),
+            hero = heroOf(accent),
             splash = listOf(lerp(accent, Color.Black, 0.16f), lerp(accent, Color.Black, 0.26f), lerp(accent, Color.Black, 0.38f))
         )
     }

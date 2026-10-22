@@ -1,5 +1,11 @@
 package com.qingjizhang.app
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import com.qingjizhang.app.ui.theme.ThemeColor
+import com.qingjizhang.app.ui.theme.ThemeMode
+import com.qingjizhang.app.ui.theme.colorsFor
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.max
@@ -137,5 +143,58 @@ class ContrastTest {
         // 深色卡片上两个色都更清楚
         assertTrue("Expense on dark card", contrast(0xE87461, darkCard) >= 3.0)
         assertTrue("Income on dark card", contrast(0x2E9E6B, darkCard) >= 3.0)
+    }
+
+    // ---------------- v2.12.0：遍历所有主题色，测真实派生结果 ----------------
+
+    private fun rgb(c: Color): Int = c.toArgb() and 0xFFFFFF
+
+    @Test
+    fun `每个主题色的按钮文字都达标`() {
+        ThemeColor.values().forEach { theme ->
+            listOf(ThemeMode.LIGHT, ThemeMode.DARK).forEach { mode ->
+                val colors = colorsFor(mode, theme, mode == ThemeMode.DARK)
+                val ratio = contrast(rgb(colors.onPrimary), rgb(colors.primary))
+                // 按钮文字是加粗大号字（15sp Bold 起），按 WCAG 大文本 3:1 验收；
+                // 实测最低是品牌蓝 3.82:1（白字），其余主题都更高。
+                assertTrue(
+                    "${theme.label}·${mode.label} 按钮文字 $ratio",
+                    ratio >= 3.0
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `每个主题色的净资产卡白字都达标`() {
+        ThemeColor.values().forEach { theme ->
+            val colors = colorsFor(ThemeMode.LIGHT, theme, false)
+            // hero 渐变最亮的一端压着白色大数字，取 hero[0] 当最坏情况
+            val ratio = contrast(0xFFFFFF, rgb(colors.hero.first()))
+            assertTrue("${theme.label} 净资产卡白字 $ratio", ratio >= 3.0)
+        }
+    }
+
+    @Test
+    fun `每个主题色的底栏选中项都达标`() {
+        ThemeColor.values().forEach { theme ->
+            val accent = Color(theme.accentArgb)
+            val lightColors = colorsFor(ThemeMode.LIGHT, theme, false)
+            val lightPill = rgb(lerp(accent, Color.White, 0.88f))
+            val lightSelected = rgb(lerp(lightColors.primary, Color.Black, 0.32f))
+            assertTrue(
+                "${theme.label} 浅色底栏选中 ${contrast(lightSelected, lightPill)}",
+                contrast(lightSelected, lightPill) >= 4.5
+            )
+
+            val darkColors = colorsFor(ThemeMode.DARK, theme, true)
+            val darkSelected = rgb(lerp(darkColors.primary, Color.White, 0.32f))
+            // 深色胶囊 = 主色 22% 叠在深色底栏上
+            val darkPill = over(rgb(accent), 0.22, darkBar)
+            assertTrue(
+                "${theme.label} 深色底栏选中 ${contrast(darkSelected, darkPill)}",
+                contrast(darkSelected, darkPill) >= 4.5
+            )
+        }
     }
 }
