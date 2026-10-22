@@ -5,7 +5,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -488,60 +487,31 @@ fun SettingsScreen(
         },
 
         // ---------------- 外观 ----------------
-        // v2.12.0：10 个主题色，按「沉稳 / 多巴胺」分两行，色点带名称
-        SettingItem("外观", "主题色", "主题 颜色 配色 蓝 绿 青 紫 粉 橙 墨蓝 石墨 棕 橄榄") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp)) {
-                ThemeGroup.values().forEachIndexed { gi, group ->
-                    if (gi > 0) Spacer(Modifier.height(10.dp))
-                    Text(
-                        group.label,
-                        fontSize = TypeScale.caption,
-                        color = Sub
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        SettingItem("外观", "主题色", "主题 颜色 配色 蓝 绿 白") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("主题色", fontSize = TypeScale.body, color = Ink)
+                Spacer(Modifier.weight(1f))
+                ThemeColor.values().forEach { c ->
+                    val on = c == themeColor
+                    Box(
+                        Modifier
+                            .padding(start = 10.dp)
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(themeSwatch(c))
+                            .clickable { vm.setThemeColor(c) },
+                        contentAlignment = Alignment.Center
                     ) {
-                        ThemeColor.values().filter { it.group == group }.forEach { c ->
-                            val on = c == themeColor
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(Radius.md))
-                                    .clickable { vm.setThemeColor(c) }
-                                    .padding(vertical = 4.dp)
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(themeSwatch(c))
-                                        .then(
-                                            if (on) Modifier.border(2.dp, Ink, CircleShape)
-                                            else Modifier
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (on) {
-                                        Icon(
-                                            Icons.Rounded.Check,
-                                            contentDescription = c.label,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    c.label,
-                                    fontSize = TypeScale.caption,
-                                    color = if (on) Ink else Sub,
-                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1
-                                )
-                            }
+                        if (on) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = c.label,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
                         }
                     }
                 }
@@ -830,8 +800,12 @@ fun SettingsScreen(
     }
 }
 
-/** 设置页里主题色的色点（色值就在枚举里，加色不用改这里） */
-private fun themeSwatch(c: ThemeColor): Color = Color(c.accentArgb)
+/** 设置页里主题色的色点（用固定的主色常量，切换后一眼能看出差别） */
+private fun themeSwatch(c: ThemeColor): Color = when (c) {
+    ThemeColor.BLUE -> BrandBlue
+    ThemeColor.GREEN -> Income
+    ThemeColor.WHITE -> Color(0xFF5A6472)
+}
 
 @Composable
 fun SettingsGroupTitle(text: String) {
