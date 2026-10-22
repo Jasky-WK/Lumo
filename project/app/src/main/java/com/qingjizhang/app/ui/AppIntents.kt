@@ -2,10 +2,7 @@ package com.qingjizhang.app.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
-import com.qingjizhang.app.data.AutoCapture
-import com.qingjizhang.app.data.CaptureCenter
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.openTxnList
 import kotlinx.coroutines.flow.first
@@ -27,10 +24,6 @@ internal fun WidgetActionsEffect(
     vm: AppViewModel,
     /** 打开记一笔（带分类 id） */
     onQuickAdd: (Long) -> Unit,
-    /** v2.13.0：把自动识别到的账目填进记一笔面板 */
-    onCaptureDraft: (AutoCapture.Draft) -> Unit,
-    /** v2.13.0：从别的 App 分享进来的文本 */
-    sharedText: String? = null,
     onActionHandled: () -> Unit
 ) {
     // 桌面小组件「记一笔」「模板记账」「剩余预算」/ 周期提醒通知 / 桌面快捷方式点进来时，直接落到对应界面。
@@ -39,7 +32,6 @@ internal fun WidgetActionsEffect(
     // 直接进 App）的头几帧只显示启动画面、上面的 `return` 让 NavHost 还没参与组合，
     // 此时直接 navigate 会抛 IllegalArgumentException「Navigation graph has not been set for NavController」。
     // 等到有回退栈条目（= NavHost 已组合并挂图）时再执行，动作本身不会丢。
-    val context = LocalContext.current
     LaunchedEffect(action, actionCategoryId) {
         val pending = action ?: return@LaunchedEffect
         if (nav.currentDestination == null) {
@@ -72,22 +64,6 @@ internal fun WidgetActionsEffect(
             // N42：桌面快捷方式「本月明细」→ 本月账单明细页
             "month_txns" -> {
                 vm.openTxnList(TxnListSpecs.month(0, "本月 1 号以来"))
-                onActionHandled()
-            }
-            // v2.13.0：点「识别到一笔」的通知 → 打开预填好的记一笔
-            "capture" -> {
-                CaptureCenter.load(context)
-                CaptureCenter.latest()?.let(onCaptureDraft)
-                onActionHandled()
-            }
-            // v2.13.0：从别的 App 分享文本过来 → 直接解析并预填（不进队列，用户就在眼前）
-            "capture_share" -> {
-                val text = sharedText.orEmpty()
-                if (text.isNotBlank()) {
-                    AutoCapture.parse(
-                        AutoCapture.Input("", text, AutoCapture.Source.SHARE)
-                    )?.let(onCaptureDraft)
-                }
                 onActionHandled()
             }
         }

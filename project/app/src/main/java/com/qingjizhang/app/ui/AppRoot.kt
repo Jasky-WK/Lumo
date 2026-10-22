@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.foundation.Canvas
 import com.qingjizhang.app.util.DateFmt
-import com.qingjizhang.app.data.QuickEntry
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -54,7 +53,6 @@ import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.createDemoLedger
 import com.qingjizhang.app.vm.dismissImportReport
-import com.qingjizhang.app.vm.consumeCapture
 import com.qingjizhang.app.vm.openTxnList
 import com.qingjizhang.app.vm.purgeExpiredTrash
 import com.qingjizhang.app.vm.reorderAccounts
@@ -94,8 +92,6 @@ fun AppRoot(
     vm: AppViewModel,
     /** 从通知 / 桌面小组件进来的动作：quick_add（记一笔）、recurring（周期记账）、budget（预算设置） */
     action: String? = null,
-    /** v2.13.0：从别的 App 分享进来的文本（ACTION_SEND） */
-    sharedText: String? = null,
     /** 模板记账小组件带进来的分类 id（N34）：action = quick_add 时用它预选分类 */
     actionCategoryId: Long = 0L,
     onActionHandled: () -> Unit = {}
@@ -168,30 +164,6 @@ fun AppRoot(
     // 首帧之后才启动后台监听（构造期启动会读到还没赋值的 StateFlow）
     LaunchedEffect(Unit) { vm.startBackgroundObservers() }
 
-    // v2.13.0：剪贴板识别。App 在前台时才能读剪贴板（Android 10+ 的限制），
-    // 读到像账单的文本就丢进待确认队列（和通知监听同一条链路），不直接记账。
-    val autoCaptureOn by vm.advAutoCapture.collectAsStateWithLifecycle()
-    LaunchedEffect(autoCaptureOn) {
-        if (!autoCaptureOn) return@LaunchedEffect
-        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-            as? android.content.ClipboardManager ?: return@LaunchedEffect
-        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
-        if (text.length < 6) return@LaunchedEffect
-        val prefs = context.getSharedPreferences("bookkeeping_prefs", android.content.Context.MODE_PRIVATE)
-        val hash = text.hashCode()
-        if (prefs.getInt("capture_clip_hash", 0) == hash) return@LaunchedEffect
-        val draft = com.qingjizhang.app.data.AutoCapture.parse(
-            com.qingjizhang.app.data.AutoCapture.Input(
-                title = "",
-                text = text,
-                source = com.qingjizhang.app.data.AutoCapture.Source.CLIPBOARD
-            )
-        ) ?: return@LaunchedEffect
-        prefs.edit().putInt("capture_clip_hash", hash).apply()
-        com.qingjizhang.app.data.CaptureCenter.offer(context, draft)
-    }
-
     // v2.11.6：统一消费「打开账单明细」这类导航请求。
     // VM 只负责发（openTxnList 里 tryEmit），这里统一跳——调用方不用再自己 navigate。
     LaunchedEffect(Unit) {
@@ -210,9 +182,7 @@ fun AppRoot(
     // F56：首页账单多选时收起悬浮加号，否则会盖住底部操作栏的「完成」
     var homeMultiActive by remember { mutableStateOf(false) }
     // v2.8.0：一句话记账（Beta，默认关，需在「设置 → 高级功能」打开）
-    val advQuickEntry by vm.advQuickEntry.collectAsStateWithLifecycle()
     val advArApOn by vm.advArAp.collectAsStateWithLifecycle()
-    var showQuickEntry by remember { mutableStateOf(false) }
 
     // 桌面小组件 / 通知 / 快捷方式进来的动作（v2.10.0 抽到 AppIntents.kt）
     WidgetActionsEffect(
@@ -221,18 +191,6 @@ fun AppRoot(
         nav = nav,
         vm = vm,
         onQuickAdd = { cid -> addSheet = AddSheetRequest(initialCategoryId = cid) },
-        // v2.13.0：自动识别 / 分享进来的账目，直接填进记一笔面板（用户再确认一次才落库）
-        onCaptureDraft = { d ->
-            addSheet = AddSheetRequest(
-                initialType = if (d.isExpense) com.qingjizhang.app.data.TxnType.EXPENSE
-                else com.qingjizhang.app.data.TxnType.INCOME,
-                initAmountCents = d.amountCents,
-                initNote = d.note,
-                initDateMillis = d.happenedAt
-            )
-            vm.consumeCapture(d)
-        },
-        sharedText = sharedText,
         onActionHandled = onActionHandled
     )
 
@@ -290,34 +248,6 @@ fun AppRoot(
                         horizontalAlignment = Alignment.End,
                         modifier = Modifier.offset(y = -(FLOATING_BAR_HEIGHT + 6.dp))
                     ) {
-                        // v2.8.0 一句话记账入口：半径为 FAB 一半的小圆，图案是一个圆圈，
-                        // 位于加号正上方（开关关闭时不显示）
-                        if (advQuickEntry) {
-                            Box(
-                                Modifier
-                                    .size(30.dp)
-                                    // v2.11.0：与加号同一档材质（白色 Thick），两者叠在一起像一坨液体
-                                    .liquidGlass(
-                                        level = GlassLevel.Thick,
-                                        shape = CircleShape,
-                                        accent = CardWhite.copy(alpha = 0.94f),
-                                        round = true
-                                    )
-                                    .clickable { showQuickEntry = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Canvas(Modifier.size(13.dp)) {
-                                    drawCircle(
-                                        // Canvas 的 DrawScope 不是 Composable，取不到 Primary 这种
-                                        // Composable 颜色，用常量品牌色
-                                        color = BrandBlue,
-                                        radius = size.minDimension / 2f - 1.dp.toPx(),
-                                        style = Stroke(width = 1.5.dp.toPx())
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                        }
                         FloatingActionButton(
                             onClick = {
                                 // N39：加号点击沿用「记一笔」音效
@@ -553,35 +483,6 @@ fun AppRoot(
                 }
             }
         }
-            // v2.8.0 一句话记账（Beta）：输入一句话 → 解析 → 带进记一笔面板
-            if (showQuickEntry) {
-                TextInputSheet(
-                    title = "一句话记账（Beta）",
-                    initial = "",
-                    placeholder = "午饭 25 支付宝 · 昨天",
-                    singleLine = false,
-                    onCancel = { showQuickEntry = false },
-                    onConfirm = { text ->
-                        showQuickEntry = false
-                        val d = QuickEntry.parse(
-                            text,
-                            vm.categories.value,
-                            vm.accounts.value,
-                            history = vm.txns.value
-                        )
-                        if (d == null) vm.toast("没识别到金额，先帮你打开记一笔")
-                        addSheet = AddSheetRequest(
-                            initialType = d?.type ?: lastType,
-                            initAmountCents = d?.amountCents ?: 0L,
-                            initNote = d?.note ?: "",
-                            initCategoryId = d?.childId?.takeIf { it != 0L } ?: d?.parentId ?: 0L,
-                            initAccountId = d?.accountId ?: 0L,
-                            initDateMillis = d?.let { DateFmt.toMillis(it.date) } ?: 0L
-                        )
-                    }
-                )
-            }
-
             // P1 液态玻璃：悬浮胶囊底栏画在内容之上（内容从它底下穿过 → 毛玻璃有东西可模糊）。
             // v2.5.2：多选时隐藏底栏——它现在是覆盖层，会把「已选 N 笔」操作条压住；
             // 多选本身是模态操作，隐藏导航栏更合理（加号也是同样的处理）

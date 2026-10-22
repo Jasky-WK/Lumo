@@ -20,8 +20,6 @@ class MainActivity : ComponentActivity() {
 
     /** 从通知 / 桌面小组件进来的动作，交给 AppRoot 处理 */
     private val pendingAction = mutableStateOf<String?>(null)
-    /** v2.13.0：分享进来的文本 */
-    private val pendingSharedText = mutableStateOf<String?>(null)
 
     /** 桌面「模板记账」小组件带进来的分类 id（N34）：仅 action = quick_add 时有意义 */
     private val pendingCategoryId = mutableStateOf(0L)
@@ -43,7 +41,6 @@ class MainActivity : ComponentActivity() {
         BootLog.log(this, "enableEdgeToEdge 完成")
         pendingAction.value = extractAction(intent)
         pendingCategoryId.value = extractCategoryId(intent)
-        pendingSharedText.value = extractSharedText(intent)
         BootLog.log(this, "intent 动作：" + (pendingAction.value ?: "无"))
         setContent {
             BootLog.log(this, "setContent 开始组合")
@@ -57,11 +54,9 @@ class MainActivity : ComponentActivity() {
                     vm = vm,
                     action = pendingAction.value,
                     actionCategoryId = pendingCategoryId.value,
-                    sharedText = pendingSharedText.value,
                     onActionHandled = {
                         pendingAction.value = null
                         pendingCategoryId.value = 0L
-                        pendingSharedText.value = null
                     }
                 )
             }
@@ -86,12 +81,6 @@ class MainActivity : ComponentActivity() {
      */
     private fun extractAction(intent: Intent?): String? {
         if (intent == null) return null
-        // v2.13.0：从别的 App「分享」一段文本过来（微信/支付宝的订单详情等）
-        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
-            if (!shared.isNullOrBlank()) return "capture_share"
-            return null
-        }
         if (intent.getBooleanExtra("quick_add", false) ||
             intent.getBooleanExtra("extra_open_add_entry", false) ||
             intent.getStringExtra("quick_add") == "true" ||
@@ -120,11 +109,6 @@ class MainActivity : ComponentActivity() {
                 intent.removeExtra("open")
                 return "overview"
             }
-            // v2.13.0：自动记账识别提醒 → 打开预填好的记一笔面板
-            "capture" -> {
-                intent.removeExtra("open")
-                return "capture"
-            }
         }
         // N42：桌面快捷方式「本月明细」带的是 extra_open（字符串），直达本月账单明细页
         when (intent.getStringExtra("extra_open")) {
@@ -135,10 +119,6 @@ class MainActivity : ComponentActivity() {
         }
         return null
     }
-
-    /** v2.13.0：分享进来的文本（ACTION_SEND）；没有就是空串 */
-    fun extractSharedText(intent: Intent?): String =
-        intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
 
     /** 模板记账小组件带来的分类 id（N34）；没有就是 0 */
     private fun extractCategoryId(intent: Intent?): Long {

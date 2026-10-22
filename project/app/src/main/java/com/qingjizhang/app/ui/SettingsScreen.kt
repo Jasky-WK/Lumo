@@ -46,7 +46,6 @@ import com.qingjizhang.app.vm.exportCsv
 import com.qingjizhang.app.vm.exportExcel
 import com.qingjizhang.app.vm.openTxnList
 import com.qingjizhang.app.vm.renameLedger
-import com.qingjizhang.app.vm.setAutoCaptureEnabled
 import com.qingjizhang.app.vm.setBudgetRemindEnabled
 import com.qingjizhang.app.vm.setKeySound
 import com.qingjizhang.app.vm.setNoteMemoryEnabled
@@ -235,49 +234,10 @@ fun SettingsScreen(
     val advCustomBudget by vm.advCustomBudget.collectAsStateWithLifecycle()
     val advTags by vm.advTags.collectAsStateWithLifecycle()
     val advReceipt by vm.advReceipt.collectAsStateWithLifecycle()
-    val advQuickEntry by vm.advQuickEntry.collectAsStateWithLifecycle()
     val autoBackupOn by vm.autoBackupOn.collectAsStateWithLifecycle()
-    val autoCaptureOn by vm.advAutoCapture.collectAsStateWithLifecycle()
 
     val settingsItems = listOf(
         // ---------------- 高级功能（v2.8.0）：默认全开，只有一句话记账默认关 ----------------
-        SettingItem("高级功能", "一句话记账（Beta）", "一句话 快速 语音 beta 输入") {
-            AdvSwitchRow(
-                label = "一句话记账（Beta）",
-                desc = "打开后，记一笔加号上方会出现一个小圆按钮，可以说「午饭 25 支付宝」直接记",
-                checked = advQuickEntry,
-                onChange = { vm.setAdv("adv_quick_entry", it) }
-            )
-        },
-        // v2.13.0：自动记账（Beta）——通知监听 + 剪贴板 + 分享
-        SettingItem("高级功能", "自动记账（Beta）", "自动记账 通知 监听 识别 支付 剪贴板 分享 银行") {
-            AdvSwitchRow(
-                label = "自动记账（Beta）",
-                desc = "读取微信 / 支付宝 / 银行 / 短信的支付通知，识别到一笔会先提醒你确认，不会直接记账；全程不联网",
-                checked = autoCaptureOn,
-                onChange = { on ->
-                    vm.setAutoCaptureEnabled(on)
-                    if (on) {
-                        // 检查系统「通知使用权」是否已授予；没授权就跳过去让用户开
-                        val granted = androidx.core.app.NotificationManagerCompat
-                            .getEnabledListenerPackages(context)
-                            .contains(context.packageName)
-                        if (granted) {
-                            vm.toast("自动记账已开启，收到支付通知会提醒你")
-                        } else {
-                            vm.toast("还需要在系统设置里允许 Lumo 读取通知")
-                            runCatching {
-                                context.startActivity(
-                                    android.content.Intent(
-                                        android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
-                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }.onFailure { vm.toast("打开系统设置失败，请到「设置 → 通知使用权」手动开启") }
-                        }
-                    }
-                }
-            )
-        },
         SettingItem("高级功能", "应收应付", "应收 应付 备忘 ar ap") {
             AdvSwitchRow("应收应付", "关掉后隐藏左侧栏与总览的入口", advArAp) { vm.setAdv("adv_arap", it) }
         },

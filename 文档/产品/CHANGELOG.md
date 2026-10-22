@@ -6,6 +6,29 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.13.1 · 2026-10-22
+
+> 版本号：versionCode 66 / versionName 2.13.1（数据库仍 v17）
+> **撤掉两个 Beta 功能**：自动记账、一句话记账。
+
+### 移除内容
+| 功能 | 移除的东西 |
+|---|---|
+| 自动记账（Beta，2.13.0 刚加） | `AutoCapture` / `CaptureCenter` / `CaptureNotifier` / `CaptureListenerService` 四个文件、Manifest 的 service 与 `ACTION_SEND`、MainActivity 的 capture 分支、设置开关、20 个解析单测 |
+| 一句话记账（Beta，v2.8.0 起） | `QuickEntry` 解析器、加号上方的小圆、`TextInputSheet` 入口、设置开关、全部 QuickEntry 单测 |
+
+### 为什么
+两个都是 Beta，实际用下来不够可靠：
+- 自动记账：微信/支付宝文案多变，识别率不稳；`NotificationListenerService` 需要「通知使用权」，对这个 App 的定位来说权限偏重
+- 一句话记账：规则解析覆盖不了自然语言，识别不到时反而多一层操作；入口小圆紧贴加号，容易误触
+
+**是真正删除，不是用开关藏起来**——`git` 里仍有历史代码，需要时可以回滚。
+
+### 不受影响
+记账、账户、报表、预算、周期、备份/自动备份、搜索筛选、示例账本等正式功能全部保留；数据库结构没动。
+
+---
+
 ## v2.13.0 · 2026-10-22
 
 > 版本号：versionCode 65 / versionName 2.13.0（数据库仍 v17）

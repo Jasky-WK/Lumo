@@ -99,27 +99,6 @@ fun AppViewModel.toast(msg: String) {
  * 路由字符串与 `ui.AppRoot.Routes.TXN_LIST` 保持同值（VM 不直接依赖 UI 包）。
  * 调用方不用再自己 navigate——重复的导航会由 `launchSingleTop` 合并。
  */
-/**
- * v2.13.0：切换自动记账开关。关掉时清空待确认队列与通知栏提示。
- * 通知监听服务自己也读同一个 prefs 键（`CaptureListenerService.isEnabled`），
- * 所以这里只需要写 prefs 并触发一次刷新。
- */
-fun AppViewModel.setAutoCaptureEnabled(on: Boolean) {
-    prefs.edit().putBoolean("adv_auto_capture", on).apply()
-    _prefsTick.value = System.currentTimeMillis()
-    if (!on) CaptureCenter.clear(app)
-}
-
-/** 从队列里取走一条，用于打开预填面板 */
-fun AppViewModel.consumeCapture(draft: AutoCapture.Draft) {
-    CaptureCenter.consume(app, draft)
-}
-
-/** 用户关掉提示 / 清空队列 */
-fun AppViewModel.clearCaptures() {
-    CaptureCenter.clear(app)
-}
-
 fun AppViewModel.openTxnList(spec: TxnListSpec) {
         _txnListSpec.value = spec
         _navRequests.tryEmit("txn_list")
