@@ -319,6 +319,8 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
                 }
             }
             refreshBackups()
+            // v2.13.0：恢复上次没确认完的自动识别草稿
+            runCatching { CaptureCenter.load(app) }
         }
         bootLog("AppViewModel 初始化完成")
     }
@@ -1085,6 +1087,17 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     val advTags: StateFlow<Boolean> = boolFlow("adv_tags", true)
     val advReceipt: StateFlow<Boolean> = boolFlow("adv_receipt", true)
     val advQuickEntry: StateFlow<Boolean> = boolFlow("adv_quick_entry", false)
+
+    /**
+     * v2.13.0：自动记账（Beta）开关。
+     *
+     * 打开后：通知监听服务开始解析微信/支付宝/银行/短信的通知，识别到支付就放进待确认队列。
+     * 关掉时清空队列与通知栏提示。
+     */
+    val advAutoCapture: StateFlow<Boolean> = boolFlow("adv_auto_capture", false)
+
+    /** 待确认的自动识别结果（队列由 CaptureCenter 持有并持久化） */
+    val captureDrafts: StateFlow<List<AutoCapture.Draft>> = CaptureCenter.pending
 
     /** v2.9.0：每月自动备份开关（默认开；数据安全是核心卖点，默认替用户兜住） */
     val autoBackupOn: StateFlow<Boolean> = boolFlow("auto_backup_on", true)

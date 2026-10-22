@@ -54,6 +54,7 @@ import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.createDemoLedger
 import com.qingjizhang.app.vm.dismissImportReport
+import com.qingjizhang.app.vm.consumeCapture
 import com.qingjizhang.app.vm.openTxnList
 import com.qingjizhang.app.vm.purgeExpiredTrash
 import com.qingjizhang.app.vm.reorderAccounts
@@ -93,6 +94,8 @@ fun AppRoot(
     vm: AppViewModel,
     /** 从通知 / 桌面小组件进来的动作：quick_add（记一笔）、recurring（周期记账）、budget（预算设置） */
     action: String? = null,
+    /** v2.13.0：从别的 App 分享进来的文本（ACTION_SEND） */
+    sharedText: String? = null,
     /** 模板记账小组件带进来的分类 id（N34）：action = quick_add 时用它预选分类 */
     actionCategoryId: Long = 0L,
     onActionHandled: () -> Unit = {}
@@ -165,6 +168,30 @@ fun AppRoot(
     // 首帧之后才启动后台监听（构造期启动会读到还没赋值的 StateFlow）
     LaunchedEffect(Unit) { vm.startBackgroundObservers() }
 
+    // v2.13.0：剪贴板识别。App 在前台时才能读剪贴板（Android 10+ 的限制），
+    // 读到像账单的文本就丢进待确认队列（和通知监听同一条链路），不直接记账。
+    val autoCaptureOn by vm.advAutoCapture.collectAsStateWithLifecycle()
+    LaunchedEffect(autoCaptureOn) {
+        if (!autoCaptureOn) return@LaunchedEffect
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+            as? android.content.ClipboardManager ?: return@LaunchedEffect
+        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+        if (text.length < 6) return@LaunchedEffect
+        val prefs = context.getSharedPreferences("bookkeeping_prefs", android.content.Context.MODE_PRIVATE)
+        val hash = text.hashCode()
+        if (prefs.getInt("capture_clip_hash", 0) == hash) return@LaunchedEffect
+        val draft = com.qingjizhang.app.data.AutoCapture.parse(
+            com.qingjizhang.app.data.AutoCapture.Input(
+                title = "",
+                text = text,
+                source = com.qingjizhang.app.data.AutoCapture.Source.CLIPBOARD
+            )
+        ) ?: return@LaunchedEffect
+        prefs.edit().putInt("capture_clip_hash", hash).apply()
+        com.qingjizhang.app.data.CaptureCenter.offer(context, draft)
+    }
+
     // v2.11.6：统一消费「打开账单明细」这类导航请求。
     // VM 只负责发（openTxnList 里 tryEmit），这里统一跳——调用方不用再自己 navigate。
     LaunchedEffect(Unit) {
@@ -194,6 +221,18 @@ fun AppRoot(
         nav = nav,
         vm = vm,
         onQuickAdd = { cid -> addSheet = AddSheetRequest(initialCategoryId = cid) },
+        // v2.13.0：自动识别 / 分享进来的账目，直接填进记一笔面板（用户再确认一次才落库）
+        onCaptureDraft = { d ->
+            addSheet = AddSheetRequest(
+                initialType = if (d.isExpense) com.qingjizhang.app.data.TxnType.EXPENSE
+                else com.qingjizhang.app.data.TxnType.INCOME,
+                initAmountCents = d.amountCents,
+                initNote = d.note,
+                initDateMillis = d.happenedAt
+            )
+            vm.consumeCapture(d)
+        },
+        sharedText = sharedText,
         onActionHandled = onActionHandled
     )
 
