@@ -43,8 +43,15 @@ class BookkeepingApp : Application() {
                 // P2-2：把 account.ledgerIdsCsv 幂等同步进 account_ledgers 关系表
                 // （老库升级 / 从旧备份恢复后，关系表都能在这里补齐）
                 // v2.9.1v2：放在事务里，避免账户页在「删完还没插」的空窗期查到空列表
-                db.withTransaction {
+                val accountLinksFixed = db.withTransaction {
                     AccountLedgerSync.sync(db.openHelper.writableDatabase)
+                }
+                // v2.14.0：兜底是静默的——补了几个必须留档，否则真出问题时无从判断
+                if (accountLinksFixed > 0) {
+                    BootLog.log(
+                        this@BookkeepingApp,
+                        "账户关联表兜底修复 $accountLinksFixed 条（说明曾有账户失去账本关联）"
+                    )
                 }
                 Seed.initIfEmpty(db)
                 BootLog.log(this@BookkeepingApp, "预设数据已确保")

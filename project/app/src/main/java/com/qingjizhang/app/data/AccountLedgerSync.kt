@@ -21,10 +21,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 object AccountLedgerSync {
 
-    /** 全表重建：CSV → account_ledgers。幂等，可反复调用。 */
-    fun sync(db: SupportSQLiteDatabase) {
+    /**
+     * 全表重建：CSV → account_ledgers。幂等，可反复调用。
+     *
+     * @return 兜底补回来的关联条数（0 表示一切正常）。调用方可据此写诊断日志——
+     *         兜底是静默的，不记一笔的话，真出问题时我们永远不知道发生过。
+     */
+    fun sync(db: SupportSQLiteDatabase): Int {
         // 已经在事务里（例如 Repository 的 withTransaction / 恢复流程）就直接参与，避免嵌套
         val ownTransaction = !db.inTransaction()
+        val noLinkBefore = countNoLink(db)
         if (ownTransaction) db.beginTransaction()
         try {
             db.execSQL("DELETE FROM account_ledgers")
@@ -72,5 +78,13 @@ object AccountLedgerSync {
         } finally {
             if (ownTransaction) db.endTransaction()
         }
+        return (noLinkBefore - countNoLink(db)).coerceAtLeast(0)
     }
+
+    /** 没有任何账本关联的未删除账户数 */
+    private fun countNoLink(db: SupportSQLiteDatabase): Int =
+        db.query(
+            "SELECT COUNT(*) FROM account a WHERE a.deletedAt = 0 " +
+                "AND NOT EXISTS (SELECT 1 FROM account_ledgers al WHERE al.accountId = a.id)"
+        ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 }

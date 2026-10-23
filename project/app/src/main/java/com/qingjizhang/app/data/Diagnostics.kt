@@ -125,6 +125,16 @@ object Diagnostics {
             sb.appendLine("数据量：读取失败（" + (it.message ?: it.javaClass.simpleName) + "）")
         }
 
+        // v2.14.0：数据自检——账户与账本的关联是否完整、有没有悬空数据。
+        // 全是 COUNT 查询，不涉及金额/备注/账户名。
+        sb.appendLine()
+        sb.appendLine("---- 数据自检 ----")
+        runCatching {
+            sb.appendLine(DataIntegrity.describe(DataIntegrity.check(AppDatabase.get(context))))
+        }.onFailure {
+            sb.appendLine("自检失败（" + (it.message ?: it.javaClass.simpleName) + "）")
+        }
+
         // 本次会话打点
         sb.appendLine()
         sb.appendLine("---- 本次会话打点（最近 200 条）----")
