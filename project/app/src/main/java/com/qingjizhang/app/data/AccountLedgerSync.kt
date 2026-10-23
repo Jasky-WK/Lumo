@@ -49,6 +49,25 @@ object AccountLedgerSync {
             db.execSQL(
                 "DELETE FROM account_ledgers WHERE ledgerId NOT IN (SELECT id FROM ledger)"
             )
+            // v2.13.1step 兜底①：未删除的账户如果一条关联都没有，先挂回它自己的 ledgerId
+            // （CSV 写成 "0"、或者 CSV 指向已删账本时，上面的重建和清理会把它清空，
+            //  账户就从「按账本查」的列表里彻底消失——用户看到的是「账户没了」）
+            db.execSQL(
+                "INSERT OR IGNORE INTO account_ledgers (accountId, ledgerId) " +
+                    "SELECT a.id, a.ledgerId FROM account a " +
+                    "WHERE a.deletedAt = 0 AND a.ledgerId > 0 " +
+                    "AND a.ledgerId IN (SELECT id FROM ledger) " +
+                    "AND NOT EXISTS (SELECT 1 FROM account_ledgers al WHERE al.accountId = a.id)"
+            )
+            // 兜底②：ledgerId 也无效（0 或指向已删账本）的，挂到最早创建的那个账本。
+            // 宁可让它出现在一个账本里，也不能让它凭空消失。
+            db.execSQL(
+                "INSERT OR IGNORE INTO account_ledgers (accountId, ledgerId) " +
+                    "SELECT a.id, (SELECT id FROM ledger ORDER BY id ASC LIMIT 1) FROM account a " +
+                    "WHERE a.deletedAt = 0 " +
+                    "AND NOT EXISTS (SELECT 1 FROM account_ledgers al WHERE al.accountId = a.id) " +
+                    "AND EXISTS (SELECT 1 FROM ledger)"
+            )
             if (ownTransaction) db.setTransactionSuccessful()
         } finally {
             if (ownTransaction) db.endTransaction()

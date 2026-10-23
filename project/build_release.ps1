@@ -56,8 +56,8 @@ function Write-Utf8NoBom([string]$path, [string]$content) {
 }
 
 # ---------------- 0. 参数校验 ----------------
-if ($Version -notmatch '^\d+\.\d+\.\d+$') {
-    Fail "版本号格式应为 X.Y.Z（收到：$Version）"
+if ($Version -notmatch '^\d+\.\d+\.\d+[A-Za-z0-9._-]*$') {
+    Fail "版本号格式应为 X.Y.Z 或 X.Y.Z后缀（收到：$Version）"
 }
 foreach ($p in @($gradleFile, $changeKt, $changeMd, $prdMd)) {
     if (-not (Test-Path $p)) { Fail "找不到文件：$p" }

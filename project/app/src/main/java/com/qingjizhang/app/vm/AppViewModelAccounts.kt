@@ -24,12 +24,23 @@ import java.time.LocalTime
  * 账户 / 账户类型 / 互转类型 / 标签 / 应收应付命令（P2-1 拆出）
  */
 
-fun AppViewModel.saveAccount(account: Account, isNew: Boolean) {
+/**
+ * 保存账户。
+ *
+ * v2.13.1step：加了 [onSaved] 回调，**只有真正写成功才回调**。
+ * 之前 UI 是「先 saveAccount（异步）+ 立刻 onBack()」，页面返回时数据库可能还在写，
+ * 账户页的 Flow 就可能读到关联表重建的中间态，看到「账户都不见了」。
+ * 现在改成写完之后再返回；失败则留在原页面让用户重试。
+ */
+fun AppViewModel.saveAccount(account: Account, isNew: Boolean, onSaved: (() -> Unit)? = null) {
         scope.launch {
+            var ok = false
             runCatching {
                 if (isNew) repo().addAccount(account) else repo().updateAccount(account)
                 _snack.emit(if (isNew) "已添加账户" else "已保存账户")
+                ok = true
             }.onFailure { _snack.emit(UserError.text("保存失败", it)) }
+            if (ok) onSaved?.invoke()
         }
     }
 

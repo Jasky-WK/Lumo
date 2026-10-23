@@ -109,4 +109,55 @@ class AccountLedgerSyncTest {
             db.close()
         }
     }
+
+    // ---------------- v2.13.1step：CSV 坏了也不能让账户消失 ----------------
+
+    @Test
+    fun `CSV写成0时账户不会从账本消失`() = runBlocking {
+        val db = freshDb()
+        try {
+            val ledgerId = db.ledgerDao().insert(Ledger(name = "账本A", isDefault = true))
+            val repo = Repository(db)
+            val id = repo.addAccount(Account(ledgerId = ledgerId, name = "老账户", type = "银行卡"))
+            // 模拟历史坏数据：ledgerIdsCsv 被写成 "0"（同步时会被 CAST > 0 过滤掉）
+            db.accountDao().update(db.accountDao().byId(id)!!.copy(ledgerIdsCsv = "0"))
+            AccountLedgerSync.sync(db.openHelper.writableDatabase)
+
+            assertEquals("账户不该从账本里消失", 1, db.accountDao().observeForLedger(ledgerId).first().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `CSV指向已删账本时账户仍挂在现有账本`() = runBlocking {
+        val db = freshDb()
+        try {
+            val ledgerId = db.ledgerDao().insert(Ledger(name = "账本A", isDefault = true))
+            val repo = Repository(db)
+            val id = repo.addAccount(Account(ledgerId = ledgerId, name = "招行卡", type = "银行卡"))
+            db.accountDao().update(db.accountDao().byId(id)!!.copy(ledgerIdsCsv = "999999"))
+            AccountLedgerSync.sync(db.openHelper.writableDatabase)
+
+            assertEquals(1, db.accountDao().observeForLedger(ledgerId).first().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `ledgerId为0的孤儿账户也会被挂到现存账本`() = runBlocking {
+        val db = freshDb()
+        try {
+            val ledgerId = db.ledgerDao().insert(Ledger(name = "账本A", isDefault = true))
+            val repo = Repository(db)
+            // 直接造一个 ledgerId = 0 的账户（模拟早期数据 / 迁移异常）
+            repo.addAccount(Account(ledgerId = 0, name = "孤儿账户", type = "现金"))
+            AccountLedgerSync.sync(db.openHelper.writableDatabase)
+
+            assertEquals(1, db.accountDao().observeForLedger(ledgerId).first().size)
+        } finally {
+            db.close()
+        }
+    }
 }

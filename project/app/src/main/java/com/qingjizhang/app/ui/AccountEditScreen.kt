@@ -52,12 +52,15 @@ fun AccountEditScreen(
     onBack: () -> Unit
 ) {
     val accounts by vm.accounts.collectAsStateWithLifecycle()
+    // v2.13.1step：账本过滤查不到时，退一步用「全量账户」——避免关联表缺行时误报「账户不存在」
+    val accountsUnfiltered by vm.accountsUnfiltered.collectAsStateWithLifecycle()
     val ledgers by vm.ledgers.collectAsStateWithLifecycle()
     val ledgerId by vm.currentLedgerId.collectAsStateWithLifecycle()
     // 账户类型（N19）：按账本独立，这里读当前账本的类型列表
     val typeList by vm.accountTypes.collectAsStateWithLifecycle()
     val isNew = accountId <= 0L
     val existing = accounts.firstOrNull { it.id == accountId }
+        ?: accountsUnfiltered.firstOrNull { it.id == accountId }
     val account = existing ?: Account(ledgerId = ledgerId, name = "", sortOrder = accounts.size)
 
     var name by remember(account) { mutableStateOf(if (isNew) "" else account.name) }
@@ -599,9 +602,10 @@ fun AccountEditScreen(
                                     // N24：新建时用填写的初始余额；编辑时保持原值不变
                                     initialBalanceCents = if (isNew) initialBalanceCents else account.initialBalanceCents
                                 ),
-                                isNew = isNew
+                                isNew = isNew,
+                                // v2.13.1step：等数据库写完再返回，避免账户页读到中间态
+                                onSaved = { onBack() }
                             )
-                            onBack()
                         }
                     },
                     shape = RoundedCornerShape(Radius.lg),

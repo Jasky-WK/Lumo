@@ -44,9 +44,12 @@ fun AccountMonthlyScreen(
     onOpenTxn: (Long) -> Unit
 ) {
     val accounts by vm.accounts.collectAsStateWithLifecycle()
+    // v2.13.1step：同上，账本过滤查不到时退到全量账户
+    val accountsUnfiltered by vm.accountsUnfiltered.collectAsStateWithLifecycle()
     val allTxns by vm.txns.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val account = accounts.firstOrNull { it.id == accountId }
+        ?: accountsUnfiltered.firstOrNull { it.id == accountId }
 
     var expanded by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<Txn?>(null) }

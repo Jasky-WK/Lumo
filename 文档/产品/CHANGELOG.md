@@ -6,6 +6,32 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.13.1step · 2026-10-23
+
+> 版本号：versionCode 67 / versionName 2.13.1step（数据库仍 v17）
+> 修复「编辑账户保存后账户消失」（用户反馈，2.9.0 复现、重启恢复）。
+
+### 现象
+编辑账户 → 点「保存账户」→ 账户页显示「当前账本还没有账户」，同时详情页报「这个账户已经不存在了」；**重启后账户全部回来**。
+
+### 根因
+- 账户列表的查询是 `WHERE deletedAt = 0 AND id IN (SELECT accountId FROM account_ledgers WHERE ledgerId = ?)`，**完全依赖关联表**
+- 每次保存账户都会执行 `AccountLedgerSync.sync()`：`DELETE 全表` → 按 `ledgerIdsCsv` 重建 → 清悬空行
+- 2.9.0 的这四条 SQL **不在事务里**，页面 Flow 在「删完、还没重建」的窗口查了一次 → 空列表；重启后重建完成，账户回来
+- v2.9.1v2 已把整段事务化（这就是 2.13.1 上不再复现的原因），本次继续补三层防御
+
+### 三层防御
+| 层 | 改动 |
+|---|---|
+| 保存时序 | `saveAccount` 增加 `onSaved` 回调，**写成功才回调返回**；失败留在页面重试 |
+| 同步兜底 | 重建后：无关联的账户先挂回自身 `ledgerId`；`ledgerId` 无效（0 / 已删账本）的挂到最早创建的账本。**任何未删除账户至少有 1 条关联** |
+| 页面容错 | 新增 `accountsUnfiltered`（不过滤账本），账户编辑页与逐月页查不到时退到全量查询 → 最坏也只显示「不在当前账本」，不会误报「账户不存在」 |
+
+### 测试
+`AccountLedgerSyncTest` 新增 3 个用例：CSV 写成 `"0"`、CSV 指向已删账本、`ledgerId = 0` 的孤儿账户 —— 同步后都必须仍能在账本里查到。
+
+---
+
 ## v2.13.1 · 2026-10-22
 
 > 版本号：versionCode 66 / versionName 2.13.1（数据库仍 v17）

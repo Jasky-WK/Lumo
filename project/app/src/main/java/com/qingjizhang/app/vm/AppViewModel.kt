@@ -431,6 +431,15 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         key.flatMapLatest { (db, id) -> db.accountDao().observeForLedger(id) }
             .stateInShared(emptyList())
 
+    /**
+     * v2.13.1step 兜底：不经过账本关联表的全部账户。
+     *
+     * 账户编辑页 / 逐月流水页用它做 fallback：万一关联表真的缺了行，
+     * 这两个页面也应该显示「不在当前账本」，而不是「账户不存在」。
+     */
+    val accountsUnfiltered: StateFlow<List<Account>> =
+        dbReady.flatMapLatest { it.accountDao().observeAll() }.stateInShared(emptyList())
+
     /** 账户页显示用：默认过滤掉隐藏账户 */
     val visibleAccounts: StateFlow<List<Account>> =
         combine(accounts, _showHiddenAccounts) { list, show ->
