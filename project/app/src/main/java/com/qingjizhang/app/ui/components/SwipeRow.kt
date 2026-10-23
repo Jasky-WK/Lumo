@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.ui.theme.CardWhite
@@ -197,6 +198,8 @@ fun TxnRowContent(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // v2.13.1step2：整行合成一句话给读屏（否则会被读成「早餐」「餐饮」「¥12.00」三段）
+            .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -107,7 +107,7 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
             ) {
                 Row(
                     Modifier
-                        .height(38.dp)
+                        .heightIn(min = 38.dp)
                         .clip(RoundedCornerShape(Radius.lg))
                         .background(CardWhite),
                     verticalAlignment = Alignment.CenterVertically

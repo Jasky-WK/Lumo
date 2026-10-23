@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.data.*
@@ -230,6 +231,8 @@ fun AccountsScreen(
                     Modifier
                         .fillMaxWidth()
                         .clickable { collapsed[group] = isOpen }
+                        // v2.13.1step2：分组标题合成一句（原来会被读成四段）
+                        .semantics(mergeDescendants = true) {}
                         .padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -262,6 +265,8 @@ fun AccountsScreen(
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
+                                        // v2.13.1step2：账户行合成一句给读屏
+                                        .semantics(mergeDescendants = true) {}
                                         .padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {

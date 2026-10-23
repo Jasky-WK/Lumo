@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,7 +64,18 @@ fun DonutChart(
     size: Dp = 118.dp,
     ring: Dp = 20.dp
 ) {
-    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+    // v2.13.1step2：读屏也能"看到"这张图——不然视障用户滑过去只听到「图片」
+    val donutDesc = buildString {
+        append(centerLabel)
+        append("，共 ").append(slices.size).append(" 项")
+        slices.maxByOrNull { it.valueCents }?.let {
+            append("，占比最高：").append(it.label).append(" ").append(pct(it.valueCents, totalCents))
+        }
+    }
+    Box(
+        modifier = modifier.size(size).semantics { contentDescription = donutDesc },
+        contentAlignment = Alignment.Center
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = ring.toPx()
             val inset = stroke / 2f
@@ -155,7 +168,17 @@ fun CompareBars(
     onRowClick: ((Int) -> Unit)? = null
 ) {
     val max = rows.maxOfOrNull { Math.abs(it.second) }?.coerceAtLeast(1L) ?: 1L
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp)) {
+    val compareDesc = buildString {
+        append("对比图，共 ").append(rows.size).append(" 项")
+        rows.maxByOrNull { Math.abs(it.second) }?.let {
+            append("，数值最大：").append(it.first).append(" ").append(Money.withSymbol(Math.abs(it.second)))
+        }
+    }
+    Column(
+        modifier = modifier.fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 15.dp)
+            .semantics { contentDescription = compareDesc }
+    ) {
         rows.forEachIndexed { index, (label, value, color) ->
             Row(
                 modifier = Modifier
@@ -220,7 +243,12 @@ fun TrendChart(
 ) {
     // 折线末端圆点用卡片底色镂空：深色下不能写死白色，否则卡片上会冒出一个亮斑
     val dotFill = com.qingjizhang.app.ui.theme.colors.card
-    Canvas(modifier.fillMaxWidth().height(height)) {
+    val trendDesc = if (values.isEmpty()) "趋势图，暂无数据" else buildString {
+        append("趋势图，共 ").append(values.size).append(" 个数据点")
+        append("，最高 ").append(Money.withSymbol(values.max()))
+        append("，最低 ").append(Money.withSymbol(values.min()))
+    }
+    Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = trendDesc }) {
         if (values.size < 2) return@Canvas
         val maxV = (values.maxOrNull() ?: 0L).toFloat().coerceAtLeast(1f) * 1.15f
         val padX = 6.dp.toPx()
@@ -309,7 +337,12 @@ fun CumulativeChart(
         }
         return
     }
-    Canvas(modifier.fillMaxWidth().height(height)) {
+    val cumDesc = buildString {
+        append("累计曲线：收入累计 ").append(Money.withSymbol(cumIncome.lastOrNull() ?: 0L))
+        append("，支出累计 ").append(Money.withSymbol(cumExpense.lastOrNull() ?: 0L))
+        if (budgetCents > 0L) append("，预算 ").append(Money.withSymbol(budgetCents))
+    }
+    Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = cumDesc }) {
         val maxV = maxOf(
             cumExpense.maxOrNull() ?: 0L,
             cumIncome.maxOrNull() ?: 0L,
@@ -392,7 +425,20 @@ fun MonthBars(
             onBarClick(idx)
         }
     }
-    Canvas(modifier.fillMaxWidth().height(height).then(clickModifier)) {
+    val barsDesc = buildString {
+        append("月度柱状图，共 ").append(months.size).append(" 个月")
+        months.maxByOrNull { it.expenseCents }?.let {
+            append("，支出最高 ").append(it.label).append(" ").append(Money.withSymbol(it.expenseCents))
+        }
+        months.maxByOrNull { it.incomeCents }?.let {
+            append("，收入最高 ").append(it.label).append(" ").append(Money.withSymbol(it.incomeCents))
+        }
+    }
+    Canvas(
+        modifier = modifier.fillMaxWidth().height(height)
+            .then(clickModifier)
+            .semantics { contentDescription = barsDesc }
+    ) {
         val maxV = months.maxOf { maxOf(it.incomeCents, it.expenseCents) }.coerceAtLeast(1L).toFloat()
         val bottom = size.height - 4.dp.toPx()
         val usable = bottom - 4.dp.toPx()

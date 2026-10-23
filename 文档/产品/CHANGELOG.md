@@ -6,6 +6,34 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.13.1step2 · 2026-10-23
+
+> 版本号：versionCode 68 / versionName 2.13.1step2（数据库仍 v17）
+
+### 1. 修复：余额输入被静默丢弃（A1）
+账户编辑页的「改为实际余额」是一个独立流程，必须点「保存余额调整」才生效；但底部「保存账户」会直接走 `account.initialBalanceCents`，**输入的数字被无声丢掉**，用户以为改好了，实际没改。
+
+现在：点保存时若检测到「余额填了、但和当前余额不同、且未应用」，弹确认框：
+- **一起保存** → 同时执行余额调整（并把保存时的初始余额写成调整后的值，避免互相覆盖）
+- **丢弃余额** → 只保存其他字段
+- **返回** → 关掉弹窗继续编辑
+
+### 2. 无障碍：图表可读（B1）
+`DonutChart` / `CompareBars` / `TrendChart` / `CumulativeChart` / `MonthBars` 都加了 `contentDescription`，内容由数据现算，例如：
+- 「近 12 个月支出，共 12 项，占比最高：餐饮 34.2%」
+- 「月度柱状图，共 12 个月，支出最高 3 月 ¥2,340.00，收入最高 1 月 ¥8,000.00」
+
+### 3. 无障碍：列表项合并语义（B2）
+`TxnRowContent`（账单行）、账户行、账户分组标题加 `semantics(mergeDescendants = true)`，读屏一行读一句，不再拆成三段。
+
+### 4. 无障碍：固定高度改最小高度（B3）
+10 处装文字的固定高度（46/48/50/44/34/38/52/30dp）改成 `heightIn(min = ...)`，系统字号放大时容器会被撑开而不是裁切文字。
+
+### 5. 内部：发版脚本清理 Gradle 守护进程（A2）
+`build_release.ps1` 构建前执行 `gradle --stop`。之前守护进程堆到 10 个会导致 `Test Executor` 连接超时，报「child process have crashed」，看起来像测试挂了。
+
+---
+
 ## v2.13.1step · 2026-10-23
 
 > 版本号：versionCode 67 / versionName 2.13.1step（数据库仍 v17）

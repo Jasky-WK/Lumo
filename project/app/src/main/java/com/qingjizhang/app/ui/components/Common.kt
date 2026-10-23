@@ -433,7 +433,7 @@ fun BackTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 6.dp)
-            .height(44.dp),
+            .heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconAction(Icons.Rounded.ArrowBack, onBack)

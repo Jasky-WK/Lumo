@@ -147,7 +147,7 @@ fun OverviewScreen(
                 Surface(
                     shape = RoundedCornerShape(Radius.lg),
                     color = CardWhite,
-                    modifier = Modifier.height(38.dp)
+                    modifier = Modifier.heightIn(min = 38.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconAction(Icons.Rounded.ChevronLeft, { vm.shiftPeriod(-1) }, tint = Sub2, size = 18.dp)

@@ -72,6 +72,8 @@ fun AccountEditScreen(
         mutableStateOf(if (isNew) setOf(ledgerId) else account.ledgerIds.toSet())
     }
     var newBalanceText by remember(account) { mutableStateOf("") }
+    // v2.13.1step2：余额填了但没应用时，保存前先问一句
+    var showSaveWithBalanceConfirm by remember(account) { mutableStateOf(false) }
     // N24：新建账户时可直接填初始余额（默认 0），创建后余额 = 初始余额 + 流水净影响
     var initialBalanceText by remember(account) { mutableStateOf("") }
     var adjustNote by remember(account) { mutableStateOf("余额调整") }
@@ -119,6 +121,28 @@ fun AccountEditScreen(
     // N24：初始余额（元 → 分）。留空 / 非法输入按 0 处理
     val initialBalanceCents = initialBalanceText.trim().replace(",", "").replace("¥", "")
         .toDoubleOrNull()?.let { Math.round(it * 100) } ?: 0L
+
+    // v2.13.1step2：保存账户。initialCents 由调用方决定——
+    // 「一起保存余额调整」时必须传调整后的值，否则保存会用旧的初始余额把刚做的调整覆盖掉。
+    val doSaveAccount: (Long) -> Unit = { initialCents ->
+        vm.saveAccount(
+            account.copy(
+                name = name.trim(),
+                note = note.trim(),
+                type = type,
+                countInNetWorth = inNetWorth,
+                hidden = hidden,
+                creditDueDay = if (type.contains("信用")) creditDueDay else 0,
+                creditRemind = if (type.contains("信用")) creditRemind else false,
+                ledgerIdsCsv = if (chosenLedgers.isEmpty()) {
+                    account.ledgerId.toString()
+                } else chosenLedgers.joinToString(","),
+                initialBalanceCents = if (isNew) initialBalanceCents else initialCents
+            ),
+            isNew = isNew,
+            onSaved = { onBack() }
+        )
+    }
 
     if (showDelete) {
         // N35：删除前显示该账户下的账单数量，让用户选「保留账单」还是「删除账单」
@@ -194,6 +218,63 @@ fun AccountEditScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAdjustConfirm = false }) { Text("取消", color = Sub) }
+            }
+        )
+    }
+
+    // v2.13.1step2：余额填了却没点「保存余额调整」，直接保存会静默丢弃输入——这里拦一下
+    if (showSaveWithBalanceConfirm && parsedBalance != null && diff != null) {
+        val up = diff > 0
+        AlertDialog(
+            onDismissRequest = { showSaveWithBalanceConfirm = false },
+            title = { Text("余额还没应用", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(
+                        "你填了 " + Money.withSymbol(parsedBalance) + "，但没有点上面的「保存余额调整」。",
+                        fontSize = TypeScale.body,
+                        color = Ink,
+                        lineHeight = 20.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "直接保存账户的话，余额仍然是 " + Money.withSymbol(currentBalance) + "。",
+                        fontSize = TypeScale.sub,
+                        color = Sub,
+                        lineHeight = 18.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "差额 " + (if (up) "+" else "-") + Money.withSymbol(Math.abs(diff)),
+                        fontSize = TypeScale.sub,
+                        color = if (up) Income else Expense,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSaveWithBalanceConfirm = false
+                    // 调整余额会改写初始余额；保存必须写同一个值，否则会被覆盖
+                    val targetInitial =
+                        if (generateTxnOnAdjust) account.initialBalanceCents
+                        else account.initialBalanceCents + diff
+                    vm.adjustAccountBalance(account, parsedBalance, adjustNote, generateTxnOnAdjust)
+                    doSaveAccount(targetInitial)
+                    newBalanceText = ""
+                }) { Text("一起保存", color = Primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        showSaveWithBalanceConfirm = false
+                        newBalanceText = ""
+                        doSaveAccount(account.initialBalanceCents)
+                    }) { Text("丢弃余额", color = Sub) }
+                    TextButton(onClick = { showSaveWithBalanceConfirm = false }) {
+                        Text("返回", color = Sub)
+                    }
+                }
             }
         )
     }
@@ -585,27 +666,12 @@ fun AccountEditScreen(
                     modifier = Modifier.weight(1f).clickable {
                         if (name.isBlank()) {
                             vm.toast("请填写账户名称")
+                        } else if (!isNew && parsedBalance != null && diff != null && diff != 0L) {
+                            // v2.13.1step2：余额填了但没应用过，先问一句再保存
+                            showSaveWithBalanceConfirm = true
                         } else {
-                            vm.saveAccount(
-                                account.copy(
-                                    name = name.trim(),
-                                    note = note.trim(),
-                                    type = type,
-                                    countInNetWorth = inNetWorth,
-                                    hidden = hidden,
-                                    // N52：只有信用卡才保存还款日与提醒，其它类型一律清零
-                                    creditDueDay = if (type.contains("信用")) creditDueDay else 0,
-                                    creditRemind = if (type.contains("信用")) creditRemind else false,
-                                    ledgerIdsCsv = if (chosenLedgers.isEmpty()) {
-                                        account.ledgerId.toString()
-                                    } else chosenLedgers.joinToString(","),
-                                    // N24：新建时用填写的初始余额；编辑时保持原值不变
-                                    initialBalanceCents = if (isNew) initialBalanceCents else account.initialBalanceCents
-                                ),
-                                isNew = isNew,
-                                // v2.13.1step：等数据库写完再返回，避免账户页读到中间态
-                                onSaved = { onBack() }
-                            )
+                            // v2.13.1step：等数据库写完才返回，避免账户页读到关联表中间态
+                            doSaveAccount(account.initialBalanceCents)
                         }
                     },
                     shape = RoundedCornerShape(Radius.lg),

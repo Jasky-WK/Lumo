@@ -348,7 +348,7 @@ private fun Barcode(no: String) {
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 52.dp)
     ) {
         val widths = ArrayList<Float>()
         no.forEachIndexed { i, ch ->

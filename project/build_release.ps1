@@ -103,6 +103,13 @@ Ok "版本号已写入：$Version / $newCode"
 # ---------------- 4. 构建 ----------------
 $env:JAVA_HOME = $javaHome
 $env:ANDROID_HOME = $androidHome
+
+# v2.13.1step2：先清掉残留的 Gradle 守护进程。
+# 之前踩过：daemon 堆到 10 个，:app:testDebugUnitTest 的 Test Executor 连接超时，
+# 报的是「child process have crashed」，看起来像测试挂了，实际是机器被 daemon 拖垮。
+Info "清理 Gradle 守护进程"
+& $gradle --stop 2>&1 | Out-Null
+
 $tasks = @()
 if (-not $SkipTests) { $tasks += ":app:testDebugUnitTest" }
 $tasks += ":app:assembleRelease"

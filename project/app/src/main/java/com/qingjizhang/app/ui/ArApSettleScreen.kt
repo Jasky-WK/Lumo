@@ -322,7 +322,7 @@ fun ArApSettleScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Primary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
+                        .heightIn(min = 46.dp)
                 ) {
                     Text("确定", fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
                 }
@@ -361,7 +361,7 @@ private fun KeypadButton(key: String, modifier: Modifier = Modifier, onClick: ()
     Box(
         modifier = modifier
             .padding(3.dp)
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(Radius.md))
             .background(if (isBackspace) PrimaryBg else CardWhite)
             .clickable { onClick() },

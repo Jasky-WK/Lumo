@@ -152,7 +152,7 @@ fun ArApScreen(
                 Box(
                     Modifier
                         .width(1.dp)
-                        .height(30.dp)
+                        .heightIn(min = 30.dp)
                         .background(Line)
                 )
                 TotalCell(

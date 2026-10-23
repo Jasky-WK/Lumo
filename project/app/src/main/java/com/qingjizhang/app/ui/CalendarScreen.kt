@@ -219,7 +219,7 @@ private fun DayCell(
     }
     Column(
         modifier = modifier
-            .height(50.dp)
+            .heightIn(min = 50.dp)
             .clip(RoundedCornerShape(Radius.md))
             .background(bg)
             .clickable(enabled = stat.hasData) { onClick() },

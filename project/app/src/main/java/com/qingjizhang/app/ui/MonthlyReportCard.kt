@@ -247,7 +247,7 @@ private fun ReportCard(
             Box(
                 Modifier
                     .width(1.dp)
-                    .height(34.dp)
+                    .heightIn(min = 34.dp)
                     .background(Line)
             )
             Spacer(Modifier.width(12.dp))

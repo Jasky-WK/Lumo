@@ -164,7 +164,7 @@ fun ArApDetailScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = Primary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp)
+                    .heightIn(min = 46.dp)
             ) {
                 Text(verb, fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
             }
