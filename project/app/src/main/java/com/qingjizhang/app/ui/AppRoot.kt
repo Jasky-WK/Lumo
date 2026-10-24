@@ -402,7 +402,8 @@ fun AppRoot(
                             onOpenReports = { nav.navigate(Routes.REPORTS) { launchSingleTop = true } },
                             // 应收应付汇总表格点进去看明细
                             onOpenArAp = { nav.navigate(Routes.AR_AP) },
-                            onDrillDown = { spec -> vm.openTxnList(spec) }
+                            onDrillDown = { spec -> vm.openTxnList(spec) },
+                            onOpenRecurring = { nav.navigate(Routes.RECURRING) { launchSingleTop = true } }
                         )
                     }
                     composable(Routes.REPORTS) {

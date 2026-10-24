@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.data.ArApDirection
+import com.qingjizhang.app.data.HouseInsight
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
@@ -32,6 +33,8 @@ import com.qingjizhang.app.vm.setCustomRange
 import com.qingjizhang.app.vm.setFlowMode
 import com.qingjizhang.app.vm.setPeriodKind
 import com.qingjizhang.app.vm.shiftPeriod
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 
 @Composable
@@ -42,7 +45,9 @@ fun OverviewScreen(
     onOpenReports: () -> Unit,
     /** 应收应付汇总表格：点进去看应收应付明细 */
     onOpenArAp: () -> Unit,
-    onDrillDown: (TxnListSpec) -> Unit
+    onDrillDown: (TxnListSpec) -> Unit,
+    /** v2.15.0：洞察卡片里的「设为周期」跳转 */
+    onOpenRecurring: () -> Unit = {}
 ) {
     val stats by vm.periodStats.collectAsStateWithLifecycle()
     val kind by vm.periodKind.collectAsStateWithLifecycle()
@@ -317,6 +322,77 @@ fun OverviewScreen(
             }
 
             // 分类占比（点图例下钻）
+            // v2.15.0：本月洞察——周期识别 / 月度对比 / 预算预测。
+            // 全部是统计与规则，不依赖任何模型；没有值得说的内容就整块不显示。
+                val allTxns by vm.txns.collectAsStateWithLifecycle()
+                val rules by vm.rules.collectAsStateWithLifecycle()
+                val nameOf = remember(categories) { categories.associateBy({ it.id }, { it.name }) }
+                val insight = remember(allTxns, rules, budgetUsed, ledger) {
+                    val zone = ZoneId.systemDefault()
+                    val today = LocalDate.now(zone)
+                    fun ms(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+                    val monthStart = ms(today.withDayOfMonth(1))
+                    val nextMonth = ms(today.withDayOfMonth(1).plusMonths(1))
+                    val prevMonth = ms(today.withDayOfMonth(1).minusMonths(1))
+                    val cur = allTxns.filter { it.dateMillis >= monthStart && it.dateMillis < nextMonth }
+                    val prev = allTxns.filter { it.dateMillis >= prevMonth && it.dateMillis < monthStart }
+                    HouseInsights(
+                        recurring = HouseInsight.recurringCandidates(
+                            allTxns,
+                            rules.map { HouseInsight.signatureOfRule(it) }.toSet(),
+                            limit = 1
+                        ).firstOrNull(),
+                        compares = HouseInsight.monthCompare(cur, prev, limit = 2),
+                        forecast = HouseInsight.forecast(
+                            spentCents = budgetUsed,
+                            budgetCents = ledger?.monthlyBudgetCents ?: 0L,
+                            dayOfMonth = today.dayOfMonth,
+                            daysInMonth = today.lengthOfMonth()
+                        )
+                    )
+                }
+                if (insight.hasAny) {
+                    SectionTitle("本月洞察", trailing = "根据你的账单自动总结")
+                    CardBox {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+                            verticalArrangement = Arrangement.spacedBy(11.dp)
+                        ) {
+                            insight.recurring?.let { c ->
+                                InsightRow(
+                                    icon = Icons.Rounded.Repeat,
+                                    tint = Primary,
+                                    text = "每月 " + c.dayOfMonth + " 号有一笔 " +
+                                        Money.withSymbol(c.amountCents) +
+                                        (nameOf[c.categoryId]?.let { "（$it）" } ?: "") +
+                                        "，已经出现 " + c.count + " 次",
+                                    action = "设为周期",
+                                    onAction = onOpenRecurring
+                                )
+                            }
+                            insight.compares.forEach { c ->
+                                val cat = nameOf[c.categoryId] ?: "某个分类"
+                                val pctText = if (c.isNew) "本月新增" else Math.abs(c.percent).toString() + "%"
+                                InsightRow(
+                                    icon = if (c.up) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown,
+                                    tint = if (c.up) Expense else Income,
+                                    text = cat + (if (c.up) " 比上月多 " else " 比上月少 ") + pctText +
+                                        "（" + (if (c.up) "+" else "-") +
+                                        Money.withSymbol(Math.abs(c.deltaCents)) + "）"
+                                )
+                            }
+                            insight.forecast?.let { f ->
+                                InsightRow(
+                                    icon = Icons.Rounded.WarningAmber,
+                                    tint = Orange,
+                                    text = "按现在的节奏，本月会超支 " + Money.withSymbol(f.overspendCents) +
+                                        "（预计花 " + Money.withSymbol(f.projectedCents) + "）"
+                                )
+                            }
+                        }
+                    }
+                }
+
             SectionTitle("${stats.flowLabel}分类", trailing = "点分类看明细 ›")
             CardBox {
                 Column(Modifier.padding(14.dp)) {
@@ -652,5 +728,49 @@ private fun OneDatePickerDialog(
                 todayContentColor = Primary
             )
         )
+    }
+}
+
+/** v2.15.0：洞察卡片的数据聚合（三项都是可选的，全空就不显示整块） */
+private data class HouseInsights(
+    val recurring: HouseInsight.RecurringCandidate?,
+    val compares: List<HouseInsight.CategoryChange>,
+    val forecast: HouseInsight.Forecast?
+) {
+    val hasAny: Boolean get() = recurring != null || compares.isNotEmpty() || forecast != null
+}
+
+/** 洞察卡片里的一行：图标 + 一句话 + 可选操作 */
+@Composable
+private fun InsightRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: androidx.compose.ui.graphics.Color,
+    text: String,
+    action: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(17.dp).padding(top = 1.dp))
+        Spacer(Modifier.width(9.dp))
+        Text(
+            text,
+            fontSize = TypeScale.sub,
+            color = Ink,
+            lineHeight = 18.sp,
+            modifier = Modifier.weight(1f)
+        )
+        if (action != null && onAction != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                action,
+                fontSize = TypeScale.caption,
+                color = Primary,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onAction() }
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
+            )
+        }
     }
 }
