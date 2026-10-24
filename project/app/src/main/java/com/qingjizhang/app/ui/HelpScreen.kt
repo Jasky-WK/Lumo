@@ -1,5 +1,7 @@
 package com.qingjizhang.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -17,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.os.Build
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +46,8 @@ import java.io.File
 fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
     var showLog by remember { mutableStateOf(false) }
     var showReminderHelp by remember { mutableStateOf(false) }
+    // v2.14.1：意见反馈入口——把「想反馈但找不到地方」的门槛降到一次点击
+    var showFeedback by remember { mutableStateOf(false) }
     val expandFaq = remember { mutableStateMapOf<Int, Boolean>() }
     val context = LocalContext.current
 
@@ -101,6 +106,64 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                     onDismiss = { showReminderHelp = false }
                 )
             }
+
+            // v2.14.1：意见反馈——复制一份带版本号/机型的模板，用户贴到哪儿都行
+            if (showFeedback) {
+                val versionText = "v" + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"
+                val envText = versionText + " · Android " + Build.VERSION.RELEASE +
+                    " · " + Build.BRAND + " " + Build.MODEL
+                AlertDialog(
+                    onDismissRequest = { showFeedback = false },
+                    title = { Text("意见反馈", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column {
+                            Text(
+                                "Bug、建议、想加的功能都可以说。",
+                                fontSize = TypeScale.body,
+                                color = Ink,
+                                lineHeight = 20.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "「复制反馈模板」会自动带上版本号和机型，贴到帖子或私信都行。" +
+                                    "如果是闪退或数据不对，建议先导出诊断日志一起发——" +
+                                    "里面只有版本、机型和崩溃记录，不含金额、备注与账户名。",
+                                fontSize = TypeScale.sub,
+                                color = Sub,
+                                lineHeight = 18.sp
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "当前环境：" + envText,
+                                fontSize = TypeScale.caption,
+                                color = Sub
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val template = "【Lumo 反馈】\n" +
+                                "版本：" + envText + "\n\n" +
+                                "问题描述：\n（做了什么 → 看到什么 → 期望什么）\n"
+                            runCatching {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("Lumo 反馈", template))
+                            }.onSuccess { vm.toast("已复制，粘贴到帖子即可") }
+                                .onFailure { vm.toast("复制失败，可以手动写一下版本号") }
+                            showFeedback = false
+                        }) { Text("复制反馈模板", color = Primary, fontWeight = FontWeight.Bold) }
+                    },
+                    dismissButton = {
+                        Row {
+                            TextButton(onClick = {
+                                vm.exportDiagnostics()
+                                showFeedback = false
+                            }) { Text("导出日志", color = Sub) }
+                            TextButton(onClick = { showFeedback = false }) { Text("关闭", color = Sub) }
+                        }
+                    }
+                )
+            }
             SectionTitle("遇到问题？", trailing = "先看这两项")
             CardBox {
                 Column {
@@ -118,6 +181,14 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                         icon = Icons.Rounded.Save,
                         iconTint = Teal,
                         onClick = { vm.exportDiagnostics() }
+                    )
+                    RowDivider()
+                    SettingRow(
+                        label = "意见反馈",
+                        value = "Bug、建议、吐槽都可以，一键复制模板",
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        iconTint = Primary,
+                        onClick = { showFeedback = true }
                     )
                 }
             }
