@@ -88,18 +88,38 @@ fun BubbleChart(
             val p = positions[i]
             val r = radii[i]
             if (r < 8f) return@forEachIndexed
-            // 中心亮、边缘暗，让圆有球感；颜色沿用图表调色板
+            // v2.15.3：三层叠出"软"的质感
+            // ① 外发光：比主体大 8%，低透明度，让圆边缘不那么硬
+            drawCircle(
+                color = slice.color.copy(alpha = 0.16f),
+                radius = r * 1.08f,
+                center = p
+            )
+            // ② 主体：光心偏左上，模拟从上方打光
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        slice.color.copy(alpha = 0.95f),
-                        slice.color.copy(alpha = 0.72f)
+                        slice.color.copy(alpha = 1f),
+                        slice.color.copy(alpha = 0.82f)
                     ),
-                    center = Offset(p.x - r * 0.25f, p.y - r * 0.3f),
-                    radius = r * 1.35f
+                    center = Offset(p.x - r * 0.28f, p.y - r * 0.32f),
+                    radius = r * 1.5f
                 ),
                 radius = r,
                 center = p
+            )
+            // ③ 内高光：上半部一层很淡的白，边缘自然衰减
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.20f),
+                        Color.White.copy(alpha = 0f)
+                    ),
+                    center = Offset(p.x - r * 0.24f, p.y - r * 0.34f),
+                    radius = r * 0.9f
+                ),
+                radius = r * 0.92f,
+                center = Offset(p.x - r * 0.06f, p.y - r * 0.08f)
             )
             // 小气泡塞不下文字，就跳过（宁可不写，也别糊成一团）
             if (r >= 22f) drawBubbleLabel(measurer, slice, r, p, total)
@@ -157,7 +177,7 @@ private fun layout(items: List<DonutSlice>, w: Float, h: Float): Pair<List<Float
                     for (j in out.indices) {
                         val dx = x - out[j].x
                         val dy = y - out[j].y
-                        val minD = r + radii[j] + 2f
+                        val minD = r + radii[j] + 6f
                         if (dx * dx + dy * dy < minD * minD) {
                             clear = false
                             break

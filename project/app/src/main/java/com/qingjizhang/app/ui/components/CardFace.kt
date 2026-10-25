@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.data.Account
 import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.ui.theme.TypeScale
@@ -229,6 +230,16 @@ fun AccountCardFace(
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
+            // v2.15.3：卡号只显示后 4 位，前面打码——截图分享时不会泄露完整卡号
+            if (account.cardNumber.isNotBlank()) {
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    "•••• •••• •••• " + account.cardNumber.takeLast(4),
+                    fontSize = TypeScale.caption,
+                    color = Color.White.copy(alpha = 0.66f),
+                    letterSpacing = 1.2.sp
+                )
+            }
         }
     }
 }

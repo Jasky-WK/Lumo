@@ -135,6 +135,12 @@ data class Account(
      * 存 ARGB 而不是色板下标：用户可以用十六进制填任意颜色，色板只是快捷方式。
      */
     val cardColorArgb: Long = 0,
+    /**
+     * v20：卡号（用户自己填，可空）。
+     *
+     * 卡面上只显示后 4 位、前面打码——这样截图分享时不会把完整卡号暴露出去。
+     */
+    val cardNumber: String = "",
     /** 是否计入净资产与总资产 */
     val countInNetWorth: Boolean = true,
     /** 隐藏账户：账户页默认不显示，长按总览卡可临时显示 */

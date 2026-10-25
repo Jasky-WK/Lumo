@@ -95,6 +95,12 @@ fun AccountsScreen(
                 IconAction(Icons.Rounded.Category, { showTypes = true })
                 // 排序入口：打开独立的全屏排序页（F21，避免与本页手势互斥）
                 IconAction(Icons.Rounded.FilterList, onSortAccounts)
+                // v2.15.3：卡面颜色是否映射到列表（也放在设置→外观里）
+                IconAction(
+                    if (cardColorInList) Icons.Rounded.Palette else Icons.Rounded.InvertColorsOff,
+                    { vm.setAdv("ui_card_color_in_list", !cardColorInList) },
+                    tint = if (cardColorInList) Primary else Sub2
+                )
             }
         )
 
@@ -270,17 +276,8 @@ fun AccountsScreen(
                                         .semantics(mergeDescendants = true) {},
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    // v2.15.2：卡面色映射（左侧竖条 + 徽标染色），可在设置里关掉
-                                    if (cardColorInList) {
-                                        Box(
-                                            Modifier
-                                                .width(3.dp)
-                                                .height(34.dp)
-                                                .clip(RoundedCornerShape(Radius.xs))
-                                                .background(cardAccentOf(ab.account))
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                    }
+                                    // v2.15.3：去掉左侧竖色条（用户反馈太乱），只保留徽标染色，
+                                    // 并且默认关闭——默认回到「按账户类型着色」的干净样式。
                                     val badge = accountBadge(ab.account.type, ab.account.name)
                                     val tint = if (cardColorInList) cardAccentOf(ab.account) else accountColor(ab.account.type)
                                     if (badge != null) {

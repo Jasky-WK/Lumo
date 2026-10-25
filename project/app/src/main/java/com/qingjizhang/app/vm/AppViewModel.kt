@@ -842,9 +842,15 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     /** 日历当前显示的月份（每月 1 号） */
     val calAnchor: StateFlow<LocalDate> = _calAnchor
 
-    /** 当月每天的收支（按日序排列，索引 0 = 1 号） */
+    /**
+     * 当月每天的收支（按日序排列，索引 0 = 1 号）。
+     *
+     * v2.15.3 修复：这里必须用全量 [txns]，不能用 [statsTxns]——
+     * 后者只包含「当前统计窗口」内的账单，切到更早的月份时一条都取不到，
+     * 日历就变成全零（用户看到的「2026-05 之前不显示」就是这个）。
+     */
     val calDays: StateFlow<List<DayStat>> =
-        combine(statsTxns, _calAnchor) { list, anchor ->
+        combine(txns, _calAnchor) { list, anchor ->
             val (start, end) = DateFmt.monthRange(anchor)
             val arr = MutableList(anchor.lengthOfMonth()) { i ->
                 DayStat(day = i + 1)
@@ -1097,7 +1103,7 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      * v2.15.2：账户卡面颜色是否映射到列表（账户列表页 + 记一笔选账户）。
      * 关掉后列表沿用「按账户类型着色」的老样子。
      */
-    val cardColorInList: StateFlow<Boolean> = boolFlow("ui_card_color_in_list", true)
+    val cardColorInList: StateFlow<Boolean> = boolFlow("ui_card_color_in_list", false)
     val advReceipt: StateFlow<Boolean> = boolFlow("adv_receipt", true)
 
 

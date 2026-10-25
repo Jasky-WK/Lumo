@@ -84,6 +84,9 @@ fun AccountEditScreen(
     // v2.15.2：自定义卡面色（0 = 不用自定义）；与 cardStyle 二选一，谁生效看这个值
     var cardColor by remember(account) { mutableStateOf(account.cardColorArgb) }
     var showHexInput by remember { mutableStateOf(false) }
+    // v2.15.3：卡号（可空，只用于卡面展示后 4 位）
+    var cardNumber by remember(account) { mutableStateOf(account.cardNumber) }
+    var showCardNoInput by remember { mutableStateOf(false) }
     // N24：新建账户时可直接填初始余额（默认 0），创建后余额 = 初始余额 + 流水净影响
     var initialBalanceText by remember(account) { mutableStateOf("") }
     var adjustNote by remember(account) { mutableStateOf("余额调整") }
@@ -149,7 +152,8 @@ fun AccountEditScreen(
                 } else chosenLedgers.joinToString(","),
                 initialBalanceCents = if (isNew) initialBalanceCents else initialCents,
                 cardStyle = cardStyle,
-                cardColorArgb = cardColor
+                cardColorArgb = cardColor,
+                cardNumber = cardNumber
             ),
             isNew = isNew,
             onSaved = { onBack() }
@@ -586,6 +590,20 @@ fun AccountEditScreen(
                 }
             }
 
+            if (showCardNoInput) {
+                InputDialog(
+                    title = "卡号（选填）",
+                    initial = cardNumber,
+                    label = "只用于卡面展示，界面上只显示后 4 位",
+                    onConfirm = { text ->
+                        // 只留数字，最多 19 位（银联/借记卡最长）
+                        cardNumber = text.filter { it.isDigit() }.take(19)
+                        showCardNoInput = false
+                    },
+                    onDismiss = { showCardNoInput = false }
+                )
+            }
+
             if (showHexInput) {
                 InputDialog(
                     title = "自定义卡面颜色",
@@ -598,6 +616,30 @@ fun AccountEditScreen(
                     },
                     onDismiss = { showHexInput = false }
                 )
+            }
+
+            // v2.15.3：卡号（选填）
+            CardBox {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { showCardNoInput = true }
+                        .padding(horizontal = 15.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("卡号", fontSize = TypeScale.body, color = Ink)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        if (cardNumber.isBlank()) "未填写（选填）"
+                        else "•••• " + cardNumber.takeLast(4),
+                        fontSize = TypeScale.sub,
+                        color = if (cardNumber.isBlank()) Sub else Ink
+                    )
+                    if (cardNumber.isNotBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("清除", fontSize = TypeScale.caption, color = Sub, modifier = Modifier.clickable { cardNumber = "" })
+                    }
+                }
             }
 
             SectionTitle("适用于哪些账本", trailing = "可多选")
