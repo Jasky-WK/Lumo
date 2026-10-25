@@ -235,6 +235,7 @@ fun SettingsScreen(
     val advTags by vm.advTags.collectAsStateWithLifecycle()
     val advReceipt by vm.advReceipt.collectAsStateWithLifecycle()
     val autoBackupOn by vm.autoBackupOn.collectAsStateWithLifecycle()
+    val cardColorInList by vm.cardColorInList.collectAsStateWithLifecycle()
 
     val settingsItems = listOf(
         // ---------------- 高级功能（v2.8.0）：默认全开，只有一句话记账默认关 ----------------
@@ -507,6 +508,15 @@ fun SettingsScreen(
                     }
                 }
             }
+        },
+        // v2.15.2：卡面颜色是否映射到列表
+        SettingItem("外观", "卡面颜色同步到列表", "账户颜色 卡面 映射 列表 徽标") {
+            AdvSwitchRow(
+                label = "卡面颜色同步到列表",
+                desc = "开启后，账户列表和记一笔选账户时，徽标与左侧色条用该账户的卡面颜色；关掉则仍按账户类型着色",
+                checked = cardColorInList,
+                onChange = { vm.setAdv("ui_card_color_in_list", it) }
+            )
         },
         SettingItem("外观", "深浅模式", "深色 浅色 跟随系统 夜间") {
             Row(

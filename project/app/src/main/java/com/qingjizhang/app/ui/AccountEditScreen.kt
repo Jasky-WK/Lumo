@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -79,6 +81,9 @@ fun AccountEditScreen(
     var showSaveWithBalanceConfirm by remember(account) { mutableStateOf(false) }
     // v2.15.1：卡面样式（0 = 自动）
     var cardStyle by remember(account) { mutableStateOf(account.cardStyle) }
+    // v2.15.2：自定义卡面色（0 = 不用自定义）；与 cardStyle 二选一，谁生效看这个值
+    var cardColor by remember(account) { mutableStateOf(account.cardColorArgb) }
+    var showHexInput by remember { mutableStateOf(false) }
     // N24：新建账户时可直接填初始余额（默认 0），创建后余额 = 初始余额 + 流水净影响
     var initialBalanceText by remember(account) { mutableStateOf("") }
     var adjustNote by remember(account) { mutableStateOf("余额调整") }
@@ -143,7 +148,8 @@ fun AccountEditScreen(
                     account.ledgerId.toString()
                 } else chosenLedgers.joinToString(","),
                 initialBalanceCents = if (isNew) initialBalanceCents else initialCents,
-                cardStyle = cardStyle
+                cardStyle = cardStyle,
+                cardColorArgb = cardColor
             ),
             isNew = isNew,
             onSaved = { onBack() }
@@ -481,56 +487,117 @@ fun AccountEditScreen(
                 )
             }
 
-            SectionTitle("卡面", trailing = "只在账户详情页显示")
+            SectionTitle("卡面", trailing = "点颜色直接换")
             CardBox {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CardStyle.values().forEach { st ->
-                        val on = cardStyle == st.ordinal
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                Modifier
-                                    .size(width = 60.dp, height = 38.dp)
-                                    .clip(RoundedCornerShape(Radius.sm))
-                                    .background(
-                                        if (st == CardStyle.AUTO) {
-                                            Brush.linearGradient(listOf(Primary, PrimaryDeep))
-                                        } else {
-                                            Brush.linearGradient(listOf(st.start, st.end))
-                                        }
-                                    )
-                                    .then(
-                                        if (on) Modifier.border(2.dp, Ink, RoundedCornerShape(Radius.sm))
-                                        else Modifier
-                                    )
-                                    .clickable { cardStyle = st.ordinal },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (on) {
-                                    Icon(
-                                        Icons.Rounded.Check,
-                                        contentDescription = st.label,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(15.dp)
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    // 预设样式
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CardStyle.values().forEach { st ->
+                            val on = cardColor == 0L && cardStyle == st.ordinal
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    Modifier
+                                        .size(width = 58.dp, height = 36.dp)
+                                        .clip(RoundedCornerShape(Radius.sm))
+                                        .background(
+                                            if (st == CardStyle.AUTO) {
+                                                Brush.linearGradient(listOf(Primary, PrimaryDeep))
+                                            } else {
+                                                Brush.linearGradient(listOf(st.start, st.end))
+                                            }
+                                        )
+                                        .then(
+                                            if (on) Modifier.border(2.dp, Ink, RoundedCornerShape(Radius.sm))
+                                            else Modifier
+                                        )
+                                        .clickable {
+                                            cardStyle = st.ordinal
+                                            cardColor = 0L
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (on) Icon(
+                                        Icons.Rounded.Check, st.label, tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    st.label,
+                                    fontSize = 10.sp,
+                                    color = if (on) Ink else Sub,
+                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                st.label,
-                                fontSize = TypeScale.caption,
-                                color = if (on) Ink else Sub,
-                                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1
-                            )
                         }
                     }
+
+                    Spacer(Modifier.height(10.dp))
+                    Text("更多颜色", fontSize = TypeScale.caption, color = Sub)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CardPalette.forEach { c ->
+                            val argb = c.toArgb().toLong() and 0xFFFFFFFFL
+                            val on = cardColor == argb
+                            Box(
+                                Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(c)
+                                    .then(
+                                        if (on) Modifier.border(2.dp, Ink, CircleShape) else Modifier
+                                    )
+                                    .clickable { cardColor = argb },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (on) Icon(
+                                    Icons.Rounded.Check, null, tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                        // 自定义十六进制
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(FieldBg)
+                                .clickable { showHexInput = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Colorize, "自定义颜色", tint = Sub, modifier = Modifier.size(15.dp))
+                        }
+                    }
+                    if (cardColor != 0L) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "自定义色 #" + String.format("%06X", cardColor and 0xFFFFFFL),
+                            fontSize = TypeScale.caption,
+                            color = Sub
+                        )
+                    }
                 }
+            }
+
+            if (showHexInput) {
+                InputDialog(
+                    title = "自定义卡面颜色",
+                    initial = if (cardColor != 0L) String.format("%06X", cardColor and 0xFFFFFFL) else "",
+                    label = "十六进制，例如 FF5722 或 #FF5722",
+                    onConfirm = { text ->
+                        val v = parseHexColor(text)
+                        if (v != 0L) cardColor = v else vm.toast("颜色格式不对，用 6 位十六进制，比如 FF5722")
+                        showHexInput = false
+                    },
+                    onDismiss = { showHexInput = false }
+                )
             }
 
             SectionTitle("适用于哪些账本", trailing = "可多选")

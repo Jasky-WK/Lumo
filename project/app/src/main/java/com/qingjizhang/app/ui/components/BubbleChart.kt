@@ -72,8 +72,7 @@ fun BubbleChart(
                 else Modifier.pointerInput(items) {
                     detectTapGestures { offset ->
                         // 布局是纯函数，点击时按当前尺寸重算一遍即可（开销可忽略）
-                        val radii = radiiOf(items, size.width.toFloat(), size.height.toFloat())
-                        val positions = packCircles(radii, size.width.toFloat(), size.height.toFloat())
+                        val (radii, positions) = layout(items, size.width.toFloat(), size.height.toFloat())
                         hitTest(offset, positions, radii)
                             ?.let { onSliceClick(items[it].id) }
                     }
@@ -82,14 +81,13 @@ fun BubbleChart(
     ) {
         val w = size.width
         val h = size.height
-        // 先算半径（开方 → 面积正比），再逐个找位置
-        val radii = radiiOf(items, w, h)
-        val positions = packCircles(radii, w, h)
+        // 半径与位置一起算：半径先按总面积约束缩放，再逐个找空位
+        val (radii, positions) = layout(items, w, h)
 
         items.forEachIndexed { i, slice ->
             val p = positions[i]
             val r = radii[i]
-            if (r < 1f) return@forEachIndexed
+            if (r < 8f) return@forEachIndexed
             // 中心亮、边缘暗，让圆有球感；颜色沿用图表调色板
             drawCircle(
                 brush = Brush.radialGradient(
@@ -109,64 +107,97 @@ fun BubbleChart(
     }
 }
 
-/** 半径：开方保证「面积 ∝ 金额」，这是气泡图唯一不能省的一步 */
-private fun radiiOf(items: List<DonutSlice>, w: Float, h: Float): List<Float> {
-    val maxR = (minOf(w, h) * 0.30f).coerceAtLeast(18f)
+/**
+ * 半径 + 位置一起算。
+ *
+ * 两个关键约束（第一版都没做，才导致所有气泡堆在中心）：
+ * 1. **半径开方**：面积才正比于金额；半径正比会让 70% 的圆看起来大十几倍。
+ * 2. **总面积必须小于画布**：几个大圆加起来就超过画布面积时，怎么排都会重叠。
+ *    所以先按「总面积 ≤ 画布 55%」整体缩放，再逐个找位置。
+ *
+ * 找不到位置时的兜底不是"扔回中心"，而是把这个圆缩小 18% 重试（最多 4 次），
+ * 实在放不下才跳过——宁可少画一个，也不能让它们叠成一坨。
+ */
+private fun layout(items: List<DonutSlice>, w: Float, h: Float): Pair<List<Float>, List<Offset>> {
+    if (items.isEmpty()) return emptyList<Float>() to emptyList()
     val maxV = items.first().valueCents.toFloat().coerceAtLeast(1f)
-    return items.map { maxR * sqrt(it.valueCents / maxV) }
-}
+    // 基准半径：短边的 24%。再大就排不下了（5 个圆时）
+    val baseR = (minOf(w, h) * 0.24f).coerceAtLeast(10f)
+    val radii = items.map { baseR * sqrt(it.valueCents / maxV) }.toMutableList()
 
-/** 点击命中：大圆优先，避免被叠在上面的小圆抢走 */
-private fun hitTest(point: Offset, positions: List<Offset>, radii: List<Float>): Int? =
-    positions.indices.sortedByDescending { radii[it] }.firstOrNull { i ->
-        val dx = point.x - positions[i].x
-        val dy = point.y - positions[i].y
-        dx * dx + dy * dy <= radii[i] * radii[i]
+    // 总面积约束：所有圆的面积和不超过画布的 55%
+    val area = radii.sumOf { (it.toDouble() * it) }.toFloat()
+    val limit = w * h * 0.55f
+    if (area > limit && area > 0f) {
+        val k = sqrt(limit / area)
+        for (i in radii.indices) radii[i] *= k
     }
 
-/**
- * 圆填充：按半径从大到小依次放置。
- *
- * 第一个放中心，后面的按黄金角（≈137.5°）螺旋向外找空位——
- * 这个角度能让新圆尽量贴着已有圆排布，不会挤在一条线上。
- */
-private fun packCircles(radii: List<Float>, w: Float, h: Float): List<Offset> {
     val cx = w / 2f
     val cy = h / 2f
-    val gap = 3f
-    val out = ArrayList<Offset>(radii.size)
-    radii.forEachIndexed { i, r ->
+    val out = ArrayList<Offset>(items.size)
+
+    items.indices.forEach { i ->
         if (i == 0) {
             out.add(Offset(cx, cy))
-            return@forEachIndexed
+            return@forEach
         }
-        var angle = 0.0
-        var dist = 0f
-        var best = Offset(cx, cy)
-        val maxDist = maxOf(w, h) * 1.2f
-        while (dist < maxDist) {
-            val x = cx + (cos(angle) * dist).toFloat()
-            val y = cy + (sin(angle) * dist).toFloat()
-            val inside = x - r >= 2f && x + r <= w - 2f && y - r >= 2f && y + r <= h - 2f
-            if (inside) {
-                val clear = out.indices.all { j ->
-                    val dx = x - out[j].x
-                    val dy = y - out[j].y
-                    val minD = r + radii[j] + gap
-                    dx * dx + dy * dy >= minD * minD
+        var placed = false
+        var tries = 0
+        while (!placed && tries < 4) {
+            val r = radii[i]
+            var angle = 0.0
+            var dist = 0f
+            val maxDist = maxOf(w, h) * 1.6f
+            while (dist < maxDist) {
+                val x = cx + (cos(angle) * dist).toFloat()
+                val y = cy + (sin(angle) * dist).toFloat()
+                if (x - r >= 1f && x + r <= w - 1f && y - r >= 1f && y + r <= h - 1f) {
+                    var clear = true
+                    for (j in out.indices) {
+                        val dx = x - out[j].x
+                        val dy = y - out[j].y
+                        val minD = r + radii[j] + 2f
+                        if (dx * dx + dy * dy < minD * minD) {
+                            clear = false
+                            break
+                        }
+                    }
+                    if (clear) {
+                        out.add(Offset(x, y))
+                        placed = true
+                        break
+                    }
                 }
-                if (clear) {
-                    best = Offset(x, y)
-                    break
-                }
+                // 步长要细：粗步长会直接跳过刚好的空位
+                angle += 0.12
+                dist += 0.8f
             }
-            angle += 0.34
-            dist += 1.6f
+            if (!placed) {
+                radii[i] *= 0.82f
+                tries++
+            }
         }
-        out.add(best)
+        // 缩到很小还是放不下：这一项不画（用极小半径让它被跳过）。
+        // 注意只有失败时才补占位，成功时上面已经 add 过了，否则会和位置列表错位。
+        if (!placed) {
+            radii[i] = 0f
+            out.add(Offset(cx, cy))
+        }
     }
-    return out
+    return radii to out
 }
+
+/** 点击命中：大圆优先（避免被叠在上面的小圆抢走），半径为 0 的跳过 */
+private fun hitTest(point: Offset, positions: List<Offset>, radii: List<Float>): Int? =
+    positions.indices
+        .filter { radii[it] > 0f }
+        .sortedByDescending { radii[it] }
+        .firstOrNull { i ->
+            val dx = point.x - positions[i].x
+            val dy = point.y - positions[i].y
+            dx * dx + dy * dy <= radii[i] * radii[i]
+        }
 
 /** 气泡里的两行字：分类名 + 占比 */
 private fun DrawScope.drawBubbleLabel(

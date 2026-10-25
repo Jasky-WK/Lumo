@@ -40,6 +40,7 @@ import com.qingjizhang.app.ui.components.TextBadge
 import com.qingjizhang.app.ui.components.TextInputSheet
 import com.qingjizhang.app.ui.components.rememberKeyHaptics
 import com.qingjizhang.app.ui.components.rememberKeySound
+import com.qingjizhang.app.ui.components.cardAccentOf
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.KeySound
@@ -175,6 +176,13 @@ internal fun AccountPickerDialog(
     disabledId: Long = 0L
 ) {
     if (!show) return
+    // v2.15.2：徽标是否用卡面色。这里直接读 prefs —— 选账户面板每次打开都会重新组合，
+    // 所以能拿到设置里的最新值，不必把开关一路传进来。
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val cardColorInList = androidx.compose.runtime.remember(show) {
+        appContext.getSharedPreferences("bookkeeping_prefs", android.content.Context.MODE_PRIVATE)
+            .getBoolean("ui_card_color_in_list", true)
+    }
     val collapsed = remember { mutableStateMapOf<String, Boolean>() }
     val typeNames = typeList.map { it.name }
     val groups = (typeNames + accounts.map { it.type }.filter { it !in typeNames }.distinct())
@@ -234,8 +242,10 @@ internal fun AccountPickerDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val badge = accountBadge(a.type)
-                                if (badge != null) TextBadge(badge, accountColor(a.type), size = 34.dp)
-                                else IconBadge(accountIcon(a.type), accountColor(a.type), size = 34.dp)
+                                // v2.15.2：跟账户列表一致，可选的卡面色映射
+                                val tint = if (cardColorInList) cardAccentOf(a) else accountColor(a.type)
+                                if (badge != null) TextBadge(badge, tint, size = 34.dp)
+                                else IconBadge(accountIcon(a.type), tint, size = 34.dp)
                                 Spacer(Modifier.width(11.dp))
                                 Text(
                                     a.name,

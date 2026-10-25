@@ -45,6 +45,7 @@ fun AccountsScreen(
     val balances by vm.balances.collectAsStateWithLifecycle()
     val visible by vm.visibleAccounts.collectAsStateWithLifecycle()
     val net by vm.netWorth.collectAsStateWithLifecycle()
+    val cardColorInList by vm.cardColorInList.collectAsStateWithLifecycle()
     val showHidden by vm.showHiddenAccounts.collectAsStateWithLifecycle()
     val totalAccounts = vm.accounts.collectAsStateWithLifecycle().value
     // 账户类型（N19）：分组顺序、分组名都跟着当前账本的类型列表走
@@ -266,15 +267,26 @@ fun AccountsScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         // v2.13.1step2：账户行合成一句给读屏
-                                        .semantics(mergeDescendants = true) {}
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .semantics(mergeDescendants = true) {},
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    // v2.15.2：卡面色映射（左侧竖条 + 徽标染色），可在设置里关掉
+                                    if (cardColorInList) {
+                                        Box(
+                                            Modifier
+                                                .width(3.dp)
+                                                .height(34.dp)
+                                                .clip(RoundedCornerShape(Radius.xs))
+                                                .background(cardAccentOf(ab.account))
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                    }
                                     val badge = accountBadge(ab.account.type, ab.account.name)
+                                    val tint = if (cardColorInList) cardAccentOf(ab.account) else accountColor(ab.account.type)
                                     if (badge != null) {
-                                        TextBadge(badge, accountColor(ab.account.type))
+                                        TextBadge(badge, tint)
                                     } else {
-                                        IconBadge(accountIcon(ab.account.type), accountColor(ab.account.type))
+                                        IconBadge(accountIcon(ab.account.type), tint)
                                     }
                                     Spacer(Modifier.width(11.dp))
                                     Column(Modifier.weight(1f)) {

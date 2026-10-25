@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.qingjizhang.app.data.Account
@@ -103,6 +105,59 @@ enum class CardStyle(
 }
 
 /**
+ * 一张卡面实际用的三色（起点、终点、高光）。
+ * 预设样式和自定义色都归一到这个结构，渲染层不用关心来源。
+ */
+data class CardPaint(val start: Color, val end: Color, val sheen: Color)
+
+/**
+ * 30 个常用色，给「更多颜色」用。
+ *
+ * 只放饱和度适中、深色底上白字能看清的颜色——太浅的（纯黄、浅绿）在卡面上
+ * 白字会看不见，那种不放进来，避免用户选完发现字糊了。
+ */
+val CardPalette: List<Color> = listOf(
+    0xFFC62828, 0xFFD32F2F, 0xFFE53935, 0xFFAD1457, 0xFFD81B60, 0xFF880E4F,
+    0xFFF4511E, 0xFFEF6C00, 0xFFFB8C00, 0xFFF9A825, 0xFF9E7B10, 0xFF795548,
+    0xFF2E7D32, 0xFF388E3C, 0xFF43A047, 0xFF00897B, 0xFF00695C, 0xFF1B5E20,
+    0xFF0277BD, 0xFF0288D1, 0xFF1E88E5, 0xFF1565C0, 0xFF3949AB, 0xFF283593,
+    0xFF5E35B1, 0xFF6A1B9A, 0xFF7B1FA2, 0xFF455A64, 0xFF37474F, 0xFF546E7A
+).map { Color(it) }
+
+/**
+ * 解析账户的卡面配色：**自定义色优先**，没有才走预设样式 / 自动分配。
+ *
+ * 自定义色只给一个主色，渐变由程序派生：
+ * 起点提亮 8%、终点压暗 32%，保证卡面有层次、白字仍然清楚。
+ */
+fun cardPaintOf(account: Account): CardPaint {
+    val raw = account.cardColorArgb
+    if (raw != 0L) {
+        // 用户可能只填了 #RRGGBB（没写 alpha），补成不透明
+        val argb = if (raw and 0xFF000000L == 0L) raw or 0xFF000000L else raw
+        val base = Color(argb)
+        return CardPaint(
+            start = lerp(base, Color.White, 0.08f),
+            end = lerp(base, Color.Black, 0.32f),
+            sheen = Color.White
+        )
+    }
+    val style = CardStyle.resolve(account.cardStyle, account)
+    return CardPaint(style.start, style.end, style.sheen)
+}
+
+/** 列表 / 徽标用的代表色（取卡面主色，也就是渐变起点） */
+fun cardAccentOf(account: Account): Color = cardPaintOf(account).start
+
+/** 把十六进制字符串解析成 ARGB（支持 #RRGGBB / RRGGBB / #AARRGGBB）；失败返回 0 */
+fun parseHexColor(text: String): Long {
+    val t = text.trim().removePrefix("#").removePrefix("0x").removePrefix("0X")
+    if (t.length != 6 && t.length != 8) return 0L
+    val v = t.toLongOrNull(16) ?: return 0L
+    return if (t.length == 6) v or 0xFF000000L else v
+}
+
+/**
  * 账户详情页顶部的卡面。
  *
  * 布局：渐变底 + 右上角柔光圆 + 芯片 + 账户名 / 类型 / 余额。
@@ -113,27 +168,27 @@ fun AccountCardFace(
     balanceCents: Long,
     modifier: Modifier = Modifier
 ) {
-    val style = CardStyle.resolve(account.cardStyle, account)
+    val paint = cardPaintOf(account)
     val shape = RoundedCornerShape(Radius.pill)
     Box(
         modifier
             .fillMaxWidth()
             .height(172.dp)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(style.start, style.end)))
+            .background(Brush.linearGradient(listOf(paint.start, paint.end)))
     ) {
         // 右上角柔光：两层半透明圆，制造"卡面反光"的层次
         Box(
             Modifier
                 .size(190.dp)
                 .offset(x = 118.dp, y = (-70).dp)
-                .background(style.sheen.copy(alpha = 0.10f), CircleShape)
+                .background(paint.sheen.copy(alpha = 0.10f), CircleShape)
         )
         Box(
             Modifier
                 .size(120.dp)
                 .offset(x = 152.dp, y = (-34).dp)
-                .background(style.sheen.copy(alpha = 0.07f), CircleShape)
+                .background(paint.sheen.copy(alpha = 0.07f), CircleShape)
         )
 
         Column(
@@ -158,7 +213,7 @@ fun AccountCardFace(
                     Modifier
                         .size(width = 26.dp, height = 19.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(style.sheen.copy(alpha = 0.34f))
+                        .background(paint.sheen.copy(alpha = 0.34f))
                 )
             }
             Spacer(Modifier.height(4.dp))
