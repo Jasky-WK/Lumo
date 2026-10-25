@@ -2,8 +2,10 @@ package com.qingjizhang.app.ui
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -15,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +77,8 @@ fun AccountEditScreen(
     var newBalanceText by remember(account) { mutableStateOf("") }
     // v2.13.1step2：余额填了但没应用时，保存前先问一句
     var showSaveWithBalanceConfirm by remember(account) { mutableStateOf(false) }
+    // v2.15.1：卡面样式（0 = 自动）
+    var cardStyle by remember(account) { mutableStateOf(account.cardStyle) }
     // N24：新建账户时可直接填初始余额（默认 0），创建后余额 = 初始余额 + 流水净影响
     var initialBalanceText by remember(account) { mutableStateOf("") }
     var adjustNote by remember(account) { mutableStateOf("余额调整") }
@@ -137,7 +142,8 @@ fun AccountEditScreen(
                 ledgerIdsCsv = if (chosenLedgers.isEmpty()) {
                     account.ledgerId.toString()
                 } else chosenLedgers.joinToString(","),
-                initialBalanceCents = if (isNew) initialBalanceCents else initialCents
+                initialBalanceCents = if (isNew) initialBalanceCents else initialCents,
+                cardStyle = cardStyle
             ),
             isNew = isNew,
             onSaved = { onBack() }
@@ -473,6 +479,58 @@ fun AccountEditScreen(
                     lineHeight = 16.sp,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
+            }
+
+            SectionTitle("卡面", trailing = "只在账户详情页显示")
+            CardBox {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CardStyle.values().forEach { st ->
+                        val on = cardStyle == st.ordinal
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier
+                                    .size(width = 60.dp, height = 38.dp)
+                                    .clip(RoundedCornerShape(Radius.sm))
+                                    .background(
+                                        if (st == CardStyle.AUTO) {
+                                            Brush.linearGradient(listOf(Primary, PrimaryDeep))
+                                        } else {
+                                            Brush.linearGradient(listOf(st.start, st.end))
+                                        }
+                                    )
+                                    .then(
+                                        if (on) Modifier.border(2.dp, Ink, RoundedCornerShape(Radius.sm))
+                                        else Modifier
+                                    )
+                                    .clickable { cardStyle = st.ordinal },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (on) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = st.label,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                st.label,
+                                fontSize = TypeScale.caption,
+                                color = if (on) Ink else Sub,
+                                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
 
             SectionTitle("适用于哪些账本", trailing = "可多选")

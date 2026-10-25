@@ -52,6 +52,8 @@ fun AccountMonthlyScreen(
         ?: accountsUnfiltered.firstOrNull { it.id == accountId }
 
     var expanded by remember { mutableStateOf("") }
+    // v2.15.1：流水筛选 0=全部 1=支出 2=收入 3=转账（含借贷）
+    var filter by remember { mutableStateOf(0) }
     var pendingDelete by remember { mutableStateOf<Txn?>(null) }
     var editing by remember { mutableStateOf<Txn?>(null) }
 
@@ -94,6 +96,23 @@ fun AccountMonthlyScreen(
 
     val totalIncome = months.sumOf { it.incomeCents }
     val totalExpense = months.sumOf { it.expenseCents }
+
+    // v2.15.1：筛选相关的统计（口径与列表一致：转账/借贷不算收支）
+    val accountTxns = remember(months) { months.flatMap { it.txns } }
+    val totalExpenseCount = remember(accountTxns) { accountTxns.count { it.type == TxnType.EXPENSE } }
+    val totalIncomeCount = remember(accountTxns) { accountTxns.count { it.type == TxnType.INCOME } }
+    val totalExpenseAvg = if (totalExpenseCount > 0) totalExpense / totalExpenseCount else 0L
+    val totalIncomeAvg = if (totalIncomeCount > 0) totalIncome / totalIncomeCount else 0L
+    val transferTxns = remember(accountTxns) {
+        accountTxns.filter { it.type == TxnType.TRANSFER || it.type == TxnType.LEND_BORROW }
+    }
+    val totalTransferOut = remember(transferTxns) {
+        transferTxns.filter { it.accountId == account.id }.sumOf { it.amountCents }
+    }
+    val totalTransferIn = remember(transferTxns) {
+        transferTxns.filter { it.transferToAccountId == account.id }.sumOf { it.amountCents }
+    }
+    val totalTransferCount = transferTxns.size
     val totalCount = months.sumOf { it.txns.size }
     val balance = vm.balanceOfAccount(account)
 
@@ -113,39 +132,40 @@ fun AccountMonthlyScreen(
         }
         item {
             Column(Modifier.padding(horizontal = 14.dp)) {
+                // v2.15.1：账户卡面（样式由 account.cardStyle 决定，0 表示按类型自动分配）
+                AccountCardFace(account = account, balanceCents = balance)
+
+                Spacer(Modifier.height(12.dp))
+                // 三按钮筛选：只筛下面的流水，不承担记账入口
+                AccountFilterBar(current = filter, onSelect = { filter = it })
+
+                Spacer(Modifier.height(12.dp))
                 CardBox {
-                    Column(Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val badge = accountBadge(account.type, account.name)
-                            if (badge != null) TextBadge(badge, accountColor(account.type), size = 22.dp, radius = 7.dp)
-                            else IconBadge(accountIcon(account.type), accountColor(account.type), size = 22.dp, iconSize = 14.dp, radius = 7.dp)
-                            Spacer(Modifier.width(7.dp))
-                            Text(account.name, fontSize = TypeScale.sub, color = Sub, fontWeight = FontWeight.SemiBold)
-                            if (account.note.isNotBlank()) {
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    account.note,
-                                    fontSize = TypeScale.caption,
-                                    color = Sub,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        AmountText(balance, fontSize = TypeScale.hero, color = Ink)
-                        Spacer(Modifier.height(13.dp))
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(Line)
-                        )
-                        Spacer(Modifier.height(12.dp))
+                    Column(Modifier.padding(14.dp)) {
+                        // 三个数字跟着筛选走——选「支出」时不该还显示收入
                         Row {
-                            HeadCell("累计收入", "+" + Money.text(totalIncome), Income, Modifier.weight(1f))
-                            HeadCell("累计支出", "-" + Money.text(totalExpense), Expense, Modifier.weight(1f))
-                            HeadCell("账单笔数", "$totalCount 笔", Ink, Modifier.weight(1f))
+                            when (filter) {
+                                0 -> {
+                                    HeadCell("累计收入", "+" + Money.text(totalIncome), Income, Modifier.weight(1f))
+                                    HeadCell("累计支出", "-" + Money.text(totalExpense), Expense, Modifier.weight(1f))
+                                    HeadCell("账单笔数", "$totalCount 笔", Ink, Modifier.weight(1f))
+                                }
+                                1 -> {
+                                    HeadCell("支出合计", "-" + Money.text(totalExpense), Expense, Modifier.weight(1f))
+                                    HeadCell("支出笔数", "$totalExpenseCount 笔", Ink, Modifier.weight(1f))
+                                    HeadCell("平均每笔", Money.text(totalExpenseAvg), Sub2, Modifier.weight(1f))
+                                }
+                                2 -> {
+                                    HeadCell("收入合计", "+" + Money.text(totalIncome), Income, Modifier.weight(1f))
+                                    HeadCell("收入笔数", "$totalIncomeCount 笔", Ink, Modifier.weight(1f))
+                                    HeadCell("平均每笔", Money.text(totalIncomeAvg), Sub2, Modifier.weight(1f))
+                                }
+                                else -> {
+                                    HeadCell("转出", "-" + Money.text(totalTransferOut), Expense, Modifier.weight(1f))
+                                    HeadCell("转入", "+" + Money.text(totalTransferIn), Income, Modifier.weight(1f))
+                                    HeadCell("转账笔数", "$totalTransferCount 笔", Ink, Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }
@@ -180,11 +200,34 @@ fun AccountMonthlyScreen(
                                 }
                             )
                             if (expanded == m.monthKey) {
+                                // v2.15.1：按顶部筛选过滤该月账单
+                                val monthTxns = remember(m.monthKey, filter) {
+                                    m.txns.filter { t ->
+                                        when (filter) {
+                                            1 -> t.type == TxnType.EXPENSE
+                                            2 -> t.type == TxnType.INCOME
+                                            3 -> t.type == TxnType.TRANSFER || t.type == TxnType.LEND_BORROW
+                                            else -> true
+                                        }
+                                    }
+                                }
                                 // 展开哪个月就只为那个月分组排序，并缓存住（N16）
-                                val byDay = remember(m.monthKey) {
-                                    m.txns.groupBy { DateFmt.dateOf(it.dateMillis) }
+                                val byDay = remember(m.monthKey, filter) {
+                                    monthTxns.groupBy { DateFmt.dateOf(it.dateMillis) }
                                         .toList()
                                         .sortedByDescending { it.first }
+                                }
+                                if (byDay.isEmpty()) {
+                                    Text(
+                                        "这个月没有" + when (filter) {
+                                            1 -> "支出"
+                                            2 -> "收入"
+                                            else -> "转账"
+                                        } + "记录",
+                                        fontSize = TypeScale.sub,
+                                        color = Sub,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                    )
                                 }
                                 byDay.forEach { (day, list) ->
                                     DayHeader(day, list)
@@ -294,5 +337,44 @@ private fun MonthRow(
             tint = Sub,
             modifier = Modifier.size(15.dp)
         )
+    }
+}
+
+/**
+ * v2.15.1：账户详情页的筛选条（全部 / 支出 / 收入 / 转账）。
+ *
+ * 只做筛选，不承担记账入口——点了不会跳去记一笔。
+ * 「全部」是额外加的：只有三个按钮时，用户一进来看到的不是完整流水，容易以为漏了数据。
+ */
+@Composable
+private fun AccountFilterBar(current: Int, onSelect: (Int) -> Unit) {
+    val items = listOf("全部", "支出", "收入", "转账")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.md))
+            .background(FieldBg)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        items.forEachIndexed { i, label ->
+            val on = current == i
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(Radius.sm))
+                    .background(if (on) CardWhite else Color.Transparent)
+                    .clickable { onSelect(i) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label,
+                    fontSize = TypeScale.sub,
+                    color = if (on) Ink else Sub,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal
+                )
+            }
+        }
     }
 }

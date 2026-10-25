@@ -123,6 +123,12 @@ data class Account(
     val sortOrder: Int = 0,
     /** 适用账本 id（逗号分隔）。空表示只用 ledgerId；多个账本可共用同一个账户 */
     val ledgerIdsCsv: String = "",
+    /**
+     * v18：账户卡面样式（0 = 自动分配，其余见 `ui.components.CardStyle`）。
+     *
+     * 只在账户详情页顶部的卡面上用，列表页不展示——列表每行放卡面会把信息密度拉太低。
+     */
+    val cardStyle: Int = 0,
     /** 是否计入净资产与总资产 */
     val countInNetWorth: Boolean = true,
     /** 隐藏账户：账户页默认不显示，长按总览卡可临时显示 */

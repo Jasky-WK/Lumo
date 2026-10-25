@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TagEntity::class, TxnTagEntity::class, ArAp::class, ReceiptPhoto::class,
         AccountLedger::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -339,6 +339,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v18：账户加卡面样式。
+         *
+         * 只加一列、给默认值 0（自动分配），老账户全部落到「自动」，
+         * 用户进详情页看到的是按类型推出来的卡面，不会突然全变成同一张。
+         */
+        private val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE account ADD COLUMN cardStyle INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -357,7 +369,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
             MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
-            MIGRATION_15_16, MIGRATION_16_17
+            MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18
         )
 
         fun get(context: Context): AppDatabase =
@@ -370,7 +382,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
                     MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
                     MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
-                    MIGRATION_15_16, MIGRATION_16_17
+                    MIGRATION_15_16, MIGRATION_16_17,
+                    MIGRATION_17_18
                 ).build()
                     .also { instance = it }
             }
