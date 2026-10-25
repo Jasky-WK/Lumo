@@ -6,6 +6,25 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.6 · 2026-10-26
+
+> 版本号：versionCode 77 / versionName 2.15.6（数据库仍 v20）
+
+### 1. 修复：拖不远、翻不到背面
+v2.15.5 的写法是「每个 drag 事件 `launch { snapTo(angle + dx) }`」——
+**多个协程并发读同一个 `Animatable.value` 再写回，后写的覆盖先写的**，角度增量被吞掉大半。
+表现为：手指划了半个屏幕，卡片只转了几十度，永远到不了 180°。
+
+改法：状态换成 `mutableFloatStateOf`，drag 回调里**同步** `+=`；松手才用 `animate(0f, 1f)` 逐帧插值到吸附角度。
+
+### 2. 任意方向旋转
+- 左右拖动 → `rotationY`（无上限，可一直转、能翻面）
+- 上下拖动 → `rotationX`（±45°，倾斜感）
+- 用 `awaitEachGesture` 判主方向：位移超 10px 时若垂直占优，直接放弃手势，让 LazyColumn 滚动
+- 松手：`rotationY` 吸附到最近的 180° 倍数，`rotationX` 回 0
+
+---
+
 ## v2.15.5 · 2026-10-26
 
 > 版本号：versionCode 76 / versionName 2.15.5（数据库仍 v20）

@@ -7,6 +7,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,10 +19,13 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +41,7 @@ import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.accountMonths
 import com.qingjizhang.app.vm.balanceOfAccount
 import com.qingjizhang.app.vm.deleteTxn
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 /**
@@ -61,8 +67,11 @@ fun AccountMonthlyScreen(
     var expanded by remember { mutableStateOf("") }
     // v2.15.1：流水筛选 0=全部 1=支出 2=收入 3=转账（含借贷）
     var filter by remember { mutableStateOf(0) }
-    // v2.15.5：卡面 360° 自由翻转——左右拖动可一直转，松手吸附到最近的正面 / 反面
-    val cardAngle = remember { Animatable(0f) }
+    // v2.15.6：卡面任意方向旋转。
+    // 用 mutableFloatStateOf 同步写，不能用「每个 drag 事件 launch { snapTo() }」——
+    // 多个协程并发操作同一个 Animatable 会互相覆盖，角度增量被吞掉，表现就是「拖很远也翻不过去」。
+    val cardRotY = remember { mutableFloatStateOf(0f) }
+    val cardRotX = remember { mutableFloatStateOf(0f) }
     val uiScope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<Txn?>(null) }
     var editing by remember { mutableStateOf<Txn?>(null) }
@@ -146,31 +155,66 @@ fun AccountMonthlyScreen(
                 Box(
                     Modifier
                         .graphicsLayer {
-                            rotationY = cardAngle.value
-                            cameraDistance = 16f * density
+                            rotationY = cardRotY.floatValue
+                            rotationX = cardRotX.floatValue
+                            cameraDistance = 18f * density
                         }
-                        // 只接水平拖动：垂直方向留给 LazyColumn 滚动，否则列表就滚不动了
+                        // 任意方向旋转；如果起手明显是上下滑，就让给 LazyColumn 滚列表
                         .pointerInput(Unit) {
-                            detectHorizontalDragGestures(
-                                onDragEnd = {
-                                    uiScope.launch {
-                                        // 吸附到最近的 0° / 180°：可以停在正面，也可以停在反面
-                                        val target = kotlin.math.round(cardAngle.value / 180f) * 180f
-                                        cardAngle.animateTo(
-                                            target,
-                                            spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)
-                                        )
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var sumX = 0f
+                                var sumY = 0f
+                                var claimed = false
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (change.changedToUp()) break
+                                    val dx = change.positionChange().x
+                                    val dy = change.positionChange().y
+                                    sumX += dx
+                                    sumY += dy
+                                    if (!claimed) {
+                                        // 位移超过 10px 才定方向；垂直为主直接放弃（让列表滚）
+                                        if (abs(sumX) > 10f && abs(sumX) >= abs(sumY)) {
+                                            claimed = true
+                                        } else if (abs(sumY) > 10f && abs(sumY) > abs(sumX)) {
+                                            break
+                                        }
+                                    }
+                                    if (claimed) {
+                                        change.consume()
+                                        // 同步累加，不夹 Y 的范围 → 可以一直转、能翻到背面
+                                        cardRotY.floatValue += dx * 0.55f
+                                        cardRotX.floatValue =
+                                            (cardRotX.floatValue - dy * 0.4f).coerceIn(-45f, 45f)
                                     }
                                 }
-                            ) { change, dragX ->
-                                change.consume()
-                                // 不夹范围：允许一直转下去（360° 自由翻转）
-                                uiScope.launch { cardAngle.snapTo(cardAngle.value + dragX * 0.55f) }
+                                // 松手：Y 吸附到最近的正面 / 反面，X 回正
+                                val fromY = cardRotY.floatValue
+                                val toY = kotlin.math.round(fromY / 180f) * 180f
+                                uiScope.launch {
+                                    androidx.compose.animation.core.animate(
+                                        0f, 1f,
+                                        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)
+                                    ) { fraction, _ ->
+                                        cardRotY.floatValue = fromY + (toY - fromY) * fraction
+                                    }
+                                }
+                                val fromX = cardRotX.floatValue
+                                uiScope.launch {
+                                    androidx.compose.animation.core.animate(
+                                        0f, 1f,
+                                        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow)
+                                    ) { fraction, _ ->
+                                        cardRotX.floatValue = fromX * (1f - fraction)
+                                    }
+                                }
                             }
                         }
                 ) {
                     // 归一化到 0~360 判断当前朝向：±90° 以内是正面，转过去就是反面
-                    val norm = ((cardAngle.value % 360f) + 360f) % 360f
+                    val norm = ((cardRotY.floatValue % 360f) + 360f) % 360f
                     val showFront = norm <= 90f || norm >= 270f
                     if (showFront) {
                         AccountCardFace(account = account, balanceCents = balance)
