@@ -6,6 +6,24 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.7 · 2026-10-26
+
+> 版本号：versionCode 78 / versionName 2.15.7（数据库仍 v20）
+
+### 卡面翻转：从拖拽改成点击
+v2.15.4 ~ v2.15.6 试了三版拖拽方案（±18° 倾斜 → 360° 自由转 → 任意方向），问题一直没解决：
+- 增量被并发协程吞掉，拖很远也翻不到背面
+- 和列表滚动抢手势，边界很难调
+
+现在直接砍掉：`clickable` 切换 `cardFlipped`，`animateFloatAsState` 做 420ms 翻转。
+代码从 ~60 行手势逻辑降到 12 行。
+
+- 0~90° 显示正面，>90° 显示背面
+- 背面自身 `rotationY = 180°` 抵消，文字不镜像
+- `indication = null`：卡面点击不出水波纹
+
+---
+
 ## v2.15.6 · 2026-10-26
 
 > 版本号：versionCode 77 / versionName 2.15.6（数据库仍 v20）
