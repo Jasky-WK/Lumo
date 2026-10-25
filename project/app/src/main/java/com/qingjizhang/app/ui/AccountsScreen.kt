@@ -273,11 +273,24 @@ fun AccountsScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         // v2.13.1step2：账户行合成一句给读屏
-                                        .semantics(mergeDescendants = true) {},
+                                        .semantics(mergeDescendants = true) {}
+                                        // v2.15.4：加竖色条那次误删了这行 padding，行高被吃成一条扁条，
+                                        // 去掉竖条时又没补回来——恢复成原来的 14 / 12
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    // v2.15.3：去掉左侧竖色条（用户反馈太乱），只保留徽标染色，
-                                    // 并且默认关闭——默认回到「按账户类型着色」的干净样式。
+                                    // v2.15.4：色条加回来——之前显得乱不是色条的错，是行高被压扁了；
+                                    // 行高修好后色条看着是「标签感」而不是「糊在一起」
+                                    if (cardColorInList) {
+                                        Box(
+                                            Modifier
+                                                .width(3.dp)
+                                                .height(34.dp)
+                                                .clip(RoundedCornerShape(Radius.xs))
+                                                .background(cardAccentOf(ab.account))
+                                        )
+                                        Spacer(Modifier.width(9.dp))
+                                    }
                                     val badge = accountBadge(ab.account.type, ab.account.name)
                                     val tint = if (cardColorInList) cardAccentOf(ab.account) else accountColor(ab.account.type)
                                     if (badge != null) {

@@ -6,6 +6,31 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.4 · 2026-10-25
+
+> 版本号：versionCode 75 / versionName 2.15.4（数据库仍 v20）
+
+### 1. 修复：账户列表行高变扁
+根因很具体：v2.15.2 给账户行加左侧竖色条时，重写 `Row` 的 modifier 把 `.padding(horizontal = 14.dp, vertical = 12.dp)` 一起删掉了；v2.15.3 去掉色条只删了色条本身，padding 一直没补回来。
+**这是「改结构时顺手删掉了不相关的一行」的典型代价**——现在恢复。
+
+同时**色条加回来**：之前觉得乱是行高被压扁导致的，行高正常后色条是「标签感」。开关（`ui_card_color_in_list`）默认恢复为 **开**，账户页右上角调色板按钮可随时关。
+
+### 2. 移除气泡图
+两版都没达到预期（v2.15.1 全部堆中心，v2.15.2 加了三层质感仍不理想），整体下线：
+- 删 `ui/components/BubbleChart.kt`
+- 报表页「资金去向」区块移除，恢复「支出分类表」
+- 总览页的环形/气泡切换移除，回到单一环形图
+不留半成品。
+
+### 3. 卡面跟手倾斜（方案 b）
+`graphicsLayer { rotationY / rotationX / cameraDistance }` + `detectHorizontalDragGestures`：
+- 左右拖动 → `rotationY` 跟着变（±18°），`rotationX` 取 1/4 联动，像「捏着卡片转」
+- 松手 → spring 回弹（dampingRatio 0.45，StiffnessLow）
+- **只接水平拖动**：垂直方向留给 LazyColumn，否则列表滚不动
+
+---
+
 ## v2.15.3 · 2026-10-25
 
 > 版本号：versionCode 74 / versionName 2.15.3（**数据库 v19 → v20**）

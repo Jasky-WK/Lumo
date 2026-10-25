@@ -1103,7 +1103,7 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      * v2.15.2：账户卡面颜色是否映射到列表（账户列表页 + 记一笔选账户）。
      * 关掉后列表沿用「按账户类型着色」的老样子。
      */
-    val cardColorInList: StateFlow<Boolean> = boolFlow("ui_card_color_in_list", false)
+    val cardColorInList: StateFlow<Boolean> = boolFlow("ui_card_color_in_list", true)
     val advReceipt: StateFlow<Boolean> = boolFlow("adv_receipt", true)
 
 

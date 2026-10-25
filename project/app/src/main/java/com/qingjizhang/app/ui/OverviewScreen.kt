@@ -77,8 +77,6 @@ fun OverviewScreen(
         if (kind == 3) DateFmt.isoRange(rangeStart, rangeEnd) else DateFmt.periodLabel(kind, anchor)
 
     var showRange by remember { mutableStateOf(false) }
-    // v2.15.2：分类图的展示方式（0 环形 / 1 气泡）
-    var catChart by remember { mutableStateOf(0) }
     if (showRange) {
         RangePickerDialog(
             initialStart = rangeStart,
@@ -398,13 +396,7 @@ fun OverviewScreen(
             SectionTitle("${stats.flowLabel}分类", trailing = "点分类看明细 ›")
             CardBox {
                 Column(Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SegSmall(listOf("大类", "小类", "账户"), catMode) { vm.setCatMode(it) }
-                        Spacer(Modifier.weight(1f))
-                        ChartPill("环形", catChart == 0) { catChart = 0 }
-                        Spacer(Modifier.width(6.dp))
-                        ChartPill("气泡", catChart == 1) { catChart = 1 }
-                    }
+                    SegSmall(listOf("大类", "小类", "账户"), catMode) { vm.setCatMode(it) }
                     Spacer(Modifier.height(16.dp))
                     if (stats.slices.isEmpty()) {
                         Box(
@@ -415,14 +407,6 @@ fun OverviewScreen(
                         ) {
                             Text("这段时间没有${stats.flowLabel}记录", fontSize = TypeScale.body, color = Sub)
                         }
-                    } else if (catChart == 1) {
-                        // 气泡：面积正比于金额，点气泡下钻
-                        BubbleChart(
-                            slices = stats.slices,
-                            onSliceClick = { id ->
-                                stats.slices.firstOrNull { it.id == id }?.let { drillSlice(it) }
-                            }
-                        )
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             DonutChart(
@@ -789,20 +773,4 @@ private fun InsightRow(
             )
         }
     }
-}
-
-/** v2.15.2：环形 / 气泡 的切换小胶囊 */
-@Composable
-private fun ChartPill(label: String, on: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        fontSize = TypeScale.caption,
-        color = if (on) Color.White else Sub,
-        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-        modifier = Modifier
-            .clip(RoundedCornerShape(Radius.pill))
-            .background(if (on) Primary else FieldBg)
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    )
 }

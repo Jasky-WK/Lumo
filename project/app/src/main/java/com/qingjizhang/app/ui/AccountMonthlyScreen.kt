@@ -1,9 +1,13 @@
 package com.qingjizhang.app.ui
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,6 +36,7 @@ import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.accountMonths
 import com.qingjizhang.app.vm.balanceOfAccount
 import com.qingjizhang.app.vm.deleteTxn
+import kotlinx.coroutines.launch
 
 /**
  * 账户详情：先逐月流水总览，点某个月才展开该月的每一笔。
@@ -54,6 +61,9 @@ fun AccountMonthlyScreen(
     var expanded by remember { mutableStateOf("") }
     // v2.15.1：流水筛选 0=全部 1=支出 2=收入 3=转账（含借贷）
     var filter by remember { mutableStateOf(0) }
+    // v2.15.4：卡面跟手 3D 倾斜（方案 b）——左右拖动时卡片跟着转，松手弹回
+    val cardTilt = remember { Animatable(0f) }
+    val uiScope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<Txn?>(null) }
     var editing by remember { mutableStateOf<Txn?>(null) }
 
@@ -133,7 +143,35 @@ fun AccountMonthlyScreen(
         item {
             Column(Modifier.padding(horizontal = 14.dp)) {
                 // v2.15.1：账户卡面（样式由 account.cardStyle 决定，0 表示按类型自动分配）
-                AccountCardFace(account = account, balanceCents = balance)
+                AccountCardFace(
+                    account = account,
+                    balanceCents = balance,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            rotationY = cardTilt.value
+                            // 轻微联动一点 X 轴，卡片才像"被捏着转"，而不是平面旋转
+                            rotationX = -cardTilt.value * 0.25f
+                            cameraDistance = 14f * density
+                        }
+                        // 只接水平拖动：垂直方向留给 LazyColumn 滚动，否则列表就滚不动了
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    uiScope.launch {
+                                        cardTilt.animateTo(
+                                            0f,
+                                            spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)
+                                        )
+                                    }
+                                }
+                            ) { change, dragX ->
+                                change.consume()
+                                uiScope.launch {
+                                    cardTilt.snapTo((cardTilt.value + dragX * 0.28f).coerceIn(-18f, 18f))
+                                }
+                            }
+                        }
+                )
 
                 Spacer(Modifier.height(12.dp))
                 // 三按钮筛选：只筛下面的流水，不承担记账入口

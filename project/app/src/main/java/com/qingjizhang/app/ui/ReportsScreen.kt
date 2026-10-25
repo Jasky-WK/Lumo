@@ -51,30 +51,6 @@ import com.qingjizhang.app.vm.shiftPeriod
 @Composable
 fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
     val stats by vm.reportStats.collectAsStateWithLifecycle()
-    // v2.15.1：资金去向的展示方式，0 = 气泡（面积正比），1 = 环形
-    var chartMode by remember { mutableStateOf(0) }
-    // 报表统计给的是 ReportCat，气泡图/环形图吃 DonutSlice，这里转一次（前 5 + 其他，与总览口径一致）
-    val expenseSlices = remember(stats.expenseCats) {
-        val cats = stats.expenseCats
-        if (cats.isEmpty()) emptyList()
-        else {
-            val shown = if (cats.size <= 6) cats
-            else cats.take(5) + ReportCat(
-                name = "其他（${cats.size - 5} 类）",
-                cents = cats.drop(5).sumOf { it.cents },
-                count = cats.drop(5).sumOf { it.count },
-                id = 0L
-            )
-            shown.mapIndexed { i, c ->
-                DonutSlice(
-                    label = c.name,
-                    valueCents = c.cents,
-                    color = Palette[i % Palette.size],
-                    id = c.id
-                )
-            }
-        }
-    }
     val kind by vm.periodKind.collectAsStateWithLifecycle()
     val anchor by vm.anchor.collectAsStateWithLifecycle()
     val rangeStart by vm.rangeStart.collectAsStateWithLifecycle()
@@ -235,59 +211,6 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                             Text(stats.months.last().label, fontSize = TypeScale.caption, color = Sub)
                         }
                         LegendDots()
-                    }
-                }
-            }
-
-            // ---------------- 资金去向：气泡 / 环形可切换（v2.15.1）----------------
-            if (expenseSlices.isNotEmpty()) {
-                SectionTitle(
-                    "资金去向",
-                    trailing = if (chartMode == 0) "气泡面积 = 金额占比" else "点扇区看明细 ›"
-                )
-                CardBox {
-                    Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(end = 4.dp),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            ChartModeChip("气泡", chartMode == 0) { chartMode = 0 }
-                            Spacer(Modifier.width(6.dp))
-                            ChartModeChip("环形", chartMode == 1) { chartMode = 1 }
-                        }
-                        val total = expenseSlices.sumOf { it.valueCents }
-                        if (chartMode == 0) {
-                            BubbleChart(
-                                slices = expenseSlices,
-                                modifier = Modifier.padding(top = 6.dp),
-                                onSliceClick = { id ->
-                                    expenseSlices.firstOrNull { it.id == id }?.let { sl ->
-                                        vm.openTxnList(
-                                            TxnListSpecs.category(
-                                                kind = kind,
-                                                anchor = anchor,
-                                                categoryId = id,
-                                                name = sl.label,
-                                                amountText = "",
-                                                rangeStart = rangeStart,
-                                                rangeEnd = rangeEnd
-                                            )
-                                        )
-                                    }
-                                }
-                            )
-                        } else {
-                            Box(
-                                Modifier.fillMaxWidth().padding(top = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                DonutChart(
-                                    slices = expenseSlices,
-                                    totalCents = total,
-                                    centerLabel = "支出"
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -662,20 +585,4 @@ private fun ExportTile(
         Spacer(Modifier.height(4.dp))
         Text(subtitle, fontSize = TypeScale.caption, color = Muted2)
     }
-}
-
-/** v2.15.1：图表切换用的小胶囊 */
-@Composable
-private fun ChartModeChip(label: String, on: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        fontSize = TypeScale.caption,
-        color = if (on) Color.White else Sub,
-        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-        modifier = Modifier
-            .clip(RoundedCornerShape(Radius.pill))
-            .background(if (on) Primary else FieldBg)
-            .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 5.dp)
-    )
 }
