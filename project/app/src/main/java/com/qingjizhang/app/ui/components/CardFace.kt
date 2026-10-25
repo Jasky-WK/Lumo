@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -240,6 +242,68 @@ fun AccountCardFace(
                     letterSpacing = 1.2.sp
                 )
             }
+        }
+    }
+}
+
+/** 卡号分组显示：每 4 位一个空格 */
+private fun formatCardNumber(raw: String): String =
+    if (raw.isBlank()) "" else raw.chunked(4).joinToString(" ")
+
+/**
+ * 卡面反面（v2.15.5）：翻过来看卡号。
+ *
+ * 和真实卡一样：上方一条磁条、下方卡号。卡号在这里**完整显示**——
+ * 正面只露后 4 位，完整信息要主动翻过来才看得到。
+ */
+@Composable
+fun AccountCardBack(account: Account, modifier: Modifier = Modifier) {
+    val paint = cardPaintOf(account)
+    val shape = RoundedCornerShape(Radius.pill)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(172.dp)
+            .clip(shape)
+            // 反面用反过来的渐变，翻过去时才有"换了一面"的感觉
+            .background(Brush.linearGradient(listOf(paint.end, paint.start)))
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(vertical = 16.dp)
+        ) {
+            // 磁条：真实卡片背面顶部那条黑带
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(30.dp)
+                    .background(Color.Black.copy(alpha = 0.55f))
+            )
+            Spacer(Modifier.weight(1f))
+            Column(Modifier.padding(horizontal = 18.dp)) {
+                Text(
+                    if (account.cardNumber.isBlank()) "未填写卡号" else formatCardNumber(account.cardNumber),
+                    fontSize = if (account.cardNumber.isBlank()) TypeScale.sub else 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (account.cardNumber.isBlank()) Color.White.copy(alpha = 0.55f) else Color.White,
+                    fontFamily = if (account.cardNumber.isBlank()) null else FontFamily.Monospace,
+                    letterSpacing = if (account.cardNumber.isBlank()) 0.sp else 1.5.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "卡号只存在这台手机上",
+                    fontSize = TypeScale.caption,
+                    color = Color.White.copy(alpha = 0.5f)
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                account.type,
+                fontSize = TypeScale.caption,
+                color = Color.White.copy(alpha = 0.45f),
+                modifier = Modifier.padding(horizontal = 18.dp)
+            )
         }
     }
 }

@@ -61,8 +61,8 @@ fun AccountMonthlyScreen(
     var expanded by remember { mutableStateOf("") }
     // v2.15.1：流水筛选 0=全部 1=支出 2=收入 3=转账（含借贷）
     var filter by remember { mutableStateOf(0) }
-    // v2.15.4：卡面跟手 3D 倾斜（方案 b）——左右拖动时卡片跟着转，松手弹回
-    val cardTilt = remember { Animatable(0f) }
+    // v2.15.5：卡面 360° 自由翻转——左右拖动可一直转，松手吸附到最近的正面 / 反面
+    val cardAngle = remember { Animatable(0f) }
     val uiScope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<Txn?>(null) }
     var editing by remember { mutableStateOf<Txn?>(null) }
@@ -143,35 +143,44 @@ fun AccountMonthlyScreen(
         item {
             Column(Modifier.padding(horizontal = 14.dp)) {
                 // v2.15.1：账户卡面（样式由 account.cardStyle 决定，0 表示按类型自动分配）
-                AccountCardFace(
-                    account = account,
-                    balanceCents = balance,
-                    modifier = Modifier
+                Box(
+                    Modifier
                         .graphicsLayer {
-                            rotationY = cardTilt.value
-                            // 轻微联动一点 X 轴，卡片才像"被捏着转"，而不是平面旋转
-                            rotationX = -cardTilt.value * 0.25f
-                            cameraDistance = 14f * density
+                            rotationY = cardAngle.value
+                            cameraDistance = 16f * density
                         }
                         // 只接水平拖动：垂直方向留给 LazyColumn 滚动，否则列表就滚不动了
                         .pointerInput(Unit) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
                                     uiScope.launch {
-                                        cardTilt.animateTo(
-                                            0f,
-                                            spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)
+                                        // 吸附到最近的 0° / 180°：可以停在正面，也可以停在反面
+                                        val target = kotlin.math.round(cardAngle.value / 180f) * 180f
+                                        cardAngle.animateTo(
+                                            target,
+                                            spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)
                                         )
                                     }
                                 }
                             ) { change, dragX ->
                                 change.consume()
-                                uiScope.launch {
-                                    cardTilt.snapTo((cardTilt.value + dragX * 0.28f).coerceIn(-18f, 18f))
-                                }
+                                // 不夹范围：允许一直转下去（360° 自由翻转）
+                                uiScope.launch { cardAngle.snapTo(cardAngle.value + dragX * 0.55f) }
                             }
                         }
-                )
+                ) {
+                    // 归一化到 0~360 判断当前朝向：±90° 以内是正面，转过去就是反面
+                    val norm = ((cardAngle.value % 360f) + 360f) % 360f
+                    val showFront = norm <= 90f || norm >= 270f
+                    if (showFront) {
+                        AccountCardFace(account = account, balanceCents = balance)
+                    } else {
+                        // 反面自身再转 180°，否则文字会是镜像的
+                        Box(Modifier.graphicsLayer { rotationY = 180f }) {
+                            AccountCardBack(account = account)
+                        }
+                    }
+                }
 
                 Spacer(Modifier.height(12.dp))
                 // 三按钮筛选：只筛下面的流水，不承担记账入口
