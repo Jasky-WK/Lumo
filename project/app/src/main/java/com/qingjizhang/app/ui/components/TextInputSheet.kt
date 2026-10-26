@@ -1,5 +1,13 @@
 package com.qingjizhang.app.ui.components
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.imePadding
+import kotlinx.coroutines.delay
+import com.qingjizhang.app.ui.theme.Sub
+import com.qingjizhang.app.ui.theme.FieldBg
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.Radius
 import android.graphics.Rect
@@ -96,35 +104,46 @@ fun TextInputSheet(
         onDispose { onActiveChange(false) }
     }
 
-    // v2.7.0（方案 B）：从「独立 Dialog 窗口 + 自算键盘高度」改成**同窗口 ModalBottomSheet**。
-    // 原来那套要串行走四步（建窗口 → 显示 → 键盘弹出 → 按测量到的高度重新定位），
-    // 中间会出现「面板先出现在错误高度、再跳到位」的顿挫；现在是同一个窗口，
-    // 由 Material3 的 sheet 一次性把内容抬到输入法上方，动画也是连贯的。
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        // 点遮罩 / 下滑收起 = 保存并关闭（与原来「点遮罩即保存」的习惯一致）
+    // v2.15.12：彻底换回**系统 Dialog**，不再用底部面板。
+    //
+    // 走过的弯路：
+    // - v2.7.0 之前是自绘独立窗口，键盘 inset 自己算，面板会先出现在错误高度再跳；
+    // - v2.7.0 换成 ModalBottomSheet + WindowInsets.ime，不跳了但"要等键盘才弹出"；
+    // - v2.15.11 改成 WindowInsets(0) + imePadding，不等键盘了但**闪屏**。
+    //
+    // 结论：这类「填一个短文本」的输入，底部面板的形态根本不划算。
+    // 系统 Dialog 是独立窗口，键盘由系统统一处理（adjustResize），
+    // 既不会等键盘、也不会闪，还和「填卡号」那个弹窗长得一样，视觉统一。
+    val candidates = remember(draft) { candidateProvider?.invoke(draft).orEmpty() }
+    Dialog(
+        // 点外面 = 保存并关闭（与原来「点遮罩即保存」的习惯一致）
         onDismissRequest = { onConfirm(draft) },
-        sheetState = sheetState,
-        containerColor = CardWhite,
-        // 让面板跟着输入法走：内容底部按 ime inset 让位
-        contentWindowInsets = { WindowInsets.ime }
+        // 关掉平台默认宽度约束，下面自己控制左右边距
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        TextInputPanel(
-            title = title,
-            draft = draft,
-            onDraftChange = { draft = it },
-            placeholder = placeholder,
-            singleLine = singleLine,
-            numberOnly = numberOnly,
-            candidates = candidateProvider?.invoke(draft).orEmpty(),
-            onPickCandidate = { draft = it },
-            onOpenSettings = onOpenSettings,
-            onCancel = onCancel,
-            onConfirm = { onConfirm(draft) },
-            modifier = Modifier.fillMaxWidth()
-        )
-        // 底部留一点呼吸空间（有输入法时 contentWindowInsets 已经让位）
-        Spacer(Modifier.height(8.dp))
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .wrapContentHeight(),
+            shape = RoundedCornerShape(Radius.pill),
+            color = CardWhite
+        ) {
+            TextInputPanel(
+                title = title,
+                draft = draft,
+                onDraftChange = { draft = it },
+                placeholder = placeholder,
+                singleLine = singleLine,
+                numberOnly = numberOnly,
+                candidates = candidates,
+                onPickCandidate = { draft = it },
+                onOpenSettings = onOpenSettings,
+                onCancel = onCancel,
+                onConfirm = { onConfirm(draft) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -177,6 +196,8 @@ private fun TextInputPanel(
     singleLine: Boolean,
     numberOnly: Boolean,
     candidates: List<String>,
+    /** v2.15.10：首帧不画候选词，晚一点再出现 */
+    showCandidates: Boolean = true,
     onPickCandidate: (String) -> Unit,
     onOpenSettings: (() -> Unit)?,
     onCancel: () -> Unit,
@@ -187,6 +208,7 @@ private fun TextInputPanel(
     val keyboard = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(Unit) {
+        // Dialog 是独立窗口，键盘由系统处理，这里可以立刻抢焦点
         focusRequester.requestFocus()
         // 等这一帧把焦点落定再叫输入法，个别机型直接 show 会被丢掉
         withFrameNanos { }
@@ -197,7 +219,9 @@ private fun TextInputPanel(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        // v2.15.13：改成四角圆角。原来只圆上面两角（底部面板的形态），
+        // 放进对话框后下面两个角是直角，很扎眼
+        shape = RoundedCornerShape(Radius.pill),
         // v2.5.1：输入面板必须不透明（半透明会让背景文字透上来）
         color = CardWhite,
         shadowElevation = 12.dp
@@ -205,26 +229,13 @@ private fun TextInputPanel(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .padding(top = 14.dp, bottom = 16.dp)
+                .padding(horizontal = 20.dp)
+                .padding(top = 18.dp, bottom = 18.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .clickable { onCancel() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.ArrowBack,
-                        contentDescription = "返回",
-                        tint = Sub2,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(title, fontSize = TypeScale.large, fontWeight = FontWeight.Bold, color = Ink)
+                // v2.15.13：去掉标题前那个返回箭头——对话框里出现 ← 像"回上一页"，
+                // 而它的作用其实是取消，语义打架。取消动作统一放右下按钮
+                Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.weight(1f))
                 if (onOpenSettings != null) {
                     Box(
@@ -244,27 +255,37 @@ private fun TextInputPanel(
                 }
             }
 
+            // v2.15.13：说明从「输入框占位符」改成「标题下方的说明」——
+            // 占位符空间太小，长一点的说明会被截成「从实际支出里…」
+            if (placeholder.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    placeholder,
+                    fontSize = TypeScale.sub,
+                    color = Sub,
+                    lineHeight = 18.sp,
+                    maxLines = 2
+                )
+            }
+
             Spacer(Modifier.height(12.dp))
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .weight(1f)
-                        .heightIn(min = 64.dp, max = 132.dp)
+                        .heightIn(min = 56.dp, max = 132.dp)
+                        // v2.15.13：输入区做填充式（浅灰底 + 圆角），
+                        // 和「填卡号」的弹窗同一套，不再直接浮在白底上
+                        .clip(RoundedCornerShape(Radius.md))
+                        .background(FieldBg)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
-                    if (draft.isEmpty()) {
-                        Text(
-                            if (placeholder.isNotBlank()) placeholder else "。。",
-                            fontSize = TypeScale.title,
-                            color = Muted,
-                            maxLines = if (singleLine) 1 else 2
-                        )
-                    }
                     BasicTextField(
                         value = draft,
                         onValueChange = onDraftChange,
                         singleLine = singleLine,
-                        textStyle = TextStyle(fontSize = TypeScale.title, color = Ink, lineHeight = 24.sp),
+                        textStyle = TextStyle(fontSize = 17.sp, color = Ink, lineHeight = 24.sp),
                         cursorBrush = SolidColor(Primary),
                         keyboardOptions = if (numberOnly) {
                             KeyboardOptions(keyboardType = KeyboardType.Number)
@@ -274,63 +295,64 @@ private fun TextInputPanel(
                             .focusRequester(focusRequester)
                     )
                 }
-                Spacer(Modifier.width(12.dp))
-                // 右下角圆形按钮 + 对勾：完成并保存
-                Box(
+            }
+
+            // v2.15.13：候选从「竖排列表」改成「横向胶囊」——
+            // 4 条竖排会把弹窗撑到很高，横排一屏能看全，也更精致
+            if (candidates.isNotEmpty() && showCandidates) {
+                Spacer(Modifier.height(14.dp))
+                Text("最近用过", fontSize = TypeScale.caption, color = Sub)
+                Spacer(Modifier.height(8.dp))
+                Row(
                     Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(Primary)
-                        .clickable { onConfirm() },
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        Icons.Rounded.Check,
-                        contentDescription = "完成",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    candidates.forEach { c ->
+                        Text(
+                            c,
+                            fontSize = TypeScale.sub,
+                            color = Ink,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Radius.sm))
+                                .background(FieldBg)
+                                .clickable { onPickCandidate(c) }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
                 }
             }
 
-            // 联想候选：输入框下方列表，不遮挡光标；点一条直接填入（可继续编辑）
-            if (candidates.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Text("最近用过", fontSize = TypeScale.caption, color = Muted)
-                Spacer(Modifier.height(4.dp))
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        // 面板贴着输入法，可用高度有限：候选最多露 3 条左右，多了自己滚
-                        .heightIn(max = 132.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    candidates.forEach { c ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(Radius.md))
-                                .clickable { onPickCandidate(c) }
-                                .padding(horizontal = 6.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Rounded.History,
-                                contentDescription = null,
-                                tint = Chevron,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                c,
-                                fontSize = TypeScale.body,
-                                color = Ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
+            Spacer(Modifier.height(18.dp))
+
+            // 底部按钮：取消 / 确定（和「填卡号」弹窗一致）
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "取消",
+                    fontSize = TypeScale.body,
+                    color = Sub,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable { onCancel() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "确定",
+                    fontSize = TypeScale.body,
+                    fontWeight = FontWeight.Bold,
+                    color = Primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable { onConfirm() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
             }
         }
     }

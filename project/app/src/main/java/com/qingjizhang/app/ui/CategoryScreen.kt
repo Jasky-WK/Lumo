@@ -409,7 +409,7 @@ private fun CategoryPickDialog(
     onPick: (Category) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         confirmButton = {},
@@ -428,7 +428,7 @@ private fun CategoryPickDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(Radius.md))
                                 .clickable { onPick(c) }
-                                .padding(horizontal = 10.dp, vertical = 11.dp),
+                                .padding(horizontal = 10.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(

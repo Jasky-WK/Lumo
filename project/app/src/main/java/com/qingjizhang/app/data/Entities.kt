@@ -123,6 +123,24 @@ data class Account(
     val sortOrder: Int = 0,
     /** 适用账本 id（逗号分隔）。空表示只用 ledgerId；多个账本可共用同一个账户 */
     val ledgerIdsCsv: String = "",
+    /**
+     * v18：账户卡面样式（0 = 自动分配，其余见 `ui.components.CardStyle`）。
+     *
+     * 只在账户详情页顶部的卡面上用，列表页不展示——列表每行放卡面会把信息密度拉太低。
+     */
+    val cardStyle: Int = 0,
+    /**
+     * v19：自定义卡面色（ARGB）。0 表示不用自定义色，走 [cardStyle] 的预设样式。
+     *
+     * 存 ARGB 而不是色板下标：用户可以用十六进制填任意颜色，色板只是快捷方式。
+     */
+    val cardColorArgb: Long = 0,
+    /**
+     * v20：卡号（用户自己填，可空）。
+     *
+     * 卡面上只显示后 4 位、前面打码——这样截图分享时不会把完整卡号暴露出去。
+     */
+    val cardNumber: String = "",
     /** 是否计入净资产与总资产 */
     val countInNetWorth: Boolean = true,
     /** 隐藏账户：账户页默认不显示，长按总览卡可临时显示 */

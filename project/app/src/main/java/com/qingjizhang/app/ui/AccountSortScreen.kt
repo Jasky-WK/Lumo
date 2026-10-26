@@ -450,7 +450,7 @@ private fun AccountSortRow(
                     accountIcon(account.type),
                     accountColor(account.type),
                     size = 32.dp,
-                    iconSize = 17.dp,
+                    iconSize = 16.dp,
                     radius = 11.dp
                 )
             }

@@ -181,7 +181,7 @@ private fun ActionPill(
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(15.dp))
+        Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(5.dp))
         Text(text, fontSize = TypeScale.sub, color = color, fontWeight = FontWeight.SemiBold)
     }
@@ -218,7 +218,7 @@ private fun ReportCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(Radius.pill))
                 .background(Brush.linearGradient(listOf(Primary, PrimaryLight)))
-                .padding(horizontal = 14.dp, vertical = 13.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Column {
                 Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Color.White)

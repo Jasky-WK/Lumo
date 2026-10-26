@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import com.qingjizhang.app.ui.components.AppDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -233,7 +234,7 @@ internal fun BudgetEditSheet(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 15.dp, vertical = 13.dp),
+                        .padding(horizontal = 15.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -256,7 +257,7 @@ internal fun BudgetEditSheet(
                 ) {
                     Text(
                         "取消",
-                        modifier = Modifier.padding(vertical = 13.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         color = Sub2
@@ -272,7 +273,7 @@ internal fun BudgetEditSheet(
                 ) {
                     Text(
                         "保存",
-                        modifier = Modifier.padding(vertical = 13.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
@@ -321,7 +322,7 @@ private fun BudgetOptionDialog(
     onPick: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("关闭", color = Primary) } },
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
@@ -355,11 +356,11 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(vertical = 11.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selected) {
-            IconBadge(Icons.Rounded.Check, Primary, size = 26.dp, iconSize = 15.dp, radius = 9.dp)
+            IconBadge(Icons.Rounded.Check, Primary, size = 26.dp, iconSize = 16.dp, radius = 9.dp)
         } else {
             Spacer(Modifier.width(26.dp))
         }
@@ -427,7 +428,7 @@ private fun BudgetPickerRow(label: String, value: String, onClick: () -> Unit) {
         Spacer(Modifier.weight(1f))
         Text(value, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
         Spacer(Modifier.width(4.dp))
-        Icon(Icons.Rounded.KeyboardArrowRight, null, tint = Chevron, modifier = Modifier.size(17.dp))
+        Icon(Icons.Rounded.KeyboardArrowRight, null, tint = Chevron, modifier = Modifier.size(18.dp))
     }
 }
 

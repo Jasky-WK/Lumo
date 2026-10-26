@@ -178,7 +178,7 @@ fun TxnListScreen(
                         subSummary.forEachIndexed { index, (name, amount, count) ->
                             val p = if (expense > 0) amount * 100.0 / expense else 0.0
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 11.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(

@@ -258,7 +258,7 @@ fun RecycleBinScreen(
                             fontSize = TypeScale.body,
                             fontWeight = FontWeight.SemiBold,
                             color = Expense,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }

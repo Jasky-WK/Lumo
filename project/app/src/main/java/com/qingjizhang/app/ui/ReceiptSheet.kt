@@ -374,11 +374,11 @@ private fun RowScope.ReceiptButton(text: String, icon: androidx.compose.ui.graph
             .clip(RoundedCornerShape(Radius.md))
             .background(if (enabled) PrimaryBg else FieldBg)
             .clickable(enabled = enabled) { onClick() }
-            .padding(vertical = 11.dp),
+            .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = if (enabled) Primary else Sub, modifier = Modifier.size(15.dp))
+        Icon(icon, null, tint = if (enabled) Primary else Sub, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(5.dp))
         Text(
             text,

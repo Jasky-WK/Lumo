@@ -2,9 +2,12 @@ package com.qingjizhang.app.ui
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -15,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +79,14 @@ fun AccountEditScreen(
     var newBalanceText by remember(account) { mutableStateOf("") }
     // v2.13.1step2：余额填了但没应用时，保存前先问一句
     var showSaveWithBalanceConfirm by remember(account) { mutableStateOf(false) }
+    // v2.15.1：卡面样式（0 = 自动）
+    var cardStyle by remember(account) { mutableStateOf(account.cardStyle) }
+    // v2.15.2：自定义卡面色（0 = 不用自定义）；与 cardStyle 二选一，谁生效看这个值
+    var cardColor by remember(account) { mutableStateOf(account.cardColorArgb) }
+    var showHexInput by remember { mutableStateOf(false) }
+    // v2.15.3：卡号（可空，只用于卡面展示后 4 位）
+    var cardNumber by remember(account) { mutableStateOf(account.cardNumber) }
+    var showCardNoInput by remember { mutableStateOf(false) }
     // N24：新建账户时可直接填初始余额（默认 0），创建后余额 = 初始余额 + 流水净影响
     var initialBalanceText by remember(account) { mutableStateOf("") }
     var adjustNote by remember(account) { mutableStateOf("余额调整") }
@@ -137,7 +150,10 @@ fun AccountEditScreen(
                 ledgerIdsCsv = if (chosenLedgers.isEmpty()) {
                     account.ledgerId.toString()
                 } else chosenLedgers.joinToString(","),
-                initialBalanceCents = if (isNew) initialBalanceCents else initialCents
+                initialBalanceCents = if (isNew) initialBalanceCents else initialCents,
+                cardStyle = cardStyle,
+                cardColorArgb = cardColor,
+                cardNumber = cardNumber
             ),
             isNew = isNew,
             onSaved = { onBack() }
@@ -164,7 +180,7 @@ fun AccountEditScreen(
     // N31：余额调整的确认弹窗，底部是「是否生成账单记录」开关（默认关闭）
     if (showAdjustConfirm && parsedBalance != null && diff != null && diff != 0L) {
         val up = diff > 0
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showAdjustConfirm = false },
             title = { Text("确认调整余额？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
             text = {
@@ -225,7 +241,7 @@ fun AccountEditScreen(
     // v2.13.1step2：余额填了却没点「保存余额调整」，直接保存会静默丢弃输入——这里拦一下
     if (showSaveWithBalanceConfirm && parsedBalance != null && diff != null) {
         val up = diff > 0
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showSaveWithBalanceConfirm = false },
             title = { Text("余额还没应用", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
             text = {
@@ -429,7 +445,7 @@ fun AccountEditScreen(
                                 Icons.Rounded.KeyboardArrowRight,
                                 null,
                                 tint = Chevron,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -456,7 +472,7 @@ fun AccountEditScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 15.dp, vertical = 13.dp),
+                            .padding(horizontal = 15.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("还款日前一天提醒", fontSize = TypeScale.body, color = Ink)
@@ -473,6 +489,157 @@ fun AccountEditScreen(
                     lineHeight = 16.sp,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
+            }
+
+            SectionTitle("卡面", trailing = "点颜色直接换 ›")
+            CardBox {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    // 预设样式
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CardStyle.values().forEach { st ->
+                            val on = cardColor == 0L && cardStyle == st.ordinal
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    Modifier
+                                        .size(width = 58.dp, height = 36.dp)
+                                        .clip(RoundedCornerShape(Radius.sm))
+                                        .background(
+                                            if (st == CardStyle.AUTO) {
+                                                Brush.linearGradient(listOf(Primary, PrimaryDeep))
+                                            } else {
+                                                Brush.linearGradient(listOf(st.start, st.end))
+                                            }
+                                        )
+                                        .then(
+                                            if (on) Modifier.border(2.dp, Ink, RoundedCornerShape(Radius.sm))
+                                            else Modifier
+                                        )
+                                        .clickable {
+                                            cardStyle = st.ordinal
+                                            cardColor = 0L
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (on) Icon(
+                                        Icons.Rounded.Check, st.label, tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    st.label,
+                                    fontSize = 10.sp,
+                                    color = if (on) Ink else Sub,
+                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Text("更多颜色", fontSize = TypeScale.caption, color = Sub)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CardPalette.forEach { c ->
+                            val argb = c.toArgb().toLong() and 0xFFFFFFFFL
+                            val on = cardColor == argb
+                            Box(
+                                Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(c)
+                                    .then(
+                                        if (on) Modifier.border(2.dp, Ink, CircleShape) else Modifier
+                                    )
+                                    .clickable { cardColor = argb },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (on) Icon(
+                                    Icons.Rounded.Check, null, tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        // 自定义十六进制
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(FieldBg)
+                                .clickable { showHexInput = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Colorize, "自定义颜色", tint = Sub, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    if (cardColor != 0L) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "自定义色 #" + String.format("%06X", cardColor and 0xFFFFFFL),
+                            fontSize = TypeScale.caption,
+                            color = Sub
+                        )
+                    }
+                }
+            }
+
+            if (showCardNoInput) {
+                InputDialog(
+                    title = "卡号（选填）",
+                    initial = cardNumber,
+                    label = "只用于卡面展示，界面上只显示后 4 位",
+                    onConfirm = { text ->
+                        // 只留数字，最多 19 位（银联/借记卡最长）
+                        cardNumber = text.filter { it.isDigit() }.take(19)
+                        showCardNoInput = false
+                    },
+                    onDismiss = { showCardNoInput = false }
+                )
+            }
+
+            if (showHexInput) {
+                InputDialog(
+                    title = "自定义卡面颜色",
+                    initial = if (cardColor != 0L) String.format("%06X", cardColor and 0xFFFFFFL) else "",
+                    label = "十六进制，例如 FF5722 或 #FF5722",
+                    onConfirm = { text ->
+                        val v = parseHexColor(text)
+                        if (v != 0L) cardColor = v else vm.toast("颜色格式不对，用 6 位十六进制，比如 FF5722")
+                        showHexInput = false
+                    },
+                    onDismiss = { showHexInput = false }
+                )
+            }
+
+            // v2.15.3：卡号（选填）
+            CardBox {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { showCardNoInput = true }
+                        .padding(horizontal = 15.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("卡号", fontSize = TypeScale.body, color = Ink)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        if (cardNumber.isBlank()) "未填写（选填）"
+                        else "•••• " + cardNumber.takeLast(4),
+                        fontSize = TypeScale.sub,
+                        color = if (cardNumber.isBlank()) Sub else Ink
+                    )
+                    if (cardNumber.isNotBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("清除", fontSize = TypeScale.caption, color = Sub, modifier = Modifier.clickable { cardNumber = "" })
+                    }
+                }
             }
 
             SectionTitle("适用于哪些账本", trailing = "可多选")
@@ -502,7 +669,7 @@ fun AccountEditScreen(
                                             if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                                             contentDescription = null,
                                             tint = if (on) Color.White else Chevron,
-                                            modifier = Modifier.size(15.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(7.dp))
                                         Text(
@@ -658,7 +825,7 @@ fun AccountEditScreen(
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         color = Sub2,
-                        modifier = Modifier.padding(vertical = 13.dp)
+                        modifier = Modifier.padding(vertical = 12.dp)
                     )
                 }
                 Spacer(Modifier.width(11.dp))
@@ -683,7 +850,7 @@ fun AccountEditScreen(
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        modifier = Modifier.padding(vertical = 13.dp)
+                        modifier = Modifier.padding(vertical = 12.dp)
                     )
                 }
             }
@@ -735,7 +902,7 @@ private fun DueDayPickerDialog(
     onPick: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         shape = RoundedCornerShape(Radius.pill),
@@ -769,7 +936,7 @@ private fun DueDayPickerDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(Radius.md))
                             .clickable { onPick(day) }
-                            .padding(horizontal = 6.dp, vertical = 11.dp),
+                            .padding(horizontal = 6.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(

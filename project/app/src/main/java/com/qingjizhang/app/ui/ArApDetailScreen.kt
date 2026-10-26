@@ -155,7 +155,7 @@ fun ArApDetailScreen(
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Button(
                 onClick = onSettle,
@@ -178,7 +178,7 @@ private fun DetailRow(label: String, value: String) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 15.dp, vertical = 13.dp),
+            .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, fontSize = TypeScale.body, color = Sub2)

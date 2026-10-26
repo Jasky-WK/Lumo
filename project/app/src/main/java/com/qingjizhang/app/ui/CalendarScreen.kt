@@ -149,6 +149,8 @@ fun CalendarScreen(
                                     DayCell(
                                         stat = stat,
                                         isToday = date == today,
+                                        // v2.15.1：热力图基准——本月单日最高支出
+                                        peakExpense = days.maxOfOrNull { it.expenseCents } ?: 0L,
                                         modifier = Modifier.weight(1f),
                                         onClick = { onOpenDay(date) }
                                     )
@@ -209,10 +211,27 @@ private fun LegendDot(color: Color, label: String) {
 private fun DayCell(
     stat: DayStat,
     isToday: Boolean,
+    peakExpense: Long,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    // v2.15.1 热力图：按「当天支出 / 本月最高单日支出」分 5 档，花得越多越红。
+    // 用单色（支出红）的深浅而不是红绿渐变——记账语境里绿色容易被理解成"省钱"。
+    val heat = if (peakExpense > 0L && stat.expenseCents > 0L) {
+        val ratio = stat.expenseCents.toFloat() / peakExpense.toFloat()
+        val alpha = when {
+            ratio < 0.15f -> 0.10f
+            ratio < 0.35f -> 0.22f
+            ratio < 0.60f -> 0.38f
+            ratio < 0.85f -> 0.52f
+            else -> 0.66f
+        }
+        Expense.copy(alpha = alpha)
+    } else {
+        Color.Transparent
+    }
     val bg = when {
+        heat != Color.Transparent -> heat
         isToday -> PrimaryBg
         stat.hasData -> FieldBg
         else -> Color.Transparent

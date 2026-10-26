@@ -112,7 +112,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                 val versionText = "v" + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"
                 val envText = versionText + " · Android " + Build.VERSION.RELEASE +
                     " · " + Build.BRAND + " " + Build.MODEL
-                AlertDialog(
+                AppDialog(
                     onDismissRequest = { showFeedback = false },
                     title = { Text("意见反馈", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
                     text = {
@@ -237,7 +237,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                                 Modifier
                                     .fillMaxWidth()
                                     .clickable { expandedVersions[e.version] = !expanded }
-                                    .padding(horizontal = 15.dp, vertical = 13.dp)
+                                    .padding(horizontal = 15.dp, vertical = 12.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
@@ -293,7 +293,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
             }
 
             // 常见问题
-            SectionTitle("常见问题", trailing = "点一条展开")
+            SectionTitle("常见问题", trailing = "点一条展开 ›")
             CardBox {
                 Column {
                     Changelog.faqs.forEachIndexed { i, qa ->
@@ -303,7 +303,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                             Modifier
                                 .fillMaxWidth()
                                 .clickable { expandFaq[i] = !open }
-                                .padding(horizontal = 15.dp, vertical = 13.dp)
+                                .padding(horizontal = 15.dp, vertical = 12.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -317,7 +317,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                                     if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                     contentDescription = null,
                                     tint = Sub,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                             if (open) {
@@ -426,7 +426,7 @@ private fun SmallButton(text: String, icon: androidx.compose.ui.graphics.vector.
             Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, null, tint = Primary, modifier = Modifier.size(15.dp))
+            Icon(icon, null, tint = Primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(5.dp))
             Text(text, fontSize = TypeScale.sub, fontWeight = FontWeight.SemiBold, color = Primary)
         }
@@ -525,10 +525,10 @@ private fun DirAction(
         Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 15.dp, vertical = 13.dp),
+            .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = Primary, modifier = Modifier.size(17.dp))
+        Icon(icon, null, tint = Primary, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(9.dp))
         Text(text, fontSize = TypeScale.body, color = Primary, fontWeight = FontWeight.SemiBold)
     }
@@ -542,7 +542,7 @@ private fun DirAction(
  */
 @Composable
 private fun ReminderHelpDialog(context: Context, onDismiss: () -> Unit) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("收不到提醒？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {

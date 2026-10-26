@@ -45,6 +45,7 @@ fun AccountsScreen(
     val balances by vm.balances.collectAsStateWithLifecycle()
     val visible by vm.visibleAccounts.collectAsStateWithLifecycle()
     val net by vm.netWorth.collectAsStateWithLifecycle()
+    val cardColorInList by vm.cardColorInList.collectAsStateWithLifecycle()
     val showHidden by vm.showHiddenAccounts.collectAsStateWithLifecycle()
     val totalAccounts = vm.accounts.collectAsStateWithLifecycle().value
     // 账户类型（N19）：分组顺序、分组名都跟着当前账本的类型列表走
@@ -94,6 +95,12 @@ fun AccountsScreen(
                 IconAction(Icons.Rounded.Category, { showTypes = true })
                 // 排序入口：打开独立的全屏排序页（F21，避免与本页手势互斥）
                 IconAction(Icons.Rounded.FilterList, onSortAccounts)
+                // v2.15.3：卡面颜色是否映射到列表（也放在设置→外观里）
+                IconAction(
+                    if (cardColorInList) Icons.Rounded.Palette else Icons.Rounded.InvertColorsOff,
+                    { vm.setAdv("ui_card_color_in_list", !cardColorInList) },
+                    tint = if (cardColorInList) Primary else Sub2
+                )
             }
         )
 
@@ -136,7 +143,7 @@ fun AccountsScreen(
                             // v2.9.1 无障碍：这个图标是唯一的「隐藏账户是否显示」指示，必须朗读出来
                             contentDescription = if (showHidden) "隐藏账户已显示" else "隐藏账户已隐藏",
                             tint = Color.White.copy(alpha = 0.9f),
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     Spacer(Modifier.height(6.dp))
@@ -267,14 +274,29 @@ fun AccountsScreen(
                                         .fillMaxWidth()
                                         // v2.13.1step2：账户行合成一句给读屏
                                         .semantics(mergeDescendants = true) {}
+                                        // v2.15.4：加竖色条那次误删了这行 padding，行高被吃成一条扁条，
+                                        // 去掉竖条时又没补回来——恢复成原来的 14 / 12
                                         .padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    // v2.15.4：色条加回来——之前显得乱不是色条的错，是行高被压扁了；
+                                    // 行高修好后色条看着是「标签感」而不是「糊在一起」
+                                    if (cardColorInList) {
+                                        Box(
+                                            Modifier
+                                                .width(3.dp)
+                                                .height(34.dp)
+                                                .clip(RoundedCornerShape(Radius.xs))
+                                                .background(cardAccentOf(ab.account))
+                                        )
+                                        Spacer(Modifier.width(9.dp))
+                                    }
                                     val badge = accountBadge(ab.account.type, ab.account.name)
+                                    val tint = if (cardColorInList) cardAccentOf(ab.account) else accountColor(ab.account.type)
                                     if (badge != null) {
-                                        TextBadge(badge, accountColor(ab.account.type))
+                                        TextBadge(badge, tint)
                                     } else {
-                                        IconBadge(accountIcon(ab.account.type), accountColor(ab.account.type))
+                                        IconBadge(accountIcon(ab.account.type), tint)
                                     }
                                     Spacer(Modifier.width(11.dp))
                                     Column(Modifier.weight(1f)) {
