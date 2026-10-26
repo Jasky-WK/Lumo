@@ -1,5 +1,8 @@
 package com.qingjizhang.app.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -199,6 +202,12 @@ fun OverviewScreen(
                             Triple("支出", stats.expenseCents, Expense),
                             Triple("结余", stats.balanceCents, Primary)
                         ).forEachIndexed { i, (label, cents, color) ->
+                            // v2.15.19：数字滚动，不再瞬间跳到新值
+                            val shownCents by animateFloatAsState(
+                                targetValue = cents.toFloat(),
+                                animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+                                label = "stat$i"
+                            )
                             if (i > 0) Spacer(Modifier.width(8.dp))
                             Column(
                                 Modifier
@@ -221,7 +230,7 @@ fun OverviewScreen(
                                 Text(label, fontSize = TypeScale.caption, color = Sub)
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    Money.withSymbol(cents),
+                                    Money.withSymbol(shownCents.toLong()),
                                     fontSize = TypeScale.title,
                                     fontWeight = FontWeight.Bold,
                                     color = color,
@@ -399,8 +408,14 @@ fun OverviewScreen(
             CardBox {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SegSmall(listOf("大类", "小类", "账户"), catMode) { vm.setCatMode(it) }
-                        Spacer(Modifier.weight(1f))
+                        // v2.15.19：SegSmall 内部是 fillMaxWidth，必须给它 weight，
+                        // 否则它会把整行撑满、把右边两个胶囊挤出屏幕（上一版看不到就这原因）
+                        SegSmall(
+                            listOf("大类", "小类", "账户"),
+                            catMode,
+                            Modifier.weight(1f)
+                        ) { vm.setCatMode(it) }
+                        Spacer(Modifier.width(10.dp))
                         ChartPill("环形", catChart == 0) { catChart = 0 }
                         Spacer(Modifier.width(6.dp))
                         ChartPill("气泡", catChart == 1) { catChart = 1 }

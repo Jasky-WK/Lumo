@@ -1,5 +1,11 @@
 package com.qingjizhang.app.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -139,6 +145,15 @@ fun HomeScreen(
             IconAction(Icons.Rounded.MenuBook, onOpenArAp)
         }
     )
+    // v2.15.19：列表首屏逐条淡入的触发。只在这里（Composable 作用域）能声明状态，
+    // 放进 LazyColumn 的 content 里会报「@Composable 只能在 Composable 里调用」
+    var listIntro by remember { mutableStateOf(false) }
+    LaunchedEffect(groups) {
+        listIntro = false
+        kotlinx.coroutines.delay(40)
+        listIntro = true
+    }
+
     LazyColumn(
         state = listState,
         // v2.11.0：滚动驱动底栏收缩与顶栏玻璃浮现
@@ -414,8 +429,23 @@ fun HomeScreen(
                 item(key = "h" + date.toString()) {
                     DayHeader(date, list, statsExcluded)
                 }
-                items(list, key = { it.id }) { t ->
-                    Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                itemsIndexed(list, key = { _, it -> it.id }) { idx, t ->
+                    // v2.15.19：首屏逐条淡入。listIntro 只会从 false 变 true 一次，
+                    // 之后滚出再滚回来的 item 首次组合时 target 已是 1，不会重播
+                    val itemAlpha by animateFloatAsState(
+                        targetValue = if (listIntro) 1f else 0f,
+                        animationSpec = tween(
+                            durationMillis = 240,
+                            delayMillis = (idx * 26).coerceAtMost(260),
+                            easing = FastOutSlowInEasing
+                        ),
+                        label = "fadeIn$idx"
+                    )
+                    Box(
+                        Modifier
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .alpha(itemAlpha)
+                    ) {
                         TxnSelectableRow(
                             state = multi,
                             id = t.id,

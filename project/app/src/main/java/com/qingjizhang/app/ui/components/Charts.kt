@@ -1,5 +1,11 @@
 package com.qingjizhang.app.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.foundation.Canvas
@@ -76,13 +82,23 @@ fun DonutChart(
         modifier = modifier.size(size).semantics { contentDescription = donutDesc },
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.fillMaxSize()) {
+        // v2.15.19：进页面时环形图从 0 长出来
+    val donutProgress = remember { Animatable(0f) }
+    LaunchedEffect(slices) {
+        donutProgress.snapTo(0f)
+        donutProgress.animateTo(
+            1f,
+            animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
+        )
+    }
+
+    Canvas(Modifier.fillMaxSize()) {
             val stroke = ring.toPx()
             val inset = stroke / 2f
             val total = slices.sumOf { it.valueCents }.toFloat().coerceAtLeast(1f)
             var start = -90f
             slices.forEach { s ->
-                val sweep = s.valueCents / total * 360f
+                val sweep = s.valueCents / total * 360f * donutProgress.value
                 drawArc(
                     color = s.color,
                     startAngle = start,

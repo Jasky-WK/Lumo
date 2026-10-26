@@ -6,6 +6,29 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.19 · 2026-10-26
+
+> 版本号：versionCode 90 / versionName 2.15.19（数据库仍 v22）
+
+### 1. 修复：气泡图入口看不见
+`SegSmall` 内部有 `fillMaxWidth()`，和 `Spacer(weight) + 两个 ChartPill` 放在同一个 `Row` 里时，
+它会把整行撑满、把胶囊推到屏幕外。改成 `SegSmall(..., Modifier.weight(1f))`。
+
+### 2. C 组三处动画
+| 动效 | 实现 | 时长 |
+|---|---|---|
+| **数字滚动** | `animateFloatAsState(tween(620))`，`Money.withSymbol(shownCents)` | 620ms |
+| **环形图生长** | `Animatable(0f)→1f`，`sweepAngle × progress` | 720ms |
+| **列表逐条淡入** | `itemsIndexed` + `alpha`，`delayMillis = idx × 26`（上限 260） | 240ms |
+
+**为什么列表淡入不会重播**：`listIntro` 是 Screen 级状态，只在首次进入时 40ms 后置 true。
+之后滑出再滑回的 item 首次组合时 target 已经是 1，`animateFloatAsState` 直接以终值开始，不播动画。
+
+**踩坑**：`listIntro` 一开始写在了 `LazyColumn { }` 的 content 里 —— 那是 `LazyListScope`，
+不是 `@Composable` 作用域，`remember` 会报「@Composable 只能在 Composable 里调用」。提到 `LazyColumn` 之前才行。
+
+---
+
 ## v2.15.18 · 2026-10-26
 
 > 版本号：versionCode 89 / versionName 2.15.18（数据库仍 v22）
