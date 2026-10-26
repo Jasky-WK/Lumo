@@ -1,5 +1,7 @@
 package com.qingjizhang.app.ui.components
 
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.foundation.BorderStroke
@@ -63,6 +65,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,6 +78,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -694,7 +699,6 @@ fun ConfirmDialog(
         // v2.11.5：浮层回实心（路线 A）。玻璃对话框叠在半透明上，背后文字全透上来读不清，
         // 观感也和 App 里其它实心弹窗割裂。用不透明卡片 + 系统自带的柔和阴影。
         containerColor = CardWhite,
-        shape = GlassShapes.Dialog,
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = { Text(text, fontSize = TypeScale.body, color = Sub2, lineHeight = 20.sp) },
         confirmButton = {
@@ -788,17 +792,34 @@ fun InputDialog(
         shape = GlassShapes.Dialog,
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                label = if (label.isBlank()) null else ({ Text(label) }),
-                singleLine = true,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                    keyboardType = if (numberOnly) androidx.compose.ui.text.input.KeyboardType.Decimal
-                    else androidx.compose.ui.text.input.KeyboardType.Text
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column {
+                // v2.15.9：说明文字放输入框上方（原来是浮动 label，观感像后台表单）
+                if (label.isNotBlank()) {
+                    Text(label, fontSize = TypeScale.sub, color = Sub, lineHeight = 18.sp)
+                    Spacer(Modifier.height(10.dp))
+                }
+                // 填充式输入框：浅灰底 + 圆角、没有边框线——比 OutlinedTextField 干净
+                BasicTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        fontSize = if (numberOnly) 19.sp else TypeScale.body,
+                        fontWeight = if (numberOnly) FontWeight.SemiBold else FontWeight.Normal,
+                        color = Ink,
+                        textAlign = if (numberOnly) TextAlign.End else TextAlign.Start
+                    ),
+                    cursorBrush = SolidColor(Primary),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = if (numberOnly) KeyboardType.Decimal else KeyboardType.Text
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.md))
+                        .background(FieldBg)
+                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                )
+            }
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(value); onDismiss() }) {

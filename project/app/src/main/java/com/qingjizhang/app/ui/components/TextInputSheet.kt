@@ -101,11 +101,17 @@ fun TextInputSheet(
     // 中间会出现「面板先出现在错误高度、再跳到位」的顿挫；现在是同一个窗口，
     // 由 Material3 的 sheet 一次性把内容抬到输入法上方，动画也是连贯的。
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // v2.15.9：候选只在草稿变化时算一次。原来写在参数里，每次重组都要跑一遍
+    // 历史账单匹配，点开面板那一帧就会卡。
+    val candidates = remember(draft) { candidateProvider?.invoke(draft).orEmpty() }
     ModalBottomSheet(
         // 点遮罩 / 下滑收起 = 保存并关闭（与原来「点遮罩即保存」的习惯一致）
         onDismissRequest = { onConfirm(draft) },
         sheetState = sheetState,
         containerColor = CardWhite,
+        // v2.15.9：去掉顶部那条拖拽把手——面板是点输入框弹出的，不需要"可下拉"的暗示，
+        // 那条灰线只会让顶部显得脏
+        dragHandle = null,
         // 让面板跟着输入法走：内容底部按 ime inset 让位
         contentWindowInsets = { WindowInsets.ime }
     ) {
@@ -116,15 +122,14 @@ fun TextInputSheet(
             placeholder = placeholder,
             singleLine = singleLine,
             numberOnly = numberOnly,
-            candidates = candidateProvider?.invoke(draft).orEmpty(),
+            candidates = candidates,
             onPickCandidate = { draft = it },
             onOpenSettings = onOpenSettings,
             onCancel = onCancel,
             onConfirm = { onConfirm(draft) },
             modifier = Modifier.fillMaxWidth()
         )
-        // 底部留一点呼吸空间（有输入法时 contentWindowInsets 已经让位）
-        Spacer(Modifier.height(8.dp))
+        // v2.15.9：去掉底部那 8dp——面板要紧贴键盘，中间留缝会显得悬空
     }
 }
 

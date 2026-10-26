@@ -25,8 +25,8 @@ android {
         applicationId = "com.qingjizhang.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 79
-        versionName = "2.15.8"
+        versionCode = 80
+        versionName = "2.15.9"
         vectorDrawables.useSupportLibrary = true
     }
 

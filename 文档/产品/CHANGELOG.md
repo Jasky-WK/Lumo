@@ -6,6 +6,36 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.9 · 2026-10-26
+
+> 版本号：versionCode 80 / versionName 2.15.9（数据库仍 v20）
+
+### 1. 输入面板去掉拖拽把手
+`ModalBottomSheet` 默认画一条 32×4 的灰色圆角条。面板是「点输入框弹出」触发的，
+不需要"可下拉"的暗示，这条线只会让顶部显得脏 → `dragHandle = null`。
+
+### 2. 底部空隙
+面板底部原来有 `Spacer(height = 8.dp)`，配合 `contentWindowInsets = WindowInsets.ime`
+就变成「面板底下空 8dp 再是键盘」→ 删掉，紧贴键盘。
+
+### 3. 打开卡顿
+`candidates = candidateProvider?.invoke(draft)` 写在 `ModalBottomSheet` 的参数里，
+**每次重组都会执行**（要扫历史账单做匹配），面板首次组合那一帧就要算一遍 → 卡一下。
+改成 `remember(draft) { ... }`，只在草稿变化时算。
+
+> 注：Material3 的 ModalBottomSheet 首次展开本身有动画与测量开销，
+> 如果这版仍有轻微顿挫，下一步考虑换成自己画的底部面板（固定高度、无手势）。
+
+### 4. 填写类弹窗重做（`InputDialog`）
+| 项 | 之前 | 现在 |
+|---|---|---|
+| 输入框 | `OutlinedTextField`（细边框 + 浮动标签） | 填充式：`BasicTextField` + `FieldBg` + `Radius.md` |
+| 标签 | 浮动 label（表单感重） | 说明文字放输入框上方 |
+| 数字 | 默认字号左对齐 | 19sp 半粗 + 右对齐 |
+| 圆角 | `GlassShapes.Dialog`（与 AppDialog 不一致） | 统一 `Radius.pill` |
+
+---
+
 ## v2.15.8 · 2026-10-26
 
 > 版本号：versionCode 79 / versionName 2.15.8（数据库仍 v20）
