@@ -207,7 +207,12 @@ fun AccountCardFace(
     modifier: Modifier = Modifier
 ) {
     val paint = cardPaintOf(account)
-    val texture = defaultTextureOf(CardStyle.resolve(account.cardStyle, account))
+    // v2.15.17：账户自己选过纹理就用它，没选过（-1）才按样式自动配
+    val texture = if (account.cardTexture >= 0 && account.cardTexture < CardTexture.values().size) {
+        CardTexture.values()[account.cardTexture]
+    } else {
+        defaultTextureOf(CardStyle.resolve(account.cardStyle, account))
+    }
     val shape = RoundedCornerShape(Radius.pill)
 
     // v2.15.16：有自定义卡面图就显示图，没有才用渐变+纹理

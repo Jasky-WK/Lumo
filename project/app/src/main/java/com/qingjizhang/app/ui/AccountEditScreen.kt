@@ -84,6 +84,8 @@ fun AccountEditScreen(
     var cardStyle by remember(account) { mutableStateOf(account.cardStyle) }
     // v2.15.2：自定义卡面色（0 = 不用自定义）；与 cardStyle 二选一，谁生效看这个值
     var cardColor by remember(account) { mutableStateOf(account.cardColorArgb) }
+    // v2.15.17：纹理（-1 = 跟随样式自动）
+    var cardTexture by remember(account) { mutableStateOf(account.cardTexture) }
     var showHexInput by remember { mutableStateOf(false) }
     // v2.15.16：卡面来源（0 = 自己搭配，1 = 用我的卡面图）
     var cardMode by remember(account) {
@@ -170,6 +172,7 @@ fun AccountEditScreen(
                 cardStyle = cardStyle,
                 cardColorArgb = cardColor,
                 cardNumber = cardNumber,
+                cardTexture = cardTexture,
                 cardImagePath = if (cardMode == 1) cardImagePath else ""
             ),
             isNew = isNew,
@@ -623,6 +626,15 @@ fun AccountEditScreen(
                             color = Sub
                         )
                     }
+
+                    // v2.15.17：纹理自选（原来只能按样式自动配）
+                    Spacer(Modifier.height(14.dp))
+                    Text("纹理", fontSize = TypeScale.caption, color = Sub)
+                    Spacer(Modifier.height(6.dp))
+                    SegSmall(
+                        listOf("自动", "无", "斜纹", "网格", "波纹"),
+                        (cardTexture + 1).coerceIn(0, 4)
+                    ) { idx -> cardTexture = idx - 1 }
                     }
                 }
             }

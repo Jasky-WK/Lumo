@@ -148,6 +148,10 @@ data class Account(
      * 图片不进备份（否则一份备份从几百 KB 变成几十 MB），恢复后需要重新选。
      */
     val cardImagePath: String = "",
+    /**
+     * v22：卡面纹理。-1 = 跟随卡面样式自动，0 = 无，1 = 斜纹，2 = 网格，3 = 波纹。
+     */
+    val cardTexture: Int = -1,
     /** 是否计入净资产与总资产 */
     val countInNetWorth: Boolean = true,
     /** 隐藏账户：账户页默认不显示，长按总览卡可临时显示 */

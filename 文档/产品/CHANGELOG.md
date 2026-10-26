@@ -6,6 +6,21 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.17 · 2026-10-26
+
+> 版本号：versionCode 88 / versionName 2.15.17（**数据库 v21 → v22**）
+
+### 纹理开放选择
+v2.15.15 引入纹理时是**按配色自动分配**（`defaultTextureOf`），用户改不了。现在加字段：
+
+- `Account.cardTexture: Int = -1`（-1 = 自动 / 0 无 / 1 斜纹 / 2 网格 / 3 波纹）
+- 渲染优先级：`cardTexture >= 0` 用账户设置，否则回落到 `defaultTextureOf(style)`
+- 编辑页「自己搭配」下面加一行 `SegSmall("自动","无","斜纹","网格","波纹")`
+
+保留「自动」档的意义：不想逐张挑的时候，配色和纹理是搭配好的（黑金配网格、储值金配波纹），一键就有一致的观感；想全部统一成斜纹也行。
+
+---
+
 ## v2.15.16 · 2026-10-26
 
 > 版本号：versionCode 87 / versionName 2.15.16（**数据库 v20 → v21**）

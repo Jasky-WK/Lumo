@@ -13,6 +13,14 @@ object Changelog {
     /** 按版本从新到旧 */
     val entries: List<Entry> = listOf(
         Entry(
+            version = "2.15.17",
+            status = "卡面增强 · 已打包 APK（R8）",
+            items = listOf(
+                "【新增】纹理可以自己选了：编辑账户 → 卡面 → 纹理，五个选项「自动 / 无 / 斜纹 / 网格 / 波纹」。之前是按卡面配色自动分配的，改不了",
+                "【说明】「自动」仍然按配色推荐一种（比如黑金配网格、储值金配波纹）；想全部统一成一种质感，就每张卡都选同一个"
+            )
+        ),
+        Entry(
             version = "2.15.16",
             status = "卡面大改 · 已打包 APK（R8）",
             items = listOf(
