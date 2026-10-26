@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import com.qingjizhang.app.ui.components.AppDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -321,7 +322,7 @@ private fun BudgetOptionDialog(
     onPick: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("关闭", color = Primary) } },
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },

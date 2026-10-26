@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import com.qingjizhang.app.ui.components.AppDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -44,7 +45,7 @@ internal fun CategoryDialog(
     var submitted by remember { mutableStateOf(false) }
     val canSave = name.isNotBlank() && !submitted
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         confirmButton = {

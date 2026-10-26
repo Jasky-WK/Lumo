@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import com.qingjizhang.app.ui.components.AppDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -79,7 +80,7 @@ internal fun CaliberDialog(
     onToggleBudget: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         title = { Text("统计口径", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
@@ -193,7 +194,7 @@ internal fun AccountPickerDialog(
         // 空分组隐藏
         .filter { it.second.isNotEmpty() }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("关闭", color = Primary) }
@@ -339,7 +340,7 @@ internal fun TimeOnlyPickerDialog(
         initialMinute = initial.minute,
         is24Hour = true
     )
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         confirmButton = {

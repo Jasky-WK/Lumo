@@ -202,7 +202,7 @@ private fun MigrateTransferKindDialog(
     onPick: (TransferKindEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("删除「${kind.name}」？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {

@@ -158,7 +158,7 @@ fun SettingsScreen(
     }
     // 第一步：红色危险警示 + 强制提醒先备份，并提供「去备份」直达备份页
     if (showClear) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showClear = false },
             icon = { Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = Expense) },
             title = {
@@ -595,7 +595,7 @@ fun SettingsScreen(
 
     // 预算预警线选择（80 / 90 / 不预警）
     if (showWarnLine) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showWarnLine = false },
             title = { Text("预算预警线", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
             text = {

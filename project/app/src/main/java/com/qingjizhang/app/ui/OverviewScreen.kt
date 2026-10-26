@@ -608,7 +608,7 @@ fun RangePickerDialog(
         if (start.isAfter(end)) start else end
     ) + 1
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         shape = RoundedCornerShape(Radius.pill),

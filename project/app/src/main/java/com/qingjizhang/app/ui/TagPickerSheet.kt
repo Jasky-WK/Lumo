@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import com.qingjizhang.app.ui.components.AppDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,7 +72,7 @@ internal fun TagPickerDialog(
         )
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         title = { Text("选择标签", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },

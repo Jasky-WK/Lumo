@@ -518,7 +518,7 @@ fun AppRoot(
 
     // 导入结果：把「跳过的那几行 + 原因」直接摆出来，避免只看到"成功 0 笔"却不知道哪错了
     importReport?.let { r ->
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { vm.dismissImportReport() },
             confirmButton = {
                 TextButton(onClick = { vm.dismissImportReport() }) {

@@ -183,7 +183,7 @@ fun DetailScreen(
 
     // N56：添加小票的方式（拍照 / 相册）
     if (showReceiptPicker) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showReceiptPicker = false },
             title = { Text("添加小票 / 凭证", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink) },
             text = {

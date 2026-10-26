@@ -582,7 +582,7 @@ private fun AccountPickerRow(
     var show by remember { mutableStateOf(false) }
     PickerRow(label, current?.name ?: "请选择") { show = true }
     if (show) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { show = false },
             confirmButton = { TextButton(onClick = { show = false }) { Text("关闭", color = Primary) } },
             title = { Text("选择账户", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
@@ -658,7 +658,7 @@ private fun CategoryPickerRow(
     var expandedParent by remember { mutableStateOf(0L) }
     PickerRow(label, current) { show = true }
     if (show) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { show = false },
             confirmButton = { TextButton(onClick = { show = false }) { Text("关闭", color = Primary) } },
             title = { Text("选择分类", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },

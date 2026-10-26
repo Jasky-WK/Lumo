@@ -383,7 +383,7 @@ private fun AccountPickDialog(
     onPick: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         shape = RoundedCornerShape(Radius.pill),
@@ -465,7 +465,7 @@ private fun TimePickDialog(
         initialMinute = initial.minute,
         is24Hour = true
     )
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         title = { Text("选择时间", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },

@@ -667,7 +667,7 @@ private fun FullBackupPreviewDialog(
     onDismiss: () -> Unit
 ) {
     val risk = BackupManager.riskLevel(impact)
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("导入这份完整备份？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
@@ -777,7 +777,7 @@ private fun FullImportResultDialog(
     onRestart: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(

@@ -180,7 +180,7 @@ fun AccountEditScreen(
     // N31：余额调整的确认弹窗，底部是「是否生成账单记录」开关（默认关闭）
     if (showAdjustConfirm && parsedBalance != null && diff != null && diff != 0L) {
         val up = diff > 0
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showAdjustConfirm = false },
             title = { Text("确认调整余额？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
             text = {
@@ -241,7 +241,7 @@ fun AccountEditScreen(
     // v2.13.1step2：余额填了却没点「保存余额调整」，直接保存会静默丢弃输入——这里拦一下
     if (showSaveWithBalanceConfirm && parsedBalance != null && diff != null) {
         val up = diff > 0
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showSaveWithBalanceConfirm = false },
             title = { Text("余额还没应用", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
             text = {
@@ -902,7 +902,7 @@ private fun DueDayPickerDialog(
     onPick: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         shape = RoundedCornerShape(Radius.pill),

@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import com.qingjizhang.app.ui.components.AppDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1216,7 +1217,7 @@ fun AddEntrySheet(
 
         // 备注窗口右上角齿轮（M4 预留入口）：备注相关设置，目前只有「备注记忆」开关
         if (showNoteSettings) {
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { showNoteSettings = false },
                 // v2.11.5：回实心（路线 A）
                 containerColor = CardWhite,

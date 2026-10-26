@@ -6,6 +6,35 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.8 · 2026-10-26
+
+> 版本号：versionCode 79 / versionName 2.15.8（数据库仍 v20）
+
+### 弹窗统一（34 处）
+项目里原来说有两种观感，根源就是弹窗：
+- 一部分直接 `AlertDialog`（Material 默认：28dp 圆角、固定内边距、默认按钮色）
+- 一部分是自定义面板（`TextInputSheet`、记一笔等）
+
+现在全部走 `AppDialog`（`ui/components/Common.kt`）：
+
+| 项 | 统一值 |
+|---|---|
+| 圆角 | `Radius.pill`（20dp） |
+| 背景 | `CardWhite`（深色模式自动跟随） |
+| 内边距 | 左右 22 / 上下 20 |
+| 标题后间距 | 12dp |
+| 正文后间距 | 18dp |
+| 按钮 | 右对齐，次要左、主要右，间距 6dp |
+| 超长内容 | `heightIn(max = 520.dp)` + 竖向滚动 |
+
+参数签名与 `AlertDialog` 一致（含 `icon`），所以替换是机械的、不需要改调用方逻辑。
+
+### 下一步（待确认）
+- 行垂直内边距现在有 10 / 11 / 12 / 13 四种值 → 建议统一成「列表行 12、区块 14」
+- 卡片内边距 14 / 15 / 16 混用 → 统一 15
+
+---
+
 ## v2.15.7 · 2026-10-26
 
 > 版本号：versionCode 78 / versionName 2.15.7（数据库仍 v20）

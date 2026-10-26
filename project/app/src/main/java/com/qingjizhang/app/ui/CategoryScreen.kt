@@ -409,7 +409,7 @@ private fun CategoryPickDialog(
     onPick: (Category) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         confirmButton = {},

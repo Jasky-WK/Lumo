@@ -254,7 +254,7 @@ fun BatchPickDialog(
     onPick: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         confirmButton = {},
@@ -301,7 +301,7 @@ fun BatchStatsDialog(
     var excludeStats by remember { mutableStateOf(false) }
     var excludeBudget by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         confirmButton = {
@@ -347,7 +347,7 @@ fun BatchRefundDialog(
 ) {
     var text by remember { mutableStateOf("") }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         confirmButton = {
@@ -518,7 +518,7 @@ private fun BatchDeleteDialog(
 ) {
     var keepBalance by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         confirmButton = {

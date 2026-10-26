@@ -231,7 +231,7 @@ private fun MigrateTypeDialog(
     onPick: (AccountTypeEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("删除类型「${type.name}」？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {

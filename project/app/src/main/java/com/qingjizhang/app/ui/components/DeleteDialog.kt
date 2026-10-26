@@ -31,7 +31,7 @@ fun TxnDeleteDialog(
 ) {
     var keepBalance by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         // v2.11.5：回实心（路线 A），不再透出背后的账单详情
         containerColor = CardWhite,

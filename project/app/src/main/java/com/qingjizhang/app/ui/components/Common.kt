@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,6 +63,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -77,6 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
@@ -685,7 +689,7 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         // v2.11.5：浮层回实心（路线 A）。玻璃对话框叠在半透明上，背后文字全透上来读不清，
         // 观感也和 App 里其它实心弹窗割裂。用不透明卡片 + 系统自带的柔和阴影。
@@ -717,7 +721,7 @@ fun DeleteAccountDialog(
     onDeleteTxns: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         // v2.11.5：浮层回实心（路线 A）。玻璃对话框叠在半透明上，背后文字全透上来读不清，
         // 观感也和 App 里其它实心弹窗割裂。用不透明卡片 + 系统自带的柔和阴影。
@@ -776,7 +780,7 @@ fun InputDialog(
     onDismiss: () -> Unit
 ) {
     var value by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initial) }
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         // v2.11.5：浮层回实心（路线 A）。玻璃对话框叠在半透明上，背后文字全透上来读不清，
         // 观感也和 App 里其它实心弹窗割裂。用不透明卡片 + 系统自带的柔和阴影。
@@ -805,4 +809,65 @@ fun InputDialog(
             TextButton(onClick = onDismiss) { Text("取消", color = Sub) }
         }
     )
+}
+
+/**
+ * 统一弹窗（v2.15.8）。
+ *
+ * 为什么要这个：项目里原来直接用了 34 处 Material 的 `AlertDialog`——它自带大圆角、
+ * 固定内边距和默认按钮色，和自定义面板（记一笔、文本输入）完全是两种观感，
+ * 页面看起来就"脏"。这里定死一套：20dp 圆角 + 卡片色 + 22dp 内边距 + 按钮右对齐。
+ *
+ * 参数刻意和 AlertDialog 保持一致，方便整项目替换。
+ */
+@Composable
+fun AppDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    containerColor: Color = CardWhite,
+    shape: Shape = RoundedCornerShape(Radius.pill)
+) {
+    Dialog(onDismissRequest = onDismissRequest) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            color = containerColor
+        ) {
+            Column(
+                Modifier
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 22.dp, vertical = 20.dp)
+            ) {
+                icon?.let {
+                    it()
+                    Spacer(Modifier.height(10.dp))
+                }
+                title?.let {
+                    it()
+                    Spacer(Modifier.height(12.dp))
+                }
+                text?.let {
+                    it()
+                    Spacer(Modifier.height(18.dp))
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    dismissButton?.let {
+                        it()
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    confirmButton()
+                }
+            }
+        }
+    }
 }

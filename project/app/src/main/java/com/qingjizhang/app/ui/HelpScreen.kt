@@ -112,7 +112,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                 val versionText = "v" + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"
                 val envText = versionText + " · Android " + Build.VERSION.RELEASE +
                     " · " + Build.BRAND + " " + Build.MODEL
-                AlertDialog(
+                AppDialog(
                     onDismissRequest = { showFeedback = false },
                     title = { Text("意见反馈", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
                     text = {
@@ -542,7 +542,7 @@ private fun DirAction(
  */
 @Composable
 private fun ReminderHelpDialog(context: Context, onDismiss: () -> Unit) {
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("收不到提醒？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
