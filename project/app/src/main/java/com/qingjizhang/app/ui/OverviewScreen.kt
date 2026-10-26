@@ -1,5 +1,7 @@
 package com.qingjizhang.app.ui
 
+import androidx.compose.material.icons.rounded.BubbleChart
+import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -408,17 +410,17 @@ fun OverviewScreen(
             CardBox {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        // v2.15.19：SegSmall 内部是 fillMaxWidth，必须给它 weight，
-                        // 否则它会把整行撑满、把右边两个胶囊挤出屏幕（上一版看不到就这原因）
+                        // v2.15.20：改用两个 30dp 图标按钮。
+                        // 文字胶囊太宽，和三个中文标签的分段控件挤在一行时会把控件压扁、自己也被裁掉
                         SegSmall(
                             listOf("大类", "小类", "账户"),
                             catMode,
                             Modifier.weight(1f)
                         ) { vm.setCatMode(it) }
-                        Spacer(Modifier.width(10.dp))
-                        ChartPill("环形", catChart == 0) { catChart = 0 }
+                        Spacer(Modifier.width(8.dp))
+                        ChartIcon(Icons.Rounded.DonutLarge, catChart == 0, "环形图") { catChart = 0 }
                         Spacer(Modifier.width(6.dp))
-                        ChartPill("气泡", catChart == 1) { catChart = 1 }
+                        ChartIcon(Icons.Rounded.BubbleChart, catChart == 1, "气泡图") { catChart = 1 }
                     }
                     Spacer(Modifier.height(16.dp))
                     if (stats.slices.isEmpty()) {
@@ -431,8 +433,12 @@ fun OverviewScreen(
                             Text("这段时间没有${stats.flowLabel}记录", fontSize = TypeScale.body, color = Sub)
                         }
                     } else if (catChart == 1) {
+                        // v2.15.21：气泡模式不再显示右侧图例，整块长方形都给气泡。
+                        // 118dp 见方的位置塞 6~7 个球，每个只有十几 dp，字根本放不下；
+                        // 高度取 176dp，和环形图那一行（图例 7 行约 168dp）基本一致，切换时卡片不会跳
                         GravityBubbleChart(
                             slices = stats.slices,
+                            height = 176.dp,
                             onSliceClick = { id ->
                                 stats.slices.firstOrNull { it.id == id }?.let { drillSlice(it) }
                             }
@@ -805,18 +811,27 @@ private fun InsightRow(
     }
 }
 
-/** v2.15.18：环形 / 气泡 切换小胶囊 */
+/** v2.15.20：环形 / 气泡 切换图标按钮（30dp，比文字胶囊省一半宽度） */
 @Composable
-private fun ChartPill(label: String, on: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        fontSize = TypeScale.caption,
-        color = if (on) Color.White else Sub,
-        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-        modifier = Modifier
-            .clip(RoundedCornerShape(Radius.pill))
+private fun ChartIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    on: Boolean,
+    label: String,
+    onClick: () -> Unit
+) {
+    Box(
+        Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(Radius.sm))
             .background(if (on) Primary else FieldBg)
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (on) Color.White else Sub,
+            modifier = Modifier.size(16.dp)
+        )
+    }
 }
