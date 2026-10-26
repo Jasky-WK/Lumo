@@ -6,6 +6,56 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.22 · 2026-10-27
+
+> 版本号：versionCode 93 / versionName 2.15.22（数据库仍 v22）
+
+### 修复：气泡图在真机上没有动画
+
+**根因**：v2.15.21 把气泡位置存在 `Bubble` 的普通可变字段里（`var x/y/vx/vy`），
+再用一个「每帧 +1 的计数器」当作重绘触发器：
+
+```kotlin
+var tick by remember { mutableIntStateOf(0) }
+@Suppress("UNUSED_EXPRESSION") tick   // 靠读一下它触发重组
+```
+
+这种写法不可靠——位置本身不是 Compose 状态，真机上重组不一定跟着帧走，表现就是
+**一进去就已经是堆好的结果**。
+
+**改法**：每帧把位置打包成不可变快照，整体替换 state：
+
+```kotlin
+private data class RenderBubble(id, label, valueCents, color, percent, r, x, y)
+var frameBubbles by remember { mutableStateOf<List<RenderBubble>>(emptyList()) }
+// 每帧：frameBubbles = bodies.toRender()
+```
+
+> 教训：**Compose 里"手动触发重绘"的土办法一律不要用**。要么把数据放进 State，
+> 要么用 `Animatable` / `animate*AsState`。8 个对象每帧重新分配一次，开销可以忽略。
+
+### 物理单位从「像素/帧」改成「dp/秒」
+
+原来 `GRAVITY = 0.62f` 是「每帧加 0.62px」，算出来的落地时间只有 0.5 秒左右，
+而且 120Hz 屏上速度会快一倍。现在：
+
+| 参数 | 值 | 含义 |
+|---|---|---|
+| `GRAVITY_DP` | 1150 | dp/s² |
+| `BOUNCE_FLOOR` | 0.50 | 落地保留 50% 速度 |
+| `AIR_DRAG` | 1.1 | 水平空气阻力（每秒衰减比例） |
+| `FLOOR_FRICTION` | 5.0 | 触地滚动摩擦（每秒衰减比例） |
+| `MICRO_BOUNCE` | 3× | 反弹速度低于 3 倍静止阈值就贴地，否则底部微颤永不停止 |
+
+从进入到全部停稳约 **1.5 秒**。
+
+### 布局
+- 高度 176dp → **236dp**（用户允许切换时卡片变高）
+- 气泡总面积 46% → 38%，球略小、下落距离更长，动效更明显
+- 初始位置横向按槽位铺开、纵向错落三档，落下来有先后
+
+---
+
 ## v2.15.21 · 2026-10-27
 
 > 版本号：versionCode 92 / versionName 2.15.21（数据库仍 v22）

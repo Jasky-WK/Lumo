@@ -433,12 +433,12 @@ fun OverviewScreen(
                             Text("这段时间没有${stats.flowLabel}记录", fontSize = TypeScale.body, color = Sub)
                         }
                     } else if (catChart == 1) {
-                        // v2.15.21：气泡模式不再显示右侧图例，整块长方形都给气泡。
-                        // 118dp 见方的位置塞 6~7 个球，每个只有十几 dp，字根本放不下；
-                        // 高度取 176dp，和环形图那一行（图例 7 行约 168dp）基本一致，切换时卡片不会跳
+                        // v2.15.21：气泡模式不再显示右侧图例，整块长方形都给气泡（118dp 见方塞不下字）
+                        // v2.15.22：高度从 176 拉到 236 —— 用户允许切到气泡时卡片变高，
+                        //           这样最大的球直径能到 ~150dp，落下来的过程也更明显
                         GravityBubbleChart(
                             slices = stats.slices,
-                            height = 176.dp,
+                            height = 236.dp,
                             onSliceClick = { id ->
                                 stats.slices.firstOrNull { it.id == id }?.let { drillSlice(it) }
                             }
