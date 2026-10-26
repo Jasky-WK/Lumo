@@ -757,7 +757,7 @@ fun AddEntrySheet(
                             .padding(vertical = 3.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconBadge(catIcon, catColor, size = 32.dp, iconSize = 17.dp, radius = 11.dp)
+                        IconBadge(catIcon, catColor, size = 32.dp, iconSize = 16.dp, radius = 11.dp)
                         Spacer(Modifier.width(8.dp))
                         Text(
                             catLabel,
@@ -1430,10 +1430,10 @@ private fun NoteRow(value: String, placeholder: String, onClick: () -> Unit) {
             .clip(RoundedCornerShape(Radius.md))
             .background(FieldBg)
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Rounded.Edit, contentDescription = null, tint = Chevron, modifier = Modifier.size(15.dp))
+        Icon(Icons.Rounded.Edit, contentDescription = null, tint = Chevron, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(7.dp))
         Text(
             value.ifBlank { placeholder },

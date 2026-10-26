@@ -445,7 +445,7 @@ fun AccountEditScreen(
                                 Icons.Rounded.KeyboardArrowRight,
                                 null,
                                 tint = Chevron,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -472,7 +472,7 @@ fun AccountEditScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 15.dp, vertical = 13.dp),
+                            .padding(horizontal = 15.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("还款日前一天提醒", fontSize = TypeScale.body, color = Ink)
@@ -491,7 +491,7 @@ fun AccountEditScreen(
                 )
             }
 
-            SectionTitle("卡面", trailing = "点颜色直接换")
+            SectionTitle("卡面", trailing = "点颜色直接换 ›")
             CardBox {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     // 预设样式
@@ -563,7 +563,7 @@ fun AccountEditScreen(
                             ) {
                                 if (on) Icon(
                                     Icons.Rounded.Check, null, tint = Color.White,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -576,7 +576,7 @@ fun AccountEditScreen(
                                 .clickable { showHexInput = true },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Colorize, "自定义颜色", tint = Sub, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.Colorize, "自定义颜色", tint = Sub, modifier = Modifier.size(18.dp))
                         }
                     }
                     if (cardColor != 0L) {
@@ -624,7 +624,7 @@ fun AccountEditScreen(
                     Modifier
                         .fillMaxWidth()
                         .clickable { showCardNoInput = true }
-                        .padding(horizontal = 15.dp, vertical = 13.dp),
+                        .padding(horizontal = 15.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("卡号", fontSize = TypeScale.body, color = Ink)
@@ -669,7 +669,7 @@ fun AccountEditScreen(
                                             if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                                             contentDescription = null,
                                             tint = if (on) Color.White else Chevron,
-                                            modifier = Modifier.size(15.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(7.dp))
                                         Text(
@@ -825,7 +825,7 @@ fun AccountEditScreen(
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         color = Sub2,
-                        modifier = Modifier.padding(vertical = 13.dp)
+                        modifier = Modifier.padding(vertical = 12.dp)
                     )
                 }
                 Spacer(Modifier.width(11.dp))
@@ -850,7 +850,7 @@ fun AccountEditScreen(
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        modifier = Modifier.padding(vertical = 13.dp)
+                        modifier = Modifier.padding(vertical = 12.dp)
                     )
                 }
             }
@@ -936,7 +936,7 @@ private fun DueDayPickerDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(Radius.md))
                             .clickable { onPick(day) }
-                            .padding(horizontal = 6.dp, vertical = 11.dp),
+                            .padding(horizontal = 6.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(

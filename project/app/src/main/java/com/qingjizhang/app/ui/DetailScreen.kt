@@ -504,7 +504,7 @@ fun DetailScreen(
                 ) {
                     Text(
                         "删除",
-                        modifier = Modifier.padding(vertical = 13.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
@@ -521,7 +521,7 @@ fun DetailScreen(
                 ) {
                     Text(
                         "修改",
-                        modifier = Modifier.padding(vertical = 13.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
@@ -539,7 +539,7 @@ private fun DetailRow(label: String, value: String) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 15.dp, vertical = 13.dp),
+            .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, fontSize = TypeScale.body, color = Sub)

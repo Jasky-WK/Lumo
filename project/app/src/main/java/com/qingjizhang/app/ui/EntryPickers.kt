@@ -573,7 +573,7 @@ internal fun KeyButton(
                         icon,
                         contentDescription = null,
                         tint = if (primary) MaterialTheme.colorScheme.onPrimary else if (opKey) Primary else Sub2,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     if (label != null) {
                         Spacer(Modifier.height(2.dp))

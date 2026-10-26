@@ -279,7 +279,7 @@ private fun TextInputPanel(
                         // 和「填卡号」的弹窗同一套，不再直接浮在白底上
                         .clip(RoundedCornerShape(Radius.md))
                         .background(FieldBg)
-                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     BasicTextField(
                         value = draft,

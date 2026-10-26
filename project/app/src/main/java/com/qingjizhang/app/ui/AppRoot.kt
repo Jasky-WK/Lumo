@@ -766,7 +766,7 @@ private fun DrawerContent(
                         .clip(RoundedCornerShape(Radius.md))
                         .background(if (on) PrimaryBg else Color.Transparent)
                         .clickable { vm.switchLedger(l.id); onNavigate(Routes.HOME) }
-                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -776,7 +776,7 @@ private fun DrawerContent(
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
                     )
                     Spacer(Modifier.weight(1f))
-                    if (on) Icon(Icons.Rounded.Check, null, tint = Primary, modifier = Modifier.size(15.dp))
+                    if (on) Icon(Icons.Rounded.Check, null, tint = Primary, modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -842,7 +842,7 @@ private fun DrawerItem(
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = Sub2, modifier = Modifier.size(19.dp))
+        Icon(icon, null, tint = Sub2, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(11.dp))
         Text(label, fontSize = TypeScale.body, color = Sub2)
         Spacer(Modifier.weight(1f))

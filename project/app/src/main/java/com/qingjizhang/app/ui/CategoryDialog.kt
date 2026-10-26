@@ -103,7 +103,7 @@ internal fun CategoryDialog(
                                         icon,
                                         contentDescription = null,
                                         tint = if (on) Primary else Sub2,
-                                        modifier = Modifier.size(19.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }

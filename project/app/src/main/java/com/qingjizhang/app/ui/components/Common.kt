@@ -303,11 +303,11 @@ fun SettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(enabled = !disabled) { onClick() } else Modifier)
-            .padding(horizontal = 15.dp, vertical = 13.dp),
+            .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            IconBadge(icon, if (disabled) Muted else iconTint, size = 30.dp, iconSize = 17.dp, radius = 10.dp)
+            IconBadge(icon, if (disabled) Muted else iconTint, size = 30.dp, iconSize = 16.dp, radius = 10.dp)
             Spacer(Modifier.width(11.dp))
         }
         Text(label, fontSize = TypeScale.body, color = labelColor)
@@ -817,7 +817,7 @@ fun InputDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(Radius.md))
                         .background(FieldBg)
-                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
                 )
             }
         },

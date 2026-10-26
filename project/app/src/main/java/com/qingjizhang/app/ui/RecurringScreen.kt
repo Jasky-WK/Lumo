@@ -117,7 +117,7 @@ fun RecurringListScreen(
                                 color = Color.White,
                                 fontSize = TypeScale.body,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
+                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
                             )
                         }
                     }
@@ -423,7 +423,7 @@ fun RecurringEditScreen(
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.CalendarMonth, null, tint = Primary, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Rounded.CalendarMonth, null, tint = Primary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
                             RecurringEngine.describe(previewRule),
@@ -489,7 +489,7 @@ fun RecurringEditScreen(
                 ) {
                     Text(
                         "取消",
-                        modifier = Modifier.padding(vertical = 13.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         color = Sub2
@@ -519,7 +519,7 @@ fun RecurringEditScreen(
                 ) {
                     Text(
                         "保存规则",
-                        modifier = Modifier.padding(vertical = 13.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
@@ -598,7 +598,7 @@ private fun AccountPickerRow(
                             Modifier
                                 .fillMaxWidth()
                                 .clickable { onPick(a); show = false }
-                                .padding(vertical = 11.dp),
+                                .padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val badge = accountBadge(a.type, a.name)
@@ -676,10 +676,10 @@ private fun CategoryPickerRow(
                                 .clickable {
                                     expandedParent = if (expandedParent == parent.id) 0L else parent.id
                                 }
-                                .padding(vertical = 11.dp),
+                                .padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconBadge(catStyle(parent.name).icon, catStyle(parent.name).color, size = 32.dp, iconSize = 17.dp)
+                            IconBadge(catStyle(parent.name).icon, catStyle(parent.name).color, size = 32.dp, iconSize = 16.dp)
                             Spacer(Modifier.width(10.dp))
                             Text(parent.name, fontSize = TypeScale.body, color = Ink)
                             Spacer(Modifier.weight(1f))

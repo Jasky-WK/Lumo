@@ -153,7 +153,7 @@ fun CsvImportScreen(vm: AppViewModel, onBack: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .background(CardWhite)
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Text(
                 "导入前不会改动任何数据；取消随时可以退出。",
@@ -261,7 +261,7 @@ private fun CsvPreviewRow(index: Int, preview: CsvManager.RowPreview, skipped: B
             .clip(RoundedCornerShape(Radius.lg))
             .background(CardWhite)
             .clickable { onToggle() }
-            .padding(horizontal = 13.dp, vertical = 11.dp),
+            .padding(horizontal = 13.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -273,7 +273,7 @@ private fun CsvPreviewRow(index: Int, preview: CsvManager.RowPreview, skipped: B
             },
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {

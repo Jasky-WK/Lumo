@@ -130,7 +130,7 @@ internal fun TagPickerDialog(
                                     Icons.Rounded.Check,
                                     contentDescription = "已选",
                                     tint = Primary,
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }

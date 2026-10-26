@@ -502,7 +502,7 @@ fun SettingsScreen(
                                 Icons.Rounded.Check,
                                 contentDescription = c.label,
                                 tint = Color.White,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -618,7 +618,7 @@ fun SettingsScreen(
                                     vm.setWarnPercent(p)
                                     showWarnLine = false
                                 }
-                                .padding(horizontal = 6.dp, vertical = 11.dp),
+                                .padding(horizontal = 6.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -660,7 +660,7 @@ fun SettingsScreen(
                     Modifier.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Search, null, tint = Sub, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Rounded.Search, null, tint = Sub, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     BasicTextField(
                         value = settingsQuery,
@@ -669,7 +669,7 @@ fun SettingsScreen(
                         textStyle = TextStyle(fontSize = TypeScale.body, color = Ink),
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = 11.dp),
+                            .padding(vertical = 12.dp),
                         decorationBox = { inner ->
                             if (settingsQuery.isEmpty()) {
                                 Text("搜索设置（导出 / 预算 / 主题 …）", fontSize = TypeScale.body, color = Muted)
@@ -891,13 +891,13 @@ fun LedgersScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .clickable { vm.switchLedger(l.id) }
-                                .padding(horizontal = 15.dp, vertical = 13.dp),
+                                .padding(horizontal = 15.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconBadge(
                                 if (isCurrent) Icons.Rounded.CheckCircle else Icons.Rounded.MenuBook,
                                 if (isCurrent) Primary else Sub,
-                                size = 32.dp, iconSize = 17.dp
+                                size = 32.dp, iconSize = 16.dp
                             )
                             Spacer(Modifier.width(11.dp))
                             Column(Modifier.weight(1f)) {

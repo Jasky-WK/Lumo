@@ -527,7 +527,7 @@ private fun CatTable(
                         Modifier
                             .fillMaxWidth()
                             .clickable { onRowClick(row) }
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(row.name, fontSize = TypeScale.body, color = Ink, maxLines = 1, modifier = Modifier.weight(1.6f))
@@ -578,7 +578,7 @@ private fun ExportTile(
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = color, modifier = Modifier.size(17.dp))
+            Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(title, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
         }

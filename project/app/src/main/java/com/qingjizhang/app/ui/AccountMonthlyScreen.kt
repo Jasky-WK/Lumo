@@ -216,11 +216,11 @@ fun AccountMonthlyScreen(
             }
         } else {
             item {
-                SectionTitle("逐月流水", trailing = "点月份展开每一笔")
+                SectionTitle("逐月流水", trailing = "点月份展开每一笔 ›")
             }
             items(months, key = { it.monthKey }) { m ->
                 Column(Modifier.padding(horizontal = 14.dp)) {
-                    CardBox(radius = 14.dp) {
+                    CardBox(radius = 16.dp) {
                         Column {
                             MonthRow(
                                 monthKey = m.monthKey,
@@ -324,7 +324,7 @@ private fun MonthRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 15.dp, vertical = 13.dp),
+            .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.width(54.dp)) {
@@ -369,7 +369,7 @@ private fun MonthRow(
             if (opened) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowRight,
             contentDescription = null,
             tint = Sub,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(18.dp)
         )
     }
 }

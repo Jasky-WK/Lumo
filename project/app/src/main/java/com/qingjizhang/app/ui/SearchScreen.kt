@@ -247,7 +247,7 @@ fun SearchScreen(
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconBadge(Icons.Rounded.Label, Teal, size = 32.dp, iconSize = 17.dp)
+                                IconBadge(Icons.Rounded.Label, Teal, size = 32.dp, iconSize = 16.dp)
                                 Spacer(Modifier.width(11.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(t.name, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)

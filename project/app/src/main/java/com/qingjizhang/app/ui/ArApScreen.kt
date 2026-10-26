@@ -139,7 +139,7 @@ fun ArApScreen(
         val payableList = arAps.filter { it.direction == ArApDirection.PAYABLE }
         CardBox(modifier = Modifier.padding(horizontal = 14.dp)) {
             Row(
-                Modifier.padding(vertical = 13.dp),
+                Modifier.padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TotalCell(
@@ -204,7 +204,7 @@ fun ArApScreen(
                         )
                     }
                     items(monthItems, key = { it.id }) { item ->
-                        CardBox(radius = 14.dp) {
+                        CardBox(radius = 16.dp) {
                             ArApRow(
                                 item = item,
                                 receivable = receivable,
@@ -239,7 +239,7 @@ fun ArApScreen(
                     Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Checkbox(

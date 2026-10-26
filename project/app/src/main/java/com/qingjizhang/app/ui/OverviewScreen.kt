@@ -279,7 +279,7 @@ fun OverviewScreen(
                         ) {
                             Text("还没设预算，点这里快速设为 ¥5,000", fontSize = TypeScale.caption, color = Primary)
                             Spacer(Modifier.weight(1f))
-                            Icon(Icons.Rounded.KeyboardArrowRight, null, tint = Chevron, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.KeyboardArrowRight, null, tint = Chevron, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -354,7 +354,7 @@ fun OverviewScreen(
                     SectionTitle("本月洞察", trailing = "根据你的账单自动总结")
                     CardBox {
                         Column(
-                            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(11.dp)
                         ) {
                             insight.recurring?.let { c ->
@@ -535,7 +535,7 @@ private fun ArApTableRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 15.dp, vertical = 13.dp),
+            .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, fontSize = TypeScale.body, color = Ink)
@@ -566,7 +566,7 @@ private fun LendCell(
             .clip(RoundedCornerShape(Radius.md))
             .background(FieldBgAlt)
             .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 11.dp)
+            .padding(horizontal = 11.dp, vertical = 12.dp)
     ) {
         Text(label, fontSize = TypeScale.caption, color = Sub, maxLines = 1)
         Spacer(Modifier.height(5.dp))
@@ -750,7 +750,7 @@ private fun InsightRow(
     onAction: (() -> Unit)? = null
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(17.dp).padding(top = 1.dp))
+        Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp).padding(top = 1.dp))
         Spacer(Modifier.width(9.dp))
         Text(
             text,

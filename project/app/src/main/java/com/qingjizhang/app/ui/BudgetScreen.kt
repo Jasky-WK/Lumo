@@ -75,7 +75,7 @@ internal fun CustomBudgetSection(vm: AppViewModel) {
                         .padding(horizontal = 15.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconBadge(Icons.Rounded.Flag, Purple, size = 30.dp, iconSize = 17.dp, radius = 10.dp)
+                    IconBadge(Icons.Rounded.Flag, Purple, size = 30.dp, iconSize = 16.dp, radius = 10.dp)
                     Spacer(Modifier.width(11.dp))
                     Column {
                         Text("还没有自定义预算", fontSize = TypeScale.body, color = Ink)
@@ -175,13 +175,13 @@ internal fun BudgetCard(
         if (b.keyword.isNotBlank()) add("关键词「${b.keyword}」")
     }
 
-    Column(Modifier.padding(horizontal = 15.dp, vertical = 13.dp)) {
+    Column(Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(
                 Icons.Rounded.Flag,
                 if (b.enabled) Primary else Muted,
                 size = 32.dp,
-                iconSize = 17.dp,
+                iconSize = 16.dp,
                 radius = 11.dp
             )
             Spacer(Modifier.width(10.dp))

@@ -403,7 +403,7 @@ fun HomeScreen(
                                 color = Color.White,
                                 fontSize = TypeScale.body,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp)
+                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
                             )
                         }
                     }
@@ -478,7 +478,7 @@ fun BudgetBar(used: Long, budget: Long) {
     val over = used > budget
     Column(Modifier.padding(13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Flag, null, tint = Sub2, modifier = Modifier.size(15.dp))
+            Icon(Icons.Rounded.Flag, null, tint = Sub2, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("本月预算", fontSize = TypeScale.sub, color = Sub2, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
@@ -676,7 +676,7 @@ private fun LedgerSwitchSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                             vm.switchLedger(l.id)
                             close()
                         }
-                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(

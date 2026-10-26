@@ -313,7 +313,7 @@ fun BackupScreen(
                 ) {
                     Text(
                         if (localBusy) "处理中…" else "导出完整备份",
-                        modifier = Modifier.padding(vertical = 13.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
@@ -330,7 +330,7 @@ fun BackupScreen(
                 ) {
                     Text(
                         "导入完整备份",
-                        modifier = Modifier.padding(vertical = 13.dp),
+                        modifier = Modifier.padding(vertical = 12.dp),
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
@@ -359,7 +359,7 @@ fun BackupScreen(
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconBadge(Icons.Rounded.Save, Primary, size = 34.dp, iconSize = 17.dp, radius = 11.dp)
+                                IconBadge(Icons.Rounded.Save, Primary, size = 34.dp, iconSize = 16.dp, radius = 11.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -444,7 +444,7 @@ fun BackupScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -488,7 +488,7 @@ fun BackupScreen(
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconBadge(Icons.Rounded.Save, Teal, size = 34.dp, iconSize = 17.dp, radius = 11.dp)
+                                IconBadge(Icons.Rounded.Save, Teal, size = 34.dp, iconSize = 16.dp, radius = 11.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -571,7 +571,7 @@ fun BackupScreen(
             ) {
                 Text(
                     if (busy) "处理中…" else "立即快照（仅数据库文件）",
-                    modifier = Modifier.padding(vertical = 13.dp),
+                    modifier = Modifier.padding(vertical = 12.dp),
                     textAlign = TextAlign.Center,
                     fontSize = TypeScale.body,
                     fontWeight = FontWeight.Bold,
@@ -597,7 +597,7 @@ fun BackupScreen(
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconBadge(Icons.Rounded.Archive, Sub, size = 34.dp, iconSize = 17.dp, radius = 11.dp)
+                                IconBadge(Icons.Rounded.Archive, Sub, size = 34.dp, iconSize = 16.dp, radius = 11.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -879,7 +879,7 @@ private fun WarningLine(text: String) {
             Icons.Rounded.Warning,
             contentDescription = null,
             tint = WarnIcon,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(6.dp))
         Text(text, fontSize = TypeScale.sub, color = WarnFg, lineHeight = 17.sp, modifier = Modifier.weight(1f))
