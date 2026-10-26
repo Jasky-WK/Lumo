@@ -6,6 +6,26 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.11 · 2026-10-26
+
+> 版本号：versionCode 82 / versionName 2.15.11（数据库仍 v20）
+
+### 修复：面板要等键盘才弹出
+**根因**：`ModalBottomSheet(contentWindowInsets = { WindowInsets.ime })` 让 sheet 的布局依赖键盘 inset。
+inset 只有在键盘弹出后才送达 → sheet 必须等 → 视觉顺序永远是「键盘先、面板后」。
+
+**改法**：
+1. `contentWindowInsets = { WindowInsets(0) }`：sheet 不再依赖键盘，**立刻展开**
+2. 内容加 `Modifier.imePadding()`：键盘弹出时把输入框顶到键盘上方
+3. 焦点请求延后 90ms：让滑入动画先起跑，键盘紧随其后
+
+效果：面板与键盘**并行**出现，而不是串行等待。
+
+> 风险点：`imePadding()` 依赖窗口的 `adjustResize` 行为，个别定制 ROM 若不遵循，
+> 可能出现键盘遮住输入框的情况——需要真机确认。
+
+---
+
 ## v2.15.10 · 2026-10-26
 
 > 版本号：versionCode 81 / versionName 2.15.10（数据库仍 v20）

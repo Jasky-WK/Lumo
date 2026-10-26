@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui.components
 
+import androidx.compose.foundation.layout.imePadding
 import kotlinx.coroutines.delay
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.Radius
@@ -120,8 +121,11 @@ fun TextInputSheet(
         // v2.15.9：去掉顶部那条拖拽把手——面板是点输入框弹出的，不需要"可下拉"的暗示，
         // 那条灰线只会让顶部显得脏
         dragHandle = null,
-        // 让面板跟着输入法走：内容底部按 ime inset 让位
-        contentWindowInsets = { WindowInsets.ime }
+        // v2.15.11：panel 高度不再依赖键盘 inset。
+        // 原先是 WindowInsets.ime，sheet 必须等键盘 inset 到达才能算出最终高度，
+        // 于是「键盘先弹出来、面板才慢悠悠跟上」。现在 sheet 立即展开，键盘弹出后
+        // 靠内容上的 imePadding() 把输入框顶上去——两件事并行，不再串行等待。
+        contentWindowInsets = { WindowInsets(0) }
     ) {
         TextInputPanel(
             title = title,
@@ -136,7 +140,7 @@ fun TextInputSheet(
             onOpenSettings = onOpenSettings,
             onCancel = onCancel,
             onConfirm = { onConfirm(draft) },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().imePadding()
         )
         // v2.15.9：去掉底部那 8dp——面板要紧贴键盘，中间留缝会显得悬空
     }
@@ -203,6 +207,9 @@ private fun TextInputPanel(
     val keyboard = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(Unit) {
+        // v2.15.11：晚 90ms 再抢焦点。立刻抢的话键盘会抢在面板前面出来，
+        // 视觉上就是「等键盘出来面板才弹」。稍微延后，两者几乎同时到位。
+        kotlinx.coroutines.delay(90)
         focusRequester.requestFocus()
         // 等这一帧把焦点落定再叫输入法，个别机型直接 show 会被丢掉
         withFrameNanos { }
