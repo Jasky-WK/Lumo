@@ -1,5 +1,17 @@
 package com.qingjizhang.app.ui.components
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,17 +63,17 @@ enum class CardStyle(
     /** 0：自动。实际渲染时由 [resolve] 换成下面某一种 */
     AUTO("自动", Color(0xFF4C7DF0), Color(0xFF2F5BC4), Color.White),
 
-    NAVY("深蓝", Color(0xFF2C4A7C), Color(0xFF16273F), Color(0xFF8FB4E8)),
-    INDIGO("藏青", Color(0xFF33465E), Color(0xFF1B2734), Color(0xFF9DB2C8)),
-    RED("朱红", Color(0xFFB8443C), Color(0xFF71211C), Color(0xFFF0A79F)),
-    WINE("酒红", Color(0xFF8A2E42), Color(0xFF4E1524), Color(0xFFE9A2B0)),
-    FOREST("墨绿", Color(0xFF2E5B46), Color(0xFF16301F), Color(0xFF9FD3B6)),
-    PURPLE("紫罗兰", Color(0xFF5B4A9E), Color(0xFF2E2454), Color(0xFFC2B6F0)),
-    BLACK_GOLD("黑金", Color(0xFF2A2620), Color(0xFF14110D), Color(0xFFD8B36A)),
-    PLATINUM("铂金", Color(0xFF9AA4B2), Color(0xFF66707E), Color(0xFFF2F5F9)),
-    WECHAT("微信绿", Color(0xFF2C9E5E), Color(0xFF146B3C), Color(0xFFA8E7C3)),
-    ALIPAY("支付宝蓝", Color(0xFF2B7FE0), Color(0xFF14509E), Color(0xFFA9CBF5)),
-    STORED("储值金", Color(0xFFB98A3E), Color(0xFF74521F), Color(0xFFF2D79B));
+    NAVY("深蓝", Color(0xFF31538C), Color(0xFF122036), Color(0xFF9BC0F0)),
+    INDIGO("藏青", Color(0xFF3A5069), Color(0xFF141E29), Color(0xFFA8BFD6)),
+    RED("朱红", Color(0xFFC94A40), Color(0xFF6E1D18), Color(0xFFF5B2AA)),
+    WINE("酒红", Color(0xFF9B3450), Color(0xFF470F1F), Color(0xFFF0AEBC)),
+    FOREST("墨绿", Color(0xFF2F6B4E), Color(0xFF0F2A1A), Color(0xFFA8DEC0)),
+    PURPLE("紫罗兰", Color(0xFF6A55B8), Color(0xFF2A1F52), Color(0xFFCCC0F5)),
+    BLACK_GOLD("黑金", Color(0xFF2E2921), Color(0xFF100D0A), Color(0xFFE0BC72)),
+    PLATINUM("铂金", Color(0xFFA6B0BE), Color(0xFF5E6874), Color(0xFFF5F8FC)),
+    WECHAT("微信绿", Color(0xFF1FBF75), Color(0xFF07552F), Color(0xFFB8F0D2)),
+    ALIPAY("支付宝蓝", Color(0xFF2E90F5), Color(0xFF083F9A), Color(0xFFB9D8FF)),
+    STORED("储值金", Color(0xFFDDB255), Color(0xFF61400F), Color(0xFFFBEBBA));
 
     companion object {
         /** 可选样式（不含 AUTO），用于「换卡面」的选择器 */
@@ -111,6 +123,22 @@ enum class CardStyle(
  * 一张卡面实际用的三色（起点、终点、高光）。
  * 预设样式和自定义色都归一到这个结构，渲染层不用关心来源。
  */
+/**
+ * 卡面纹理（v2.15.15）。
+ *
+ * 纯渐变会让卡面显得"平"，加一层 8~10% 的白色纹理就有了材质感——
+ * 真实银行卡的哑光/织物/金属纹，本质上就是这个。
+ */
+enum class CardTexture { NONE, DIAG, GRID, WAVE }
+
+/** 每种卡面样式配一个默认纹理（将来可开放给用户自选） */
+fun defaultTextureOf(style: CardStyle): CardTexture = when (style) {
+    CardStyle.WECHAT, CardStyle.NAVY, CardStyle.RED, CardStyle.WINE,
+    CardStyle.FOREST, CardStyle.PLATINUM, CardStyle.AUTO -> CardTexture.DIAG
+    CardStyle.ALIPAY, CardStyle.INDIGO, CardStyle.BLACK_GOLD -> CardTexture.GRID
+    CardStyle.STORED, CardStyle.PURPLE -> CardTexture.WAVE
+}
+
 data class CardPaint(val start: Color, val end: Color, val sheen: Color)
 
 /**
@@ -172,90 +200,173 @@ fun AccountCardFace(
     modifier: Modifier = Modifier
 ) {
     val paint = cardPaintOf(account)
+    val texture = defaultTextureOf(CardStyle.resolve(account.cardStyle, account))
     val shape = RoundedCornerShape(Radius.pill)
+
+    // v2.15.15：进页面时扫一道高光，让卡面看起来是"亮"的
+    val shine = remember { Animatable(-1.2f) }
+    LaunchedEffect(account.id) {
+        shine.snapTo(-1.2f)
+        shine.animateTo(1.2f, tween(durationMillis = 1500, easing = LinearEasing))
+    }
+
     Box(
         modifier
             .fillMaxWidth()
-            .height(172.dp)
+            .height(178.dp)
             .clip(shape)
             .background(Brush.linearGradient(listOf(paint.start, paint.end)))
     ) {
-        // 右上角柔光：两层半透明圆，制造"卡面反光"的层次
+        // ① 纹理：让纯渐变有材质感
+        Canvas(Modifier.matchParentSize()) { drawCardTexture(texture, paint.sheen) }
+
+        // ② 右上角柔光：两层叠加，制造卡面的球面感
         Box(
             Modifier
-                .size(190.dp)
-                .offset(x = 118.dp, y = (-70).dp)
-                .background(paint.sheen.copy(alpha = 0.10f), CircleShape)
+                .size(200.dp)
+                .offset(x = 118.dp, y = (-76).dp)
+                .background(paint.sheen.copy(alpha = 0.09f), CircleShape)
         )
         Box(
             Modifier
-                .size(120.dp)
-                .offset(x = 152.dp, y = (-34).dp)
-                .background(paint.sheen.copy(alpha = 0.07f), CircleShape)
+                .size(124.dp)
+                .offset(x = 152.dp, y = (-38).dp)
+                .background(paint.sheen.copy(alpha = 0.06f), CircleShape)
         )
 
+        // ③ 光泽扫过
+        Canvas(Modifier.matchParentSize()) { drawShine(shine.value) }
+
+        // ④ 内容：账户名与卡号尾号同行，余额做主角，类型收在底部
         Column(
             Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp)
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 15.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     account.name,
-                    fontSize = TypeScale.body,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.96f),
-                    maxLines = 1
+                    fontSize = 12.5.sp,
+                    letterSpacing = 0.6.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                // 芯片：一块小圆角矩形，只是装饰，不是任何真实卡信息
-                Box(
-                    Modifier
-                        .size(width = 26.dp, height = 19.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(paint.sheen.copy(alpha = 0.34f))
-                )
+                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.weight(1f))
+                if (account.cardNumber.isNotBlank()) {
+                    Text(
+                        "•• " + account.cardNumber.takeLast(4),
+                        fontSize = 11.sp,
+                        letterSpacing = 0.8.sp,
+                        color = Color.White.copy(alpha = 0.55f)
+                    )
+                }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                account.type,
-                fontSize = TypeScale.caption,
-                color = Color.White.copy(alpha = 0.62f)
-            )
+            Spacer(Modifier.height(13.dp))
+            CardChip()
             Spacer(Modifier.weight(1f))
             Text(
                 "¥" + Money.text(balanceCents),
-                fontSize = TypeScale.hero,
-                fontWeight = FontWeight.Bold,
+                fontSize = 31.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.5).sp,
                 color = Color.White
             )
-            // v2.15.3：卡号只显示后 4 位，前面打码——截图分享时不会泄露完整卡号
-            if (account.cardNumber.isNotBlank()) {
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    "•••• •••• •••• " + account.cardNumber.takeLast(4),
-                    fontSize = TypeScale.caption,
-                    color = Color.White.copy(alpha = 0.66f),
-                    letterSpacing = 1.2.sp
-                )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                account.type,
+                fontSize = 11.sp,
+                letterSpacing = 0.4.sp,
+                color = Color.White.copy(alpha = 0.45f)
+            )
+        }
+    }
+}
+
+/** 金色芯片：渐变底 + 触点刻线 */
+@Composable
+private fun CardChip(modifier: Modifier = Modifier) {
+    Canvas(modifier.size(38.dp, 27.dp)) {
+        val r = 5.dp.toPx()
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                listOf(Color(0xFFF8E4AC), Color(0xFFD9B35F), Color(0xFF9A742A))
+            ),
+            cornerRadius = CornerRadius(r, r)
+        )
+        val line = Color(0xFF7A5E22).copy(alpha = 0.5f)
+        val sw = 1.1.dp.toPx()
+        drawLine(line, Offset(size.width * 0.16f, size.height / 3f), Offset(size.width * 0.84f, size.height / 3f), sw)
+        drawLine(line, Offset(size.width * 0.16f, size.height * 2f / 3f), Offset(size.width * 0.84f, size.height * 2f / 3f), sw)
+        drawLine(line, Offset(size.width / 2f, size.height * 0.12f), Offset(size.width / 2f, size.height * 0.88f), sw)
+    }
+}
+
+/**
+ * 纹理绘制。透明度压到 9%——再高就会盖住文字，再低就看不出来。
+ */
+private fun DrawScope.drawCardTexture(kind: CardTexture, tint: Color) {
+    val c = tint.copy(alpha = 0.09f)
+    val sw = 1.dp.toPx()
+    when (kind) {
+        CardTexture.NONE -> Unit
+        CardTexture.DIAG -> {
+            val step = 9.dp.toPx()
+            var x = -size.height
+            while (x < size.width) {
+                drawLine(c, Offset(x, size.height), Offset(x + size.height, 0f), sw)
+                x += step
+            }
+        }
+        CardTexture.GRID -> {
+            val step = 15.dp.toPx()
+            var x = 0f
+            while (x <= size.width) {
+                drawLine(c, Offset(x, 0f), Offset(x, size.height), sw)
+                x += step
+            }
+            var y = 0f
+            while (y <= size.height) {
+                drawLine(c, Offset(0f, y), Offset(size.width, y), sw)
+                y += step
+            }
+        }
+        CardTexture.WAVE -> {
+            val step = 22.dp.toPx()
+            val cx = size.width * 1.18f
+            val cy = -size.height * 0.12f
+            var r = size.height * 0.3f
+            while (r < size.width * 1.5f) {
+                drawCircle(c, radius = r, center = Offset(cx, cy), style = Stroke(width = 1.1.dp.toPx()))
+                r += step
             }
         }
     }
+}
+
+/** 光泽：一条横向的白色渐变带，从左侧扫到右侧 */
+private fun DrawScope.drawShine(pos: Float) {
+    if (pos < -1f || pos > 1f) return
+    val band = size.width * 0.45f
+    val cx = -band + (size.width + band * 2f) * ((pos + 1f) / 2f)
+    drawRect(
+        brush = Brush.horizontalGradient(
+            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.15f), Color.Transparent),
+            startX = cx - band,
+            endX = cx + band
+        ),
+        topLeft = Offset.Zero,
+        size = size
+    )
 }
 
 /** 卡号分组显示：每 4 位一个空格 */
 private fun formatCardNumber(raw: String): String =
     if (raw.isBlank()) "" else raw.chunked(4).joinToString(" ")
 
-/**
- * 卡面反面（v2.15.5）：翻过来看卡号。
- *
- * 和真实卡一样：上方一条磁条、下方卡号。卡号在这里**完整显示**——
- * 正面只露后 4 位，完整信息要主动翻过来才看得到。
- */
 @Composable
 fun AccountCardBack(account: Account, modifier: Modifier = Modifier) {
     val paint = cardPaintOf(account)
