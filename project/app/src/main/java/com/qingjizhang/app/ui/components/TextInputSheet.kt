@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui.components
 
+import kotlinx.coroutines.delay
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.Radius
 import android.graphics.Rect
@@ -104,6 +105,13 @@ fun TextInputSheet(
     // v2.15.9：候选只在草稿变化时算一次。原来写在参数里，每次重组都要跑一遍
     // 历史账单匹配，点开面板那一帧就会卡。
     val candidates = remember(draft) { candidateProvider?.invoke(draft).orEmpty() }
+    // v2.15.10：首帧只画输入框，候选词晚 80ms 再出现。
+    // 打开瞬间省掉十几个 chip 的测量，顿挫会明显减轻。
+    var showCandidates by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(80)
+        showCandidates = true
+    }
     ModalBottomSheet(
         // 点遮罩 / 下滑收起 = 保存并关闭（与原来「点遮罩即保存」的习惯一致）
         onDismissRequest = { onConfirm(draft) },
@@ -123,6 +131,7 @@ fun TextInputSheet(
             singleLine = singleLine,
             numberOnly = numberOnly,
             candidates = candidates,
+            showCandidates = showCandidates,
             onPickCandidate = { draft = it },
             onOpenSettings = onOpenSettings,
             onCancel = onCancel,
@@ -182,6 +191,8 @@ private fun TextInputPanel(
     singleLine: Boolean,
     numberOnly: Boolean,
     candidates: List<String>,
+    /** v2.15.10：首帧不画候选词，晚一点再出现 */
+    showCandidates: Boolean = true,
     onPickCandidate: (String) -> Unit,
     onOpenSettings: (() -> Unit)?,
     onCancel: () -> Unit,
@@ -299,7 +310,7 @@ private fun TextInputPanel(
             }
 
             // 联想候选：输入框下方列表，不遮挡光标；点一条直接填入（可继续编辑）
-            if (candidates.isNotEmpty()) {
+            if (candidates.isNotEmpty() && showCandidates) {
                 Spacer(Modifier.height(12.dp))
                 Text("最近用过", fontSize = TypeScale.caption, color = Muted)
                 Spacer(Modifier.height(4.dp))

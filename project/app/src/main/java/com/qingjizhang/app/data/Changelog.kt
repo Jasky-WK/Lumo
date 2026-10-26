@@ -13,6 +13,14 @@ object Changelog {
     /** 按版本从新到旧 */
     val entries: List<Entry> = listOf(
         Entry(
+            version = "2.15.10",
+            status = "流畅度 · 已打包 APK（R8）",
+            items = listOf(
+                "【优化】点开输入面板（报销退款 / 优惠 / 备注）时，第一帧只画输入框和标题，候选词晚 80 毫秒再出现——首帧少测量十几个胶囊，顿挫感会轻一些",
+                "【说明】原本还想关掉面板的下拉手势来进一步提速，但当前 Material 组件库版本没有这个开关，跳过了"
+            )
+        ),
+        Entry(
             version = "2.15.9",
             status = "界面细节 · 已打包 APK（R8）",
             items = listOf(

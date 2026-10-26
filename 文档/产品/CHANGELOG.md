@@ -6,6 +6,24 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.10 · 2026-10-26
+
+> 版本号：versionCode 81 / versionName 2.15.10（数据库仍 v20）
+
+### 打开输入面板：候选词延后一帧
+`TextInputPanel` 的候选词胶囊一次可能十几个，全部在首帧参与测量。改成：
+```kotlin
+var showCandidates by remember { mutableStateOf(false) }
+LaunchedEffect(Unit) { delay(80); showCandidates = true }
+```
+首帧只画标题 + 输入框，80ms 后候选词淡入。
+
+### 没做成的一项
+`sheetGesturesEnabled = false`（关掉下拉手势省初始化）——Material3 **1.2.1 没有这个参数**（1.3+ 才有），
+当前项目 BOM 2024.06 对应 1.2.1，跳过。
+
+---
+
 ## v2.15.9 · 2026-10-26
 
 > 版本号：versionCode 80 / versionName 2.15.9（数据库仍 v20）
