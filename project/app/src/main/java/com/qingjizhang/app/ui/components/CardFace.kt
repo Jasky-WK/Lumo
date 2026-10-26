@@ -1,5 +1,12 @@
 package com.qingjizhang.app.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.style.TextOverflow
@@ -203,6 +210,15 @@ fun AccountCardFace(
     val texture = defaultTextureOf(CardStyle.resolve(account.cardStyle, account))
     val shape = RoundedCornerShape(Radius.pill)
 
+    // v2.15.16：有自定义卡面图就显示图，没有才用渐变+纹理
+    val appCtx = LocalContext.current
+    val cardImage by produceState<android.graphics.Bitmap?>(null, account.cardImagePath, account.id) {
+        value = if (account.cardImagePath.isBlank()) null
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.qingjizhang.app.data.CardImageStore.load(appCtx, account.cardImagePath)
+        }
+    }
+
     // v2.15.15：进页面时扫一道高光，让卡面看起来是"亮"的
     val shine = remember { Animatable(-1.2f) }
     LaunchedEffect(account.id) {
@@ -213,26 +229,44 @@ fun AccountCardFace(
     Box(
         modifier
             .fillMaxWidth()
-            .height(178.dp)
+            // v2.15.16：按真实银行卡比例。之前写死 178dp，在 360dp 宽的屏幕上
+            // 比例是 2.02:1（明显偏扁），现在用 aspectRatio 保证任何屏幕都是 1.586:1
+            .aspectRatio(1.586f)
             .clip(shape)
             .background(Brush.linearGradient(listOf(paint.start, paint.end)))
     ) {
-        // ① 纹理：让纯渐变有材质感
-        Canvas(Modifier.matchParentSize()) { drawCardTexture(texture, paint.sheen) }
+        val img = cardImage
+        if (img != null) {
+            // 自定义卡面：铺满 + 15% 黑遮罩（保证白字在任何底图上都看得清）
+            Image(
+                bitmap = img.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = 0.15f))
+            )
+        } else {
+            // ① 纹理：让纯渐变有材质感
+            Canvas(Modifier.matchParentSize()) { drawCardTexture(texture, paint.sheen) }
 
-        // ② 右上角柔光：两层叠加，制造卡面的球面感
-        Box(
-            Modifier
-                .size(200.dp)
-                .offset(x = 118.dp, y = (-76).dp)
-                .background(paint.sheen.copy(alpha = 0.09f), CircleShape)
-        )
-        Box(
-            Modifier
-                .size(124.dp)
-                .offset(x = 152.dp, y = (-38).dp)
-                .background(paint.sheen.copy(alpha = 0.06f), CircleShape)
-        )
+            // ② 右上角柔光：两层叠加，制造卡面的球面感
+            Box(
+                Modifier
+                    .size(200.dp)
+                    .offset(x = 118.dp, y = (-76).dp)
+                    .background(paint.sheen.copy(alpha = 0.09f), CircleShape)
+            )
+            Box(
+                Modifier
+                    .size(124.dp)
+                    .offset(x = 152.dp, y = (-38).dp)
+                    .background(paint.sheen.copy(alpha = 0.06f), CircleShape)
+            )
+        }
 
         // ③ 光泽扫过
         Canvas(Modifier.matchParentSize()) { drawShine(shine.value) }
@@ -241,7 +275,7 @@ fun AccountCardFace(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 15.dp)
+                .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -265,14 +299,14 @@ fun AccountCardFace(
                     )
                 }
             }
-            Spacer(Modifier.height(13.dp))
+            Spacer(Modifier.height(16.dp))
             CardChip()
             Spacer(Modifier.weight(1f))
             Text(
                 "¥" + Money.text(balanceCents),
-                fontSize = 31.sp,
+                fontSize = 34.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.5).sp,
+                letterSpacing = (-0.6).sp,
                 color = Color.White
             )
             Spacer(Modifier.height(3.dp))
@@ -374,7 +408,7 @@ fun AccountCardBack(account: Account, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
-            .height(172.dp)
+            .aspectRatio(1.586f)
             .clip(shape)
             // 反面用反过来的渐变，翻过去时才有"换了一面"的感觉
             .background(Brush.linearGradient(listOf(paint.end, paint.start)))

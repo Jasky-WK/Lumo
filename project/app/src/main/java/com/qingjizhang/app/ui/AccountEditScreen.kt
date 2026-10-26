@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,6 +85,21 @@ fun AccountEditScreen(
     // v2.15.2：自定义卡面色（0 = 不用自定义）；与 cardStyle 二选一，谁生效看这个值
     var cardColor by remember(account) { mutableStateOf(account.cardColorArgb) }
     var showHexInput by remember { mutableStateOf(false) }
+    // v2.15.16：卡面来源（0 = 自己搭配，1 = 用我的卡面图）
+    var cardMode by remember(account) {
+        mutableStateOf(if (account.cardImagePath.isNotBlank()) 1 else 0)
+    }
+    var cardImagePath by remember(account) { mutableStateOf(account.cardImagePath) }
+    var cropSource by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val editCtx = androidx.compose.ui.platform.LocalContext.current
+    val pickCardImage = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            cropSource = com.qingjizhang.app.data.CardImageStore.decodeForCrop(editCtx, uri)
+        }
+    }
+
     // v2.15.3：卡号（可空，只用于卡面展示后 4 位）
     var cardNumber by remember(account) { mutableStateOf(account.cardNumber) }
     var showCardNoInput by remember { mutableStateOf(false) }
@@ -153,7 +169,8 @@ fun AccountEditScreen(
                 initialBalanceCents = if (isNew) initialBalanceCents else initialCents,
                 cardStyle = cardStyle,
                 cardColorArgb = cardColor,
-                cardNumber = cardNumber
+                cardNumber = cardNumber,
+                cardImagePath = if (cardMode == 1) cardImagePath else ""
             ),
             isNew = isNew,
             onSaved = { onBack() }
@@ -491,9 +508,28 @@ fun AccountEditScreen(
                 )
             }
 
-            SectionTitle("卡面", trailing = "点颜色直接换 ›")
+            SectionTitle("卡面", trailing = if (cardMode == 0) "点颜色直接换 ›" else "用自己的卡面照片")
             CardBox {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    SegSmall(listOf("自己搭配", "用我的卡面"), cardMode) { cardMode = it }
+                    Spacer(Modifier.height(12.dp))
+                    if (cardMode == 1) {
+                        CardImageSection(
+                            imagePath = cardImagePath,
+                            onPick = {
+                                pickCardImage.launch(
+                                    androidx.activity.result.PickVisualMediaRequest(
+                                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    )
+                                )
+                            },
+                            onRemove = {
+                                com.qingjizhang.app.data.CardImageStore.delete(editCtx, cardImagePath)
+                                cardImagePath = ""
+                                cardMode = 0
+                            }
+                        )
+                    } else {
                     // 预设样式
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -587,7 +623,26 @@ fun AccountEditScreen(
                             color = Sub
                         )
                     }
+                    }
                 }
+            }
+
+            cropSource?.let { src ->
+                CardImageCropDialog(
+                    source = src,
+                    onCancel = { cropSource = null },
+                    onConfirm = { cropped ->
+                        val name = com.qingjizhang.app.data.CardImageStore.saveBitmap(editCtx, cropped)
+                        if (name != null) {
+                            if (cardImagePath.isNotBlank()) {
+                                com.qingjizhang.app.data.CardImageStore.delete(editCtx, cardImagePath)
+                            }
+                            cardImagePath = name
+                            cardMode = 1
+                        }
+                        cropSource = null
+                    }
+                )
             }
 
             if (showCardNoInput) {
@@ -953,4 +1008,97 @@ private fun DueDayPickerDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("取消", color = Sub) } }
     )
+}
+
+/**
+ * 「用我的卡面」区块（v2.15.16）：没图时是一个可点的空态框，有图时显示缩略图 + 重新选择 / 移除。
+ */
+@Composable
+private fun CardImageSection(
+    imagePath: String,
+    onPick: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    if (imagePath.isBlank()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(104.dp)
+                .clip(RoundedCornerShape(Radius.md))
+                .background(FieldBg)
+                .clickable { onPick() },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    Icons.Rounded.AddPhotoAlternate,
+                    contentDescription = null,
+                    tint = Sub,
+                    modifier = Modifier.size(26.dp)
+                )
+                Spacer(Modifier.height(6.dp))
+                Text("从相册选一张银行卡照片", fontSize = TypeScale.sub, color = Sub)
+                Spacer(Modifier.height(3.dp))
+                Text("会裁成 1.586:1 的卡片比例", fontSize = TypeScale.caption, color = Muted)
+            }
+        }
+        return
+    }
+
+    val thumb by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, imagePath) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.qingjizhang.app.data.CardImageStore.load(ctx, imagePath, 400)
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .width(118.dp)
+                .aspectRatio(1.586f)
+                .clip(RoundedCornerShape(Radius.sm))
+                .background(FieldBg)
+        ) {
+            thumb?.let {
+                androidx.compose.foundation.Image(
+                    bitmap = it.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Row {
+                Text(
+                    "重新选择",
+                    fontSize = TypeScale.sub,
+                    color = Primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable { onPick() }
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                )
+                Spacer(Modifier.width(2.dp))
+                Text(
+                    "移除",
+                    fontSize = TypeScale.sub,
+                    color = Sub,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable { onRemove() }
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "照片只存本机，不进备份",
+                fontSize = TypeScale.caption,
+                color = Muted,
+                lineHeight = 15.sp
+            )
+        }
+    }
 }
