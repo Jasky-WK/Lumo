@@ -1,5 +1,8 @@
 package com.qingjizhang.app.ui.components
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.imePadding
 import kotlinx.coroutines.delay
 import com.qingjizhang.app.ui.theme.TypeScale
@@ -98,51 +101,46 @@ fun TextInputSheet(
         onDispose { onActiveChange(false) }
     }
 
-    // v2.7.0（方案 B）：从「独立 Dialog 窗口 + 自算键盘高度」改成**同窗口 ModalBottomSheet**。
-    // 原来那套要串行走四步（建窗口 → 显示 → 键盘弹出 → 按测量到的高度重新定位），
-    // 中间会出现「面板先出现在错误高度、再跳到位」的顿挫；现在是同一个窗口，
-    // 由 Material3 的 sheet 一次性把内容抬到输入法上方，动画也是连贯的。
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    // v2.15.9：候选只在草稿变化时算一次。原来写在参数里，每次重组都要跑一遍
-    // 历史账单匹配，点开面板那一帧就会卡。
+    // v2.15.12：彻底换回**系统 Dialog**，不再用底部面板。
+    //
+    // 走过的弯路：
+    // - v2.7.0 之前是自绘独立窗口，键盘 inset 自己算，面板会先出现在错误高度再跳；
+    // - v2.7.0 换成 ModalBottomSheet + WindowInsets.ime，不跳了但"要等键盘才弹出"；
+    // - v2.15.11 改成 WindowInsets(0) + imePadding，不等键盘了但**闪屏**。
+    //
+    // 结论：这类「填一个短文本」的输入，底部面板的形态根本不划算。
+    // 系统 Dialog 是独立窗口，键盘由系统统一处理（adjustResize），
+    // 既不会等键盘、也不会闪，还和「填卡号」那个弹窗长得一样，视觉统一。
     val candidates = remember(draft) { candidateProvider?.invoke(draft).orEmpty() }
-    // v2.15.10：首帧只画输入框，候选词晚 80ms 再出现。
-    // 打开瞬间省掉十几个 chip 的测量，顿挫会明显减轻。
-    var showCandidates by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(80)
-        showCandidates = true
-    }
-    ModalBottomSheet(
-        // 点遮罩 / 下滑收起 = 保存并关闭（与原来「点遮罩即保存」的习惯一致）
+    Dialog(
+        // 点外面 = 保存并关闭（与原来「点遮罩即保存」的习惯一致）
         onDismissRequest = { onConfirm(draft) },
-        sheetState = sheetState,
-        containerColor = CardWhite,
-        // v2.15.9：去掉顶部那条拖拽把手——面板是点输入框弹出的，不需要"可下拉"的暗示，
-        // 那条灰线只会让顶部显得脏
-        dragHandle = null,
-        // v2.15.11：panel 高度不再依赖键盘 inset。
-        // 原先是 WindowInsets.ime，sheet 必须等键盘 inset 到达才能算出最终高度，
-        // 于是「键盘先弹出来、面板才慢悠悠跟上」。现在 sheet 立即展开，键盘弹出后
-        // 靠内容上的 imePadding() 把输入框顶上去——两件事并行，不再串行等待。
-        contentWindowInsets = { WindowInsets(0) }
+        // 关掉平台默认宽度约束，下面自己控制左右边距
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        TextInputPanel(
-            title = title,
-            draft = draft,
-            onDraftChange = { draft = it },
-            placeholder = placeholder,
-            singleLine = singleLine,
-            numberOnly = numberOnly,
-            candidates = candidates,
-            showCandidates = showCandidates,
-            onPickCandidate = { draft = it },
-            onOpenSettings = onOpenSettings,
-            onCancel = onCancel,
-            onConfirm = { onConfirm(draft) },
-            modifier = Modifier.fillMaxWidth().imePadding()
-        )
-        // v2.15.9：去掉底部那 8dp——面板要紧贴键盘，中间留缝会显得悬空
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .wrapContentHeight(),
+            shape = RoundedCornerShape(Radius.pill),
+            color = CardWhite
+        ) {
+            TextInputPanel(
+                title = title,
+                draft = draft,
+                onDraftChange = { draft = it },
+                placeholder = placeholder,
+                singleLine = singleLine,
+                numberOnly = numberOnly,
+                candidates = candidates,
+                onPickCandidate = { draft = it },
+                onOpenSettings = onOpenSettings,
+                onCancel = onCancel,
+                onConfirm = { onConfirm(draft) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -207,9 +205,7 @@ private fun TextInputPanel(
     val keyboard = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(Unit) {
-        // v2.15.11：晚 90ms 再抢焦点。立刻抢的话键盘会抢在面板前面出来，
-        // 视觉上就是「等键盘出来面板才弹」。稍微延后，两者几乎同时到位。
-        kotlinx.coroutines.delay(90)
+        // Dialog 是独立窗口，键盘由系统处理，这里可以立刻抢焦点
         focusRequester.requestFocus()
         // 等这一帧把焦点落定再叫输入法，个别机型直接 show 会被丢掉
         withFrameNanos { }

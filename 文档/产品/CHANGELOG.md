@@ -6,6 +6,30 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.12 · 2026-10-26
+
+> 版本号：versionCode 83 / versionName 2.15.12（数据库仍 v20）
+
+### 输入面板：底部 sheet → 系统 Dialog
+
+三个版本的弯路，全部出在「底部面板」这个形态上：
+
+| 版本 | 方案 | 问题 |
+|---|---|---|
+| v2.7.0 前 | 自绘独立窗口 + 自算键盘高度 | 面板先出现在错误高度再跳 |
+| v2.7.0 | ModalBottomSheet + `WindowInsets.ime` | 要等键盘才弹出 |
+| v2.15.11 | `WindowInsets(0)` + `imePadding` | **闪屏** |
+| **v2.15.12** | **系统 `Dialog`** | 无 |
+
+**判断**：这个场景只是「填一行短文本」，底部面板的形态收益不足以覆盖成本。
+Dialog 是独立系统窗口，键盘由系统 `adjustResize` 统一处理——不等键盘、不闪、无动画开销；
+而且外观和「填卡号」的弹窗一致，视觉统一。
+
+代码上：`ModalBottomSheet` → `Dialog(properties = DialogProperties(usePlatformDefaultWidth = false))` + `Surface(20dp 圆角)`，
+面板内部布局完全复用，`dragHandle` / `contentWindowInsets` / `imePadding` / 焦点延迟这些 workaround 全部删除。
+
+---
+
 ## v2.15.11 · 2026-10-26
 
 > 版本号：versionCode 82 / versionName 2.15.11（数据库仍 v20）

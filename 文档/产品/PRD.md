@@ -2,7 +2,8 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`BookkeepingApp/`（Kotlin + Jetpack Compose + Room）
-> 当前版本：**v2.15.11（versionCode 82，数据库 v20）**，产物 `记账App-v2.15.11.apk`（Release，已开启 R8）
+> 当前版本：**v2.15.12（versionCode 83，数据库 v20）**，产物 `记账App-v2.15.12.apk`（Release，已开启 R8）
+> v2.15.12 内容：输入面板从 ModalBottomSheet 改为系统 Dialog（20dp 圆角、左右 20dp 边距），键盘由系统处理——不再等键盘、不再闪屏，且与填写类弹窗形态统一
 > v2.15.11 内容：修复输入面板「等键盘才弹出」——contentWindowInsets 改为 0（不依赖键盘）+ 内容 imePadding + 焦点请求延后 90ms，面板与键盘并行出现
 > v2.15.10 内容：输入面板首帧不画候选词（延后 80ms），减轻打开顿挫；`sheetGesturesEnabled` 因 Material3 1.2.1 不支持而跳过
 > v2.15.9 内容：输入面板去拖拽把手、去底部 8dp 空隙、候选词改为 remember 缓存（修打开卡顿）；填写类弹窗换填充式输入框（浅灰底 / 无边框 / 说明文字上置 / 数字右对齐）
