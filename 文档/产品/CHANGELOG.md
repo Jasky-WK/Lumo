@@ -6,6 +6,23 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.13 · 2026-10-26
+
+> 版本号：versionCode 84 / versionName 2.15.13（数据库仍 v20）
+
+### 输入弹窗的 6 处打磨
+
+| # | 问题 | 原因 | 改法 |
+|---|---|---|---|
+| 1 | 下面两个角是直角 | `Surface(shape = topStart/topEnd = 22dp)` 是底部面板的形态遗留 | 四角 `Radius.pill` |
+| 2 | 标题前有 ← 箭头 | 从底部面板继承的「返回」，在对话框里语义错误 | 删除 |
+| 3 | 说明文字被截断 | `placeholder` 挤在输入框里，只能单行 | 移到标题下方，`sub` 字号、最多 2 行 |
+| 4 | 输入框浮在白底上 | 无背景 | 填充式：`FieldBg` + `Radius.md` + 14/13 内边距 |
+| 5 | 候选列表撑高弹窗 | 竖排列表 4 条 + 132dp 上限 | 横向 `Row` + 胶囊 chip（`FieldBg` + 8dp 圆角） |
+| 6 | 圆形勾孤立 | 与输入框并排，视觉重心偏右 | 底部「取消 / 确定」文字按钮，与 `InputDialog` 一致 |
+
+---
+
 ## v2.15.12 · 2026-10-26
 
 > 版本号：versionCode 83 / versionName 2.15.12（数据库仍 v20）
