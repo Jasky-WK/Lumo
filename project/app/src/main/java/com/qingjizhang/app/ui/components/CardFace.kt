@@ -138,6 +138,14 @@ enum class CardStyle(
  */
 enum class CardTexture { NONE, DIAG, GRID, WAVE }
 
+/** 账户实际用的纹理：自己选过就用选的，否则按样式自动配 */
+fun cardTextureOf(account: Account): CardTexture =
+    if (account.cardTexture >= 0 && account.cardTexture < CardTexture.values().size) {
+        CardTexture.values()[account.cardTexture]
+    } else {
+        defaultTextureOf(CardStyle.resolve(account.cardStyle, account))
+    }
+
 /** 每种卡面样式配一个默认纹理（将来可开放给用户自选） */
 fun defaultTextureOf(style: CardStyle): CardTexture = when (style) {
     CardStyle.WECHAT, CardStyle.NAVY, CardStyle.RED, CardStyle.WINE,
@@ -207,12 +215,7 @@ fun AccountCardFace(
     modifier: Modifier = Modifier
 ) {
     val paint = cardPaintOf(account)
-    // v2.15.17：账户自己选过纹理就用它，没选过（-1）才按样式自动配
-    val texture = if (account.cardTexture >= 0 && account.cardTexture < CardTexture.values().size) {
-        CardTexture.values()[account.cardTexture]
-    } else {
-        defaultTextureOf(CardStyle.resolve(account.cardStyle, account))
-    }
+    val texture = cardTextureOf(account)
     val shape = RoundedCornerShape(Radius.pill)
 
     // v2.15.16：有自定义卡面图就显示图，没有才用渐变+纹理
@@ -254,6 +257,8 @@ fun AccountCardFace(
                     .matchParentSize()
                     .background(Color.Black.copy(alpha = 0.15f))
             )
+            // v2.15.18：自定义卡面也叠一层纹理，和渐变卡保持一致
+            Canvas(Modifier.matchParentSize()) { drawCardTexture(texture, Color.White) }
         } else {
             // ① 纹理：让纯渐变有材质感
             Canvas(Modifier.matchParentSize()) { drawCardTexture(texture, paint.sheen) }
@@ -298,9 +303,10 @@ fun AccountCardFace(
                 if (account.cardNumber.isNotBlank()) {
                     Text(
                         "•• " + account.cardNumber.takeLast(4),
-                        fontSize = 11.sp,
-                        letterSpacing = 0.8.sp,
-                        color = Color.White.copy(alpha = 0.55f)
+                        fontSize = 12.5.sp,
+                        letterSpacing = 1.1.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.72f)
                     )
                 }
             }
@@ -409,7 +415,16 @@ private fun formatCardNumber(raw: String): String =
 @Composable
 fun AccountCardBack(account: Account, modifier: Modifier = Modifier) {
     val paint = cardPaintOf(account)
+    val texture = cardTextureOf(account)
     val shape = RoundedCornerShape(Radius.pill)
+
+    // v2.15.18：反面也有扫光，和正面同一套
+    val shine = remember { Animatable(-1.2f) }
+    LaunchedEffect(account.id) {
+        shine.snapTo(-1.2f)
+        shine.animateTo(1.2f, tween(durationMillis = 1500, easing = LinearEasing))
+    }
+
     Box(
         modifier
             .fillMaxWidth()
@@ -418,6 +433,18 @@ fun AccountCardBack(account: Account, modifier: Modifier = Modifier) {
             // 反面用反过来的渐变，翻过去时才有"换了一面"的感觉
             .background(Brush.linearGradient(listOf(paint.end, paint.start)))
     ) {
+        // 纹理（与正面一致）
+        Canvas(Modifier.matchParentSize()) { drawCardTexture(texture, paint.sheen) }
+        // 右上角柔光
+        Box(
+            Modifier
+                .size(190.dp)
+                .offset(x = 120.dp, y = (-74).dp)
+                .background(paint.sheen.copy(alpha = 0.07f), CircleShape)
+        )
+        // 扫光
+        Canvas(Modifier.matchParentSize()) { drawShine(shine.value) }
+
         Column(
             Modifier
                 .fillMaxSize()

@@ -1,5 +1,13 @@
 package com.qingjizhang.app.ui
 
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -60,8 +68,19 @@ fun AccountMonthlyScreen(
     var expanded by remember { mutableStateOf("") }
     // v2.15.1：流水筛选 0=全部 1=支出 2=收入 3=转账（含借贷）
     var filter by remember { mutableStateOf(0) }
-    // v2.15.7：卡面翻转简化为「点一下翻到背面，再点翻回来」，去掉所有拖拽手势
+    // v2.15.7：卡面翻转简化为「点一下翻到背面，再点翻回来」
     var cardFlipped by remember { mutableStateOf(false) }
+    // v2.15.18：按压缩放 + 按住跟手
+    var cardPressed by remember { mutableStateOf(false) }
+    val cardPressScale by animateFloatAsState(
+        targetValue = if (cardPressed) 0.965f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+        label = "cardPress"
+    )
+    var pressOffX by remember { mutableFloatStateOf(0f) }
+    var pressOffY by remember { mutableFloatStateOf(0f) }
+    var pressTiltX by remember { mutableFloatStateOf(0f) }
+    var pressTiltY by remember { mutableFloatStateOf(0f) }
     val cardRotation by animateFloatAsState(
         targetValue = if (cardFlipped) 180f else 0f,
         animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
@@ -149,14 +168,50 @@ fun AccountMonthlyScreen(
                 Box(
                     Modifier
                         .graphicsLayer {
-                            rotationY = cardRotation
+                            scaleX = cardPressScale
+                            scaleY = cardPressScale
+                            translationX = pressOffX
+                            translationY = pressOffY
+                            rotationX = pressTiltX
+                            rotationY = cardRotation + pressTiltY
                             cameraDistance = 18f * density
                         }
-                        // 点一下翻面；不要水波纹，卡面上出现涟漪很违和
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { cardFlipped = !cardFlipped }
+                        // 自己处理手势：按下缩 + 跟手偏移，抬起判断是点击还是拖动
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                cardPressed = true
+                                var moved = 0f
+                                var released = false
+
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (ch.changedToUp()) { released = true; break }
+
+                                    val w = size.width.toFloat()
+                                    val h = size.height.toFloat()
+                                    if (w > 0f && h > 0f) {
+                                        val nx = (ch.position.x / w - 0.5f) * 2f
+                                        val ny = (ch.position.y / h - 0.5f) * 2f
+                                        val p = with(density) { 4.dp.toPx() }
+                                        pressOffX = nx * p
+                                        pressOffY = ny * p
+                                        pressTiltY = nx * 3.5f
+                                        pressTiltX = -ny * 2.5f
+                                    }
+                                    moved += ch.positionChange().getDistance()
+                                }
+
+                                // 松手：位移立刻归零，缩放交给 spring 弹回
+                                pressOffX = 0f
+                                pressOffY = 0f
+                                pressTiltX = 0f
+                                pressTiltY = 0f
+                                cardPressed = false
+                                if (released && moved < 14f) cardFlipped = !cardFlipped
+                            }
+                        }
                 ) {
                     // 0~90° 显示正面，过了 90° 就是背面
                     if (cardRotation <= 90f) {
