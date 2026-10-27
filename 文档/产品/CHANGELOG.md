@@ -6,6 +6,26 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.15.24 · 2026-10-27
+
+> 版本号：versionCode 99 / versionName 2.15.24（数据库仍 v22）
+
+### 回退：移除液态玻璃实验
+
+2.16.0 ~ 2.17.2 的液态玻璃全部回退，界面与 v2.15.23 一致。
+
+**为什么回退**：真折射要求着色器读取页面背景图层。Compose 1.7 里能真正录到内容的
+`DrawScope.record(layer, size)` 是 `internal`（仅字节码可见，haze 内部靠抑制可见性调用），
+公开的 `GraphicsLayer.record {}` 只使用自己的 drawScope、外层 `drawContent()` 画不进去。
+四条路（换 canvas 进 RenderNode / layer.record / DrawScope.record / asComposeRenderEffect）
+全部失败，采样恒为空 → 底栏整块发黑。
+
+实验代码保留在分支 `experiment/liquid-glass`，等 Compose 放开该 API 或换方案时再取。
+
+版本号继续递增（94 → 99）以便覆盖安装，不降版本号。
+
+---
+
 ## v2.15.23 · 2026-10-27
 
 > 版本号：versionCode 94 / versionName 2.15.23（数据库仍 v22）
