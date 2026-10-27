@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.ui.theme.TypeScale
@@ -144,8 +146,8 @@ fun GravityBubbleChart(
             val textWidth = fullDp * 0.74f
             val level = when {
                 rDp >= 32.dp -> LabelLevel.FULL
-                rDp >= 21.dp -> LabelLevel.CHAR_PCT
-                rDp >= 13.dp -> LabelLevel.PCT
+                rDp >= 20.dp -> LabelLevel.LABELED
+                rDp >= 14.dp -> LabelLevel.MINI
                 else -> LabelLevel.NONE
             }
 
@@ -186,17 +188,47 @@ fun GravityBubbleChart(
                     Modifier.width(textWidth),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (level != LabelLevel.PCT) {
-                        Text(
-                            b.label.take(1),
-                            fontSize = if (level == LabelLevel.FULL) 15.sp else 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF2A3346),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip,
-                            textAlign = TextAlign.Center
-                        )
+                    // 分类名：最多 3 个字，字号自适应，放不下就减字（v2.15.23）
+                    when (level) {
+                        LabelLevel.FULL, LabelLevel.LABELED -> {
+                            fitLabel(b.label, textWidth, if (level == LabelLevel.FULL) 13f else 11f, 8.5f)
+                                ?.let { (txt, size) ->
+                                    Text(
+                                        txt,
+                                        fontSize = size,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF2A3346),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                        }
+                        LabelLevel.MINI -> {
+                            // 最小档：两个字也放不下就退回百分比
+                            fitLabel(b.label.take(2), textWidth, 9f, 7.5f)?.let { (txt, size) ->
+                                Text(
+                                    txt,
+                                    fontSize = size,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF2A3346),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                    textAlign = TextAlign.Center
+                                )
+                            } ?: Text(
+                                "${b.percent.roundToInt()}%",
+                                fontSize = 9.sp,
+                                color = Color(0xFF6C7891),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        else -> {}
                     }
                     if (level == LabelLevel.FULL) {
                         Text(
@@ -210,22 +242,38 @@ fun GravityBubbleChart(
                             textAlign = TextAlign.Center
                         )
                     }
-                    Text(
-                        "${b.percent.roundToInt()}%",
-                        fontSize = if (level == LabelLevel.FULL) 10.5.sp else 10.sp,
-                        color = Color(0xFF6C7891),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip,
-                        textAlign = TextAlign.Center
-                    )
+                    if (level == LabelLevel.FULL || level == LabelLevel.LABELED) {
+                        Text(
+                            "${b.percent.roundToInt()}%",
+                            fontSize = if (level == LabelLevel.FULL) 10.5.sp else 9.5.sp,
+                            color = Color(0xFF6C7891),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-private enum class LabelLevel { FULL, CHAR_PCT, PCT, NONE }
+private enum class LabelLevel { FULL, LABELED, MINI, NONE }
+
+/**
+ * 在 textWidth 里放下最多 3 个字：字号按「宽度 ÷ 字数」自适应，封顶 maxSp；
+ * 连最小字号都放不下就减字，一个字也放不下返回 null。
+ * 中文字宽 ≈ 字号，所以直接用 dp 宽度除以字数（留 6% 余量防顶边）。
+ */
+private fun fitLabel(label: String, textWidth: Dp, maxSp: Float, minSp: Float): Pair<String, TextUnit>? {
+    val t = label.take(3)
+    for (n in t.length downTo 1) {
+        val size = (textWidth.value * 0.94f / n).coerceAtMost(maxSp)
+        if (size >= minSp) return t.take(n) to TextUnit(size, TextUnitType.Sp)
+    }
+    return null
+}
 
 /** 一帧要画的东西，全部是不可变值——替换整个列表就一定会触发重组 */
 private data class RenderBubble(
