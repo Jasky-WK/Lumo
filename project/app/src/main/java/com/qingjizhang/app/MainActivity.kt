@@ -2,9 +2,11 @@ package com.qingjizhang.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +16,7 @@ import com.qingjizhang.app.data.AppDatabase
 import com.qingjizhang.app.ui.AppRoot
 import com.qingjizhang.app.ui.theme.BookkeepingTheme
 import com.qingjizhang.app.util.BootLog
+import com.qingjizhang.app.util.StartupTrace
 import com.qingjizhang.app.vm.AppViewModel
 
 class MainActivity : ComponentActivity() {
@@ -23,6 +26,9 @@ class MainActivity : ComponentActivity() {
 
     /** 桌面「模板记账」小组件带进来的分类 id（N34）：仅 action = quick_add 时有意义 */
     private val pendingCategoryId = mutableStateOf(0L)
+
+    /** P0-2：首帧是否已经画出来（和数据库就绪一起决定「首屏可交互」的时间点） */
+    private val firstFrameDrawn = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         BootLog.log(this, "MainActivity.onCreate 开始")
@@ -48,6 +54,15 @@ class MainActivity : ComponentActivity() {
             BootLog.log(this, "AppViewModel 创建完成")
             val themeMode by vm.themeMode.collectAsState()
             val themeColor by vm.themeColor.collectAsState()
+            // P0-2：首帧画出来 + 数据库就绪 = 首屏真正可用；这时才报「完全绘制」，
+            // 否则 TTFD 会被算成首帧时间，数字好看但没意义
+            val db by vm.dbFlow.collectAsState()
+            LaunchedEffect(db, firstFrameDrawn.value) {
+                if (db != null && firstFrameDrawn.value) {
+                    StartupTrace.markFullyDrawn(this@MainActivity)
+                    reportFullyDrawn()
+                }
+            }
             BookkeepingTheme(themeMode = themeMode, themeColor = themeColor) {
                 BootLog.log(this, "主题已应用，准备组合 AppRoot")
                 AppRoot(
@@ -61,6 +76,18 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        // P0-2：首帧绘制完成时记一笔启动耗时（TTID 近似，含进程启动）。
+        // 用 OnDrawListener 而不是 post{}：post 只能说明「消息到了」，不代表这一帧已经画出来
+        val decor = window.decorView
+        decor.viewTreeObserver.addOnDrawListener(object : ViewTreeObserver.OnDrawListener {
+            override fun onDraw() {
+                decor.post {
+                    StartupTrace.markFirstFrame(this@MainActivity)
+                    firstFrameDrawn.value = true
+                    runCatching { decor.viewTreeObserver.removeOnDrawListener(this) }
+                }
+            }
+        })
     }
 
     override fun onNewIntent(intent: Intent) {

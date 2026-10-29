@@ -82,6 +82,8 @@ fun SettingsScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
     val themeColor by vm.themeColor.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    // v2.16.0（P0-3）：总览分类图样式（0 环形 / 1 气泡）
+    val chartStyle by vm.chartStyle.collectAsStateWithLifecycle()
     val noteMemoryOn by vm.noteMemoryEnabled.collectAsStateWithLifecycle()
     val vibrateOn by vm.vibrateFeedback.collectAsStateWithLifecycle()
     // N39：按键音（与振动反馈相互独立）
@@ -542,8 +544,39 @@ fun SettingsScreen(
                 }
             }
         },
-        SettingItem("外观", "减弱视觉效果", "毛玻璃 玻璃 动效 性能 卡顿 减弱") {
-            SettingRow(
+        // v2.16.0（P0-3）：分类图样式。气泡图从「总览页的小按钮」升级成「设置里的显式选择」，
+        // 默认环形——它是纯装饰性图表，却是 2.15.19~2.15.23 五个版本的主要 bug 源
+        SettingItem("外观", "分类图样式", "总览 分类 环形 气泡 图表 样式") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("分类图样式", fontSize = TypeScale.body, color = Ink)
+                    Text(
+                        "总览页「支出分类」的默认图；环形信息更密，气泡是装饰性动效",
+                        fontSize = TypeScale.caption,
+                        color = Sub
+                    )
+                }
+                listOf(0 to "环形", 1 to "气泡").forEach { (value, label) ->
+                    val on = chartStyle == value
+                    Text(
+                        label,
+                        fontSize = TypeScale.sub,
+                        color = if (on) Primary else Sub,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(if (on) PrimaryBg else FieldBg)
+                            .clickable { vm.setChartStyle(value) }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        },
+        SettingItem("外观", "减弱视觉效果", "毛玻璃 玻璃 动效 性能 卡顿 减弱") {            SettingRow(
                 label = "减弱视觉效果",
                 value = if (reduceEffects) "已开启 · 毛玻璃换成纯色卡片" else "未开启 · 玻璃质感",
                 icon = Icons.Rounded.BlurOn,

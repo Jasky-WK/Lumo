@@ -82,8 +82,9 @@ fun OverviewScreen(
         if (kind == 3) DateFmt.isoRange(rangeStart, rangeEnd) else DateFmt.periodLabel(kind, anchor)
 
     var showRange by remember { mutableStateOf(false) }
-    // v2.15.18：分类图形态（0 环形 / 1 随重力气泡）
-    var catChart by remember { mutableStateOf(0) }
+    // v2.16.0（P0-3）：分类图形态改为「跟着设置走」——0 环形（默认）/ 1 气泡。
+    // 切换后写回 prefs，重启仍记住；设置 → 外观 → 分类图样式 也能改
+    val catChart by vm.chartStyle.collectAsStateWithLifecycle()
     if (showRange) {
         RangePickerDialog(
             initialStart = rangeStart,
@@ -418,9 +419,9 @@ fun OverviewScreen(
                             Modifier.weight(1f)
                         ) { vm.setCatMode(it) }
                         Spacer(Modifier.width(8.dp))
-                        ChartIcon(Icons.Rounded.DonutLarge, catChart == 0, "环形图") { catChart = 0 }
+                        ChartIcon(Icons.Rounded.DonutLarge, catChart == 0, "环形图") { vm.setChartStyle(0) }
                         Spacer(Modifier.width(6.dp))
-                        ChartIcon(Icons.Rounded.BubbleChart, catChart == 1, "气泡图") { catChart = 1 }
+                        ChartIcon(Icons.Rounded.BubbleChart, catChart == 1, "气泡图") { vm.setChartStyle(1) }
                     }
                     Spacer(Modifier.height(16.dp))
                     if (stats.slices.isEmpty()) {

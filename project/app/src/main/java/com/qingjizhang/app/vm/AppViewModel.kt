@@ -297,6 +297,8 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
                 // 启动屏靠 AppDatabase.isReady 等着；就绪前界面展示空态，不卡顿
                 val db = withContext(Dispatchers.IO) { AppDatabase.get(app) }
                 dbFlow.value = db
+                // P0-2：记一笔「数据库就绪」耗时（升级首启含整条迁移链），进诊断日志
+                com.qingjizhang.app.util.StartupTrace.markDbReady(app)
                 Seed.initIfEmpty(db)
                 val first = db.ledgerDao().all().firstOrNull()
                 // 初始化跑在协程里（Seed 要读写数据库），期间用户可能已经点了别的账本，
@@ -1133,13 +1135,28 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     /** 记账建议开关（默认开启） */
     private val _suggestEnabled = MutableStateFlow(prefs.getBoolean("suggest_enabled", true))
     val suggestEnabled: StateFlow<Boolean> = _suggestEnabled
-
     fun setSuggestEnabled(on: Boolean) {
         prefs.edit().putBoolean("suggest_enabled", on).apply()
         _suggestEnabled.value = on
         viewModelScope.launch {
             _snack.emit(if (on) "已开启记账建议（纯本地，按你的历史习惯推荐）" else "已关闭记账建议")
         }
+    }
+
+    /**
+     * v2.16.0（P0-3）：总览「分类图样式」——0 环形（默认）/ 1 随重力气泡。
+     *
+     * 气泡图是纯装饰性图表，也是 2.15.19~2.15.23 五个版本的主要 bug 源
+     * （入口被挤 → 控件挤爆 → 没动画 → 文字溢出）。所以降级为可选：
+     * 默认环形（信息密度高、稳定），选择会被记住，设置里也能改。
+     */
+    private val _chartStyle = MutableStateFlow(prefs.getInt("cat_chart_style", 0).coerceIn(0, 1))
+    val chartStyle: StateFlow<Int> = _chartStyle
+
+    fun setChartStyle(style: Int) {
+        val v = style.coerceIn(0, 1)
+        prefs.edit().putInt("cat_chart_style", v).apply()
+        _chartStyle.value = v
     }
 
     private val _ignoredAnomalies = MutableStateFlow(

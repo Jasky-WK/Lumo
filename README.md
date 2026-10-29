@@ -37,7 +37,7 @@
 - **不自动入账**：任何自动识别都只生成"待确认"，因为记错一笔比漏记更糟
 - **不做"看起来很智能"的功能**：试过 10 套主题色、通知自动记账、一句话记账，最后都删了——准确率不到 95% 的自动化是负资产
 - **余额不落库**：余额 = 初始余额 + 流水净影响，实时聚合，避免两处对不上
-- **不清库升级**：17 段数据库迁移，从 v1 到 v2 全部 `addMigrations`
+- **不清库升级**：21 段数据库迁移，从 v1 到 v22 全部 `addMigrations`
 
 ## 构建
 
@@ -62,12 +62,14 @@ app/src/main/java/com/qingjizhang/app/
 └── util/      金额、日期、日志、导出
 ```
 
-技术栈：Kotlin 1.9.24 · Jetpack Compose（BOM 2024.06）· Room 2.6.1（KSP）· 单 Activity + Navigation Compose · 240+ 单元测试
+技术栈：Kotlin 2.0.21 · Jetpack Compose（BOM 2024.09）· Room 2.6.1（KSP）· 单 Activity + Navigation Compose · 243 个单元测试
 
 ## 文档
 
 - [PRD](文档/产品/PRD.md) —— 需求与实现口径
 - [CHANGELOG](文档/产品/CHANGELOG.md) —— 每一版改了什么
+- [ROADMAP](文档/规划/ROADMAP.md) —— 之后做什么、明确不做什么
+- [视觉验收基线](设计/qa/README.md) —— 截图矩阵与视觉改动的硬规则
 - [技术复盘](文档/发布/技术复盘-被五个bug教做人.md) —— 踩过的坑
 
 ## 隐私
