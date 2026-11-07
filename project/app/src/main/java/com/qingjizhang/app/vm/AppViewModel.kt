@@ -300,6 +300,10 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
                 // P0-2：记一笔「数据库就绪」耗时（升级首启含整条迁移链），进诊断日志
                 com.qingjizhang.app.util.StartupTrace.markDbReady(app)
                 Seed.initIfEmpty(db)
+                // v2.15.25：给每个一级分类补一个「无」二级（缺了才补，不动已有分类）
+                runCatching {
+                    db.ledgerDao().all().forEach { l -> repo().ensurePlaceholderChildren(l.id) }
+                }
                 val first = db.ledgerDao().all().firstOrNull()
                 // 初始化跑在协程里（Seed 要读写数据库），期间用户可能已经点了别的账本，
                 // 这时不能再把账本改回默认账本，否则看起来就是「点了没反应」
@@ -1157,6 +1161,21 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         val v = style.coerceIn(0, 1)
         prefs.edit().putInt("cat_chart_style", v).apply()
         _chartStyle.value = v
+    }
+
+    /**
+     * v2.15.25：记一笔的分类选择样式——0 胶囊（旧版外观）/ 1 圆形网格（默认）。
+     *
+     * 换成圆形网格是因为有用户反馈「胶囊里的图标太小、认不出」。网格默认开启，
+     * 老用户想退回胶囊在「设置 → 外观 → 分类选择样式」里切。
+     */
+    private val _catPickStyle = MutableStateFlow(prefs.getInt("cat_pick_style", 1).coerceIn(0, 1))
+    val catPickStyle: StateFlow<Int> = _catPickStyle
+
+    fun setCatPickStyle(style: Int) {
+        val v = style.coerceIn(0, 1)
+        prefs.edit().putInt("cat_pick_style", v).apply()
+        _catPickStyle.value = v
     }
 
     private val _ignoredAnomalies = MutableStateFlow(

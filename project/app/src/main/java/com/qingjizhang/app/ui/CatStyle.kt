@@ -95,6 +95,19 @@ fun categoryIcon(category: Category?, fallbackName: String? = null): ImageVector
     return Icons.Rounded.Label
 }
 
+/**
+ * v2.15.25：账单标题用的分类名。
+ *
+ * 现在每个一级分类都挂着一个叫「无」的二级占位分类（表示「这一笔没细分」）。
+ * 列表里直接显示「无」会变成一排毫无信息的标题，所以统一换回所属一级的名字；
+ * 详情页的「二级分类」一行仍然显示「无」，那里需要精确信息。
+ */
+fun catTitleName(cat: Category?, catById: Map<Long, Category>): String? = when {
+    cat == null -> null
+    cat.name == Repository.PLACEHOLDER_CHILD -> catById[cat.parentId]?.name ?: cat.name
+    else -> cat.name
+}
+
 /** 分类颜色：优先按名称匹配，其次按 sortOrder 从调色板取 */
 fun categoryColor(category: Category?, fallbackName: String? = null): Color {
     if (category == null) return catStyles[fallbackName]?.color ?: NeutralGray

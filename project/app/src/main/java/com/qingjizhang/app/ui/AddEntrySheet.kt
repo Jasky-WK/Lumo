@@ -2,6 +2,7 @@ package com.qingjizhang.app.ui
 
 import com.qingjizhang.app.ui.components.AppDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.data.*
@@ -116,6 +118,8 @@ fun AddEntrySheet(
     val noteHistory by vm.noteHistory.collectAsStateWithLifecycle()
     // 互转类型胶囊（N26）：与账户类型同构，按账本独立
     val transferKinds by vm.transferKinds.collectAsStateWithLifecycle()
+    // v2.15.25：分类选择样式（0 胶囊 / 1 圆形网格）。默认圆形网格，设置里可切回胶囊
+    val catPickStyle by vm.catPickStyle.collectAsStateWithLifecycle()
     // N37：振动反馈（设置里可关）。只在记账键盘按键、切换分类/账户这类关键操作上轻振一下
     val vibrateOn by vm.vibrateFeedback.collectAsStateWithLifecycle()
     val tap = rememberKeyHaptics(vibrateOn)
@@ -178,6 +182,18 @@ fun AddEntrySheet(
     }
     var parentId by remember { mutableStateOf(0L) }
     var childId by remember { mutableStateOf(0L) }
+
+    /**
+     * v2.15.25：某个一级分类的「无」二级 id。
+     *
+     * 以前不选二级会把 categoryId 直接落在一级分类上，报表 / 下钻 / 按分类的预算
+     * 都是按 id 精确匹配的，这种「半截账」在明细里既不像一级也不像二级。
+     * 现在每个一级都挂一个叫「无」的二级，不细分就选它。
+     */
+    fun noChildOf(parent: Long): Long =
+        categories.firstOrNull {
+            it.parentId == parent && it.name == Repository.PLACEHOLDER_CHILD
+        }?.id ?: 0L
     // v2.8.0：一句话记账预填的分类（initCategoryId 可能是父分类也可能是子分类）
     LaunchedEffect(request) {
         if (request.editing == null && request.editingArAp == null && request.initCategoryId > 0L) {
@@ -185,7 +201,7 @@ fun AddEntrySheet(
             if (c != null) {
                 if (c.parentId == 0L) {
                     parentId = c.id
-                    childId = categories.firstOrNull { it.parentId == c.id && !it.hidden }?.id ?: 0L
+                    childId = noChildOf(c.id)
                 } else {
                     parentId = c.parentId
                     childId = c.id
@@ -323,20 +339,25 @@ fun AddEntrySheet(
                 type = TxnType.EXPENSE
             }
             parentId = if (picked.parentId == 0L) picked.id else picked.parentId
-            childId = if (picked.parentId == 0L) 0L else picked.id
+            childId = if (picked.parentId == 0L) noChildOf(picked.id) else picked.id
             return@LaunchedEffect
         }
         val editCatId = request.editing?.categoryId ?: request.editingArAp?.categoryId ?: 0L
         val editCat = categories.firstOrNull { it.id == editCatId }
         if (editCat != null && editCat.type == catType) {
             parentId = if (editCat.parentId == 0L) editCat.id else editCat.parentId
-            childId = if (editCat.parentId == 0L) 0L else editCat.id
+            // 老数据可能把 categoryId 直接挂在一级上：编辑时归一到「无」，保存即补齐分类路径
+            childId = if (editCat.parentId == 0L) noChildOf(editCat.id) else editCat.id
             return@LaunchedEffect
         }
         if (parentId == 0L || level1.none { it.id == parentId }) {
             val first = level1.firstOrNull()
             parentId = first?.id ?: 0L
-            childId = categories.firstOrNull { it.parentId == parentId }?.id ?: 0L
+            childId = noChildOf(parentId)
+        } else if (childId == 0L) {
+            // 补「无」是在启动时异步做的：分类先到、占位后到的那一瞬间会选不到，
+            // 这里等分类更新后再修一次，避免存下一笔没有二级的账
+            childId = noChildOf(parentId)
         }
     }
 
@@ -397,8 +418,14 @@ fun AddEntrySheet(
         }
     }
 
+    // 顶部「分类」一栏展示用：选了「无」时显示它的一级分类（否则标题会是一行「无」）
+    val displayCat =
+        if (selectedCat?.name == Repository.PLACEHOLDER_CHILD)
+            level1.firstOrNull { it.id == parentId } ?: selectedCat
+        else selectedCat
+
     val catLabel = when (type) {
-        TxnType.EXPENSE, TxnType.INCOME -> selectedCat?.name ?: "请选择分类"
+        TxnType.EXPENSE, TxnType.INCOME -> displayCat?.name ?: "请选择分类"
         TxnType.TRANSFER -> "账户互转"
         TxnType.LEND_BORROW -> if (direction == Direction.LEND) "借出" else "借入"
     }
@@ -406,12 +433,12 @@ fun AddEntrySheet(
         TxnType.TRANSFER -> Icons.Rounded.SwapHoriz
         TxnType.LEND_BORROW ->
             if (direction == Direction.LEND) Icons.Rounded.UploadFile else Icons.Rounded.Download
-        else -> categoryIcon(selectedCat) ?: Icons.Rounded.Label
+        else -> categoryIcon(displayCat) ?: Icons.Rounded.Label
     }
     val catColor = when (type) {
         TxnType.TRANSFER -> Primary
         TxnType.LEND_BORROW -> if (direction == Direction.LEND) Expense else Income
-        else -> categoryColor(selectedCat)
+        else -> categoryColor(displayCat)
     }
     // 金额配色：支出红、收入绿，互转走中性色
     val amountColor = when (type) {
@@ -704,8 +731,7 @@ fun AddEntrySheet(
                                     if (cat != null) {
                                         if (cat.parentId == 0L) {
                                             parentId = cat.id
-                                            childId = categories
-                                                .firstOrNull { it.parentId == cat.id && !it.hidden }?.id ?: 0L
+                                            childId = noChildOf(cat.id)
                                         } else {
                                             parentId = cat.parentId
                                             childId = cat.id
@@ -801,22 +827,45 @@ fun AddEntrySheet(
 
                 when (type) {
                     TxnType.EXPENSE, TxnType.INCOME -> {
-                        // 紧凑分类胶囊：一级带小图标、二级只有名称，选中 = 品牌色实心
                         if (catsExpanded) {
                             Spacer(Modifier.height(10.dp))
-                            CategoryChips(level1, parentId, showIcon = true) { id ->
-                                // F18：切换分类也放弃「整体替换旧金额」的语义
-                                amountReplacePending = false
-                                parentId = id
-                                childId = categories.firstOrNull { it.parentId == id }?.id ?: 0L
-                                catTouched = true   // P0-1：用户自己选了分类，本笔不再提示建议
-                            }
-                            if (level2.isNotEmpty()) {
-                                Spacer(Modifier.height(7.dp))
-                                CategoryChips(level2, childId, showIcon = false) {
+                            if (catPickStyle == 1) {
+                                // v2.15.25：圆形网格（默认）。图标 22dp，是胶囊里 13dp 的近 3 倍
+                                CategoryGrid(level1, parentId) { id ->
                                     amountReplacePending = false
-                                    childId = it
-                                    catTouched = true   // P0-1：同上
+                                    // 换一级分类时，二级默认落到「无」（不细分）
+                                    if (parentId != id) childId = noChildOf(id)
+                                    parentId = id
+                                    catTouched = true   // P0-1：用户自己选了分类，本笔不再提示建议
+                                }
+                                if (level2.isNotEmpty()) {
+                                    Spacer(Modifier.height(10.dp))
+                                    SubCategoryPanel(
+                                        title = level1.firstOrNull { it.id == parentId }?.name ?: "二级分类",
+                                        list = level2,
+                                        selectedId = childId
+                                    ) { picked ->
+                                        amountReplacePending = false
+                                        childId = picked
+                                        catTouched = true
+                                    }
+                                }
+                            } else {
+                                // 旧版胶囊：一级带小图标、二级只有名称，选中 = 品牌色实心
+                                CategoryChips(level1, parentId, showIcon = true) { id ->
+                                    // F18：切换分类也放弃「整体替换旧金额」的语义
+                                    amountReplacePending = false
+                                    parentId = id
+                                    childId = noChildOf(id)
+                                    catTouched = true   // P0-1：用户自己选了分类，本笔不再提示建议
+                                }
+                                if (level2.isNotEmpty()) {
+                                    Spacer(Modifier.height(7.dp))
+                                    CategoryChips(level2, childId, showIcon = false) {
+                                        amountReplacePending = false
+                                        childId = it
+                                        catTouched = true   // P0-1：同上
+                                    }
                                 }
                             }
                         }
@@ -1285,6 +1334,171 @@ private fun CompactGroup(content: @Composable ColumnScope.() -> Unit) {
         color = FieldBgAlt
     ) {
         Column(Modifier.padding(horizontal = 12.dp), content = content)
+    }
+}
+
+/**
+ * v2.15.25：一级分类的圆形网格（4 列）。
+ *
+ * 换掉胶囊的起因：胶囊里的图标只有 13dp，用户反馈「根本看不出是什么」。
+ * 这里圆 48dp、图标 22dp、名称在圆下方 11sp，图标放大了近 3 倍。
+ * 未选中＝浅灰圆底 + 分类自己的颜色；选中＝品牌色实心圆 + 白图标（跟随主题色）。
+ */
+@Composable
+private fun CategoryGrid(
+    list: List<Category>,
+    selectedId: Long,
+    columns: Int = 4,
+    circle: Dp = 48.dp,
+    iconSize: Dp = 22.dp,
+    onPick: (Long) -> Unit
+) {
+    val haptic = LocalKeyHaptic.current
+    val sound = LocalKeySound.current
+    Column(Modifier.fillMaxWidth()) {
+        list.chunked(columns).forEachIndexed { rowIndex, row ->
+            if (rowIndex > 0) Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { c ->
+                    CategoryGridItem(
+                        c = c,
+                        on = c.id == selectedId,
+                        circle = circle,
+                        iconSize = iconSize,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        haptic()
+                        sound(KeySound.Scene.CATEGORY)
+                        onPick(c.id)
+                    }
+                }
+                // 最后一行不满时补空位，保证每一列的圆上下对齐
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (list.isEmpty()) {
+            Text("还没有分类，请到「设置 → 分类管理」添加", fontSize = TypeScale.sub, color = Sub)
+        }
+    }
+}
+
+/** 圆形网格里的一个分类：圆 + 下方名称。点整块（含名称）都算选中，热区比圆大 */
+@Composable
+private fun CategoryGridItem(
+    c: Category,
+    on: Boolean,
+    circle: Dp,
+    iconSize: Dp,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(Radius.md))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier
+                .size(circle)
+                .clip(CircleShape)
+                .background(if (on) Primary else FieldBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                categoryIcon(c) ?: Icons.Rounded.Category,
+                contentDescription = null,
+                tint = if (on) MaterialTheme.colorScheme.onPrimary else categoryColor(c),
+                modifier = Modifier.size(iconSize)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            c.name,
+            fontSize = TypeScale.caption,
+            color = if (on) Primary else Sub2,
+            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 1.dp)
+        )
+    }
+}
+
+/**
+ * v2.15.25：二级分类面板。
+ *
+ * 二级不是「可以不要」，而是**一定有一个**：每个一级分类都挂着名为「无」的二级，
+ * 不想细分就选它（默认就选中它）。这样 categoryId 永远是二级，报表、下钻、
+ * 按分类的预算都能按 id 精确匹配。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SubCategoryPanel(
+    title: String,
+    list: List<Category>,
+    selectedId: Long,
+    onPick: (Long) -> Unit
+) {
+    val haptic = LocalKeyHaptic.current
+    val sound = LocalKeySound.current
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Radius.lg),
+        color = FieldBg
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title + " · 二级",
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.weight(1f))
+                Text("不细分就选「无」", fontSize = TypeScale.caption, color = Muted)
+            }
+            Spacer(Modifier.height(9.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                list.forEach { c ->
+                    val on = c.id == selectedId
+                    // 「无」用虚线感更弱的浅边区分一下：它是兜底项，不是真的细分
+                    val isNone = c.name == Repository.PLACEHOLDER_CHILD
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .clickable {
+                                haptic()
+                                sound(KeySound.Scene.CATEGORY)
+                                onPick(c.id)
+                            },
+                        shape = RoundedCornerShape(Radius.pill),
+                        color = when {
+                            on -> Primary
+                            isNone -> CardWhite
+                            else -> CardWhite
+                        },
+                        border = if (isNone && !on) BorderStroke(1.dp, Line) else null
+                    ) {
+                        Text(
+                            c.name,
+                            fontSize = TypeScale.caption,
+                            color = if (on) MaterialTheme.colorScheme.onPrimary else Sub2,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

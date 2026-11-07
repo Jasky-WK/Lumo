@@ -121,7 +121,7 @@ fun TxnListScreen(
     val subSummary: List<Triple<String, Long, Int>> = remember(countedScoped, spec) {
         if (spec.categoryId == 0L) emptyList()
         else countedScoped.filter { it.type == TxnType.EXPENSE }
-            .groupBy { catById[it.categoryId]?.name ?: "未分类" }
+            .groupBy { catTitleName(catById[it.categoryId], catById) ?: "未分类" }
             .map { (name, list) -> Triple(name, list.sumOf { it.amountCents }, list.size) }
             .sortedByDescending { it.second }
     }

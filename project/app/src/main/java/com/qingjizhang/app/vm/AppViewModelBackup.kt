@@ -200,6 +200,10 @@ internal suspend fun AppViewModel.reloadAfterRestore() {
             db.withTransaction {
                 AccountLedgerSync.sync(db.openHelper.writableDatabase)
             }
+            // v2.15.25：老备份里没有「无」二级，恢复后补齐，否则记一笔会落不到二级分类上
+            runCatching {
+                db.ledgerDao().all().forEach { l -> Repository(db).ensurePlaceholderChildren(l.id) }
+            }
         }
         refreshBackups()
     }

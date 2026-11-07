@@ -84,6 +84,8 @@ fun SettingsScreen(
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     // v2.16.0（P0-3）：总览分类图样式（0 环形 / 1 气泡）
     val chartStyle by vm.chartStyle.collectAsStateWithLifecycle()
+    // v2.15.25：记一笔分类选择样式（0 胶囊 / 1 圆形网格）
+    val catPickStyle by vm.catPickStyle.collectAsStateWithLifecycle()
     val noteMemoryOn by vm.noteMemoryEnabled.collectAsStateWithLifecycle()
     val vibrateOn by vm.vibrateFeedback.collectAsStateWithLifecycle()
     // N39：按键音（与振动反馈相互独立）
@@ -571,6 +573,36 @@ fun SettingsScreen(
                             .clip(RoundedCornerShape(Radius.pill))
                             .background(if (on) PrimaryBg else FieldBg)
                             .clickable { vm.setChartStyle(value) }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        },
+        SettingItem("外观", "分类选择样式", "记一笔 分类 胶囊 圆形 网格 图标 大小") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("分类选择样式", fontSize = TypeScale.body, color = Ink)
+                    Text(
+                        "圆形网格：图标大、一眼认得出；胶囊：一行能塞更多，省高度",
+                        fontSize = TypeScale.caption,
+                        color = Sub
+                    )
+                }
+                listOf(1 to "圆形", 0 to "胶囊").forEach { (value, label) ->
+                    val on = catPickStyle == value
+                    Text(
+                        label,
+                        fontSize = TypeScale.sub,
+                        color = if (on) Primary else Sub,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(if (on) PrimaryBg else FieldBg)
+                            .clickable { vm.setCatPickStyle(value) }
                             .padding(horizontal = 11.dp, vertical = 6.dp)
                     )
                 }

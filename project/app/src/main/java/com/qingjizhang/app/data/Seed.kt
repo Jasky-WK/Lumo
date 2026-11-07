@@ -130,6 +130,15 @@ object Seed {
                     parentId = tmpId
                 )
             }
+            // v2.15.25：每个一级分类都挂一个「无」二级（表示这一笔没细分），sortOrder -1 排在最前
+            categories += Category(
+                ledgerId = ledgerId,
+                name = Repository.PLACEHOLDER_CHILD,
+                type = CategoryType.EXPENSE,
+                isPreset = true,
+                sortOrder = -1,
+                parentId = tmpId
+            )
         }
         order = 0
         incomePreset.forEach { (parent, children) ->
@@ -153,6 +162,14 @@ object Seed {
                     parentId = tmpId
                 )
             }
+            categories += Category(
+                ledgerId = ledgerId,
+                name = Repository.PLACEHOLDER_CHILD,
+                type = CategoryType.INCOME,
+                isPreset = true,
+                sortOrder = -1,
+                parentId = tmpId
+            )
         }
         insertCategoriesWithParents(db, categories)
 

@@ -183,6 +183,39 @@ class Repository(private val db: AppDatabase) {
 
     suspend fun addCategory(category: Category): Long = db.categoryDao().insert(category)
 
+    /**
+     * v2.15.25：「无」二级占位分类。
+     *
+     * 起因：原来记一笔可以不选二级（categoryId 直接落在一级分类上），
+     * 报表、下钻、按分类的预算都按 categoryId 精确匹配，这种「半截账」在明细里
+     * 既不像一级也不像二级。改成每个一级分类都挂一个叫「无」的二级：
+     * 不想细分就选它，账始终有一条完整的分类路径。
+     *
+     * - 只补缺失的，不动已有分类；**不改历史账单**（老的一级直挂账照旧可查）
+     * - 用户把这个「无」删掉也允许，下次打开 App / 记一笔时会自动补回来
+     * - sortOrder 用 -1，让它排在同级第一颗
+     */
+    suspend fun ensurePlaceholderChildren(ledgerId: Long) {
+        val all = db.categoryDao().byLedger(ledgerId)
+        val parents = all.filter { it.parentId == 0L }
+        parents.forEach { p ->
+            val exists = all.any { it.parentId == p.id && it.name == PLACEHOLDER_CHILD }
+            if (!exists) {
+                db.categoryDao().insert(
+                    Category(
+                        ledgerId = ledgerId,
+                        name = PLACEHOLDER_CHILD,
+                        type = p.type,
+                        isPreset = true,
+                        sortOrder = -1,
+                        parentId = p.id,
+                        iconKey = ""
+                    )
+                )
+            }
+        }
+    }
+
     suspend fun updateCategory(category: Category) = db.categoryDao().update(category)
 
     suspend fun deleteCategory(category: Category) {
@@ -661,6 +694,9 @@ class Repository(private val db: AppDatabase) {
     }
 
     companion object {
+        /** v2.15.25：「无」二级占位分类的名字（用户可删可改名，重建时仍用这个名字） */
+        const val PLACEHOLDER_CHILD = "无"
+
         /**
          * 一笔借贷的两端：返回 (转出账户 id, 转入账户 id)。
          * 借出 = 资金账户 → 借贷账户（借贷账户记应收）；借入 = 借贷账户 → 资金账户（借贷账户记负债）。

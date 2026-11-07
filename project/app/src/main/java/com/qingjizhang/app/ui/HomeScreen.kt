@@ -617,7 +617,7 @@ internal fun txnTitle(t: Txn, catById: Map<Long, Category>): String = when (t.ty
         else -> t.transferKind
     }
     TxnType.LEND_BORROW -> lendTitle(t)
-    else -> catById[t.categoryId]?.name
+    else -> catTitleName(catById[t.categoryId], catById)
         ?: catById[catById[t.categoryId]?.parentId ?: 0L]?.name
         ?: if (t.type == TxnType.INCOME) "收入" else "支出"
 }

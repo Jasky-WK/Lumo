@@ -50,6 +50,8 @@ fun AppViewModel.addCategory(name: String, type: CategoryType, parentId: Long, i
                         iconKey = key
                     )
                 )
+                // v2.15.25：新建的一级分类自动带一个「无」二级，保证它随时能被记账选中
+                if (parentId == 0L) repo().ensurePlaceholderChildren(lid)
                 _snack.emit("已添加分类：$name")
             }.onFailure { _snack.emit(UserError.text("添加失败", it)) }
         }

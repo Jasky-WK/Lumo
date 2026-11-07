@@ -100,7 +100,7 @@ fun DetailScreen(
     val title = when (txn.type) {
         TxnType.TRANSFER -> "账户互转"
         TxnType.LEND_BORROW -> lendTitle(txn)
-        else -> cat?.name ?: parent?.name ?: "未分类"
+        else -> catTitleName(cat, categories.associateBy { it.id }) ?: parent?.name ?: "未分类"
     }
     val signed = when (txn.type) {
         TxnType.EXPENSE -> -txn.amountCents
