@@ -78,17 +78,23 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** 鼓起 / 滑动 / 落回三段的时长（ms）。合计约 410ms：抬手到阴影复位。 */
-private const val PILL_RISE_MS = 150
-private const val PILL_SLIDE_MS = 260
-private const val PILL_FALL_MS = 150
+/**
+ * 鼓起 / 滑动 / 落回三段的时长（ms）。
+ *
+ * v2.19.5：落回变短（150→120）且曲线改成「一开始就动」。
+ * 之前 FallEase 是 (0.45, 0, 0.25, 1) —— 前 40% 时间几乎不动，
+ * 视觉上就是「珠子亮着杵在那，然后突然没了」，被感知成卡顿。
+ */
+private const val PILL_RISE_MS = 140
+private const val PILL_SLIDE_MS = 230
+private const val PILL_FALL_MS = 120
 
 /** 鼓起：Material 的 emphasized-decelerate，起步利落、尾段极缓，不会「硬弹出来」 */
 private val RiseEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 /** 滑动：同样的减速型，但更平缓——行程长，不需要前段那么急 */
 private val SlideEase = CubicBezierEasing(0.2f, 0.9f, 0.24f, 1f)
-/** 落回：先慢后快再缓（ease-in-out 偏后），收得干净但不会「啪」一下没了 */
-private val FallEase = CubicBezierEasing(0.45f, 0f, 0.25f, 1f)
+/** 落回：起步立刻有感、中段收住。不能像原来那样「先愣一会儿再消失」 */
+private val FallEase = CubicBezierEasing(0.25f, 0f, 0.3f, 1f)
 
 object Routes {
     const val HOME = "home"
@@ -782,6 +788,10 @@ private fun BottomBar(
             } else {
                 pillX.animateTo(target, tween(PILL_SLIDE_MS, easing = SlideEase))
             }
+            // v2.19.5：位置**真的到位**才允许珠子落回，落回立刻开始。
+            // 之前是另一个 effect 里 delay(300) 硬等——位置到了还得再站 300ms，
+            // 用户感知就是「点了好久珠子才变回阴影」。
+            sliding = false
         }
         // 首次组合把选中块直接放到位（不让它从 0 滑进来）
         LaunchedEffect(slotPx) {
@@ -831,9 +841,8 @@ private fun BottomBar(
             if (lit) {
                 lift.animateTo(1f, tween(PILL_RISE_MS, easing = RiseEase))
             } else {
-                // 抬手到换页之间有几帧空隙，等一拍再落，不然会「缩一下又鼓起来」闪一下。
-                // 30ms 就够（idx 通常在同一两帧内变过来），再长就会被感知成「延迟」。
-                delay(30)
+                // 抬手到「点击生效」之间只有几帧，且在点击回调里就把 sliding 顶上了
+                // （见下面 tab 的 clickable），所以这里不需要再等，直接落。
                 lift.animateTo(0f, tween(PILL_FALL_MS, easing = FallEase))
             }
         }
@@ -852,7 +861,10 @@ private fun BottomBar(
         }
         LaunchedEffect(sliding) {
             if (sliding) {
-                delay((PILL_SLIDE_MS + 40).toLong())
+                // 兜底：正常路径由「位置动画结束」释放（见上面的 pillX.animateTo 之后）。
+                // 这里只防极端情况（动画被取消、永远不返回），时限要明显长于动画本身，
+                // 不然会和真动画抢着放状态，提前把珠子熄灭。
+                delay((PILL_SLIDE_MS + 500).toLong())
                 sliding = false
             }
         }
@@ -1027,7 +1039,13 @@ private fun BottomBar(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { onSelect(route) },
+                            ) {
+                                // v2.19.5：点别的栏时**立刻**点亮珠子。
+                                // 抬手到页面切换之间有几帧空隙，这里不顶住的话 lit 会先变
+                                // false、珠子缩一下再鼓起来，看着像卡了一下。
+                                if (route != current) sliding = true
+                                onSelect(route)
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
