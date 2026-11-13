@@ -6,6 +6,21 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.16.3 · 2026-11-13
+
+> 版本号：versionCode 103 / versionName 2.16.3（数据库仍 v22）
+
+### 修复：傻瓜模式开关没显示
+
+设置页的分组是写死的六个（记账偏好 / 账本与分类 / 数据 / 外观 / 关于 / 高级功能），
+`shown = settingsItems.filter { it.group == currentSection.title }` 只渲染能对上名字的分组。
+v2.16.2 新建的「记一笔」分组不在名单里，整项被丢掉——功能是好的，入口没渲染出来。
+
+改法：`SettingItem` 的 group 改为「高级功能」，并排在该组第一条。
+现在位置：**设置 → 高级功能 → 傻瓜模式（Beta）**。
+
+---
+
 ## v2.16.2 · 2026-11-13
 
 > 版本号：versionCode 102 / versionName 2.16.2（数据库仍 v22）

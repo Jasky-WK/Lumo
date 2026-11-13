@@ -244,8 +244,9 @@ fun SettingsScreen(
     val cardColorInList by vm.cardColorInList.collectAsStateWithLifecycle()
 
     val settingsItems = listOf(
-        // ---------------- 记一笔（v2.16.2）：傻瓜模式在「高级功能」上面一格 ----------------
-        SettingItem("记一笔", "傻瓜模式", "极简 简易 简化 简单 新手 beta") {
+        // ---------------- 高级功能（v2.8.0）：傻瓜模式排在最前面 ----------------
+        // ⚠️ group 必须等于 SETTINGS_SECTIONS 里的某个 title，否则整项不会渲染
+        SettingItem("高级功能", "傻瓜模式", "极简 简易 简化 简单 新手 beta") {
             AdvSwitchRow(
                 "傻瓜模式（Beta）",
                 "开启后记一笔只剩一级分类、金额、备注、时间；账户不强制填，没填的会在首页提醒去补",
