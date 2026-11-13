@@ -178,7 +178,12 @@ fun Modifier.liquidGlass(
      * 外面一圈白边」的双层结构，看着像贴了张色纸。纯透明时珠子完全靠背景被
      * 挤压放大 + 一圈高光来体现形状，才是真的「从玻璃里鼓出来」。
      */
-    clear: Boolean = false
+    clear: Boolean = false,
+    /**
+     * 覆盖档位的模糊半径。做形变动画的控件（选中珠）用小一点：
+     * 模糊半径直接决定每帧采样次数，22dp 在缩放动画里会明显掉帧。
+     */
+    blurOverride: Dp? = null
 ): Modifier {
     val c = LocalAppColors.current
     val dark = c.isDark
@@ -218,7 +223,7 @@ fun Modifier.liquidGlass(
                     brightness = if (dark) -0.04f else 0.02f,
                     saturation = if (dark) 1.15f else 1.45f
                 )
-                blur(spec.blur.toPx())
+                blur((blurOverride ?: spec.blur).toPx())
                 if (Build.VERSION.SDK_INT >= 33) {
                     lens(
                         refractionHeight = spec.refractionHeight.toPx(),

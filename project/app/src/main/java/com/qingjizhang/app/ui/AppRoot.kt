@@ -11,8 +11,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.foundation.Canvas
@@ -833,8 +831,9 @@ private fun BottomBar(
             if (lit) {
                 lift.animateTo(1f, tween(PILL_RISE_MS, easing = RiseEase))
             } else {
-                // 抬手到换页之间有几帧空隙，等一拍再落，不然会「缩一下又鼓起来」闪一下
-                delay(70)
+                // 抬手到换页之间有几帧空隙，等一拍再落，不然会「缩一下又鼓起来」闪一下。
+                // 30ms 就够（idx 通常在同一两帧内变过来），再长就会被感知成「延迟」。
+                delay(30)
                 lift.animateTo(0f, tween(PILL_FALL_MS, easing = FallEase))
             }
         }
@@ -958,49 +957,46 @@ private fun BottomBar(
                         }
                 )
 
-                // ② 玻璃珠：尺寸随 lift 从「阴影尺寸」长到「底栏 + 2dp」，
-                //    宽度从 94% 长到 100% —— 所以是「从阴影里长出来」，不是凭空出现。
-                //    layout 里读 lift 只会触发重新测量/布局，不会重组，
-                //    所以 liquidGlass 的 modifier 全程是同一个实例，动画期间零组合开销。
+                // ② 玻璃珠：尺寸恒定 = 鼓起后的尺寸，只有「等比缩放 + 透明度」跟着 lift 走。
+                //    ⚠️ 绝对不要每帧改布局尺寸：drawBackdrop 的采样图层是按节点尺寸分配的，
+                //       尺寸一变就得重建，动画期间每帧重建一次 → 明显的卡顿（v2.19.4 修复）。
+                //    等比缩放不动布局，圆角同比缩放仍是正圆弧，所以也不会「方」。
+                val restScale = pillBaseH.value / pillPopH.value
                 val popMod = Modifier
-                    .layout { measurable, constraints ->
+                    .fillMaxSize()
+                    .graphicsLayer {
                         val l = lift.value
-                        // smoothstep：起步慢、中间快、收尾慢，比线性自然
+                        // 透明度跑得比尺寸快：先「变成珠子」再「鼓起来」，
+                        // 不会出现半透明的玻璃和半透明的阴影同时变形
+                        alpha = (l * 2.2f).coerceAtMost(1f)
                         val e = l * l * (3f - 2f * l)
-                        val maxW = constraints.maxWidth.toFloat()
-                        val baseH = pillBaseH.toPx()
-                        val popH = pillPopH.toPx()
-                        val w = (maxW * (0.94f + 0.06f * e)).roundToInt()
-                        val h = (baseH + (popH - baseH) * e).roundToInt()
-                        val p = measurable.measure(Constraints.fixed(w, h))
-                        layout(p.width, p.height) { p.place(0, 0) }
+                        val s = restScale + (1f - restScale) * e
+                        scaleX = s
+                        scaleY = s
                     }
-                    // 透明度比尺寸跑得快（1.8l）：先「变成珠子」再「鼓起来」，
-                    // 不会出现半透明的玻璃和半透明的阴影同时变形
-                    .graphicsLayer { alpha = (lift.value * 1.8f).coerceAtMost(1f) }
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (pillBackdrop != null) {
-                        Box(
-                            popMod.liquidGlass(
-                                GlassLevel.Regular,
-                                pill,
-                                showShadow = false,
-                                backdrop = pillBackdrop,
-                                // 珠子太小，不开色散（彩虹边在 100dp 宽的胶囊上会显脏）
-                                dispersion = false,
-                                pointerLight = 0.22f,
-                                // 纯透明：不铺色膜、不描边，只留折射 + 边缘光
-                                clear = true
-                            )
+                if (pillBackdrop != null) {
+                    Box(
+                        popMod.liquidGlass(
+                            GlassLevel.Regular,
+                            pill,
+                            showShadow = false,
+                            backdrop = pillBackdrop,
+                            // 珠子太小，不开色散（彩虹边在 100dp 宽的胶囊上会显脏）
+                            dispersion = false,
+                            pointerLight = 0.22f,
+                            // 纯透明：不铺色膜、不描边，只留折射 + 边缘光
+                            clear = true,
+                            // 22dp 在缩放动画里每帧采样太重，会掉帧；12dp 视觉上够「糊」了
+                            blurOverride = 12.dp
                         )
-                    } else {
-                        // 老机器 / 没有折射：珠子退回一块主题色胶囊
-                        Box(
-                            popMod.drawBehind {
-                                drawRoundRect(pillColor, cornerRadius = CornerRadius(size.height / 2f))
-                            }
-                        )
-                    }
+                    )
+                } else {
+                    // 老机器 / 没有折射：珠子退回一块主题色胶囊
+                    Box(
+                        popMod.drawBehind {
+                            drawRoundRect(pillColor, cornerRadius = CornerRadius(size.height / 2f))
+                        }
+                    )
                 }
             }
 
