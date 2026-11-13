@@ -458,7 +458,7 @@ fun HomeScreen(
                         ) {
                             Text(
                                 "记一笔",
-                                color = Color.White,
+                                color = OnPrimary,
                                 fontSize = TypeScale.body,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)

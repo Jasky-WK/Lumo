@@ -221,12 +221,12 @@ private fun ReportCard(
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Column {
-                Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = OnPrimary)
                 Spacer(Modifier.height(3.dp))
                 Text(
                     "$ledgerName · Lumo月度小结",
                     fontSize = TypeScale.caption,
-                    color = Color.White.copy(alpha = 0.85f)
+                    color = OnPrimary.copy(alpha = 0.85f)
                 )
             }
         }

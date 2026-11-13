@@ -831,7 +831,7 @@ private fun ChartIcon(
         Icon(
             icon,
             contentDescription = label,
-            tint = if (on) Color.White else Sub,
+            tint = if (on) OnPrimary else Sub,
             modifier = Modifier.size(16.dp)
         )
     }

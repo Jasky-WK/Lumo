@@ -116,7 +116,7 @@ fun OnboardingScreen(
                     textAlign = TextAlign.Center,
                     fontSize = TypeScale.title,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = OnPrimary
                 )
             }
             Text(
@@ -146,7 +146,7 @@ fun OnboardingScreen(
                     textAlign = TextAlign.Center,
                     fontSize = TypeScale.title,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = OnPrimary
                 )
             }
             Spacer(Modifier.height(6.dp))

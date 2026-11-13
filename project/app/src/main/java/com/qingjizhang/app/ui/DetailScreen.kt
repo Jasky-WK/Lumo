@@ -380,7 +380,7 @@ fun DetailScreen(
                                     textAlign = TextAlign.Center,
                                     fontSize = TypeScale.body,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = OnPrimary
                                 )
                             }
                         } else {
@@ -531,7 +531,7 @@ fun DetailScreen(
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = OnPrimary
                     )
                 }
             }

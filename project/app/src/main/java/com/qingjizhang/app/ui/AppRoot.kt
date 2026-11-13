@@ -269,7 +269,7 @@ fun AppRoot(
                             },
                             // v2.11.0：Thick 档玻璃——品牌色几乎实心，靠内高光与双层边缘表达厚度
                             containerColor = Color.Transparent,
-                            contentColor = Color.White,
+                            contentColor = OnPrimary,
                             shape = CircleShape,
                             elevation = FloatingActionButtonDefaults.elevation(
                                 defaultElevation = 0.dp,
@@ -774,7 +774,7 @@ private fun DrawerContent(
                         .background(Brush.linearGradient(listOf(PrimaryLight, Primary))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("记", color = Color.White, fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
+                    Text("记", color = OnPrimary, fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(11.dp))
                 Column {

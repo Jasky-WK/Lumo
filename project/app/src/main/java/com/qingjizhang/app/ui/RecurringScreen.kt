@@ -114,7 +114,7 @@ fun RecurringListScreen(
                         ) {
                             Text(
                                 "新建规则",
-                                color = Color.White,
+                                color = OnPrimary,
                                 fontSize = TypeScale.body,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
@@ -523,7 +523,7 @@ fun RecurringEditScreen(
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = OnPrimary
                     )
                 }
             }

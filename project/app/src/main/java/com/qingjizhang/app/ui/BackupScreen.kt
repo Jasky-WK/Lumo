@@ -317,7 +317,7 @@ fun BackupScreen(
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = OnPrimary
                     )
                 }
                 Spacer(Modifier.width(11.dp))

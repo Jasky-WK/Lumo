@@ -424,7 +424,7 @@ fun AccountEditScreen(
                                     Text(
                                         t,
                                         fontSize = TypeScale.sub,
-                                        color = if (on) Color.White else Sub2,
+                                        color = if (on) OnPrimary else Sub2,
                                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                                         textAlign = TextAlign.Center,
                                         maxLines = 1,
@@ -735,14 +735,14 @@ fun AccountEditScreen(
                                         Icon(
                                             if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                                             contentDescription = null,
-                                            tint = if (on) Color.White else Chevron,
+                                            tint = if (on) OnPrimary else Chevron,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(7.dp))
                                         Text(
                                             l.name,
                                             fontSize = TypeScale.sub,
-                                            color = if (on) Color.White else Sub2,
+                                            color = if (on) OnPrimary else Sub2,
                                             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -916,7 +916,7 @@ fun AccountEditScreen(
                         textAlign = TextAlign.Center,
                         fontSize = TypeScale.body,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = OnPrimary,
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
                 }
