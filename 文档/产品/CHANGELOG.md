@@ -6,6 +6,49 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.19.1 · 2026-11-13
+
+> 版本号：versionCode 110 / versionName 2.19.1（数据库仍 v22）
+
+### 阴影换成品牌色、珠子鼓出底栏、整段提速
+
+**一、静止的阴影不能是白的**
+
+白玻璃上再叠一层白，结果就是一块死板的白板，看不出「这是选中项」。改成品牌色淡下来：
+
+```kotlin
+val shadeFill = Primary.copy(alpha = if (dark) 0.22f else 0.14f)
+val shadeEdge = Primary.copy(alpha = if (dark) 0.14f else 0.09f)
+```
+
+好处是四个主题色（蓝 / 绿 / 白 / 黄）会自动跟着变，不用各写一套。
+
+**二、珠子要鼓出底栏**
+
+之前珠子最高就是「底栏高度 − 12dp」，怎么看都只是块内嵌的色块。现在按下时：
+
+```kotlin
+val popScaleY = (maxHeight + 20.dp) / pillBaseH   // 上下各溢出 10dp
+scaleX = 1f + 0.12f * l
+scaleY = 1f + (popScaleY - 1f) * l
+```
+
+用 `scaleY` 而不是改 `height`：动画期间不触发布局，只有一次绘制。放大只作用在**玻璃层**，
+阴影不跟着胀——否则「缩小变回阴影」那一步会露馅（两个东西一起缩，看着像整体在抖）。
+
+**三、时间轴压到 320ms**
+
+| 段 | 旧 | 新 |
+|---|---|---|
+| 鼓起 | spring 约 150ms | **tween 80ms** |
+| 滑动 | 420ms | **180ms** |
+| 落下 | 240ms | **90ms** |
+| 合计 | ~660ms | **~320ms** |
+
+`delay(190)` 卡在滑动（180ms）之后的第 10ms 开始收——不是半路就缩，也不是滑到了还杵着。
+
+---
+
 ## v2.19.0 · 2026-11-13
 
 > 版本号：versionCode 109 / versionName 2.19.0（数据库仍 v22）

@@ -686,10 +686,10 @@ private fun BottomBar(
     val dark = IsDarkTheme
     // 兜底（无折射）时的胶囊底色
     val pillColor = if (dark) Primary.copy(alpha = 0.22f) else PrimaryBg
-    // 静止态那条「阴影」：浅色下是一层提亮 + 极淡的暗边（像玻璃里凹下去一小块），
-    // 深色下反过来，只用一点白提亮。
-    val shadeFill = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.75f)
-    val shadeEdge = if (dark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.045f)
+    // 静止态那条「阴影」：极淡的品牌色。用纯白会显得像一块实心白板，
+    // 用品牌色淡下来才有「选中」的意思，而且四个主题色会跟着一起变。
+    val shadeFill = Primary.copy(alpha = if (dark) 0.22f else 0.14f)
+    val shadeEdge = Primary.copy(alpha = if (dark) 0.14f else 0.09f)
     // v2.11.6 对比度：选中态文字只有 11sp。直接用 Primary 时，
     // 蓝色约 3.6:1、绿色约 3.4:1（都不到 4.5），所以浅色往黑压 32%、深色往白提 32%。
     // v2.17.0：明黄主题亮度太高，压 32% 只有 3.9:1，改由主题层统一给出 PrimaryText（黄压 62%）。
@@ -741,13 +741,16 @@ private fun BottomBar(
         val idxState = rememberUpdatedState(idx)
         val draggingState = dragging
         val pillBaseH = maxHeight - 12.dp
+        // 珠子鼓起时要比底栏本身还大——上下各溢出 10dp。
+        // 用 scaleY 表达（不改高度），这样动画期间不触发布局，只有绘制。
+        val popScaleY = (maxHeight + 20.dp) / pillBaseH
         // pointerInput 的 block 是长期存活的，直接捕获 onSelect 会一直用**首次组合时**那个
         // lambda（里面捕获的还是当时的 route），于是「切到已经去过的页面」就被判成同一个页、
         // 静默不跳——这就是「珠子动了页面不动」的根因。必须走 rememberUpdatedState。
         val selectState = rememberUpdatedState(onSelect)
 
         // 位置只有一个出口：不在拖动时，永远吸到「落点 / 当前栏」。
-        // 点击走 tween(420) —— 这就是那颗「完整动画」，必须让人看见它一路滑过去；
+        // 点击走 tween(180) —— 整段动画里「移动」这一段，要看得见但不能拖；
         // 拖动松手走弹簧 —— 手刚松开时还有点速度，弹簧比匀速更贴手感。
         LaunchedEffect(draggingState.value, idx, settleIdx, slotPx) {
             if (draggingState.value) return@LaunchedEffect
@@ -760,7 +763,7 @@ private fun BottomBar(
             if (hadDrag) {
                 pillX.animateTo(target, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
             } else {
-                pillX.animateTo(target, tween(420, easing = FastOutSlowInEasing))
+                pillX.animateTo(target, tween(180, easing = FastOutSlowInEasing))
             }
         }
         // 首次组合把选中块直接放到位（不让它从 0 滑进来）
@@ -799,27 +802,27 @@ private fun BottomBar(
                 touch.pointer?.let { ((it.x - insetPx) / slotPx).toInt().coerceIn(0, items.size - 1) } ?: -1
             }
         }
-        // A. 按下 / 拖动 → 鼓起成玻璃珠
-        //    按在「当前栏」上只是一次按压反馈，180ms 后自己落回去；
+        // A. 按下 / 拖动 → 阴影鼓起成玻璃珠（80ms：要的就是「按下去立刻鼓起来」）
+        //    按在「当前栏」上只是一次按压反馈，停 120ms 再落回去；
         //    按在别的栏上不落，等 B 接手（B 要等滑动到站才收）。
         LaunchedEffect(pressedIdx, draggingState.value) {
             if (draggingState.value || pressedIdx >= 0) {
-                lift.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 900f))
+                lift.animateTo(1f, tween(80, easing = FastOutSlowInEasing))
                 if (!draggingState.value && pressedIdx == idxState.value) {
-                    delay(180)
-                    lift.animateTo(0f, tween(220))
+                    delay(120)
+                    lift.animateTo(0f, tween(90))
                 }
             } else if (lift.value > 0.01f) {
                 // 拖动松手但没换栏（拖回原处），或者没有 B 接手的场景：
-                // 等位置动画（420ms）基本走完再落，别在半路就消失
-                delay(420)
-                lift.animateTo(0f, tween(240))
+                // 等位置动画（180ms）走完再落
+                delay(190)
+                lift.animateTo(0f, tween(90))
             }
         }
 
         // B. 换页 → 珠子滑到位，再落回阴影。
-        //    400ms 才收：位置是 tween(420, FastOutSlowIn)，400ms 时已经走了 95% 以上，
-        //    视觉上就是「到站了才收」。之前 110ms 就淡出，所以看着一闪而过。
+        //    185ms 才收：位置是 tween(180, FastOutSlowIn)，那时已经到站，
+        //    视觉上就是「滑到头了才缩回去」。之前 110ms 就淡出，所以看着一闪而过。
         var booted by remember { mutableStateOf(false) }
         LaunchedEffect(idx) {
             settleIdx = null
@@ -827,9 +830,9 @@ private fun BottomBar(
                 booted = true
                 return@LaunchedEffect
             }
-            launch { lift.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 900f)) }
-            delay(400)
-            lift.animateTo(0f, tween(240))
+            launch { lift.animateTo(1f, tween(80)) }
+            delay(190)
+            lift.animateTo(0f, tween(90))
         }
 
         Box(
@@ -889,10 +892,10 @@ private fun BottomBar(
             }
 
             // ② 选中块：常驻。
-            //    底层是「阴影」（贴在玻璃上的一小块，像凹下去），上层是「玻璃珠」。
+            //    底层是「阴影」（一条极淡的品牌色），上层是「玻璃珠」。
             //    两层共用同一个位置和尺寸，所以看起来是同一块地方在换材质：
-            //    按下去阴影鼓成珠子 → 珠子滑到隔壁 → 到站又落回阴影。
-            //    lift 只在绘制阶段读（graphicsLayer / drawBehind），动画每帧只重绘。
+            //    按下去 → 阴影鼓成珠子并放大到比底栏还大 → 滑到隔壁 → 到站缩小、落回阴影。
+            //    ⚠️ 放大只作用在玻璃层：阴影本身不跟着胀，不然「缩小变回阴影」那一步会露馅。
             val pillW = slotPx
             Box(
                 Modifier
@@ -904,15 +907,12 @@ private fun BottomBar(
                     }
                     .width(with(density) { pillW.toDp() })
                     .height(pillBaseH)
-                    .graphicsLayer {
-                        val l = lift.value
-                        scaleX = stretch.value * (1f + 0.05f * l)
-                        scaleY = 1f + 0.05f * l
-                    }
+                    // 容器只做拖动时的横向拉长
+                    .graphicsLayer { scaleX = stretch.value }
                     .align(Alignment.CenterStart)
                     .drawBehind {
-                        // 珠子盖上来时阴影退一半，不然一层实白会把玻璃的通透感吃掉
-                        val a = 1f - 0.55f * lift.value
+                        // 珠子盖上来时阴影退一半，不然一层实色会把玻璃的通透感吃掉
+                        val a = 1f - 0.5f * lift.value
                         val r = CornerRadius(size.height / 2f)
                         drawRoundRect(shadeFill.copy(alpha = shadeFill.alpha * a), cornerRadius = r)
                         drawRoundRect(
@@ -922,31 +922,35 @@ private fun BottomBar(
                         )
                     }
             ) {
+                // 玻璃珠：alpha 与放大都跟 lift 走，
+                // 所以「从阴影长成珠子」和「珠子缩回去」是同一段曲线，不会分裂成两个动作。
+                val popMod = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        val l = lift.value
+                        alpha = l
+                        scaleX = 1f + 0.12f * l
+                        scaleY = 1f + (popScaleY - 1f) * l
+                    }
                 if (pillBackdrop != null) {
                     Box(
-                        Modifier
-                            .matchParentSize()
-                            .graphicsLayer { alpha = lift.value }
-                            .liquidGlass(
-                                GlassLevel.Thick,
-                                pill,
-                                accent = if (dark) Primary.copy(alpha = 0.20f) else Primary.copy(alpha = 0.14f),
-                                showShadow = false,
-                                backdrop = pillBackdrop,
-                                // 珠子太小，不开色散（彩虹边在 100dp 宽的胶囊上会显脏）
-                                dispersion = false,
-                                pointerLight = 0.22f
-                            )
+                        popMod.liquidGlass(
+                            GlassLevel.Thick,
+                            pill,
+                            accent = if (dark) Primary.copy(alpha = 0.20f) else Primary.copy(alpha = 0.14f),
+                            showShadow = false,
+                            backdrop = pillBackdrop,
+                            // 珠子太小，不开色散（彩虹边在 100dp 宽的胶囊上会显脏）
+                            dispersion = false,
+                            pointerLight = 0.22f
+                        )
                     )
                 } else {
                     // 老机器 / 没有折射：珠子退成一块主题色
                     Box(
-                        Modifier
-                            .matchParentSize()
-                            .graphicsLayer { alpha = lift.value }
-                            .drawBehind {
-                                drawRoundRect(pillColor, cornerRadius = CornerRadius(size.height / 2f))
-                            }
+                        popMod.drawBehind {
+                            drawRoundRect(pillColor, cornerRadius = CornerRadius(size.height / 2f))
+                        }
                     )
                 }
             }
