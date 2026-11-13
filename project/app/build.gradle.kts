@@ -27,8 +27,8 @@ android {
         applicationId = "com.qingjizhang.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 104
-        versionName = "2.16.4"
+        versionCode = 105
+        versionName = "2.17.0"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -125,8 +125,13 @@ dependencies {
     baselineProfile(project(":benchmark"))
 
     // P1 液态玻璃：底栏 / 弹窗的「真实背景模糊」（API 31+ 真模糊，低版本自动降级为半透明）
-    // 2.16.4 暂保持 1.2.2（1.x API），升 Haze 2.x 属于改代码，留到下一步
-    implementation("dev.chrisbanes.haze:haze:1.2.2")
+    // v2.17.0：1.2.2 → 1.7.2。2.x 要 Compose 1.12 + Kotlin 2.4（会顶高底座），
+    // 1.7.2 是「Compose 1.10 / Kotlin 2.2」线的最新版，正好落在我们 1.11 / 2.3 上。
+    implementation("dev.chrisbanes.haze:haze:1.7.2")
+
+    // v2.17.0：G2 连续圆角（苹果 squircle）。只提供 Shape 与 Path，不含任何组件。
+    // Apache-2.0。要求 Compose 1.10.1 / Kotlin 2.3.0，当前底座满足。
+    implementation("io.github.kyant0:capsule:2.1.3")
 
     testImplementation("junit:junit:4.13.2")
     // N60：Room 迁移测试（Robolectric 提供 Android 运行时，首次运行会下载 android-all）

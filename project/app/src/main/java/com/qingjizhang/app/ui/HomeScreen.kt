@@ -339,22 +339,22 @@ fun HomeScreen(
                                 .offset(x = 40.dp, y = (-50).dp)
                                 .size(150.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.13f))
+                                .background(OnHero.copy(alpha = 0.13f))
                         )
                         Column(Modifier.padding(18.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("本月结余", fontSize = TypeScale.sub, color = Color.White.copy(alpha = 0.9f))
+                                Text("本月结余", fontSize = TypeScale.sub, color = OnHero.copy(alpha = 0.9f))
                                 Spacer(Modifier.weight(1f))
                                 Text(
                                     "长按看小票",
                                     fontSize = TypeScale.caption,
-                                    color = Color.White.copy(alpha = 0.78f)
+                                    color = OnHero.copy(alpha = 0.78f)
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
                             AmountText(
                                 monthStats.first - monthStats.second,
-                                color = Color.White,
+                                color = OnHero,
                                 fontSize = TypeScale.hero
                             )
                             Spacer(Modifier.height(14.dp))
@@ -362,42 +362,42 @@ fun HomeScreen(
                                 Modifier
                                     .fillMaxWidth()
                                     .height(1.dp)
-                                    .background(Color.White.copy(alpha = 0.26f))
+                                    .background(OnHero.copy(alpha = 0.26f))
                             )
                             Spacer(Modifier.height(11.dp))
                             Row {
                                 Column {
-                                    Text("本月收入", fontSize = TypeScale.caption, color = Color.White.copy(alpha = 0.85f))
+                                    Text("本月收入", fontSize = TypeScale.caption, color = OnHero.copy(alpha = 0.85f))
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         "+" + Money.text(monthStats.first),
                                         fontSize = TypeScale.body,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        color = OnHero
                                     )
                                 }
                                 Spacer(Modifier.width(30.dp))
                                 Column {
-                                    Text("本月支出", fontSize = TypeScale.caption, color = Color.White.copy(alpha = 0.85f))
+                                    Text("本月支出", fontSize = TypeScale.caption, color = OnHero.copy(alpha = 0.85f))
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         "-" + Money.text(monthStats.second),
                                         fontSize = TypeScale.body,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        color = OnHero
                                     )
                                 }
                                 val budget = ledger?.monthlyBudgetCents ?: 0L
                                 if (budget > 0) {
                                     Spacer(Modifier.width(30.dp))
                                     Column {
-                                        Text("预算", fontSize = TypeScale.caption, color = Color.White.copy(alpha = 0.85f))
+                                        Text("预算", fontSize = TypeScale.caption, color = OnHero.copy(alpha = 0.85f))
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             Money.text(budget),
                                             fontSize = TypeScale.body,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.White
+                                            color = OnHero
                                         )
                                     }
                                 }

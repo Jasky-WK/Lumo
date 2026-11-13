@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
 import com.qingjizhang.app.ui.theme.CardWhite
+import com.qingjizhang.app.ui.theme.ContShapes
 import com.qingjizhang.app.ui.theme.GlassShapes
 import com.qingjizhang.app.ui.theme.LocalChromeCollapsed
 import androidx.compose.animation.core.Spring
@@ -171,23 +172,24 @@ fun rememberKeySound(enabled: Boolean): (KeySound.Scene) -> Unit {
  */
 val LocalKeySound = staticCompositionLocalOf<(KeySound.Scene) -> Unit> { {} }
 
-/** 白底圆角卡片，全站统一 */
+/** 白底圆角卡片，全站统一（v2.17.0：G2 连续圆角） */
 @Composable
 fun CardBox(
     modifier: Modifier = Modifier,
     radius: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val shape = ContShapes.card(radius)
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .shadow(
                 elevation = 6.dp,
-                shape = RoundedCornerShape(radius),
+                shape = shape,
                 ambientColor = Color(0x14182648),
                 spotColor = Color(0x1A182648)
             ),
-        shape = RoundedCornerShape(radius),
+        shape = shape,
         color = CardWhite,
         content = { Column(content = content) }
     )
@@ -851,7 +853,7 @@ fun AppDialog(
     dismissButton: (@Composable () -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null,
     containerColor: Color = CardWhite,
-    shape: Shape = RoundedCornerShape(Radius.pill)
+    shape: Shape = ContShapes.card(Radius.pill)
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
         Surface(

@@ -60,12 +60,23 @@ class ContrastTest {
     private val darkInk = 0xE9EEF6
     private val darkSub2 = 0xAEB7C6
 
-    /** 三种主题色：蓝 / 绿 / 白（ThemeColor） */
+    /** 四种主题色：蓝 / 绿 / 白 / 黄（ThemeColor）。黄是 v2.17.0 加的，亮度 0.63，前景要换深墨 */
     private val accents = mapOf(
         "蓝" to 0x4C7DF0,
         "绿" to 0x2E9E6B,
-        "白" to 0x5A6472
+        "白" to 0x5A6472,
+        "黄" to 0xFFC72C
     )
+
+    /** 与分析实现同一套判断：亮度 > 0.5 就用深墨前景（`accentIsBright`） */
+    private fun isBright(accent: Int) = luminance(accent) > 0.5
+
+    /** 主色上的前景色（= `onPrimary`） */
+    private fun onAccent(accent: Int) = if (isBright(accent)) 0x241B04 else 0xFFFFFF
+
+    /** 白底上可读的主色文字（= `primaryText`） */
+    private fun primaryText(accent: Int) =
+        lerp(accent, 0x000000, if (isBright(accent)) 0.62 else 0.32)
 
     private val lightBar = over(0xFFFFFF, 0.90, lightBg)
     private val darkBar = over(0x161C24, 0.92, darkBg)
@@ -97,13 +108,12 @@ class ContrastTest {
     }
 
     @Test
-    fun `底栏选中项在三种主题色下都达标`() {
+    fun `底栏选中项在四种主题色下都达标`() {
         accents.forEach { (name, accent) ->
             val lightPill = lerp(accent, 0xFFFFFF, 0.88)
-            val lightSelected = lerp(accent, 0x000000, 0.32)
             assertTrue(
                 "浅色·$name 选中文字",
-                contrast(lightSelected, lightPill) >= 4.5
+                contrast(primaryText(accent), lightPill) >= 4.5
             )
 
             val darkPill = over(accent, 0.22, darkBar)
@@ -118,11 +128,26 @@ class ContrastTest {
     // ---------------- 主按钮 ----------------
 
     @Test
-    fun `记一笔按钮的白色图标在三种主题色下都达标`() {
+    fun `主按钮前景在四种主题色下都达标`() {
         accents.forEach { (name, accent) ->
-            val ratio = contrast(0xFFFFFF, accent)
-            assertTrue("$name 主题白图标 $ratio", ratio >= 3.0)
+            // v2.17.0：不再是「白图标打天下」——明黄上的白是 1.7:1，
+            // 前景改走 onPrimary（黄用深墨），这条断言跟着一起改
+            val ratio = contrast(onAccent(accent), accent)
+            assertTrue("$name 主题按钮前景 $ratio", ratio >= 3.0)
         }
+    }
+
+    @Test
+    fun `明黄主题的结余卡深墨字在渐变两端都够`() {
+        val yellow = 0xFFC72C
+        // hero = 明黄 → 浅金（与 Theme.kt 的 bright 分支一致）
+        listOf(0.02, 0.2).forEach { t ->
+            val bg = lerp(yellow, 0xFFFFFF, t)
+            assertTrue("黄 hero t=$t", contrast(0x241B04, bg) >= 7.0)
+        }
+        // 提示条：淡黄底 + 深金文字
+        val bg = lerp(yellow, 0xFFFFFF, 0.88)
+        assertTrue("黄提示条", contrast(lerp(yellow, 0x000000, 0.62), bg) >= 4.5)
     }
 
     // ---------------- 警示色 ----------------

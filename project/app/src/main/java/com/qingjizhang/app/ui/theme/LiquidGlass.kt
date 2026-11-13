@@ -21,6 +21,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import android.os.Build
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 
 /**
  * 液态玻璃的**三档材质**（v2.11.0）。
@@ -131,7 +136,17 @@ fun Modifier.liquidGlass(
      * 镜面高光跟随手指（只有圆形小控件开）。
      * 只旁听指针事件（PointerEventPass.Initial、不消费），不会影响点击。
      */
-    interactive: Boolean = false
+    interactive: Boolean = false,
+    /**
+     * v2.17.0：传入才做**真实背景模糊**（haze 采样）。
+     * 调用方必须同时在内容层挂 `Modifier.hazeSource(同一个 state)`，否则采样区是空的，
+     * 玻璃里会出现一块透明洞。**每屏最多一个**，列表项里不要传。
+     *
+     * API < 31 或开了「减弱视觉效果」时自动退回不透明底色（不会出现「清晰复制」的丑相）。
+     */
+    hazeState: HazeState? = null,
+    /** 模糊半径：底栏 22dp 左右，大面板可以到 28dp */
+    blurRadius: Dp = 22.dp
 ): Modifier {
     val c = LocalAppColors.current
     val dark = c.isDark
@@ -157,6 +172,10 @@ fun Modifier.liquidGlass(
     val edgeBottom = Color.Transparent
     val innerEdge = innerColor
 
+    // v2.17.0：真模糊只在「有采样源 + 非圆形 + 非品牌色实心件 + API 31+」时开。
+    // API 30 及以下没有 RenderEffect，haze 会退化成「清晰复制」——比不糊还丑，所以直接不糊。
+    val canBlur = hazeState != null && !round && accent == null && Build.VERSION.SDK_INT >= 31
+
     var m: Modifier = this
     // v2.11.3：圆形**不做** Modifier.shadow。它的圆形 outline 在部分机型上会被离散成
     // 多边形：既把加号裁成「八边形」，又在底栏右上角砸出一团灰黑投影（用户截图两处都是它）。
@@ -171,7 +190,26 @@ fun Modifier.liquidGlass(
     // v2.11.5：不再支持背景模糊。haze 的实时采样在部分机型会留下未刷新的缓存色块
     // （底栏那块「超出容器」的灰就是这么来的），统一用半透明/不透明底色。
     // 圆形底色交给 drawCircle（见下方 drawWithContent），矩形/胶囊用 background。
-    m = if (round) m else m.background(tint)
+    //
+    // v2.17.0：换了 haze 1.7.2 之后缓存色块问题已修（1.3~1.7 的 changelog 里就是这些），
+    // 底栏重新做真模糊。backgroundColor 必须是**不透明**的：它画在模糊内容下面，
+    // 半透明的话未模糊的原始内容会透出来，看着像「糊了又没糊」。
+    m = when {
+        canBlur -> m.hazeEffect(
+            state = hazeState,
+            style = HazeStyle(
+                backgroundColor = if (dark) Color(0xFF1A2028) else Color.White,
+                tint = HazeTint(
+                    if (dark) Color(0xFF12171E).copy(alpha = 0.58f)
+                    else Color.White.copy(alpha = 0.52f)
+                ),
+                blurRadius = blurRadius,
+                noiseFactor = 0f
+            )
+        )
+        round -> m
+        else -> m.background(tint)
+    }
 
     m = m.drawWithContent {
         val w = 1.dp.toPx()

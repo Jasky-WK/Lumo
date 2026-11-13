@@ -17,6 +17,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -25,9 +26,21 @@ import androidx.core.view.WindowCompat
 
 // ---------------- 主题色 / 深浅模式（N11） ----------------
 
-/** 主题色：只换主色，收入 / 支出等语义色不变 */
+/**
+ * 主题色：只换主色，收入 / 支出等语义色不变。
+ *
+ * **顺序不要动**（v2.17.0 起）：`theme_color` 存的是枚举序数，插在中间会让老用户的
+ * 「白」变成别的颜色。新增一律往后加，设置页的展示顺序由 [ThemeColor.displayOrder] 决定。
+ */
 enum class ThemeColor(val label: String) {
-    BLUE("蓝"), GREEN("绿"), WHITE("白")
+    BLUE("蓝"), GREEN("绿"), WHITE("白"),
+    /** 明黄（对齐鲨鱼记账的主色）：亮度高，所有压在它上面的前景都要换深墨 */
+    YELLOW("黄");
+
+    companion object {
+        /** 设置页色点的展示顺序（与存储顺序无关） */
+        val displayOrder = listOf(BLUE, GREEN, YELLOW, WHITE)
+    }
 }
 
 /** 深浅模式 */
@@ -49,6 +62,21 @@ val Orange = Color(0xFFF2A24B)
 
 /** 固定品牌蓝（分类 / 账户徽标在非 Composable 场景下使用） */
 val BrandBlue = Color(0xFF4C7DF0)
+
+/**
+ * 明黄主题色（对齐鲨鱼记账）。
+ *
+ * 它和另外三色有个本质差别：相对亮度 0.63，白字压在上面只有 1.7:1，完全不可读。
+ * 所以凡是用它的地方（按钮、顶栏、选中态、色点勾）前景都要走 `onPrimary` 的深墨，
+ * 结余卡也要走 `onHero`。判断统一交给 [accentIsBright]，不要在各处手写颜色。
+ */
+val BrandYellow = Color(0xFFFFC72C)
+
+/** 明黄系主色上的深墨前景（不用纯黑，带一点暖调，压在黄上不发灰） */
+val InkOnYellow = Color(0xFF241B04)
+
+/** 主色亮度超过这个值就认为「白字不可读」，前景改深墨 */
+private fun accentIsBright(c: Color): Boolean = c.luminance() > 0.5f
 
 /** 固定中性灰（同上） */
 val NeutralGray = Color(0xFF8A93A5)
@@ -75,6 +103,11 @@ data class AppColors(
     val primaryBg: Color,
     /** 主色的深色版，用在浅底提示条的文字/图标上 */
     val primaryDeep: Color,
+    /**
+     * 白底上可直接读的主色文字（底栏选中项、小号文字链接）。
+     * 蓝绿白 = 原色压黑 32%；明黄要压 62% 才够 4.5:1
+     */
+    val primaryText: Color,
     val bg: Color,
     val card: Color,
     val ink: Color,
@@ -97,6 +130,8 @@ data class AppColors(
     val warnFg: Color,
     val warnIcon: Color,
     val hero: List<Color>,
+    /** 结余卡（hero 渐变）上的文字色：深色主题下恒为白，明黄浅色下是深墨 */
+    val onHero: Color,
     val splash: List<Color>
 )
 
@@ -104,6 +139,7 @@ private fun accentOf(c: ThemeColor): Color = when (c) {
     ThemeColor.BLUE -> BrandBlue
     ThemeColor.GREEN -> Income
     ThemeColor.WHITE -> Color(0xFF5A6472)
+    ThemeColor.YELLOW -> BrandYellow
 }
 
 private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): AppColors {
@@ -113,6 +149,8 @@ private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): 
         ThemeMode.DARK -> true
     }
     val accent = accentOf(theme)
+    // 明黄这类高亮度主色：白字压上去只有 1.7:1，前景统一换深墨、深版再多压一档
+    val bright = accentIsBright(accent)
     return if (dark) {
         val primary = lerp(accent, Color.White, 0.22f)
         AppColors(
@@ -123,6 +161,7 @@ private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): 
             primaryLighter = lerp(accent, Color.White, 0.45f),
             primaryBg = lerp(accent, Color(0xFF0F1319), 0.78f),
             primaryDeep = lerp(accent, Color.White, 0.42f),
+            primaryText = lerp(accent, Color.White, 0.32f),
             bg = Color(0xFF0F1319),
             card = Color(0xFF1A2028),
             ink = Color(0xFFE9EEF6),
@@ -139,17 +178,19 @@ private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): 
             warnFg = Color(0xFFE5B25F),
             warnIcon = Color(0xFFEFAE4E),
             hero = listOf(lerp(accent, Color.Black, 0.48f), lerp(accent, Color.Black, 0.26f)),
+            onHero = Color.White,
             splash = listOf(lerp(accent, Color.Black, 0.16f), lerp(accent, Color.Black, 0.26f), lerp(accent, Color.Black, 0.38f))
         )
     } else {
         AppColors(
             isDark = false,
             primary = accent,
-            onPrimary = Color.White,
+            onPrimary = if (bright) InkOnYellow else Color.White,
             primaryLight = lerp(accent, Color.White, 0.12f),
             primaryLighter = lerp(accent, Color.White, 0.3f),
             primaryBg = lerp(accent, Color.White, 0.88f),
-            primaryDeep = lerp(accent, Color.Black, 0.18f),
+            primaryDeep = lerp(accent, Color.Black, if (bright) 0.62f else 0.18f),
+            primaryText = lerp(accent, Color.Black, if (bright) 0.62f else 0.32f),
             bg = Color(0xFFF4F6FB),
             card = Color(0xFFFFFFFF),
             ink = Color(0xFF1B2430),
@@ -165,7 +206,11 @@ private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): 
             warnBg = Color(0xFFFFF7E8),
             warnFg = Color(0xFFA9722A),
             warnIcon = Color(0xFFF09B2E),
-            hero = listOf(lerp(accent, Color.White, 0.12f), lerp(accent, Color.White, 0.3f)),
+            // 明黄主题的结余卡走「明黄 → 浅金」+ 深墨字（像鲨鱼记账的顶栏），
+            // 其余主题维持「浅 → 更浅」+ 白字
+            hero = if (bright) listOf(lerp(accent, Color.White, 0.02f), lerp(accent, Color.White, 0.2f))
+            else listOf(lerp(accent, Color.White, 0.12f), lerp(accent, Color.White, 0.3f)),
+            onHero = if (bright) InkOnYellow else Color.White,
             splash = listOf(lerp(accent, Color.Black, 0.16f), lerp(accent, Color.Black, 0.26f), lerp(accent, Color.Black, 0.38f))
         )
     }
@@ -187,6 +232,8 @@ val PrimaryLight: Color @Composable @ReadOnlyComposable get() = LocalAppColors.c
 val PrimaryLighter: Color @Composable @ReadOnlyComposable get() = LocalAppColors.current.primaryLighter
 val PrimaryBg: Color @Composable @ReadOnlyComposable get() = LocalAppColors.current.primaryBg
 val PrimaryDeep: Color @Composable @ReadOnlyComposable get() = LocalAppColors.current.primaryDeep
+/** 白底上可读的主色文字（底栏选中项等小字） */
+val PrimaryText: Color @Composable @ReadOnlyComposable get() = LocalAppColors.current.primaryText
 
 val Bg: Color @Composable @ReadOnlyComposable get() = LocalAppColors.current.bg
 val CardWhite: Color @Composable @ReadOnlyComposable get() = LocalAppColors.current.card
@@ -210,6 +257,9 @@ val IsDarkTheme: Boolean @Composable @ReadOnlyComposable get() = LocalAppColors.
 /** 结余卡渐变 */
 val HeroGradient: Brush
     @Composable @ReadOnlyComposable get() = Brush.linearGradient(LocalAppColors.current.hero)
+
+/** 结余卡上的文字色（深色 / 蓝绿白 = 白；明黄浅色 = 深墨） */
+val OnHero: Color @Composable @ReadOnlyComposable get() = LocalAppColors.current.onHero
 
 /** 启动屏渐变（与 app 图标底同色系，白字对比度 ≥ 4.5:1） */
 val SplashGradient: Brush

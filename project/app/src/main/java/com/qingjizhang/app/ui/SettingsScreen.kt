@@ -494,14 +494,14 @@ fun SettingsScreen(
         },
 
         // ---------------- 外观 ----------------
-        SettingItem("外观", "主题色", "主题 颜色 配色 蓝 绿 白") {
+        SettingItem("外观", "主题色", "主题 颜色 配色 蓝 绿 黄 白 黄色 鲨鱼") {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("主题色", fontSize = TypeScale.body, color = Ink)
                 Spacer(Modifier.weight(1f))
-                ThemeColor.values().forEach { c ->
+                ThemeColor.displayOrder.forEach { c ->
                     val on = c == themeColor
                     Box(
                         Modifier
@@ -516,7 +516,7 @@ fun SettingsScreen(
                             Icon(
                                 Icons.Rounded.Check,
                                 contentDescription = c.label,
-                                tint = Color.White,
+                                tint = themeSwatchCheck(c),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -882,7 +882,12 @@ private fun themeSwatch(c: ThemeColor): Color = when (c) {
     ThemeColor.BLUE -> BrandBlue
     ThemeColor.GREEN -> Income
     ThemeColor.WHITE -> Color(0xFF5A6472)
+    ThemeColor.YELLOW -> BrandYellow
 }
+
+/** 色点上的勾：明黄底用深墨，其余用白（白勾压黄只有 1.7:1，等于看不见） */
+private fun themeSwatchCheck(c: ThemeColor): Color =
+    if (c == ThemeColor.YELLOW) InkOnYellow else Color.White
 
 @Composable
 fun SettingsGroupTitle(text: String) {

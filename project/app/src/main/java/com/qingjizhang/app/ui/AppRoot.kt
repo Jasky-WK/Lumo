@@ -49,6 +49,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.qingjizhang.app.ui.components.*
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.vm.AppViewModel
@@ -125,7 +127,9 @@ fun AppRoot(
     }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
-    // P1 液态玻璃：底栏的模糊取样状态（haze）
+    // v2.17.0：底栏真模糊的取样源。挂在 NavHost 上（内容层），底栏用同一个 state 取景。
+    // 只在有 Chrome 的页面用一次，不要传给别处——haze 一个 state 只该有一个 effect。
+    val hazeState = remember { HazeState() }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -298,6 +302,8 @@ fun AppRoot(
                 NavHost(
                     navController = nav,
                     startDestination = Routes.HOME,
+                    // v2.17.0：内容层作为底栏玻璃的取样源。列表滚动时从胶囊底下穿过 → 糊得出来
+                    modifier = Modifier.hazeSource(hazeState),
                     // M8：页面切换统一走快速过渡（默认是 700ms 渐隐，切页有明显等待感）
                     enterTransition = { Motion.enter },
                     exitTransition = { Motion.exit },
@@ -509,7 +515,8 @@ fun AppRoot(
                             }
                         }
                     },
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    hazeState = hazeState
                 )
             }
         }   // Box：底栏容器（内容 + 悬浮底栏）
@@ -605,7 +612,8 @@ private val FLOATING_BAR_HEIGHT = 66.dp
 private fun BottomBar(
     current: String,
     onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: dev.chrisbanes.haze.HazeState? = null
 ) {
     val items = listOf(
         Triple(Routes.HOME, "首页", Icons.Rounded.Home),
@@ -633,10 +641,9 @@ private fun BottomBar(
     val dark = IsDarkTheme
     val pillColor = if (dark) Primary.copy(alpha = 0.22f) else PrimaryBg
     // v2.11.6 对比度：选中态文字只有 11sp。直接用 Primary 时，
-    // 蓝色约 3.6:1、绿色约 3.4:1（都不到 4.5），所以浅色往黑压 32%、深色往白提 32%，
-    // 三种主题色都能过 4.5:1（ContrastTest 守住这个下限）。
-    val selectedColor = if (dark) lerp(Primary, Color.White, 0.32f)
-    else lerp(Primary, Color.Black, 0.32f)
+    // 蓝色约 3.6:1、绿色约 3.4:1（都不到 4.5），所以浅色往黑压 32%、深色往白提 32%。
+    // v2.17.0：明黄主题亮度太高，压 32% 只有 3.9:1，改由主题层统一给出 PrimaryText（黄压 62%）。
+    val selectedColor = PrimaryText
 
     Box(
         modifier = modifier
@@ -648,11 +655,16 @@ private fun BottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(barHeight)
-                // v2.11.4：底栏**不再做实时背景模糊**。
-                // 真模糊（haze 采样）在切换页面时会留下缓存色块（用户截图里那块超出底栏的灰），
-                // 而且下方深色内容透上来会发黑。改成高不透明度的「仿制玻璃」：
-                // 高光 + 厚度边 + 环境色都在，只是不透光——换来的是任何页面上都稳定一致。
-                .liquidGlass(GlassLevel.Regular, pill, showShadow = false)
+                // v2.11.4：底栏一度关掉实时模糊（haze 1.2.2 在切页时会留缓存色块）。
+                // v2.17.0：换 haze 1.7.2 后重新打开——内容从胶囊底下穿过，22dp 真模糊。
+                // API < 31 与「减弱视觉效果」自动退回不透明底色，见 LiquidGlass 的 canBlur。
+                .liquidGlass(
+                    GlassLevel.Regular,
+                    pill,
+                    showShadow = false,
+                    hazeState = hazeState,
+                    blurRadius = 22.dp
+                )
                 .padding(horizontal = 6.dp)
         ) {
             val slot = maxWidth / items.size
