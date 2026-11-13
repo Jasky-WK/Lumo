@@ -2,8 +2,8 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.19.2（versionCode 111，数据库 v22）**，产物 `记账App-v2.19.2.apk`（Release，已开启 R8）
-> v2.19.2 内容：底栏动画手感三调——①放慢到 **~380ms**（鼓起 100 / 滑动 240 / 落回 130）；②鼓起收到 **3dp**（`popScaleY = (maxHeight+6dp)/pillBaseH`，横向 +6%）；③去生硬：`alpha = (l*1.8).coerceAtMost(1)` 先变实、`scale` 走 smoothstep 后放大、阴影 `1 - l²*0.92` 前段不退，三条曲线错开，不再「阴影边和珠子边一起半透明地外飘」；缓动换 `CubicBezierEasing`（RiseEase / FallEase）
+> 当前版本：**v2.19.3（versionCode 112，数据库 v22）**，产物 `记账App-v2.19.3.apk`（Release，已开启 R8）
+> v2.19.3 内容：底栏选中珠三修——①`liquidGlass` 新增 `clear` 参数（不铺色膜、不描边，只留折射 + 边缘光），珠子从「品牌色 + 白描边」变成纯透明玻璃；②长高不再用 `graphicsLayer` 非等比缩放（scaleX 1.06 / scaleY 1.32 会把圆角拽成椭圆 → 看着方、变胖），改在布局阶段改真实尺寸，形状每帧重算恒为正胶囊；③鼓起收到上下各 1dp；④动画收成单条 `lift` 曲线（`lit = 按住 || 拖动 || sliding`），鼓起 150 / 滑动 260 / 落回 150，`sliding` 独立 300ms 自动复位
 > v2.19.1 内容：底栏选中块三处调整——①静止阴影改**极淡品牌色**（浅 14% / 深 22%，跟随四个主题色）；②按下时珠子**鼓到比底栏还大**（`popScaleY = (maxHeight+20dp)/pillBaseH`，上下各溢出 10dp，横向 +12%，只作用在玻璃层、阴影不跟着胀）；③动画提速到 **~320ms**（鼓起 tween80 → 滑动 tween180 → 落回 tween90）
 > v2.19.0 内容：底栏选中块重做——**常驻淡阴影**（静止态，浅色 75% 白 + 4.5% 黑细边）+ **玻璃珠**（按下/拖动）两层共用同一位置容器，由 `lift: Animatable(0→1)` 驱动；点击另一栏走完整三步：原地鼓起 → 滑到目标栏（`tween(420, FastOutSlowIn)`）→ 到站后落回阴影（`delay(400)` + `tween(240)`），不再一闪而过；按当前栏 180ms 后自落；拖动用 `graphicsLayer.scaleX` 拉伸（不再改 width，拖动全程零重组）
 > v2.18.1 内容：修复底栏两个问题——①点 tab 珠子滑动但页面不切（pointerInput 闭包捕获了首次组合时的 route，判成同一页；点击改回 clickable + `rememberUpdatedState`）；②珠子拖动跟手滞后（`animateFloatAsState` 每帧重启动画，改成拖动写实时 state、松手才弹簧吸附）；**③选中珠改为「不常驻」**——静止时底栏无色块，只有点击/拖动/切换落定期间才浮现（`pillAlpha` + `pillScale` 两条状态机，`pressedNow || dragging || settleIdx` 驱动，`alpha<=0.01` 时不组合）

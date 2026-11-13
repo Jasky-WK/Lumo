@@ -169,7 +169,16 @@ fun Modifier.liquidGlass(
     /** 跟手高光的强度（0~1），默认按「轻轻一层」给 */
     pointerLight: Float = 0.18f,
     /** 覆盖档位的色散开关：小面积控件开彩虹边好看，大面积会脏（null = 用档位默认） */
-    dispersion: Boolean? = null
+    dispersion: Boolean? = null,
+    /**
+     * 纯透明玻璃：**不铺任何颜色膜、不描边**，只留「折射 + 边缘光」。
+     *
+     * 给液体玻璃珠用（v2.19.3）。普通玻璃靠一层白/黑膜表达「有块东西在那里」，
+     * 但珠子是浮在底栏玻璃**上面**的第二层，再铺膜就会出现「中间一圈品牌色、
+     * 外面一圈白边」的双层结构，看着像贴了张色纸。纯透明时珠子完全靠背景被
+     * 挤压放大 + 一圈高光来体现形状，才是真的「从玻璃里鼓出来」。
+     */
+    clear: Boolean = false
 ): Modifier {
     val c = LocalAppColors.current
     val dark = c.isDark
@@ -183,7 +192,10 @@ fun Modifier.liquidGlass(
             .border(1.dp, c.line, shape)
     }
 
-    val tint = accent ?: if (dark) spec.tintDark else spec.tintLight
+    val tint = when {
+        clear -> Color.Transparent
+        else -> accent ?: if (dark) spec.tintDark else spec.tintLight
+    }
     val borderColor = if (dark) spec.borderDark else spec.borderLight
 
     // ---------------- 路径 1：真折射（Backdrop） ----------------
@@ -252,12 +264,18 @@ fun Modifier.liquidGlass(
                 }
             }
         )
-        // 圆形不加整圈描边：边界由 shape 的裁剪表达，再描一圈浅色边反而显脏
-        return if (round) m else m.border(1.dp, borderColor, shape)
+        // 圆形不加整圈描边：边界由 shape 的裁剪表达，再描一圈浅色边反而显脏。
+        // 纯透明玻璃同理——描边会把「透明的珠子」框成一块有边界的色块。
+        return if (round || clear) m else m.border(1.dp, borderColor, shape)
     }
 
     // ---------------- 路径 2：仿制玻璃（弹窗 / 低版本） ----------------
-    val fallbackTint = accent ?: if (dark) spec.tintFallbackDark else spec.tintFallbackLight
+    // 纯透明在仿制路径上没有模糊兜底，背后的内容会「清晰地」透出来（比不透明还难看），
+    // 所以这里退成一层很淡的白（深色下很淡的黑），只保证「有个东西在」。
+    val fallbackTint = when {
+        clear -> if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.30f)
+        else -> accent ?: if (dark) spec.tintFallbackDark else spec.tintFallbackLight
+    }
     val highTop = Color.White.copy(alpha = spec.highlight)
     val sheenBottom = Color.White.copy(alpha = if (dark) 0.03f else 0.05f)
     val edgeTop = Color.White.copy(alpha = if (dark) 0.10f else 0.35f)

@@ -11,6 +11,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.foundation.Canvas
@@ -32,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -79,10 +80,17 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** 鼓起：起步快、尾段特别软，避免「硬弹出来」 */
-private val RiseEase = CubicBezierEasing(0.18f, 0.86f, 0.24f, 1f)
-/** 落回：对称缓动，收得干净但不会「啪」一下没了 */
-private val FallEase = CubicBezierEasing(0.4f, 0f, 0.6f, 1f)
+/** 鼓起 / 滑动 / 落回三段的时长（ms）。合计约 410ms：抬手到阴影复位。 */
+private const val PILL_RISE_MS = 150
+private const val PILL_SLIDE_MS = 260
+private const val PILL_FALL_MS = 150
+
+/** 鼓起：Material 的 emphasized-decelerate，起步利落、尾段极缓，不会「硬弹出来」 */
+private val RiseEase = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+/** 滑动：同样的减速型，但更平缓——行程长，不需要前段那么急 */
+private val SlideEase = CubicBezierEasing(0.2f, 0.9f, 0.24f, 1f)
+/** 落回：先慢后快再缓（ease-in-out 偏后），收得干净但不会「啪」一下没了 */
+private val FallEase = CubicBezierEasing(0.45f, 0f, 0.25f, 1f)
 
 object Routes {
     const val HOME = "home"
@@ -715,6 +723,8 @@ private fun BottomBar(
     val dragging = remember { mutableStateOf(false) }
     // 松手后先锁到落点，等 current 真的变过来再释放，避免「先弹回原地再跳过去」
     var settleIdx by remember { mutableStateOf<Int?>(null) }
+    // 换页过程中（珠子正在滑向目标栏）：这段时间珠子不能落回阴影
+    var sliding by remember { mutableStateOf(false) }
 
     // v2.19.0：选中块是常驻的，变的是它的「材质」。
     //   lift = 0 → 一条淡阴影，像玻璃上凹下去的一小块（这是静止态）
@@ -747,16 +757,19 @@ private fun BottomBar(
         val idxState = rememberUpdatedState(idx)
         val draggingState = dragging
         val pillBaseH = maxHeight - 12.dp
-        // 珠子鼓起时只比底栏大一点点——上下各溢出 3dp。
-        // 用 scaleY 表达（不改高度），这样动画期间不触发布局，只有绘制。
-        val popScaleY = (maxHeight + 6.dp) / pillBaseH
+        // 珠子鼓起后只比底栏高 2dp（上下各溢出 1dp）。
+        // v2.19.3：不再用 graphicsLayer 缩放来表达这个「长高」——
+        // 缩放会把 44dp 的胶囊连同圆角一起非等比拉伸（scaleX 1.06 / scaleY 1.32），
+        // 圆角就从正圆弧被拽成椭圆弧，看着「方」，整颗也变宽变胖像个大胖子。
+        // 现在改成**在布局阶段改真实尺寸**，形状每帧按新尺寸重算，永远是正胶囊。
+        val pillPopH = maxHeight + 2.dp
         // pointerInput 的 block 是长期存活的，直接捕获 onSelect 会一直用**首次组合时**那个
         // lambda（里面捕获的还是当时的 route），于是「切到已经去过的页面」就被判成同一个页、
         // 静默不跳——这就是「珠子动了页面不动」的根因。必须走 rememberUpdatedState。
         val selectState = rememberUpdatedState(onSelect)
 
         // 位置只有一个出口：不在拖动时，永远吸到「落点 / 当前栏」。
-        // 点击走 tween(180) —— 整段动画里「移动」这一段，要看得见但不能拖；
+        // 点击走 tween(PILL_SLIDE_MS) —— 整段动画里「移动」这一段，要看得见但不能拖；
         // 拖动松手走弹簧 —— 手刚松开时还有点速度，弹簧比匀速更贴手感。
         LaunchedEffect(draggingState.value, idx, settleIdx, slotPx) {
             if (draggingState.value) return@LaunchedEffect
@@ -769,7 +782,7 @@ private fun BottomBar(
             if (hadDrag) {
                 pillX.animateTo(target, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
             } else {
-                pillX.animateTo(target, tween(240, easing = FastOutSlowInEasing))
+                pillX.animateTo(target, tween(PILL_SLIDE_MS, easing = SlideEase))
             }
         }
         // 首次组合把选中块直接放到位（不让它从 0 滑进来）
@@ -797,7 +810,7 @@ private fun BottomBar(
         }
         // 拖动时把选中块横向拉一点，像被手指拽着（用 scaleX 表达，不走布局）
         val stretch = animateFloatAsState(
-            targetValue = if (draggingState.value) 1.06f else 1f,
+            targetValue = if (draggingState.value) 1.03f else 1f,
             animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
             label = "pillStretch"
         )
@@ -808,29 +821,27 @@ private fun BottomBar(
                 touch.pointer?.let { ((it.x - insetPx) / slotPx).toInt().coerceIn(0, items.size - 1) } ?: -1
             }
         }
-        // A. 按下 / 拖动 → 阴影鼓起成玻璃珠
-        //    100ms、曲线是「起步快、尾段特别缓」的那条 Cubic——
-        //    之前用 FastOutSlowIn 是匀速到点刹车，看着像硬弹出来。
-        //    按在「当前栏」上只是一次按压反馈，停 110ms 再落回去；
-        //    按在别的栏上不落，等 B 接手（B 要等滑动到站才收）。
-        LaunchedEffect(pressedIdx, draggingState.value) {
-            if (draggingState.value || pressedIdx >= 0) {
-                lift.animateTo(1f, tween(100, easing = RiseEase))
-                if (!draggingState.value && pressedIdx == idxState.value) {
-                    delay(110)
-                    lift.animateTo(0f, tween(130, easing = FallEase))
-                }
-            } else if (lift.value > 0.01f) {
-                // 拖动松手但没换栏（拖回原处），或者没有 B 接手的场景：
-                // 等位置动画（240ms）走完再落
-                delay(250)
-                lift.animateTo(0f, tween(130, easing = FallEase))
+        // A. 珠子什么时候「亮着」：按住中 / 拖动中 / 换页滑动中。
+        //    落回不由「抬手」直接触发，而是等这三件事都结束——所以一定是
+        //    「滑到站才收」，不会像以前那样滑到一半就淡掉（看着一闪而过）。
+        //
+        //    这里只用一条 lift 曲线，不再拆「鼓起 / 落回」两段独立协程：
+        //    两段各自 animateTo 同一颗 Animatable 会互相打断，落回时位置还在滑，
+        //    于是出现「珠子先缩了、还没到站」的错位。
+        val lit = pressedIdx >= 0 || draggingState.value || sliding
+        LaunchedEffect(lit) {
+            if (lit) {
+                lift.animateTo(1f, tween(PILL_RISE_MS, easing = RiseEase))
+            } else {
+                // 抬手到换页之间有几帧空隙，等一拍再落，不然会「缩一下又鼓起来」闪一下
+                delay(70)
+                lift.animateTo(0f, tween(PILL_FALL_MS, easing = FallEase))
             }
         }
 
-        // B. 换页 → 珠子滑到位，再落回阴影。
-        //    滑动 240 + 落回 130 ≈ 380ms（这是「抬起手指到阴影复位」的实际时长）。
-        //    250ms 才收：那时位置刚好到站，所以是「滑到头了才缩回去」。
+        // B. 换页 / 松手吸附期间，珠子必须一直亮着。
+        //    单独一个 effect 管「自动复位」：置 true 之后 300ms 自己放掉，
+        //    这样即使 idx 没变（拖回原处）也不会卡在亮着不落的状态。
         var booted by remember { mutableStateOf(false) }
         LaunchedEffect(idx) {
             settleIdx = null
@@ -838,9 +849,13 @@ private fun BottomBar(
                 booted = true
                 return@LaunchedEffect
             }
-            launch { lift.animateTo(1f, tween(100, easing = RiseEase)) }
-            delay(250)
-            lift.animateTo(0f, tween(130, easing = FallEase))
+            sliding = true
+        }
+        LaunchedEffect(sliding) {
+            if (sliding) {
+                delay((PILL_SLIDE_MS + 40).toLong())
+                sliding = false
+            }
         }
 
         Box(
@@ -877,6 +892,8 @@ private fun BottomBar(
                             val picked = ((lastX - insetPx) / slotPx).roundToInt()
                                 .coerceIn(0, items.size - 1)
                             draggingState.value = false
+                            // 松手后还有一段弹簧吸附，珠子要跟着亮到吸附结束
+                            sliding = true
                             // 拖回原页就不用锁落点（否则要等兜底 600ms 珠子才退）
                             settleIdx = if (picked == idxState.value) null else picked
                             selectState.value(items[picked].first)
@@ -901,70 +918,89 @@ private fun BottomBar(
 
             // ② 选中块：常驻。
             //    底层是「阴影」（一条极淡的品牌色），上层是「玻璃珠」。
-            //    两层共用同一个位置和尺寸，所以看起来是同一块地方在换材质：
-            //    按下去 → 阴影鼓成珠子并放大到比底栏还大 → 滑到隔壁 → 到站缩小、落回阴影。
-            //    ⚠️ 放大只作用在玻璃层：阴影本身不跟着胀，不然「缩小变回阴影」那一步会露馅。
+            //    按下 → 阴影鼓成珠子 → 滑到隔壁 → 到站缩回阴影。
+            //
+            //    v2.19.3 改了两处：
+            //    ① 长高不再用 graphicsLayer 缩放。缩放会把 44dp 的胶囊连同圆角一起
+            //       非等比拉伸（横向 1.06 / 纵向 1.32），圆角从正圆弧被拽成椭圆弧 → 「方」；
+            //       而且只涨高度不涨宽度 → 「大胖子」。现在改在**布局阶段改真实尺寸**，
+            //       形状每帧按新尺寸重算，永远是正胶囊。
+            //    ② 珠子是**纯透明玻璃**（clear = true）：不铺色膜、不描边，只靠
+            //       折射 + 一圈边缘光表达形状。之前铺了 14% 品牌色 + 白描边，
+            //       看着就是「中间一圈品牌色、外圈一道白边」的双层色纸。
             val pillW = slotPx
             Box(
                 Modifier
-                    .offset {
-                        IntOffset(
-                            ((dragXPx.value ?: pillX.value) - (pillW - slotPx) / 2f + insetPx).roundToInt(),
-                            0
-                        )
-                    }
+                    .offset { IntOffset(((dragXPx.value ?: pillX.value) + insetPx).roundToInt(), 0) }
                     .width(with(density) { pillW.toDp() })
-                    .height(pillBaseH)
-                    // 容器只做拖动时的横向拉长
+                    // 容器取「鼓起后」的高度：珠子长高时往外撑，不会被父约束裁掉
+                    .height(pillPopH)
+                    // 容器只做拖动时的横向拉长（1.03；再大圆角就明显变扁了）
                     .graphicsLayer { scaleX = stretch.value }
                     .align(Alignment.CenterStart)
-                    .drawBehind {
-                        // 阴影退让用二次曲线：l 在 0~0.4 之间几乎不退（珠子还小、还没盖住它），
-                        // 等珠子长起来才快速退干净。
-                        // ⚠️ 之前是 1 - 0.5*l（线性），阴影边和珠子边同时半透明地往外挪，
-                        //    看着就是「阴影的边在飘出去」，很生硬。
-                        val a = 1f - lift.value * lift.value * 0.92f
-                        val r = CornerRadius(size.height / 2f)
-                        drawRoundRect(shadeFill.copy(alpha = shadeFill.alpha * a), cornerRadius = r)
-                        drawRoundRect(
-                            shadeEdge.copy(alpha = shadeEdge.alpha * a),
-                            cornerRadius = r,
-                            style = Stroke(1.dp.toPx())
-                        )
-                    }
             ) {
-                // 玻璃珠：alpha 和放大都跟 lift 走，但两条曲线错开——
-                //   alpha 用 1.8l 先实起来（l≈0.55 就全实），放大用 smoothstep 慢慢胀。
-                // 这样「先变成珠子，再鼓起来」，不是一边半透明一边变形。
-                val popMod = Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        val l = lift.value
-                        alpha = (l * 1.8f).coerceAtMost(1f)
-                        val e = l * l * (3f - 2f * l)
-                        scaleX = 1f + 0.06f * e
-                        scaleY = 1f + (popScaleY - 1f) * e
-                    }
-                if (pillBackdrop != null) {
-                    Box(
-                        popMod.liquidGlass(
-                            GlassLevel.Thick,
-                            pill,
-                            accent = if (dark) Primary.copy(alpha = 0.20f) else Primary.copy(alpha = 0.14f),
-                            showShadow = false,
-                            backdrop = pillBackdrop,
-                            // 珠子太小，不开色散（彩虹边在 100dp 宽的胶囊上会显脏）
-                            dispersion = false,
-                            pointerLight = 0.22f
-                        )
-                    )
-                } else {
-                    // 老机器 / 没有折射：珠子退成一块主题色
-                    Box(
-                        popMod.drawBehind {
-                            drawRoundRect(pillColor, cornerRadius = CornerRadius(size.height / 2f))
+                // ① 阴影：尺寸固定为常态高度，只有透明度跟着 lift 退。
+                //    退让用二次曲线：l 在 0~0.4 几乎不退（珠子还没盖住它），
+                //    等珠子长起来才快速退干净——线性退会看到「阴影的边往外飘」。
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(vertical = (pillPopH - pillBaseH) / 2)
+                        .drawBehind {
+                            val a = 1f - lift.value * lift.value * 0.92f
+                            val r = CornerRadius(size.height / 2f)
+                            drawRoundRect(shadeFill.copy(alpha = shadeFill.alpha * a), cornerRadius = r)
+                            drawRoundRect(
+                                shadeEdge.copy(alpha = shadeEdge.alpha * a),
+                                cornerRadius = r,
+                                style = Stroke(1.dp.toPx())
+                            )
                         }
-                    )
+                )
+
+                // ② 玻璃珠：尺寸随 lift 从「阴影尺寸」长到「底栏 + 2dp」，
+                //    宽度从 94% 长到 100% —— 所以是「从阴影里长出来」，不是凭空出现。
+                //    layout 里读 lift 只会触发重新测量/布局，不会重组，
+                //    所以 liquidGlass 的 modifier 全程是同一个实例，动画期间零组合开销。
+                val popMod = Modifier
+                    .layout { measurable, constraints ->
+                        val l = lift.value
+                        // smoothstep：起步慢、中间快、收尾慢，比线性自然
+                        val e = l * l * (3f - 2f * l)
+                        val maxW = constraints.maxWidth.toFloat()
+                        val baseH = pillBaseH.toPx()
+                        val popH = pillPopH.toPx()
+                        val w = (maxW * (0.94f + 0.06f * e)).roundToInt()
+                        val h = (baseH + (popH - baseH) * e).roundToInt()
+                        val p = measurable.measure(Constraints.fixed(w, h))
+                        layout(p.width, p.height) { p.place(0, 0) }
+                    }
+                    // 透明度比尺寸跑得快（1.8l）：先「变成珠子」再「鼓起来」，
+                    // 不会出现半透明的玻璃和半透明的阴影同时变形
+                    .graphicsLayer { alpha = (lift.value * 1.8f).coerceAtMost(1f) }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (pillBackdrop != null) {
+                        Box(
+                            popMod.liquidGlass(
+                                GlassLevel.Regular,
+                                pill,
+                                showShadow = false,
+                                backdrop = pillBackdrop,
+                                // 珠子太小，不开色散（彩虹边在 100dp 宽的胶囊上会显脏）
+                                dispersion = false,
+                                pointerLight = 0.22f,
+                                // 纯透明：不铺色膜、不描边，只留折射 + 边缘光
+                                clear = true
+                            )
+                        )
+                    } else {
+                        // 老机器 / 没有折射：珠子退回一块主题色胶囊
+                        Box(
+                            popMod.drawBehind {
+                                drawRoundRect(pillColor, cornerRadius = CornerRadius(size.height / 2f))
+                            }
+                        )
+                    }
                 }
             }
 
