@@ -427,7 +427,13 @@ fun DetailScreen(
                     }
                     if (parent != null) DetailRow("一级分类", parent.name)
                     if (cat != null && cat.parentId != 0L) DetailRow("二级分类", cat.name)
-                    if (txn.type != TxnType.LEND_BORROW) DetailRow("账户", account?.name ?: "—")
+                    if (txn.type != TxnType.LEND_BORROW) DetailRow(
+                        "账户",
+                        when {
+                            txn.accountId == 0L -> "未指定账户"
+                            else -> account?.name ?: "—"
+                        }
+                    )
                     if (txn.type == TxnType.TRANSFER) DetailRow("转入账户", toAccount?.name ?: "—")
                     val statNote = buildList {
                         if (txn.excludeFromStats) add("不计入收支（账户余额照常变化）")

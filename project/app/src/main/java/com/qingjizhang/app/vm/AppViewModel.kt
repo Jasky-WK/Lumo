@@ -1178,6 +1178,41 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         _catPickStyle.value = v
     }
 
+    /**
+     * v2.16.2：傻瓜模式（Beta）——记一笔只保留 一级分类 / 金额 / 备注 / 时间。
+     *
+     * 用户反馈「记一笔太复杂」，所以给一个极简录入面；关掉就回到完整模式，数据完全共用。
+     * 开关在「设置 → 记一笔 → 傻瓜模式（Beta）」，默认关。
+     */
+    private val _simpleMode = MutableStateFlow(prefs.getBoolean("simple_entry_beta", false))
+    val simpleMode: StateFlow<Boolean> = _simpleMode
+
+    fun setSimpleMode(on: Boolean) {
+        prefs.edit().putBoolean("simple_entry_beta", on).apply()
+        _simpleMode.value = on
+    }
+
+    /**
+     * v2.16.2：傻瓜模式里没指定账户的支出（accountId = 0）。
+     *
+     * 首页据此提示「有 N 笔支出没选账户」——这些账进了收支统计与预算，
+     * 但没进任何账户余额，补上账户才会算进余额。
+     */
+    val unassignedExpenseTxns: StateFlow<List<Txn>> =
+        txns.map { list ->
+            list.filter { it.accountId == 0L && it.type == TxnType.EXPENSE }
+        }.stateInShared(emptyList())
+
+    /** 补账户：把这些「未指定账户」的账挂到某个账户上 */
+    fun assignTxnAccount(txn: Txn, accountId: Long) {
+        if (accountId == 0L) return
+        scope.launch {
+            runCatching {
+                repo().updateTxn(txn.copy(accountId = accountId))
+            }.onFailure { _snack.emit(UserError.text("补账户失败", it)) }
+        }
+    }
+
     private val _ignoredAnomalies = MutableStateFlow(
         prefs.getStringSet("ignored_anomalies", emptySet())?.toSet() ?: emptySet()
     )

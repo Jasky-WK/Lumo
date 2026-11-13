@@ -59,7 +59,9 @@ fun HomeScreen(
     /** N43 / 修正 1：右上角记账本图案 → 应收应付 */
     onOpenArAp: () -> Unit,
     /** F56：多选模式变化上报，宿主据此隐藏悬浮加号，避免遮住底部「完成」 */
-    onMultiActive: (Boolean) -> Unit = {}
+    onMultiActive: (Boolean) -> Unit = {},
+    /** v2.16.2：傻瓜模式记的账没指定账户时，点提醒进来补 */
+    onOpenUnassigned: () -> Unit = {}
 ) {
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
     val txns by vm.txns.collectAsStateWithLifecycle()
@@ -76,6 +78,8 @@ fun HomeScreen(
     val soundOn by vm.keySound.collectAsStateWithLifecycle()
     // P1-3：异常账单提示（疑似重复扣款 / 金额偏高），忽略过的不会再出现
     val anomalies by vm.anomalies.collectAsStateWithLifecycle()
+    // v2.16.2：傻瓜模式里没指定账户的支出
+    val unassigned by vm.unassignedExpenseTxns.collectAsStateWithLifecycle()
     // v2.10.0：本次启动自动补记的周期账单（可撤销，只在本次运行内有效）
     val catchUp by vm.catchUpNotice.collectAsStateWithLifecycle()
     val keyDing = rememberKeySound(soundOn)
@@ -203,6 +207,45 @@ fun HomeScreen(
                                 size = 16.dp
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        // v2.16.2：傻瓜模式不强制选账户，这里提示「有 N 笔支出没选账户」，点进去逐笔补
+        if (unassigned.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.lg))
+                            .background(WarnBg)
+                            .clickable(onClick = onOpenUnassigned)
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconBadge(Icons.Rounded.AccountBalanceWallet, WarnIcon, size = 30.dp, iconSize = 16.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "有 ${unassigned.size} 笔支出没选账户",
+                                fontSize = TypeScale.body,
+                                fontWeight = FontWeight.SemiBold,
+                                color = WarnFg
+                            )
+                            Text(
+                                "金额已计入统计，但没进任何账户余额",
+                                fontSize = TypeScale.caption,
+                                color = WarnFg.copy(alpha = 0.78f)
+                            )
+                        }
+                        Text(
+                            "去补 ›",
+                            fontSize = TypeScale.sub,
+                            fontWeight = FontWeight.SemiBold,
+                            color = WarnFg
+                        )
                     }
                 }
             }
@@ -652,7 +695,8 @@ internal fun txnBottomRight(t: Txn, accById: Map<Long, Account>): String = when 
     TxnType.TRANSFER ->
         accountLabel(accById, t.accountId).ifBlank { "?" } + " → " +
             accountLabel(accById, t.transferToAccountId).ifBlank { "?" }
-    else -> accountLabel(accById, t.accountId)
+    // v2.16.2：傻瓜模式记的账没有账户，别显示成空白
+    else -> if (t.accountId == 0L) "未指定账户" else accountLabel(accById, t.accountId)
 }
 
 internal fun displayAmount(t: Txn): Long = when (t.type) {

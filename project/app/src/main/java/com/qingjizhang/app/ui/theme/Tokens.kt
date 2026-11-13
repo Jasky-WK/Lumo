@@ -33,4 +33,7 @@ object TypeScale {
     val title = 16.sp
     val large = 22.sp
     val hero = 27.sp
+
+    /** 记一笔 / 傻瓜模式里输入中的大金额（比 hero 再大一档） */
+    val amount = 31.sp
 }

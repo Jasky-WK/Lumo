@@ -86,6 +86,8 @@ fun SettingsScreen(
     val chartStyle by vm.chartStyle.collectAsStateWithLifecycle()
     // v2.15.25：记一笔分类选择样式（0 胶囊 / 1 圆形网格）
     val catPickStyle by vm.catPickStyle.collectAsStateWithLifecycle()
+    // v2.16.2：傻瓜模式（记一笔只留分类 / 金额 / 备注 / 时间）
+    val simpleMode by vm.simpleMode.collectAsStateWithLifecycle()
     val noteMemoryOn by vm.noteMemoryEnabled.collectAsStateWithLifecycle()
     val vibrateOn by vm.vibrateFeedback.collectAsStateWithLifecycle()
     // N39：按键音（与振动反馈相互独立）
@@ -242,6 +244,14 @@ fun SettingsScreen(
     val cardColorInList by vm.cardColorInList.collectAsStateWithLifecycle()
 
     val settingsItems = listOf(
+        // ---------------- 记一笔（v2.16.2）：傻瓜模式在「高级功能」上面一格 ----------------
+        SettingItem("记一笔", "傻瓜模式", "极简 简易 简化 简单 新手 beta") {
+            AdvSwitchRow(
+                "傻瓜模式（Beta）",
+                "开启后记一笔只剩一级分类、金额、备注、时间；账户不强制填，没填的会在首页提醒去补",
+                simpleMode
+            ) { vm.setSimpleMode(it) }
+        },
         // ---------------- 高级功能（v2.8.0）：默认全开，只有一句话记账默认关 ----------------
         SettingItem("高级功能", "应收应付", "应收 应付 备忘 ar ap") {
             AdvSwitchRow("应收应付", "关掉后隐藏左侧栏与总览的入口", advArAp) { vm.setAdv("adv_arap", it) }

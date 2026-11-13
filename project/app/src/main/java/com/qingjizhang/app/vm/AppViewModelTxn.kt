@@ -41,8 +41,10 @@ internal suspend fun AppViewModel.writeTxn(txn: Txn, isNew: Boolean, tagIds: Lis
             txn.id
         }
         repo().setTxnTags(id, tagIds)
-        // 只有收入 / 支出才有「分类 → 账户」的记忆
-        if (txn.type == TxnType.EXPENSE || txn.type == TxnType.INCOME) {
+        // 只有收入 / 支出才有「分类 → 账户」的记忆；
+        // 傻瓜模式记的账没有账户（accountId = 0），不能把「0」记进搭配表，
+        // 否则完整模式下次选这个分类会带出一个不存在的账户
+        if (txn.accountId != 0L && (txn.type == TxnType.EXPENSE || txn.type == TxnType.INCOME)) {
             rememberAccount(txn.categoryId, txn.accountId)
         }
         // N57 + 预算预警：支出记账后当场算一次预算。

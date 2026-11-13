@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.foundation.Canvas
+import com.qingjizhang.app.data.TxnType
 import com.qingjizhang.app.util.DateFmt
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
@@ -178,6 +179,14 @@ fun AppRoot(
     LaunchedEffect(Unit) { com.qingjizhang.app.util.BootLog.log(context, "AppRoot 首帧组合成功") }
 
     var addSheet by remember { mutableStateOf<AddSheetRequest?>(null) }
+    // v2.16.2：傻瓜模式（设置里开）与「补账户」面板
+    val simpleModeOn by vm.simpleMode.collectAsStateWithLifecycle()
+    var simpleSheet by remember { mutableStateOf(false) }
+    var showUnassigned by remember { mutableStateOf(false) }
+    // 记一笔的入口：傻瓜模式走极简页面，否则还是完整面板
+    fun openEntry(type: TxnType) {
+        if (simpleModeOn) simpleSheet = true else addSheet = AddSheetRequest(initialType = type)
+    }
     var lastType by remember { mutableStateOf(com.qingjizhang.app.data.TxnType.EXPENSE) }
     // F56：首页账单多选时收起悬浮加号，否则会盖住底部操作栏的「完成」
     var homeMultiActive by remember { mutableStateOf(false) }
@@ -252,7 +261,7 @@ fun AppRoot(
                             onClick = {
                                 // N39：加号点击沿用「记一笔」音效
                                 keyDing(KeySound.Scene.ENTER)
-                                addSheet = AddSheetRequest(initialType = lastType)
+                                openEntry(lastType)
                             },
                             // v2.11.0：Thick 档玻璃——品牌色几乎实心，靠内高光与双层边缘表达厚度
                             containerColor = Color.Transparent,
@@ -299,7 +308,8 @@ fun AppRoot(
                         HomeScreen(
                             vm = vm,
                             onMenu = { scope.launch { drawerState.open() } },
-                            onAddEntry = { addSheet = AddSheetRequest() },
+                            onAddEntry = { openEntry(lastType) },
+                            onOpenUnassigned = { showUnassigned = true },
                             onOpenTxn = { nav.navigate(Routes.DETAIL + "/" + it) },
                             onOpenMonthTxns = {
                                 vm.openTxnList(TxnListSpecs.month(0, "本月 1 号以来"))
@@ -503,6 +513,13 @@ fun AppRoot(
                 )
             }
         }   // Box：底栏容器（内容 + 悬浮底栏）
+    }
+
+    if (simpleSheet) {
+        SimpleEntryScreen(vm = vm, onDismiss = { simpleSheet = false })
+    }
+    if (showUnassigned) {
+        UnassignedAccountScreen(vm = vm, onDismiss = { showUnassigned = false })
     }
 
     addSheet?.let { req ->
