@@ -6,6 +6,68 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.18.1 · 2026-11-13
+
+> 版本号：versionCode 108 / versionName 2.18.1（数据库仍 v22）
+
+### 修两个底栏问题，顺带把珠子改成「按下才现」
+
+**一、点「账户」「总览」珠子滑过去了，页面不切**
+
+根因在 `pointerInput` 的闭包寿命。手势 block 是长期存活的（key 只有 `items.size` / `slotPx`），
+里面直接捕获了 `onSelect`：
+
+```kotlin
+// 坏味道：这个 lambda 捕获的是「首次组合时」的 route
+onSelect = { target -> if (target != route) nav.navigate(target) }
+```
+
+于是点到一个**曾经去过**的页面时，`route` 还是打开 App 那会儿的值，判断成「同一页」→
+静默 return。珠子照样被 `settleIdx` 推过去，页面纹丝不动。
+
+修法两条一起上：
+
+- 拖动结算用 `rememberUpdatedState(onSelect)`，永远拿最新回调；
+- 点击干脆交回每格的 `clickable`（标准路径），外层手势只负责横向拖动。
+
+**二、珠子不跟手**
+
+之前用 `animateFloatAsState(target = 手指位置)`。它内部的 target 走 CONFLATED channel，
+**手指每移动一帧就重启一次 `animateTo`**，动画永远从「上一个位置」出发 → 看起来永远慢半拍。
+
+现在位置分两条路径：
+
+| 场景 | 做法 |
+|---|---|
+| 拖动中 | 实时值写普通 state（`dragXPx`），`offset {}` 直接读 → 零延迟 |
+| 松手 | `pillX.snapTo(停下处)` 再 `animateTo(落点)` 弹簧吸附 |
+
+> `AwaitPointerEventScope` 是 restricted 挂起作用域，里面调不了 `Animatable.snapTo`，
+> 所以拖动路径必须走普通 state。
+
+同时把「按住放大」补上：按住的那一整段时间珠子都在放大态（等比 ×1.1），之前只有图标在放大、珠子本身没反应。
+
+**三、珠子不该常驻**
+
+参照厘米一类 App（以及 iOS 26 原生液态玻璃）的观感，**静止的底栏上是不存在选中块的**：
+当前页只靠图标与文字的主色、加粗来表达。珠子只在三个时刻短暂存在：
+
+| 时刻 | 珠子的状态 |
+|---|---|
+| 手指按下 | 出现在**按下的那一格**（不是当前页），从 0.88 涨到 1 + 淡入 |
+| 左右拖动 | 贴手走、横向拉宽 6% |
+| 松手落定 | 吸附到落点，等页面真切过去，再淡出并缩回 0.9 |
+
+实现上是两条独立的状态机：`pillAlpha`（0→1）与 `pillScale`，由
+`pressedNow || dragging || settleIdx != null` 驱动。透明度用
+`derivedStateOf { alpha > 0.01f }` 包一层，渐变的每一帧只重绘，不带着三个 tab 重组；
+`alpha <= 0.01` 时整个珠子节点直接不组合，静止状态连一次 GPU 采样都没有。
+
+> 拖回原页时 `picked == idx`，不等 `LaunchedEffect(idx)`（key 没变不会触发），
+> 直接释放落点锁；另加 600ms 兜底，防「珠子卡在亮着的状态」。
+
+---
+
 ## v2.18.0 · 2026-11-13
 
 > 版本号：versionCode 107 / versionName 2.18.0（数据库仍 v22）

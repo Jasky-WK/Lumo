@@ -30,10 +30,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.draw.drawBehind
@@ -69,6 +71,7 @@ import com.qingjizhang.app.vm.purgeExpiredTrash
 import com.qingjizhang.app.vm.reorderAccounts
 import com.qingjizhang.app.vm.switchLedger
 import com.qingjizhang.app.vm.toast
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -690,10 +693,26 @@ private fun BottomBar(
     // 手指在玻璃上的位置（跟手高光）
     val touch = rememberInteractiveGlass()
 
-    // 拖动中的珠子左边缘（像素，左半边留白已扣掉）；null = 没在拖
-    val dragXState = remember { mutableStateOf<Float?>(null) }
+    // 珠子位置用 Animatable 自己管（不用 animateFloatAsState）：
+    // 松手时 snapTo 到手指停下的位置再 animateTo 吸附；
+    // 之前用 animateFloatAsState，手指每移动一帧就重启一次动画，跟手永远慢半拍。
+    val pillX = remember { Animatable(0f) }
+    // 拖动中的实时位置：拖动路径不走动画，直接写这个值（AwaitPointerEventScope 是
+    // restricted 挂起作用域，不能在里面调用 Animatable.snapTo，只能写普通状态）
+    val dragXPx = remember { mutableStateOf<Float?>(null) }
+    // 是否正在横向拖动（驱动「跟手 / 吸附」两条路径切换）
+    val dragging = remember { mutableStateOf(false) }
     // 松手后先锁到落点，等 current 真的变过来再释放，避免「先弹回原地再跳过去」
     var settleIdx by remember { mutableStateOf<Int?>(null) }
+
+    // v2.19.0：珠子不再常驻。
+    // 参考厘米 / iOS 26 的原生观感——静止的底栏上**没有**选中指示块，
+    // 当前页只靠图标与文字的主色 + 加粗表达；珠子只在「手指按下」到
+    // 「切换落定」这段时间里出现，像玻璃表面被按出来的一块凸起。
+    //   0 = 完全不可见，1 = 可见
+    val pillAlpha = remember { Animatable(0f) }
+    // 出现时从 0.88 胀到 1，消失时缩回去——比纯透明度更像「液体鼓起来」
+    val pillScale = remember { Animatable(0.88f) }
 
     // 底栏玻璃自己录成一块图层：珠子的采样源 = 这块图层 + 页面内容。
     // 于是珠子折射的是「已经模糊过的底栏」，两层玻璃之间才有真实的堆叠感。
@@ -715,31 +734,54 @@ private fun BottomBar(
         // 槽位宽度要和图标对齐：图标行左右各有 6dp 内边距（与玻璃胶囊的呼吸感一致）
         val slotPx = with(density) { (maxWidth - 12.dp).toPx() } / items.size
         val insetPx = with(density) { 6.dp.toPx() }
-        val pillHeight = maxHeight - 12.dp
         val idx = items.indexOfFirst { it.first == current }.coerceAtLeast(0)
         val idxState = rememberUpdatedState(idx)
+        val draggingState = dragging
+        val pillBaseH = maxHeight - 12.dp
+        // pointerInput 的 block 是长期存活的，直接捕获 onSelect 会一直用**首次组合时**那个
+        // lambda（里面捕获的还是当时的 route），于是「切到已经去过的页面」就被判成同一个页、
+        // 静默不跳——这就是「珠子动了页面不动」的根因。必须走 rememberUpdatedState。
+        val selectState = rememberUpdatedState(onSelect)
 
-        val target = dragXState.value ?: (slotPx * (settleIdx ?: idx))
-        val spec = if (dragXState.value != null) {
-            // 拖动中：跟得紧但不死黏，手指停下珠子还往前溜一点 = 阻尼
-            spring<Float>(dampingRatio = 0.9f, stiffness = 1400f)
-        } else {
-            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+        // 拖动结束（或换页）→ 从手指停下的位置吸附到落点
+        LaunchedEffect(draggingState.value, idx, settleIdx, slotPx) {
+            if (!draggingState.value) {
+                dragXPx.value?.let {
+                    pillX.snapTo(it)
+                    dragXPx.value = null
+                }
+                pillX.animateTo(
+                    slotPx * (settleIdx ?: idx),
+                    spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                )
+            }
         }
-        val pillX = animateFloatAsState(target, spec, label = "pillX")
+        // 首次组合把珠子直接放到位（不让它从 0 滑进来）
+        LaunchedEffect(slotPx) {
+            if (!draggingState.value) pillX.snapTo(slotPx * (settleIdx ?: idx))
+        }
+        // 兜底：拖到当前页时 idx 不变，LaunchedEffect(idx) 不会跑，落点锁要自己释放
+        LaunchedEffect(settleIdx) {
+            if (settleIdx != null) {
+                delay(600)
+                settleIdx = null
+            }
+        }
 
         // 拖动中按珠子当前位置算「预览选中项」——只有跨槽时才会变，不会每帧重绘三个 tab
         val activeIdx by remember(slotPx, items.size) {
             derivedStateOf {
-                val d = dragXState.value
-                if (d == null) idxState.value
-                else ((pillX.value + slotPx / 2f) / slotPx).roundToInt()
-                    .coerceIn(0, items.size - 1)
+                if (!draggingState.value) {
+                    idxState.value
+                } else {
+                    val x = dragXPx.value ?: pillX.value
+                    ((x + slotPx / 2f) / slotPx).roundToInt().coerceIn(0, items.size - 1)
+                }
             }
         }
         // 拖动时把珠子拉宽一点，像被手指拽着
         val stretch by animateFloatAsState(
-            targetValue = if (dragXState.value != null) 1.06f else 1f,
+            targetValue = if (draggingState.value) 1.06f else 1f,
             animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
             label = "pillStretch"
         )
@@ -750,6 +792,41 @@ private fun BottomBar(
                 touch.pointer?.let { ((it.x - insetPx) / slotPx).toInt().coerceIn(0, items.size - 1) } ?: -1
             }
         }
+        // 按下去：珠子在被按住的那一格「鼓出来」，松手回缩
+        val pressedNow = pressedIdx >= 0
+        // 按下瞬间把珠子挪到按下的格子。此刻 alpha 还接近 0，看不到这次位移，
+        // 所以直接 snap；但按住之后手指在底栏上慢慢蹭（没过 slop）会换格，
+        // 那会儿珠子已经看得见了，就得滑过去，不然是凭空瞬移。
+        LaunchedEffect(pressedIdx) {
+            if (pressedIdx >= 0 && !draggingState.value) {
+                val target = slotPx * pressedIdx
+                if (pillAlpha.value < 0.3f) {
+                    pillX.snapTo(target)
+                } else {
+                    pillX.animateTo(target, spring(dampingRatio = 0.85f, stiffness = 900f))
+                }
+            }
+        }
+
+        // 珠子什么时候存在：按住时、拖动时、切换后等落定的那一小段
+        val pillOn = pressedNow || draggingState.value || settleIdx != null
+        LaunchedEffect(pillOn) {
+            if (pillOn) {
+                launch {
+                    pillAlpha.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 900f))
+                }
+                pillScale.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 620f))
+            } else {
+                // 松手后停一拍再退。一松就没会让整个切换显得很「闪」，
+                // 110ms 刚好让「珠子吸附 + 图标变色」两件事视觉上叠在一起。
+                delay(110)
+                launch { pillAlpha.animateTo(0f, tween(180)) }
+                pillScale.animateTo(0.9f, tween(180))
+            }
+        }
+        // alpha 只在「亮 / 灭」两个稳态之间切换时才触发重组，
+        // 渐变的每一帧都只重绘，不带着三个 tab 一起重组
+        val pillShown by remember { derivedStateOf { pillAlpha.value > 0.01f } }
 
         // 换页到位后释放落点锁
         LaunchedEffect(idx) { settleIdx = null }
@@ -757,41 +834,41 @@ private fun BottomBar(
         Box(
             Modifier
                 .fillMaxSize()
+                // 只负责「横向拖动换页」；点击仍交给每格的 clickable（那条路最稳，
+                // 之前把点击也塞进这里，出现过「珠子动了页面没动」）
                 .pointerInput(items.size, slotPx) {
                     if (slotPx <= 0f) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         touch.down(down.position)
-                        var dragging = false
+                        var moved = false
                         var lastX = down.position.x
                         while (true) {
                             val ev = awaitPointerEvent()
                             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                             lastX = ch.position.x
-                            if (!ch.pressed) {
-                                ch.consume()
-                                break
+                            if (!ch.pressed) break
+                            if (!moved && abs(ch.position.x - down.position.x) > viewConfiguration.touchSlop) {
+                                moved = true
+                                draggingState.value = true
                             }
-                            if (!dragging &&
-                                abs(ch.position.x - down.position.x) > viewConfiguration.touchSlop
-                            ) dragging = true
-                            if (dragging) {
+                            if (moved) {
                                 touch.move(ch.position)
-                                dragXState.value = (ch.position.x - insetPx - slotPx / 2f)
+                                // 零延迟贴住手指：拖动路径不走动画，直接写实时位置
+                                dragXPx.value = (ch.position.x - insetPx - slotPx / 2f)
                                     .coerceIn(0f, slotPx * (items.size - 1))
                                 ch.consume()
                             }
                         }
                         touch.release()
-                        // 松手：拖过就用落点，没拖过就按点中的格子
-                        val picked = if (dragging) {
-                            ((lastX - insetPx) / slotPx).roundToInt()
-                        } else {
-                            ((lastX - insetPx) / slotPx).toInt()
-                        }.coerceIn(0, items.size - 1)
-                        settleIdx = picked
-                        dragXState.value = null
-                        onSelect(items[picked].first)
+                        if (moved) {
+                            val picked = ((lastX - insetPx) / slotPx).roundToInt()
+                                .coerceIn(0, items.size - 1)
+                            draggingState.value = false
+                            // 拖回原页就不用锁落点（否则要等兜底 600ms 珠子才退）
+                            settleIdx = if (picked == idxState.value) null else picked
+                            selectState.value(items[picked].first)
+                        }
                     }
                 }
         ) {
@@ -810,33 +887,46 @@ private fun BottomBar(
                 )
             }
 
-            // ② 选中珠子
-            val pillW = slotPx * stretch
-            val pillMod = Modifier
-                .offset { IntOffset((pillX.value - (pillW - slotPx) / 2f + insetPx).roundToInt(), 0) }
-                .width(with(density) { pillW.toDp() })
-                .height(pillHeight)
-                .align(Alignment.CenterStart)
-            if (pillBackdrop != null) {
-                Box(
-                    pillMod.liquidGlass(
-                        GlassLevel.Thick,
-                        pill,
-                        accent = if (dark) Primary.copy(alpha = 0.20f) else Primary.copy(alpha = 0.14f),
-                        showShadow = false,
-                        backdrop = pillBackdrop,
-                        // 珠子太小，不开色散（彩虹边在 100dp 宽的胶囊上会显脏）
-                        dispersion = false,
-                        pointerLight = 0.22f
-                    )
-                )
-            } else {
-                // 老机器 / 弹窗式场景：退回原来的纯色胶囊
-                Box(
-                    pillMod.drawBehind {
-                        drawRoundRect(color = pillColor, cornerRadius = CornerRadius(size.height / 2f))
+            // ② 珠子：静止时**不画**，只有按住 / 拖动 / 切换落定这段才存在。
+            //    用 derivedStateOf 兜着 alpha，只有亮灭切换才重组，渐变过程纯重绘。
+            if (pillShown) {
+                val pillW = slotPx * stretch
+                val pillMod = Modifier
+                    .offset {
+                        IntOffset(
+                            ((dragXPx.value ?: pillX.value) - (pillW - slotPx) / 2f + insetPx).roundToInt(),
+                            0
+                        )
                     }
-                )
+                    .width(with(density) { pillW.toDp() })
+                    .height(pillBaseH)
+                    .graphicsLayer {
+                        alpha = pillAlpha.value
+                        scaleX = pillScale.value
+                        scaleY = pillScale.value
+                    }
+                    .align(Alignment.CenterStart)
+                if (pillBackdrop != null) {
+                    Box(
+                        pillMod.liquidGlass(
+                            GlassLevel.Thick,
+                            pill,
+                            accent = if (dark) Primary.copy(alpha = 0.20f) else Primary.copy(alpha = 0.14f),
+                            showShadow = false,
+                            backdrop = pillBackdrop,
+                            // 珠子太小，不开色散（彩虹边在 100dp 宽的胶囊上会显脏）
+                            dispersion = false,
+                            pointerLight = 0.22f
+                        )
+                    )
+                } else {
+                    // 老机器 / 弹窗式场景：退回原来的纯色胶囊
+                    Box(
+                        pillMod.drawBehind {
+                            drawRoundRect(color = pillColor, cornerRadius = CornerRadius(size.height / 2f))
+                        }
+                    )
+                }
             }
 
             // ③ 图标 + 文字（纯展示，点击交给上面那层手势）
@@ -857,7 +947,16 @@ private fun BottomBar(
                         label = "iconScale$i"
                     )
                     Box(
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            // v2.18.1：点击走标准 clickable——之前把它并进外层手势，
+                            // 出现过「珠子动了、页面不切」。外层只保留横向拖动。
+                            // 不要涟漪：玻璃底上半透明的波纹会糊成一块灰
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onSelect(route) },
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
