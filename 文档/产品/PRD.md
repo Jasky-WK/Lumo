@@ -2,7 +2,8 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.18.1（versionCode 108，数据库 v22）**，产物 `记账App-v2.18.1.apk`（Release，已开启 R8）
+> 当前版本：**v2.19.0（versionCode 109，数据库 v22）**，产物 `记账App-v2.19.0.apk`（Release，已开启 R8）
+> v2.19.0 内容：底栏选中块重做——**常驻淡阴影**（静止态，浅色 75% 白 + 4.5% 黑细边）+ **玻璃珠**（按下/拖动）两层共用同一位置容器，由 `lift: Animatable(0→1)` 驱动；点击另一栏走完整三步：原地鼓起 → 滑到目标栏（`tween(420, FastOutSlowIn)`）→ 到站后落回阴影（`delay(400)` + `tween(240)`），不再一闪而过；按当前栏 180ms 后自落；拖动用 `graphicsLayer.scaleX` 拉伸（不再改 width，拖动全程零重组）
 > v2.18.1 内容：修复底栏两个问题——①点 tab 珠子滑动但页面不切（pointerInput 闭包捕获了首次组合时的 route，判成同一页；点击改回 clickable + `rememberUpdatedState`）；②珠子拖动跟手滞后（`animateFloatAsState` 每帧重启动画，改成拖动写实时 state、松手才弹簧吸附）；**③选中珠改为「不常驻」**——静止时底栏无色块，只有点击/拖动/切换落定期间才浮现（`pillAlpha` + `pillScale` 两条状态机，`pressedNow || dragging || settleIdx` 驱动，`alpha<=0.01` 时不组合）
 > v2.18.0 内容：液态玻璃第四步——选中指示改成「玻璃珠」（`rememberCombinedBackdrop(底栏图层, 页面内容)`，折射的是已经糊过的底栏，双层玻璃堆叠）；底栏支持左右拖动切换（跟手 + 阻尼 + 6% 横向拉伸，松手吸附）；按下反馈（图标鼓一下 + 玻璃表面跟手光斑，底栏与 FAB 都有）；API < 33 退回纯色胶囊
 > v2.17.1 内容：液态玻璃第三步——底栏 / FAB 接 Backdrop 2.0.0 真折射（AGSL 着色器：着色→模糊→lens 边缘挤压，FAB 额外开色散）；移除 Haze；compileSdk 36→37（targetSdk 仍 34）；API 33+ 完整效果、31/32 仅模糊、更低版本退回仿制玻璃

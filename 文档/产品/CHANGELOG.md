@@ -6,6 +6,54 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.19.0 · 2026-11-13
+
+> 版本号：versionCode 109 / versionName 2.19.0（数据库仍 v22）
+
+### 选中块：从「阴影」变成「珠子」，滑过去，再变回来
+
+v2.18.1 把它做成了「按下才出现、松手就消失」，方向反了。正确的形态是**它一直都在**，
+只是在两种材质之间切换：
+
+| 状态 | 长什么样 |
+|---|---|
+| 静止 | 一条淡阴影——浅色下是 75% 白 + 4.5% 黑细边，像玻璃里凹下去一小块 |
+| 按下 / 拖动 | 玻璃珠（Thick 档 + 底栏自身的 combined backdrop） |
+| 换栏过程 | 珠子从旧位置滑到新位置，**到站之后**才落回阴影 |
+
+实现上就是两层叠在同一个位置容器里：
+
+```kotlin
+Box(位置 + 尺寸 + drawBehind { 阴影 }) {     // 常驻
+    Box(matchParentSize().graphicsLayer { alpha = lift }.liquidGlass(...))  // 浮现
+}
+```
+
+`lift` 是一条 0→1 的 Animatable，只在 `graphicsLayer` / `drawBehind` 的 lambda 里读，
+所以整段动画每帧只重绘、不重组。珠子盖上来时阴影退到 45%（`1 - 0.55 * lift`），
+不然一层实白会把玻璃的通透感吃掉。
+
+**为什么之前是「一闪而过」**
+
+`settleIdx` 在 `LaunchedEffect(idx)` 里被立刻清空，珠子跟着 `pillOn` 变成 false →
+110ms 后就淡出了，而位置动画这时候才走了不到 1/4。现在时间轴排死：
+
+| 段 | 时长 | 曲线 |
+|---|---|---|
+| 鼓起 | spring(900, 0.62) | 约 150ms |
+| 移位 | **420ms** | `tween(420, FastOutSlowIn)` |
+| 落下 | tween(240) | 在移位 400ms 后开始（此时位置已走 95%） |
+
+点当前栏（不换页）走另一条支线：鼓起 180ms 后自己落回，就是一次按压反馈。
+拖回原处没有 B 段接手，由 A 的 else 分支在 420ms 后兜底落下。
+
+**一个坑**
+
+`stretch`（拖动时拉长 6%）原来是通过改 `width` 实现的，那是布局变化、每帧都要重组。
+现在改成 `graphicsLayer.scaleX`，连拖动过程也不用重组了。
+
+---
+
 ## v2.18.1 · 2026-11-13
 
 > 版本号：versionCode 108 / versionName 2.18.1（数据库仍 v22）
