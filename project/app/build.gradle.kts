@@ -21,14 +21,14 @@ android {
     namespace = "com.qingjizhang.app"
     // 2.16.4 升底座：compileSdk 34 → 36（Compose 1.11 / Room 2.8 要求）；
     // targetSdk 保持 34 不动，避免 Android 15/16 的边缘到边缘行为改变影响现有布局。
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.qingjizhang.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 105
-        versionName = "2.17.0"
+        versionCode = 106
+        versionName = "2.17.1"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -124,14 +124,16 @@ dependencies {
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     baselineProfile(project(":benchmark"))
 
-    // P1 液态玻璃：底栏 / 弹窗的「真实背景模糊」（API 31+ 真模糊，低版本自动降级为半透明）
-    // v2.17.0：1.2.2 → 1.7.2。2.x 要 Compose 1.12 + Kotlin 2.4（会顶高底座），
-    // 1.7.2 是「Compose 1.10 / Kotlin 2.2」线的最新版，正好落在我们 1.11 / 2.3 上。
-    implementation("dev.chrisbanes.haze:haze:1.7.2")
-
     // v2.17.0：G2 连续圆角（苹果 squircle）。只提供 Shape 与 Path，不含任何组件。
     // Apache-2.0。要求 Compose 1.10.1 / Kotlin 2.3.0，当前底座满足。
     implementation("io.github.kyant0:capsule:2.1.3")
+
+    // v2.17.1：液态玻璃的**真折射**（AGSL 着色器：lens / 色散 / 模糊）。
+    // 2.0.0 是「Compose 1.11.0 + Kotlin 2.3.21」这一档，正好对上我们的 1.11.0 / 2.3.20；
+    // 2.0.1 要求 Compose 1.12 + Kotlin 2.4.10（会强制 AGP 9.1），不能再往上。
+    // ⚠️ 它的 AAR 声明 minCompileSdk=37，所以 compileSdk 必须 ≥ 37。
+    // 这是替代 haze 的：haze 只能模糊，不会把背景「挤」进玻璃边缘。
+    implementation("io.github.kyant0:backdrop:2.0.0")
 
     testImplementation("junit:junit:4.13.2")
     // N60：Room 迁移测试（Robolectric 提供 Android 运行时，首次运行会下载 android-all）

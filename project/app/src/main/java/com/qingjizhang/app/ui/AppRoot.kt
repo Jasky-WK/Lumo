@@ -49,8 +49,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.qingjizhang.app.ui.components.*
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.vm.AppViewModel
@@ -127,9 +128,17 @@ fun AppRoot(
     }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
-    // v2.17.0：底栏真模糊的取样源。挂在 NavHost 上（内容层），底栏用同一个 state 取景。
-    // 只在有 Chrome 的页面用一次，不要传给别处——haze 一个 state 只该有一个 effect。
-    val hazeState = remember { HazeState() }
+    // v2.17.1：底栏 / FAB 的液态玻璃采样源。挂在 NavHost 上（内容层），
+    // 玻璃面用 drawBackdrop 从这块图层取景，做真正的折射（lens）。
+    //
+    // 先铺一层 Bg 再画内容：页面里透明的地方如果直接采样，玻璃里会出现「透明洞」。
+    // 图层只记录 NavHost —— 底栏和 FAB 是它的兄弟节点、画在上面，所以不会自己采样自己
+    // （玻璃套玻璃会让 RenderThread 崩）。
+    val bgColor = Bg
+    val backdrop = rememberLayerBackdrop {
+        drawRect(bgColor)
+        drawContent()
+    }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -280,10 +289,10 @@ fun AppRoot(
                             modifier = Modifier.liquidGlass(
                                 level = GlassLevel.Thick,
                                 shape = CircleShape,
-                                accent = Primary.copy(alpha = 0.88f),
+                                accent = Primary.copy(alpha = 0.82f),
                                 round = true,
-                                // 按下时高光跟到手指，像真的在摸一块玻璃
-                                interactive = true
+                                // v2.17.1：真折射 + 色散，边缘会带一圈极细的彩虹
+                                backdrop = backdrop
                             )
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "记一笔", modifier = Modifier.size(26.dp))
@@ -302,8 +311,8 @@ fun AppRoot(
                 NavHost(
                     navController = nav,
                     startDestination = Routes.HOME,
-                    // v2.17.0：内容层作为底栏玻璃的取样源。列表滚动时从胶囊底下穿过 → 糊得出来
-                    modifier = Modifier.hazeSource(hazeState),
+                    // v2.17.1：内容层录成一块图层，底栏 / FAB 的玻璃从这里取景
+                    modifier = Modifier.layerBackdrop(backdrop),
                     // M8：页面切换统一走快速过渡（默认是 700ms 渐隐，切页有明显等待感）
                     enterTransition = { Motion.enter },
                     exitTransition = { Motion.exit },
@@ -516,7 +525,7 @@ fun AppRoot(
                         }
                     },
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    hazeState = hazeState
+                    backdrop = backdrop
                 )
             }
         }   // Box：底栏容器（内容 + 悬浮底栏）
@@ -604,8 +613,9 @@ private val FLOATING_BAR_HEIGHT = 66.dp
 /**
  * 悬浮液态玻璃底栏（P1，对齐参考视频）：
  * - **悬浮胶囊**：左右留 14dp、下方留 10dp（再叠系统导航栏 inset），四角全圆；
- * - **真实背景模糊**：内容从胶囊底下穿过，用 haze 取样后高斯模糊
- *   （API 31+ 真模糊；更低版本 / 开了「减弱视觉效果」时退化成半透明白或纯色卡片）；
+ * - **真折射玻璃**：内容从胶囊底下穿过，Backdrop 用 GPU 着色器采样后
+ *   「着色 → 模糊 → 边缘向内挤压」，玻璃边缘会把背景吸进去（API 33+ 才有 lens，
+ *   31/32 只有模糊；更低版本与「减弱视觉效果」时退化回不透明胶囊）；
  * - **选中态**：图标 + 文字换成品牌色，背后垫一层胶囊形高亮。
  */
 @Composable
@@ -613,7 +623,7 @@ private fun BottomBar(
     current: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: dev.chrisbanes.haze.HazeState? = null
+    backdrop: LayerBackdrop? = null
 ) {
     val items = listOf(
         Triple(Routes.HOME, "首页", Icons.Rounded.Home),
@@ -655,15 +665,14 @@ private fun BottomBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(barHeight)
-                // v2.11.4：底栏一度关掉实时模糊（haze 1.2.2 在切页时会留缓存色块）。
-                // v2.17.0：换 haze 1.7.2 后重新打开——内容从胶囊底下穿过，22dp 真模糊。
-                // API < 31 与「减弱视觉效果」自动退回不透明底色，见 LiquidGlass 的 canBlur。
+                // v2.17.1：换成 Backdrop 真折射——内容从胶囊底下穿过时，
+                // 玻璃边缘会把背景向内挤压（lens），不再是「白膜 + 模糊」。
+                // API < 31 自动退回不透明胶囊，见 LiquidGlass 的路径判断。
                 .liquidGlass(
                     GlassLevel.Regular,
                     pill,
                     showShadow = false,
-                    hazeState = hazeState,
-                    blurRadius = 22.dp
+                    backdrop = backdrop
                 )
                 .padding(horizontal = 6.dp)
         ) {

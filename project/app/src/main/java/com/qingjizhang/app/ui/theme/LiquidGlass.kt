@@ -1,61 +1,63 @@
 package com.qingjizhang.app.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import android.os.Build
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.highlight.HighlightStyle
 
 /**
- * 液态玻璃的**三档材质**（v2.11.0）。
+ * 液态玻璃的**三档材质**（v2.11.0，v2.17.1 接真折射）。
  *
- * 为什么分三档：原来只有一组参数打天下，底栏、对话框、FAB 用的是同一套「白底 + 一条描边」，
- * 于是小控件显得太薄、大浮层又不够实。按 iOS 26 的分层思路拆开后：
+ * 为什么分三档：底栏、对话框、FAB 如果共用一组参数，小控件会显得太薄、大浮层又不够实。
+ * 按 iOS 26 的分层思路拆开后：
  *
  * - [GlassLevel.Thin]：大浮层（面板、对话框、全屏预览）——透一点、阴影大而软；
- * - [GlassLevel.Regular]：导航层（底栏、顶栏、搜索框）——最标准的玻璃，可接真模糊；
- * - [GlassLevel.Thick]：小控件（FAB、一句话小圆、胶囊按钮）——几乎实心，靠强边缘光表达「厚」。
+ * - [GlassLevel.Regular]：导航层（底栏、顶栏、搜索框）——最标准的玻璃；
+ * - [GlassLevel.Thick]：小控件（FAB、小圆）——几乎实心，靠强边缘光表达「厚」。
  *
- * 每种材质都由五层合成，缺一层就会「像色块不像玻璃」：
- * 1. 阴影（远 + 近两层，柔和落影）
- * 2. 底色 tint（可带主题色相）
- * 3. 顶部高光（模拟光从上方来）
- * 4. 底部反射（光在玻璃底边聚集）
- * 5. 边缘：外圈亮描边 + 上下薄边（上沿亮、下沿暗 = 厚度）
+ * **两条绘制路径**（v2.17.1）：
  *
- * Android 做不了真正的折射（需要 GPU shader），这里用「边缘光 + 内明暗」近似厚度；
- * 背景模糊交给 haze（API 31+ 真模糊，以下自动 fallback 半透明实色）。
+ * 1. **真折射（Backdrop）**：调用方传 [backdrop] 且系统 >= 31 时走这条。用 GPU 着色器
+ *    采样背后的真实内容，做「着色 → 高斯模糊 → 边缘向内挤压（lens）」，
+ *    玻璃边缘会把背景**吸进去**，这才是真正的液态玻璃。API < 33 没有 RuntimeShader，
+ *    lens 自动跳过（只剩模糊）。
+ * 2. **仿制玻璃（老路径）**：弹窗在自己的 Window 里拿不到宿主画面，低版本也没有
+ *    RenderEffect，仍用「半透明底 + 顶部高光 + 底部反射 + 边缘光」近似厚度。
  *
- * 「减弱视觉效果」开关打开时，所有玻璃退化成实心卡片，且不画任何高光/阴影。
+ * 「减弱视觉效果」开关打开时两条路径都退化成实心卡片，不画任何高光/阴影。
  */
 enum class GlassLevel { Thin, Regular, Thick }
 
 private data class GlassSpec(
-    /** 浅色模式底色（半透明白） */
+    /** 浅色模式底色（真折射路径：压在模糊后的背景上，越透越像玻璃） */
     val tintLight: Color,
-    /** 深色模式底色（半透明深灰） */
+    /** 深色模式底色（真折射路径） */
     val tintDark: Color,
+    /**
+     * 仿制路径（低版本 / 弹窗）的底色。
+     * 没有模糊兜底时底色必须几乎不透光，否则背后的内容会「清晰地」透出来，比不透明还难看。
+     */
+    val tintFallbackLight: Color,
+    val tintFallbackDark: Color,
     val borderLight: Color,
     val borderDark: Color,
     val innerLight: Color,
@@ -65,12 +67,22 @@ private data class GlassSpec(
     /** 近处阴影（贴地的接触感） */
     val shadowNear: Dp,
     /** 远处阴影（悬浮感） */
-    val shadowFar: Dp
+    val shadowFar: Dp,
+    /** 模糊半径（真折射路径） */
+    val blur: Dp,
+    /** 折射高度：玻璃「厚度」，必须 <= 最小圆角，否则角上会断 */
+    val refractionHeight: Dp,
+    /** 折射位移：背景被挤压的量 */
+    val refractionAmount: Dp,
+    /** 色散（边缘彩虹）：只有小控件开，大面积开会有明显彩边且更耗 */
+    val dispersion: Boolean
 )
 
 private val ThinSpec = GlassSpec(
     tintLight = Color.White.copy(alpha = 0.62f),
     tintDark = Color(0xFF161C24).copy(alpha = 0.66f),
+    tintFallbackLight = Color.White.copy(alpha = 0.62f),
+    tintFallbackDark = Color(0xFF161C24).copy(alpha = 0.66f),
     borderLight = Color.White.copy(alpha = 0.85f),
     borderDark = Color.White.copy(alpha = 0.16f),
     innerLight = Color.White.copy(alpha = 0.30f),
@@ -78,26 +90,39 @@ private val ThinSpec = GlassSpec(
     highlight = 0.12f,
     shadowNear = 8.dp,
     shadowFar = 32.dp,
+    blur = 24.dp,
+    refractionHeight = 8.dp,
+    refractionAmount = 14.dp,
+    dispersion = false,
 )
 
 private val RegularSpec = GlassSpec(
-    // v2.11.4：0.68 → 0.90。底栏不再做背景模糊，靠高不透明度保证任何页面下都干净
-    tintLight = Color.White.copy(alpha = 0.90f),
-    tintDark = Color(0xFF161C24).copy(alpha = 0.92f),
-    // 浅色：底色已经 0.90 白，再用白边等于没边；改成极淡灰边，边界清晰但不显"阴影"
-    borderLight = Color.Black.copy(alpha = 0.06f),
+    // 真折射下背景已经被模糊+挤压，膜层不需要那么白，否则看不出「透」
+    tintLight = Color.White.copy(alpha = 0.42f),
+    tintDark = Color(0xFF161C24).copy(alpha = 0.46f),
+    // 2.16.x 的取值：没有模糊时靠高不透明度保证任何页面下都干净
+    tintFallbackLight = Color.White.copy(alpha = 0.90f),
+    tintFallbackDark = Color(0xFF161C24).copy(alpha = 0.92f),
+    // 浅色：玻璃自身半透明，边界靠顶部高光 + 极淡白边，不再用不透明白边（会糊成一片）
+    borderLight = Color.White.copy(alpha = 0.55f),
     borderDark = Color.White.copy(alpha = 0.14f),
     innerLight = Color.White.copy(alpha = 0.22f),
     innerDark = Color.White.copy(alpha = 0.08f),
-    highlight = 0.16f,
+    highlight = 0.20f,
     shadowNear = 10.dp,
     shadowFar = 28.dp,
+    blur = 22.dp,
+    refractionHeight = 8.dp,
+    refractionAmount = 16.dp,
+    dispersion = false,
 )
 
 private val ThickSpec = GlassSpec(
     // Thick 一般由调用方传品牌色（accent），这里的白底是「白色控件」兜底
     tintLight = Color.White.copy(alpha = 0.88f),
     tintDark = Color.White.copy(alpha = 0.10f),
+    tintFallbackLight = Color.White.copy(alpha = 0.88f),
+    tintFallbackDark = Color.White.copy(alpha = 0.10f),
     // 圆形控件上一圈 95% 白会变成「若有若无的小白圈」（v2.11.1 修复），压到 0.42
     borderLight = Color.White.copy(alpha = 0.42f),
     borderDark = Color.White.copy(alpha = 0.18f),
@@ -107,6 +132,10 @@ private val ThickSpec = GlassSpec(
     // v2.11.2：落影减半——原来 12/24dp 在加号下方看得见一片暗影
     shadowNear = 6.dp,
     shadowFar = 14.dp,
+    blur = 4.dp,
+    refractionHeight = 12.dp,
+    refractionAmount = 24.dp,
+    dispersion = true,
 )
 
 private fun specOf(level: GlassLevel): GlassSpec = when (level) {
@@ -119,10 +148,13 @@ private fun specOf(level: GlassLevel): GlassSpec = when (level) {
  * 统一的液态玻璃修饰符。
  *
  * @param level 材质档位（见 [GlassLevel]）
- * @param shape 形状（胶囊 / 圆角矩形 / 圆形）
- * @param hazeState 传了才做真实背景模糊；**每屏最多一个**，列表项里不要用
+ * @param shape 形状（胶囊 / 圆角矩形 / 圆形）。必须是 `CornerBasedShape` 或 Capsule 的
+ *   连续形状——真折射要靠它取圆角半径，其它形状会退化成仿制玻璃（lens 会抛异常）。
+ * @param backdrop 真折射的采样源。传了才走 GPU 路径，调用方必须在内容层挂
+ *   `Modifier.layerBackdrop(同一个 backdrop)`。**弹窗是独立 Window，拿不到宿主画面，不要传。**
  * @param accent 小控件（Thick）的品牌色着色
  * @param showShadow 是否落影（贴着别的玻璃时可关掉，避免阴影叠阴影）
+ * @param round 圆形控件（FAB / 小圆）：仿制路径改用径向高光，不画直线厚度边与底部反射
  */
 @Composable
 fun Modifier.liquidGlass(
@@ -130,23 +162,8 @@ fun Modifier.liquidGlass(
     shape: Shape = GlassShapes.Dialog,
     accent: Color? = null,
     showShadow: Boolean = true,
-    /** 圆形控件（FAB / 小圆）：改用径向高光 + 边缘环，不画直线厚度边与底部反射 */
     round: Boolean = false,
-    /**
-     * 镜面高光跟随手指（只有圆形小控件开）。
-     * 只旁听指针事件（PointerEventPass.Initial、不消费），不会影响点击。
-     */
-    interactive: Boolean = false,
-    /**
-     * v2.17.0：传入才做**真实背景模糊**（haze 采样）。
-     * 调用方必须同时在内容层挂 `Modifier.hazeSource(同一个 state)`，否则采样区是空的，
-     * 玻璃里会出现一块透明洞。**每屏最多一个**，列表项里不要传。
-     *
-     * API < 31 或开了「减弱视觉效果」时自动退回不透明底色（不会出现「清晰复制」的丑相）。
-     */
-    hazeState: HazeState? = null,
-    /** 模糊半径：底栏 22dp 左右，大面板可以到 28dp */
-    blurRadius: Dp = 22.dp
+    backdrop: LayerBackdrop? = null
 ): Modifier {
     val c = LocalAppColors.current
     val dark = c.isDark
@@ -160,64 +177,83 @@ fun Modifier.liquidGlass(
             .border(1.dp, c.line, shape)
     }
 
-    var touch by remember { mutableStateOf<Offset?>(null) }
     val tint = accent ?: if (dark) spec.tintDark else spec.tintLight
     val borderColor = if (dark) spec.borderDark else spec.borderLight
-    val innerColor = if (dark) spec.innerDark else spec.innerLight
-    // 颜色在组合期算好，别放进每帧执行的 draw lambda
+
+    // ---------------- 路径 1：真折射（Backdrop） ----------------
+    // API 31 才有 RenderEffect（模糊），33 才有 RuntimeShader（lens），更低时 Backdrop 会
+    // 自己跳过对应效果；但**不能**低于 31——那时滤镜整体失效，玻璃里会出现一块「清晰复制」
+    // 的背景，比不透明还难看，所以直接走仿制路径。
+    if (backdrop != null && Build.VERSION.SDK_INT >= 31) {
+        var m: Modifier = this
+        if (showShadow && !round) {
+            m = m
+                .shadow(spec.shadowFar, shape, clip = false)
+                .shadow(spec.shadowNear, shape, clip = false)
+        }
+        m = m.drawBackdrop(
+            backdrop = backdrop,
+            shape = { shape },
+            effects = {
+                // 顺序锁死：colorFilter → blur → lens（官方要求，乱序出来是脏的）
+                colorControls(
+                    brightness = if (dark) -0.04f else 0.02f,
+                    saturation = if (dark) 1.15f else 1.45f
+                )
+                blur(spec.blur.toPx())
+                if (Build.VERSION.SDK_INT >= 33) {
+                    lens(
+                        refractionHeight = spec.refractionHeight.toPx(),
+                        refractionAmount = spec.refractionAmount.toPx(),
+                        chromaticAberration = spec.dispersion
+                    )
+                }
+            },
+            // 镜面高光：光源固定在左上 45°，比手画的渐变自然。
+            // width 是亮边宽度，blur 决定「糊」的程度，alpha 统一由材质档位给。
+            highlight = {
+                Highlight(
+                    width = 0.6.dp,
+                    blurRadius = 3.dp,
+                    alpha = spec.highlight.coerceIn(0f, 1f) * 2f,
+                    style = HighlightStyle.Default(
+                        color = Color.White,
+                        blendMode = BlendMode.Plus,
+                        angle = 45f,
+                        falloff = 1f
+                    )
+                )
+            },
+            // 玻璃膜的着色：压在模糊后的背景之上、内容之下
+            onDrawSurface = { drawRect(tint) }
+        )
+        // 圆形不加整圈描边：边界由 shape 的裁剪表达，再描一圈浅色边反而显脏
+        return if (round) m else m.border(1.dp, borderColor, shape)
+    }
+
+    // ---------------- 路径 2：仿制玻璃（弹窗 / 低版本） ----------------
+    val fallbackTint = accent ?: if (dark) spec.tintFallbackDark else spec.tintFallbackLight
     val highTop = Color.White.copy(alpha = spec.highlight)
     val sheenBottom = Color.White.copy(alpha = if (dark) 0.03f else 0.05f)
     val edgeTop = Color.White.copy(alpha = if (dark) 0.10f else 0.35f)
-    // v2.11.2：去掉下沿暗线（浅色玻璃上会形成一道灰边，看着像阴影残留）
-    val edgeBottom = Color.Transparent
-    val innerEdge = innerColor
-
-    // v2.17.0：真模糊只在「有采样源 + 非圆形 + 非品牌色实心件 + API 31+」时开。
-    // API 30 及以下没有 RenderEffect，haze 会退化成「清晰复制」——比不糊还丑，所以直接不糊。
-    val canBlur = hazeState != null && !round && accent == null && Build.VERSION.SDK_INT >= 31
+    val innerEdge = if (dark) spec.innerDark else spec.innerLight
 
     var m: Modifier = this
     // v2.11.3：圆形**不做** Modifier.shadow。它的圆形 outline 在部分机型上会被离散成
-    // 多边形：既把加号裁成「八边形」，又在底栏右上角砸出一团灰黑投影（用户截图两处都是它）。
+    // 多边形：既把加号裁成「八边形」，又在底栏右上角砸出一团灰黑投影。
     if (showShadow && !round) {
         m = m
             .shadow(spec.shadowFar, shape, clip = false)
             .shadow(spec.shadowNear, shape, clip = false)
     }
-    // 圆形不裁剪：形状完全由 drawCircle 决定，避免 outline 被离散成多边形（八边形）
-    if (!round) m = m.clip(shape)
-
-    // v2.11.5：不再支持背景模糊。haze 的实时采样在部分机型会留下未刷新的缓存色块
-    // （底栏那块「超出容器」的灰就是这么来的），统一用半透明/不透明底色。
-    // 圆形底色交给 drawCircle（见下方 drawWithContent），矩形/胶囊用 background。
-    //
-    // v2.17.0：换了 haze 1.7.2 之后缓存色块问题已修（1.3~1.7 的 changelog 里就是这些），
-    // 底栏重新做真模糊。backgroundColor 必须是**不透明**的：它画在模糊内容下面，
-    // 半透明的话未模糊的原始内容会透出来，看着像「糊了又没糊」。
-    m = when {
-        canBlur -> m.hazeEffect(
-            state = hazeState,
-            style = HazeStyle(
-                backgroundColor = if (dark) Color(0xFF1A2028) else Color.White,
-                tint = HazeTint(
-                    if (dark) Color(0xFF12171E).copy(alpha = 0.58f)
-                    else Color.White.copy(alpha = 0.52f)
-                ),
-                blurRadius = blurRadius,
-                noiseFactor = 0f
-            )
-        )
-        round -> m
-        else -> m.background(tint)
-    }
+    // 圆形底色交给 drawCircle（下面），矩形/胶囊用 background
+    if (!round) m = m.clip(shape).background(fallbackTint)
 
     m = m.drawWithContent {
         val w = 1.dp.toPx()
         if (round) {
-            drawCircle(color = tint)
+            drawCircle(color = fallbackTint)
             // v2.11.3：圆形只用一条「从上到下」的渐变收尾，不再叠第二层径向柔光。
-            // 之前两层渐变 + 大半径叠加，在圆底留下了月牙状的亮弧。
-            // endY 用整高而不是 0.55×高：渐变在底部自然收到全透明，不存在「中途截断」的位置。
             drawCircle(
                 brush = Brush.verticalGradient(
                     colors = listOf(highTop, Color.Transparent),
@@ -249,9 +285,8 @@ fun Modifier.liquidGlass(
             topLeft = Offset(0f, sheenTop),
             size = Size(size.width, size.height - sheenTop)
         )
-        // 厚度：上沿一条亮边、下沿一条暗边，中间再收一圈内光亮线
+        // 厚度：上沿一条亮边 + 一圈内光亮线
         drawLine(edgeTop, Offset(w, w), Offset(size.width - w, w), strokeWidth = w)
-        drawLine(edgeBottom, Offset(w, size.height - w), Offset(size.width - w, size.height - w), strokeWidth = w)
         drawLine(
             innerEdge,
             Offset(w * 2f, w * 2f),
@@ -260,20 +295,6 @@ fun Modifier.liquidGlass(
         )
         drawContent()
     }
-
-    if (interactive) {
-        m = m.pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull()
-                    touch = if (change != null && change.pressed) change.position else null
-                }
-            }
-        }
-    }
-
-    // 圆形不加整圈描边（同上）：矩形/胶囊需要边缘光来表达边界，圆形靠自身颜色对比即可
     if (round) return m
     return m.border(1.dp, borderColor, shape)
 }

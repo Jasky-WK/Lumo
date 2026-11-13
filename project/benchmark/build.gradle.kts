@@ -17,7 +17,7 @@ plugins {
  */
 android {
     namespace = "com.qingjizhang.app.benchmark"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 28           // macrobenchmark 要求 API 28+

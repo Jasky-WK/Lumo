@@ -6,6 +6,50 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.17.1 · 2026-11-13
+
+> 版本号：versionCode 106 / versionName 2.17.1（数据库仍 v22）
+
+### 液态玻璃第三步：真折射
+
+前两版做的是「形状 + 模糊」。这一版才是液态玻璃真正的那一层：**折射**。
+
+`Backdrop 2.0.0`（`io.github.kyant0:backdrop`，Apache-2.0）用 AGSL 着色器采样
+背后的真实内容，然后：
+
+1. `colorControls` —— 提饱和（浅色 ×1.45），让透过来的内容有色，不是灰糊糊；
+2. `blur(22dp)` —— 高斯模糊，边缘用 Clamp 避免黑边；
+3. `lens(8dp, 16dp)` —— **把边缘附近的背景向内挤**，玻璃有了「厚度」，
+   内容靠近边框时会看到挤压变形，再加 `chromaticAberration` 就是彩虹边。
+
+三档参数（`GlassLevel`）：
+
+| 档位 | 用在哪 | 模糊 | 折射 | 色散 |
+|---|---|---|---|---|
+| Regular | 底栏 | 22dp | 8/16dp | 关 |
+| Thick | 记一笔圆钮 | 4dp | 12/24dp | **开** |
+| Thin | 弹窗 | 24dp | 8/14dp | 关 |
+
+弹窗在自己的 Window 里，采样不到宿主画面，所以仍然走仿制路径（半透明 + 高光 + 边缘光）。
+
+### 版本门槛
+
+| 系统 | 效果 |
+|---|---|
+| Android 13+（API 33+） | 模糊 + 折射 + 色散，完整 |
+| Android 12（31/32） | 只有模糊，没有折射（`RuntimeShader` 要 33） |
+| Android 11 及以下 | 仿制玻璃（半透明 + 高光），不会更差 |
+| 减弱视觉效果 | 全部退回实心卡片 |
+
+### 底座变化
+
+- 新增 `backdrop 2.0.0`（要求 Compose 1.11.0 / Kotlin 2.3.21，正好对上当前底座）
+- 移除 `haze`：它只会模糊，不会折射；两套采样同时挂在一棵树上还容易互相打架
+- `compileSdk 34 → 37`：backdrop 的 AAR 声明 `minCompileSdk=37`，这是硬门槛。
+  **targetSdk 仍是 34**，运行行为不变；AGP 8.13.1 实测可用，只是官方兼容表还没收录
+
+---
+
 ## v2.17.0 · 2026-11-13
 
 > 版本号：versionCode 105 / versionName 2.17.0（数据库仍 v22）
