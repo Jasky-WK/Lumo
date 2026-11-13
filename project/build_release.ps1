@@ -34,8 +34,9 @@ $proj        = $PSScriptRoot
 $root        = Split-Path -Parent $proj
 $javaHome    = "D:\linshi\jdk-17"
 $androidHome = "D:\linshi\android-sdk"
-$buildTools  = Join-Path $androidHome "build-tools\34.0.0"
-$gradle      = "D:\linshi\gradle-8.7\bin\gradle.bat"
+$buildTools  = Join-Path $androidHome "build-tools\36.0.0"
+# 2.16.4 起用工程自带的 wrapper（Gradle 9.3.1），不再依赖本机 D:\linshi\gradle-8.7
+$gradle      = Join-Path $proj "gradlew.bat"
 
 $gradleFile  = Join-Path $proj "app\build.gradle.kts"
 $apkPath     = Join-Path $proj "app\build\outputs\apk\release\app-release.apk"

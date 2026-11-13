@@ -6,6 +6,43 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.16.4 · 2026-11-13
+
+> 版本号：versionCode 104 / versionName 2.16.4（数据库仍 v22）
+
+### 底座升级：Kotlin 2.3 / Compose 1.11
+
+这一版**不加功能、不改界面**，只把工程底座抬起来——因为「液态玻璃真折射」所依赖的
+Backdrop 库最低要求 Compose 1.9.5，胶囊圆角库 Capsule 要求 Compose 1.10.1，
+不升底座那两样一行都加不进来。
+
+| 项 | 旧 | 新 |
+|---|---|---|
+| Kotlin | 2.0.21 | **2.3.20** |
+| Compose（BOM） | 2024.09.03（1.7.x） | **2026.04.01（1.11.0）** |
+| Material3 | 1.3.x | 1.4.x |
+| AGP / Gradle | 8.5.2 / 8.7 | **8.13.1 / 9.3.1** |
+| compileSdk | 34 | **36**（targetSdk 仍 34） |
+| Room | 2.6.1 | **2.8.5** |
+| Navigation / Lifecycle / Activity | 2.7.7 / 2.8.5 / 1.9.0 | 2.9.5 / 2.9.4 / 1.11.0 |
+
+数据库版本**仍是 v22**，迁移链一行没改，14→最新 的迁移测试全绿（242 个单测全绿）。
+
+### 踩到的坑（都已解决）
+
+1. **Kotlin 2.3 把 `android.kotlinOptions` 的 deprecation 升级成编译错误** →
+   两个模块统一改成 `kotlin { compilerOptions { jvmTarget } }`。
+2. **Room 2.8.5 + androidx.sqlite 2.6+ 让迁移测试在 Windows 上必失败**：
+   Room 的旧版 `createDatabase(name, version)` 会拿**绝对路径**去和 helper 里的**库名**比对，
+   sqlite 2.7.1 虽然改成只比文件名，但它按 `/` 切分，Windows 反斜杠不匹配 →
+   `IllegalArgumentException: This driver is configured to open a database named ...`。
+   修法：测试里给 `MigrationTestHelper` 传一个自定义 `openFactory`，
+   让它把「绝对路径」报告成库名。只动测试代码，App 本体不受影响。
+3. Compose BOM 不要一步跨到 2026.09.00（Compose 1.12），那版强制 AGP 9.1+ 与 compileSdk 37，
+   会把整个工具链再顶一层。**本次锁 2026.04.01 = Compose 1.11.0**，与厘米记账同档。
+
+---
+
 ## v2.16.3 · 2026-11-13
 
 > 版本号：versionCode 103 / versionName 2.16.3（数据库仍 v22）

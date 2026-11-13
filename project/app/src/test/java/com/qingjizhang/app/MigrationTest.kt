@@ -1,6 +1,8 @@
 package com.qingjizhang.app
 
 import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.qingjizhang.app.data.AccountLedgerSync
@@ -27,13 +29,38 @@ class MigrationTest {
 
     companion object {
         private const val TEST_DB = "migration-test.db"
+
+        /**
+         * 2.16.4 升底座（Room 2.8.5 + androidx.sqlite 2.6+）后必须加的一层包装。
+         *
+         * Room 的旧版 `createDatabase(name, version)` 内部用 SupportSQLiteDriver 包住
+         * SupportSQLiteOpenHelper，打开时拿「绝对路径」去比对 helper 里的「库名」；
+         * sqlite 2.7.1 虽然改成只比文件名，但它按 '/' 切分 —— 在 Windows 上（反斜杠）
+         * 依然不等，于是必抛：
+         *   IllegalArgumentException: This driver is configured to open a database named
+         *   'migration-test.db' but 'C:\...\migration-test.db' was requested.
+         *
+         * 这里让 helper 自己报告「绝对路径」作为库名，比对就相等了；真正的打开仍交给
+         * FrameworkSQLiteOpenHelperFactory。
+         */
+        private val openFactory = SupportSQLiteOpenHelper.Factory { config ->
+            val real = FrameworkSQLiteOpenHelperFactory().create(config)
+            val dbName = config.name
+            object : SupportSQLiteOpenHelper by real {
+                override val databaseName: String?
+                    get() = if (dbName == null) ":memory:"
+                    else InstrumentationRegistry.getInstrumentation()
+                        .targetContext.getDatabasePath(dbName).absolutePath
+            }
+        }
     }
 
     @get:Rule
     val helper: MigrationTestHelper = MigrationTestHelper(
         InstrumentationRegistry.getInstrumentation(),
         AppDatabase::class.java,
-        emptyList()
+        emptyList(),
+        openFactory
     )
 
     private val migrations = AppDatabase.allMigrations.toTypedArray()

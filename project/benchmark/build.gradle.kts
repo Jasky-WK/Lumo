@@ -17,7 +17,7 @@ plugins {
  */
 android {
     namespace = "com.qingjizhang.app.benchmark"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 28           // macrobenchmark 要求 API 28+
@@ -28,10 +28,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     buildTypes {
@@ -52,6 +48,13 @@ dependencies {
     implementation("androidx.test.ext:junit:1.1.5")
     implementation("androidx.test.uiautomator:uiautomator:2.3.0")
     implementation("androidx.benchmark:benchmark-macro-junit4:1.2.4")
+}
+
+// Kotlin 2.3 起 android.kotlinOptions 被当作错误，改 compilerOptions DSL
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
 
 androidComponents {

@@ -19,14 +19,16 @@ val hasReleaseKeystore = releaseKeystore.exists()
 
 android {
     namespace = "com.qingjizhang.app"
-    compileSdk = 34
+    // 2.16.4 升底座：compileSdk 34 → 36（Compose 1.11 / Room 2.8 要求）；
+    // targetSdk 保持 34 不动，避免 Android 15/16 的边缘到边缘行为改变影响现有布局。
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.qingjizhang.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 103
-        versionName = "2.16.3"
+        versionCode = 104
+        versionName = "2.16.4"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -64,10 +66,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
@@ -83,15 +81,25 @@ android {
     }
 }
 
-dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.core:core-splashscreen:1.0.1")
-    implementation("androidx.activity:activity-compose:1.9.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.5")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.5")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.5")
+// Kotlin 2.3 起 android.kotlinOptions 已废弃且被当作错误处理，统一改用 compilerOptions DSL
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
 
-    val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
+dependencies {
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("androidx.activity:activity-compose:1.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
+
+    // 2.16.4：Compose BOM 2024.09.03（1.7.x）→ 2026.04.01（Compose 1.11.0 / Material3 1.4）
+    // 这是接 Backdrop（液态玻璃真折射）的前置条件，见 文档/规划/v2.16.4-升底座说明.md
+    // 注意：不要再往上选 2026.09.00（Compose 1.12），那版强制 AGP 9.1+ 与 compileSdk 37
+    val composeBom = platform("androidx.compose:compose-bom:2026.04.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -100,24 +108,30 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    implementation("androidx.navigation:navigation-compose:2.7.7")
+    implementation("androidx.navigation:navigation-compose:2.9.5")
 
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
+    // room-testing 2.8.5 + sqlite 2.6.x 有坑：旧版 createDatabase(name, version) 内部把绝对路径
+    // 塞给 SupportSQLiteDriver，而 2.6.x 做的是「全路径严格相等」校验 → 迁移测试必抛 IllegalArgumentException。
+    // 2.7.1 改成比较文件名（substringAfterLast），问题消失。
+    implementation("androidx.sqlite:sqlite-framework:2.7.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     // S4：安装/消费 Baseline Profile（APK 内 profile 由 profileinstaller 在安装后编译）
-    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     baselineProfile(project(":benchmark"))
 
     // P1 液态玻璃：底栏 / 弹窗的「真实背景模糊」（API 31+ 真模糊，低版本自动降级为半透明）
+    // 2.16.4 暂保持 1.2.2（1.x API），升 Haze 2.x 属于改代码，留到下一步
     implementation("dev.chrisbanes.haze:haze:1.2.2")
 
     testImplementation("junit:junit:4.13.2")
     // N60：Room 迁移测试（Robolectric 提供 Android 运行时，首次运行会下载 android-all）
-    testImplementation("org.robolectric:robolectric:4.12.1")
-    testImplementation("androidx.test:core:1.5.0")
-    testImplementation("androidx.room:room-testing:2.6.1")
+    // 4.12.1 只认到 SDK 34，compileSdk 升 36 后必须同步抬
+    testImplementation("org.robolectric:robolectric:4.17")
+    testImplementation("androidx.test:core:1.7.0")
+    testImplementation("androidx.room:room-testing:2.8.5")
 }

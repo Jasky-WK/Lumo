@@ -13,6 +13,18 @@ object Changelog {
     /** 按版本从新到旧 */
     val entries: List<Entry> = listOf(
         Entry(
+            version = "2.16.4",
+            status = "底座升级（Kotlin 2.3 / Compose 1.11）· 已打包 APK（R8）",
+            items = listOf(
+                "【底座】Kotlin 2.0.21 → 2.3.20；Compose 1.7 → 1.11.0（BOM 2026.04.01）；Material3 1.3 → 1.4；AGP 8.5.2 → 8.13.1；Gradle 8.7 → 9.3.1；compileSdk 34 → 36（targetSdk 仍是 34，运行行为不变）",
+                "【底座】Room 2.6.1 → 2.8.5。数据库版本仍是 v22，迁移链没有被改动；14→最新 的迁移测试全部通过，老数据不受影响",
+                "【兼容】Navigation 2.9.5、Lifecycle 2.9.4、Activity 1.11.0、androidx.sqlite 2.7.1 一并抬上来",
+                "【修复】迁移测试在 Windows + 新版 Room 下必定失败（底层拿绝对路径去比对库名），已在测试代码里加了一层包装解决，不影响 App 本体",
+                "【说明】这一版没有任何新功能、没有任何界面改动，纯粹是把底座抬到能使用 Compose 新特性的版本（液态玻璃需要的真折射效果要求 Compose 1.10 以上）",
+                "【风险】界面跨了 4 个大版本，个别控件的间距/动画可能与上一版有细微差别，如果看到异常请反馈具体页面"
+            )
+        ),
+        Entry(
             version = "2.16.3",
             status = "修复傻瓜模式开关不显示 · 已打包 APK（R8）",
             items = listOf(
