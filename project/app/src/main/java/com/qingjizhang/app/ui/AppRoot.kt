@@ -3,9 +3,15 @@ package com.qingjizhang.app.ui
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.offset
 import android.app.Activity
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.foundation.Canvas
 import com.qingjizhang.app.data.TxnType
@@ -51,6 +57,7 @@ import androidx.navigation.compose.rememberNavController
 import com.qingjizhang.app.ui.components.*
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.KeySound
@@ -64,6 +71,8 @@ import com.qingjizhang.app.vm.switchLedger
 import com.qingjizhang.app.vm.toast
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 object Routes {
     const val HOME = "home"
@@ -263,6 +272,7 @@ fun AppRoot(
             },
             floatingActionButton = {
                 if (showChrome && !homeMultiActive) {
+                    val fabTouch = rememberInteractiveGlass()
                     // 整个「小圆 + 加号」一摞一起上移，避开悬浮底栏。
                     // ⚠️ 偏移必须加在 Column 上：只给加号加偏移的话，加号会向上滑压住
                     // 小圆（v2.8.2 修复，用户截图反馈两者重合）。
@@ -286,14 +296,31 @@ fun AppRoot(
                                 focusedElevation = 0.dp,
                                 hoveredElevation = 0.dp
                             ),
-                            modifier = Modifier.liquidGlass(
-                                level = GlassLevel.Thick,
-                                shape = CircleShape,
-                                accent = Primary.copy(alpha = 0.82f),
-                                round = true,
-                                // v2.17.1：真折射 + 色散，边缘会带一圈极细的彩虹
-                                backdrop = backdrop
-                            )
+                            modifier = Modifier
+                                // v2.18.0：按下时亮斑跟手（不消费事件，点击仍归 FAB）
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val d = awaitFirstDown(requireUnconsumed = false)
+                                        fabTouch.down(d.position)
+                                        while (true) {
+                                            val ev = awaitPointerEvent()
+                                            val ch = ev.changes.firstOrNull { it.id == d.id } ?: break
+                                            if (!ch.pressed) break
+                                            fabTouch.move(ch.position)
+                                        }
+                                        fabTouch.release()
+                                    }
+                                }
+                                .liquidGlass(
+                                    level = GlassLevel.Thick,
+                                    shape = CircleShape,
+                                    accent = Primary.copy(alpha = 0.82f),
+                                    round = true,
+                                    // v2.17.1：真折射 + 色散，边缘会带一圈极细的彩虹
+                                    backdrop = backdrop,
+                                    pointer = fabTouch,
+                                    pointerLight = 0.26f
+                                )
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "记一笔", modifier = Modifier.size(26.dp))
                         }
@@ -616,7 +643,11 @@ private val FLOATING_BAR_HEIGHT = 66.dp
  * - **真折射玻璃**：内容从胶囊底下穿过，Backdrop 用 GPU 着色器采样后
  *   「着色 → 模糊 → 边缘向内挤压」，玻璃边缘会把背景吸进去（API 33+ 才有 lens，
  *   31/32 只有模糊；更低版本与「减弱视觉效果」时退化回不透明胶囊）；
- * - **选中态**：图标 + 文字换成品牌色，背后垫一层胶囊形高亮。
+ * - **选中态**（v2.18.0 第四步）：选中指示不再是「一层半透明色块」，而是一颗**独立的玻璃珠**——
+ *   它采样 `combined(底栏玻璃, 页面内容)`，也就是折射「已经模糊过的底栏」，
+ *   叠在玻璃上有真实的厚度与边缘挤压；手指按住时玻璃表面还会亮一团跟手的光；
+ * - **拖动切换**：在底栏上左右滑，玻璃珠会追着手指走（高刚度 spring = 轻微滞后 = 阻尼感），
+ *   松手吸附到最近的槽位并跳页；拖动时珠子会被拉宽 6%，像被手拽着。
  */
 @Composable
 private fun BottomBar(
@@ -649,77 +680,184 @@ private fun BottomBar(
     )
     val pill = GlassShapes.Pill
     val dark = IsDarkTheme
+    // 兜底（无折射）时的胶囊底色
     val pillColor = if (dark) Primary.copy(alpha = 0.22f) else PrimaryBg
     // v2.11.6 对比度：选中态文字只有 11sp。直接用 Primary 时，
     // 蓝色约 3.6:1、绿色约 3.4:1（都不到 4.5），所以浅色往黑压 32%、深色往白提 32%。
     // v2.17.0：明黄主题亮度太高，压 32% 只有 3.9:1，改由主题层统一给出 PrimaryText（黄压 62%）。
     val selectedColor = PrimaryText
 
-    Box(
-        modifier = modifier
+    // 手指在玻璃上的位置（跟手高光）
+    val touch = rememberInteractiveGlass()
+
+    // 拖动中的珠子左边缘（像素，左半边留白已扣掉）；null = 没在拖
+    val dragXState = remember { mutableStateOf<Float?>(null) }
+    // 松手后先锁到落点，等 current 真的变过来再释放，避免「先弹回原地再跳过去」
+    var settleIdx by remember { mutableStateOf<Int?>(null) }
+
+    // 底栏玻璃自己录成一块图层：珠子的采样源 = 这块图层 + 页面内容。
+    // 于是珠子折射的是「已经模糊过的底栏」，两层玻璃之间才有真实的堆叠感。
+    val barLayer = rememberLayerBackdrop { drawContent() }
+    // 珠子只在「能真折射」时才有意义（API 33+ 才有 RuntimeShader 做 lens）：
+    // 低版本退回纯色胶囊，跟以前一模一样。
+    val pillBackdrop = if (backdrop != null && Build.VERSION.SDK_INT >= 33) {
+        rememberCombinedBackdrop(barLayer, backdrop)
+    } else null
+
+    BoxWithConstraints(
+        modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(start = barInset, end = barInset, bottom = 10.dp)
+            .height(barHeight)
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(barHeight)
-                // v2.17.1：换成 Backdrop 真折射——内容从胶囊底下穿过时，
-                // 玻璃边缘会把背景向内挤压（lens），不再是「白膜 + 模糊」。
-                // API < 31 自动退回不透明胶囊，见 LiquidGlass 的路径判断。
-                .liquidGlass(
-                    GlassLevel.Regular,
-                    pill,
-                    showShadow = false,
-                    backdrop = backdrop
-                )
-                .padding(horizontal = 6.dp)
-        ) {
-            val slot = maxWidth / items.size
-            val index = items.indexOfFirst { it.first == current }.coerceAtLeast(0)
-            val pillOffset by animateDpAsState(
-                targetValue = slot * index,
-                animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
-                label = "pillOffset"
-            )
-            // 胶囊比底栏矮 12dp（上下各 6dp），保证完全落在胶囊内部
-    val pillHeight = maxHeight - 12.dp
+        val density = LocalDensity.current
+        // 槽位宽度要和图标对齐：图标行左右各有 6dp 内边距（与玻璃胶囊的呼吸感一致）
+        val slotPx = with(density) { (maxWidth - 12.dp).toPx() } / items.size
+        val insetPx = with(density) { 6.dp.toPx() }
+        val pillHeight = maxHeight - 12.dp
+        val idx = items.indexOfFirst { it.first == current }.coerceAtLeast(0)
+        val idxState = rememberUpdatedState(idx)
 
-            // 选中胶囊：滑动过去，而不是直接换背景。
-            // v2.11.4：改成 drawBehind 自绘圆角矩形——原来 background + clip 的组合
-            // 在这台机器上会画出一块「超出底栏、边缘发灰」的矩形，看着像两个底栏中间夹了条竖线。
-            Box(
-                Modifier
-                    .offset(x = pillOffset)
-                    .width(slot)
-                    .height(pillHeight)
-                    .align(Alignment.CenterStart)
-                    .drawBehind {
-                        drawRoundRect(
-                            color = pillColor,
-                            cornerRadius = CornerRadius(size.height / 2f)
-                        )
+        val target = dragXState.value ?: (slotPx * (settleIdx ?: idx))
+        val spec = if (dragXState.value != null) {
+            // 拖动中：跟得紧但不死黏，手指停下珠子还往前溜一点 = 阻尼
+            spring<Float>(dampingRatio = 0.9f, stiffness = 1400f)
+        } else {
+            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+        }
+        val pillX = animateFloatAsState(target, spec, label = "pillX")
+
+        // 拖动中按珠子当前位置算「预览选中项」——只有跨槽时才会变，不会每帧重绘三个 tab
+        val activeIdx by remember(slotPx, items.size) {
+            derivedStateOf {
+                val d = dragXState.value
+                if (d == null) idxState.value
+                else ((pillX.value + slotPx / 2f) / slotPx).roundToInt()
+                    .coerceIn(0, items.size - 1)
+            }
+        }
+        // 拖动时把珠子拉宽一点，像被手指拽着
+        val stretch by animateFloatAsState(
+            targetValue = if (dragXState.value != null) 1.06f else 1f,
+            animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+            label = "pillStretch"
+        )
+        // 按在哪一格（-1 = 没按）。用 derivedStateOf 兜着：手指移动时 pointer 每帧都变，
+        // 但这里只在「跨槽」时才通知重组，拖动过程中不会带着三个 tab 一起重组。
+        val pressedIdx by remember(slotPx, items.size) {
+            derivedStateOf {
+                touch.pointer?.let { ((it.x - insetPx) / slotPx).toInt().coerceIn(0, items.size - 1) } ?: -1
+            }
+        }
+
+        // 换页到位后释放落点锁
+        LaunchedEffect(idx) { settleIdx = null }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(items.size, slotPx) {
+                    if (slotPx <= 0f) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        touch.down(down.position)
+                        var dragging = false
+                        var lastX = down.position.x
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            lastX = ch.position.x
+                            if (!ch.pressed) {
+                                ch.consume()
+                                break
+                            }
+                            if (!dragging &&
+                                abs(ch.position.x - down.position.x) > viewConfiguration.touchSlop
+                            ) dragging = true
+                            if (dragging) {
+                                touch.move(ch.position)
+                                dragXState.value = (ch.position.x - insetPx - slotPx / 2f)
+                                    .coerceIn(0f, slotPx * (items.size - 1))
+                                ch.consume()
+                            }
+                        }
+                        touch.release()
+                        // 松手：拖过就用落点，没拖过就按点中的格子
+                        val picked = if (dragging) {
+                            ((lastX - insetPx) / slotPx).roundToInt()
+                        } else {
+                            ((lastX - insetPx) / slotPx).toInt()
+                        }.coerceIn(0, items.size - 1)
+                        settleIdx = picked
+                        dragXState.value = null
+                        onSelect(items[picked].first)
                     }
-            )
+                }
+        ) {
+            // ① 玻璃底板：外层节点把「玻璃画出来的样子」录进 barLayer，供珠子采样
+            Box(Modifier.matchParentSize().layerBackdrop(barLayer)) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .liquidGlass(
+                            GlassLevel.Regular,
+                            pill,
+                            showShadow = false,
+                            backdrop = backdrop,
+                            pointer = touch
+                        )
+                )
+            }
 
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                items.forEach { (route, label, icon) ->
-                    val on = route == current
+            // ② 选中珠子
+            val pillW = slotPx * stretch
+            val pillMod = Modifier
+                .offset { IntOffset((pillX.value - (pillW - slotPx) / 2f + insetPx).roundToInt(), 0) }
+                .width(with(density) { pillW.toDp() })
+                .height(pillHeight)
+                .align(Alignment.CenterStart)
+            if (pillBackdrop != null) {
+                Box(
+                    pillMod.liquidGlass(
+                        GlassLevel.Thick,
+                        pill,
+                        accent = if (dark) Primary.copy(alpha = 0.20f) else Primary.copy(alpha = 0.14f),
+                        showShadow = false,
+                        backdrop = pillBackdrop,
+                        // 珠子太小，不开色散（彩虹边在 100dp 宽的胶囊上会显脏）
+                        dispersion = false,
+                        pointerLight = 0.22f
+                    )
+                )
+            } else {
+                // 老机器 / 弹窗式场景：退回原来的纯色胶囊
+                Box(
+                    pillMod.drawBehind {
+                        drawRoundRect(color = pillColor, cornerRadius = CornerRadius(size.height / 2f))
+                    }
+                )
+            }
+
+            // ③ 图标 + 文字（纯展示，点击交给上面那层手势）
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEachIndexed { i, (route, label, icon) ->
+                    val on = i == activeIdx
+                    val pressOn = i == pressedIdx
                     val scale by animateFloatAsState(
-                        targetValue = if (on) 1.06f else 1f,
-                        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-                        label = "iconScale"
+                        targetValue = when {
+                            pressOn -> 1.14f        // 按下去先鼓一下
+                            on -> 1.06f
+                            else -> 1f
+                        },
+                        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+                        label = "iconScale$i"
                     )
                     Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            // 不要涟漪：玻璃底上半透明的波纹会糊成一块灰，看着像多出来一层
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onSelect(route) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(

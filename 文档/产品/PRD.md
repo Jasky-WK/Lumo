@@ -2,7 +2,8 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.17.1（versionCode 106，数据库 v22）**，产物 `记账App-v2.17.1.apk`（Release，已开启 R8）
+> 当前版本：**v2.18.0（versionCode 107，数据库 v22）**，产物 `记账App-v2.18.0.apk`（Release，已开启 R8）
+> v2.18.0 内容：液态玻璃第四步——选中指示改成「玻璃珠」（`rememberCombinedBackdrop(底栏图层, 页面内容)`，折射的是已经糊过的底栏，双层玻璃堆叠）；底栏支持左右拖动切换（跟手 + 阻尼 + 6% 横向拉伸，松手吸附）；按下反馈（图标鼓一下 + 玻璃表面跟手光斑，底栏与 FAB 都有）；API < 33 退回纯色胶囊
 > v2.17.1 内容：液态玻璃第三步——底栏 / FAB 接 Backdrop 2.0.0 真折射（AGSL 着色器：着色→模糊→lens 边缘挤压，FAB 额外开色散）；移除 Haze；compileSdk 36→37（targetSdk 仍 34）；API 33+ 完整效果、31/32 仅模糊、更低版本退回仿制玻璃
 > v2.17.0 内容：①液态玻璃第二步——卡片/弹窗/底栏换 G2 连续圆角（Capsule 2.1.3），底栏恢复真模糊（Haze 1.7.2）；②新增明黄主题色（`#FFC72C`，黄色上的前景统一走深墨 onPrimary / primaryText / onHero）；③傻瓜模式重做——去整块主题色顶栏、分类用分类色、接二级分类、圆角键盘、分类卡垂直居中解决空旷
 > v2.16.4 内容：底座升级——Kotlin 2.3.20 / Compose 1.11.0（BOM 2026.04.01）/ AGP 8.13.1 / Gradle 9.3.1 / compileSdk 36（targetSdk 仍 34）/ Room 2.8.5；不加功能、不改界面，为接入液态玻璃（Backdrop + Capsule）铺路

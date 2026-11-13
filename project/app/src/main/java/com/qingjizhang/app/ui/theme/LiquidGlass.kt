@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
@@ -163,7 +163,13 @@ fun Modifier.liquidGlass(
     accent: Color? = null,
     showShadow: Boolean = true,
     round: Boolean = false,
-    backdrop: LayerBackdrop? = null
+    backdrop: Backdrop? = null,
+    /** 跟手高光：传了之后手指按在玻璃上，亮斑会落在手指下面（见 [InteractiveGlassState]） */
+    pointer: InteractiveGlassState? = null,
+    /** 跟手高光的强度（0~1），默认按「轻轻一层」给 */
+    pointerLight: Float = 0.18f,
+    /** 覆盖档位的色散开关：小面积控件开彩虹边好看，大面积会脏（null = 用档位默认） */
+    dispersion: Boolean? = null
 ): Modifier {
     val c = LocalAppColors.current
     val dark = c.isDark
@@ -205,7 +211,7 @@ fun Modifier.liquidGlass(
                     lens(
                         refractionHeight = spec.refractionHeight.toPx(),
                         refractionAmount = spec.refractionAmount.toPx(),
-                        chromaticAberration = spec.dispersion
+                        chromaticAberration = dispersion ?: spec.dispersion
                     )
                 }
             },
@@ -225,7 +231,26 @@ fun Modifier.liquidGlass(
                 )
             },
             // 玻璃膜的着色：压在模糊后的背景之上、内容之下
-            onDrawSurface = { drawRect(tint) }
+            onDrawSurface = {
+                drawRect(tint)
+                // 跟手高光（v2.18.0）：读 state 发生在 draw 阶段，只重绘不重组
+                val p = pointer?.pointer
+                if (p != null) {
+                    val r = size.maxDimension * 0.95f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = pointerLight.coerceIn(0f, 1f)),
+                                Color.Transparent
+                            ),
+                            center = p,
+                            radius = r
+                        ),
+                        radius = r,
+                        center = p
+                    )
+                }
+            }
         )
         // 圆形不加整圈描边：边界由 shape 的裁剪表达，再描一圈浅色边反而显脏
         return if (round) m else m.border(1.dp, borderColor, shape)

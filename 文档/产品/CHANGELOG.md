@@ -6,6 +6,63 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.18.0 · 2026-11-13
+
+> 版本号：versionCode 107 / versionName 2.18.0（数据库仍 v22）
+
+### 液态玻璃第四步：能拖、会跟着手亮
+
+前三版解决的是「玻璃长什么样」，这一版解决「玻璃怎么回应手」。
+
+**选中指示变成一颗玻璃珠**
+
+以前选中态就是画一块半透明圆角矩形。现在它是一个真正独立的玻璃层：
+
+```kotlin
+val barLayer = rememberLayerBackdrop { drawContent() }          // 底栏玻璃自己录一层
+val pillBackdrop = rememberCombinedBackdrop(barLayer, backdrop)  // 珠子采样「底栏 + 内容」
+```
+
+采样源是 `combined(底栏图层, 页面图层)`，所以珠子折射的是**已经模糊过一遍的底栏**，
+不是页面。两颗珠子叠在一起时才能看到「玻璃压在玻璃上」的那层厚度——
+如果直接采样页面，珠子看起来就只是「颜色深一点的胶囊」。
+珠子另外关了色散：100dp 宽的胶囊上开彩虹边会显脏，那个留给「记一笔」圆钮。
+
+**拖动切换**
+
+底栏不再是三个可点的格子，而是一条能滑的轨道：
+
+| 阶段 | 手感 |
+|---|---|
+| 拖动中 | 珠子跟手，但用高刚度 spring（`stiffness = 1400`、`dampingRatio = 0.9`）轻轻滞后；同时横向拉宽到 106% |
+| 松手 | 落到最近的格子（算的是手指位置，不是珠子位置），低刚度 spring 吸附 |
+| 跳页 | 落点先锁住，等页面切过去才释放——不然珠子会先弹回原地再跳，看着像走错一步 |
+
+拖动过程中图标的高亮也跟着珠子所在位置变（`derivedStateOf` 兜着，只有跨槽才重组）。
+
+**跟手的高光**
+
+`InteractiveGlassState` 只记一件事：手按在控件的哪里。绘制时：
+
+```kotlin
+onDrawSurface = {
+    drawRect(tint)
+    val p = pointer?.pointer
+    if (p != null) drawCircle(radialGradient(White → 透明, center = p), ...)
+}
+```
+
+这个 state **只在绘制阶段被读**，所以手指每移动 1px 只触发重绘、不触发重组——
+拖底栏时不会有重组风暴。按住图标时图标本身也会放大到 114%（`spring(dampingRatio = 0.6)`）。
+
+**兼容**
+
+- API 33+：玻璃珠 + 跟手光 + 拖动切换，全量；
+- API 31/32：能拖、能按，珠子退回纯色胶囊（没有 RuntimeShader 就做不了折射）；
+- API < 31 与「减弱视觉效果」：纯色胶囊 + 拖动切换照常。
+
+---
+
 ## v2.17.1 · 2026-11-13
 
 > 版本号：versionCode 106 / versionName 2.17.1（数据库仍 v22）
