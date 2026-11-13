@@ -6,6 +6,58 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.19.2 · 2026-11-13
+
+> 版本号：versionCode 111 / versionName 2.19.2（数据库仍 v22）
+
+### 放慢到 380ms、鼓起收到 3dp、把「边缘飘出去」那个生硬感去掉
+
+**一、时长**
+
+| 段 | v2.19.1 | v2.19.2 |
+|---|---|---|
+| 鼓起 | 80ms | 100ms |
+| 滑动 | 180ms | **240ms** |
+| 落回 | 90ms | **130ms** |
+| 抬起→复位 | 270ms | **370ms** |
+
+**二、珠子只鼓 3dp**
+
+```kotlin
+val popScaleY = (maxHeight + 6.dp) / pillBaseH   // 上下各溢出 3dp（原来 20dp）
+scaleX = 1f + 0.06f * e                          // 横向只宽 6%（原来 12%）
+```
+
+**三、「边缘飘出去」是怎么来的，怎么修的**
+
+原来 `alpha = lift`、`scale = lift`、`阴影 alpha = 1 - 0.5*lift`——三个量都**线性同步**变。
+于是中间态是这样：珠子只有一半实、阴影也只有一半实，两条半透明的边同时在往外挪，
+看上去就是「阴影的边糊出去了」。这是整段动画里最生硬的 100ms。
+
+修法是**把三条曲线错开**：
+
+```kotlin
+alpha = (l * 1.8f).coerceAtMost(1f)      // 先变实（l≈0.55 就全不透明）
+val e = l * l * (3f - 2f * l)            // smoothstep，放大慢慢胀
+scaleY = 1f + (popScaleY - 1f) * e
+// 阴影：
+val a = 1f - l * l * 0.92f               // 二次曲线，前段几乎不退
+```
+
+效果是「先变成珠子（实心的），再鼓起来」，阴影等珠子长起来才开始让位。
+任何时刻只有一条实的边在动，没有第二条半透明的边跟着飘。
+
+**四、缓动曲线**
+
+```kotlin
+private val RiseEase = CubicBezierEasing(0.18f, 0.86f, 0.24f, 1f)  // 起步快、尾段软
+private val FallEase = CubicBezierEasing(0.4f, 0f, 0.6f, 1f)       // 对称缓动
+```
+
+原来的 `FastOutSlowIn` 是匀速到点刹车，收尾那一下特别硬。
+
+---
+
 ## v2.19.1 · 2026-11-13
 
 > 版本号：versionCode 110 / versionName 2.19.1（数据库仍 v22）

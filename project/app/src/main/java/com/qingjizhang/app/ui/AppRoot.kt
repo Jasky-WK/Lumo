@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -77,6 +78,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/** 鼓起：起步快、尾段特别软，避免「硬弹出来」 */
+private val RiseEase = CubicBezierEasing(0.18f, 0.86f, 0.24f, 1f)
+/** 落回：对称缓动，收得干净但不会「啪」一下没了 */
+private val FallEase = CubicBezierEasing(0.4f, 0f, 0.6f, 1f)
 
 object Routes {
     const val HOME = "home"
@@ -741,9 +747,9 @@ private fun BottomBar(
         val idxState = rememberUpdatedState(idx)
         val draggingState = dragging
         val pillBaseH = maxHeight - 12.dp
-        // 珠子鼓起时要比底栏本身还大——上下各溢出 10dp。
+        // 珠子鼓起时只比底栏大一点点——上下各溢出 3dp。
         // 用 scaleY 表达（不改高度），这样动画期间不触发布局，只有绘制。
-        val popScaleY = (maxHeight + 20.dp) / pillBaseH
+        val popScaleY = (maxHeight + 6.dp) / pillBaseH
         // pointerInput 的 block 是长期存活的，直接捕获 onSelect 会一直用**首次组合时**那个
         // lambda（里面捕获的还是当时的 route），于是「切到已经去过的页面」就被判成同一个页、
         // 静默不跳——这就是「珠子动了页面不动」的根因。必须走 rememberUpdatedState。
@@ -763,7 +769,7 @@ private fun BottomBar(
             if (hadDrag) {
                 pillX.animateTo(target, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
             } else {
-                pillX.animateTo(target, tween(180, easing = FastOutSlowInEasing))
+                pillX.animateTo(target, tween(240, easing = FastOutSlowInEasing))
             }
         }
         // 首次组合把选中块直接放到位（不让它从 0 滑进来）
@@ -802,27 +808,29 @@ private fun BottomBar(
                 touch.pointer?.let { ((it.x - insetPx) / slotPx).toInt().coerceIn(0, items.size - 1) } ?: -1
             }
         }
-        // A. 按下 / 拖动 → 阴影鼓起成玻璃珠（80ms：要的就是「按下去立刻鼓起来」）
-        //    按在「当前栏」上只是一次按压反馈，停 120ms 再落回去；
+        // A. 按下 / 拖动 → 阴影鼓起成玻璃珠
+        //    100ms、曲线是「起步快、尾段特别缓」的那条 Cubic——
+        //    之前用 FastOutSlowIn 是匀速到点刹车，看着像硬弹出来。
+        //    按在「当前栏」上只是一次按压反馈，停 110ms 再落回去；
         //    按在别的栏上不落，等 B 接手（B 要等滑动到站才收）。
         LaunchedEffect(pressedIdx, draggingState.value) {
             if (draggingState.value || pressedIdx >= 0) {
-                lift.animateTo(1f, tween(80, easing = FastOutSlowInEasing))
+                lift.animateTo(1f, tween(100, easing = RiseEase))
                 if (!draggingState.value && pressedIdx == idxState.value) {
-                    delay(120)
-                    lift.animateTo(0f, tween(90))
+                    delay(110)
+                    lift.animateTo(0f, tween(130, easing = FallEase))
                 }
             } else if (lift.value > 0.01f) {
                 // 拖动松手但没换栏（拖回原处），或者没有 B 接手的场景：
-                // 等位置动画（180ms）走完再落
-                delay(190)
-                lift.animateTo(0f, tween(90))
+                // 等位置动画（240ms）走完再落
+                delay(250)
+                lift.animateTo(0f, tween(130, easing = FallEase))
             }
         }
 
         // B. 换页 → 珠子滑到位，再落回阴影。
-        //    185ms 才收：位置是 tween(180, FastOutSlowIn)，那时已经到站，
-        //    视觉上就是「滑到头了才缩回去」。之前 110ms 就淡出，所以看着一闪而过。
+        //    滑动 240 + 落回 130 ≈ 380ms（这是「抬起手指到阴影复位」的实际时长）。
+        //    250ms 才收：那时位置刚好到站，所以是「滑到头了才缩回去」。
         var booted by remember { mutableStateOf(false) }
         LaunchedEffect(idx) {
             settleIdx = null
@@ -830,9 +838,9 @@ private fun BottomBar(
                 booted = true
                 return@LaunchedEffect
             }
-            launch { lift.animateTo(1f, tween(80)) }
-            delay(190)
-            lift.animateTo(0f, tween(90))
+            launch { lift.animateTo(1f, tween(100, easing = RiseEase)) }
+            delay(250)
+            lift.animateTo(0f, tween(130, easing = FallEase))
         }
 
         Box(
@@ -911,8 +919,11 @@ private fun BottomBar(
                     .graphicsLayer { scaleX = stretch.value }
                     .align(Alignment.CenterStart)
                     .drawBehind {
-                        // 珠子盖上来时阴影退一半，不然一层实色会把玻璃的通透感吃掉
-                        val a = 1f - 0.5f * lift.value
+                        // 阴影退让用二次曲线：l 在 0~0.4 之间几乎不退（珠子还小、还没盖住它），
+                        // 等珠子长起来才快速退干净。
+                        // ⚠️ 之前是 1 - 0.5*l（线性），阴影边和珠子边同时半透明地往外挪，
+                        //    看着就是「阴影的边在飘出去」，很生硬。
+                        val a = 1f - lift.value * lift.value * 0.92f
                         val r = CornerRadius(size.height / 2f)
                         drawRoundRect(shadeFill.copy(alpha = shadeFill.alpha * a), cornerRadius = r)
                         drawRoundRect(
@@ -922,15 +933,17 @@ private fun BottomBar(
                         )
                     }
             ) {
-                // 玻璃珠：alpha 与放大都跟 lift 走，
-                // 所以「从阴影长成珠子」和「珠子缩回去」是同一段曲线，不会分裂成两个动作。
+                // 玻璃珠：alpha 和放大都跟 lift 走，但两条曲线错开——
+                //   alpha 用 1.8l 先实起来（l≈0.55 就全实），放大用 smoothstep 慢慢胀。
+                // 这样「先变成珠子，再鼓起来」，不是一边半透明一边变形。
                 val popMod = Modifier
                     .matchParentSize()
                     .graphicsLayer {
                         val l = lift.value
-                        alpha = l
-                        scaleX = 1f + 0.12f * l
-                        scaleY = 1f + (popScaleY - 1f) * l
+                        alpha = (l * 1.8f).coerceAtMost(1f)
+                        val e = l * l * (3f - 2f * l)
+                        scaleX = 1f + 0.06f * e
+                        scaleY = 1f + (popScaleY - 1f) * e
                     }
                 if (pillBackdrop != null) {
                     Box(
