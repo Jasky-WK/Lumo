@@ -251,8 +251,15 @@ fun Modifier.liquidGlass(
     // API 31 才有 RenderEffect（模糊），33 才有 RuntimeShader（lens），更低时 Backdrop 会
     // 自己跳过对应效果；但**不能**低于 31——那时滤镜整体失效，玻璃里会出现一块「清晰复制」
     // 的背景，比不透明还难看，所以直接走仿制路径。
-    // 真折射的采样源：调用方显式传的优先，否则用全局下发的那个
-    // （v2.22.0 起页面内任意控件都能直接拿到 NavHost 上的 backdrop，不用改调用点）
+    // 真折射的采样源：只认调用方**显式传**的那个。
+    //
+    // v2.22.1：`LocalGlassBackdrop` 现在恒为 null，不是忘了 provide，是故意留空。
+    // v2.22.0 曾经把 NavHost 那块 layerBackdrop 从这里下发给全局，结果是页面内的控件
+    // 去采样「包含自己的那块图层」—— 采样递归，RenderThread 在 native 层直接崩，
+    // Java 层抓不到堆栈（表现就是切页闪退 + 没日志）。详见 AppRoot 里的说明。
+    //
+    // 留这个 local 只是为了将来给某一页套「内部 layer」时能用，谁 provide 谁负责
+    // 保证那块 layer 不包含采样者自己。
     val backdropSource = backdrop ?: LocalGlassBackdrop.current
     if (backdropSource != null && Build.VERSION.SDK_INT >= 31) {
         var m: Modifier = this

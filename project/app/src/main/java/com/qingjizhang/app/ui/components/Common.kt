@@ -547,14 +547,13 @@ fun SegTabs(
     modifier: Modifier = Modifier,
     onSelect: (Int) -> Unit
 ) {
-    // v2.22.0：轨道从实心 CardWhite 换成液态玻璃。
+    // v2.22.0：轨道从实心 CardWhite 换成玻璃材质。
     //
-    // 为什么只有它做真折射、[SegSmall] 不做：分段控件直接浮在页面背景上，背后是列表、
-    // 卡片、文字，折射采得到内容；而 SegSmall 普遍长在白色卡片**内部**，四周全是白色，
-    // 折射采样回来的还是白色 —— 多一次全屏采样却看不出差别，是负收益。
-    //
-    // `refractionHeightOverride = Radius.lg`：折射带宽度不能超过最小圆角，
-    // 16dp 圆角配 18dp 默认带宽会溢出去，把整块都折变形。
+    // v2.22.1 修正：**不采真折射**，走材质路径。
+    // v2.22.0 曾让它采 NavHost 那块 layer 做真透镜，结果页面内控件采样到包含自己的图层，
+    // RenderThread 崩（切页闪退、无 Java 堆栈）。而且就算不崩，分段控件背后就是页面背景色，
+    // 采回来还是那片颜色 —— 多一次全屏采样换零观感，本来就是负收益。
+    // 现在保留的是「受光渐变 + 边光 + 内阴影」的材质感，静态零成本。
     Row(
         modifier = modifier
             .fillMaxWidth()

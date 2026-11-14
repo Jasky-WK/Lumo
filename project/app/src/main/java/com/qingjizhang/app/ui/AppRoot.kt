@@ -206,9 +206,16 @@ fun AppRoot(
     CompositionLocalProvider(
         LocalReduceEffects provides reduceEffects,
         LocalChromeCollapsed provides chromeCollapsed,
-        // v2.22.0：把 NavHost 上那个采样源下发给全局，页面内的开关/分段/卡片
-        // 不用改调用点就能拿到真折射；性能档同理，玻璃自己按档位收窄能力。
-        LocalGlassBackdrop provides backdrop,
+        // ⚠️ v2.22.1 血泪教训：**绝不能**把 `backdrop` 从这里 provide 出去。
+        //
+        // 这个 backdrop 采的正是 NavHost 自己那块图层（下面 `Modifier.layerBackdrop(backdrop)`）。
+        // 页面内的控件画在这块图层**内部**，一旦通过 CompositionLocal 拿到它，就变成
+        // 「图层里的东西去采样包含自己的图层」——采样递归，RenderThread 直接崩，
+        // 而且崩在 native 层，logcat 抓不到 Java 堆栈，表现就是「切页闪退、没日志」。
+        //
+        // 所以 LocalGlassBackdrop 保持默认 null：真折射只给**图层外面**的浮层
+        // （底栏 / FAB / 抽屉），页面内控件走仿制路径。想让页面内也有真折射，
+        // 正确做法是给那一页单独套一层内部 layerBackdrop 再 provide 它，不能复用这个。
         LocalGlassPerf provides glassPerf.level
     ) {
 
