@@ -96,6 +96,8 @@ fun SettingsScreen(
     val warnPercent by vm.warnPercent.collectAsStateWithLifecycle()
     val suggestOn by vm.suggestEnabled.collectAsStateWithLifecycle()
     val reduceEffects by vm.reduceEffects.collectAsStateWithLifecycle()
+    // v2.21.0：底栏选中态三档（0 互变 / 1 常驻玻璃珠 / 2 常驻淡阴影）
+    val beadMode by vm.bottomBeadMode.collectAsStateWithLifecycle()
     // 标签（N38）：记账组里的「标签管理」入口
     val tags by vm.tags.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -616,6 +618,35 @@ fun SettingsScreen(
                             .clickable { vm.setCatPickStyle(value) }
                             .padding(horizontal = 11.dp, vertical = 6.dp)
                     )
+                }
+            }
+        },
+        // v2.21.0：有人不喜欢「阴影变成珠子」那套动画，给三档可选
+        SettingItem("外观", "底栏选中效果", "底栏 选中 玻璃 珠子 阴影 动画 动效 导航 特效") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp)) {
+                Text("底栏选中效果", fontSize = TypeScale.body, color = Ink)
+                Text(
+                    "互变：点一下浮起玻璃珠、到站落回阴影；常驻：选中块始终保持同一种样子",
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    lineHeight = 16.sp
+                )
+                Row(Modifier.padding(top = 10.dp)) {
+                    listOf(0 to "互变", 1 to "玻璃珠", 2 to "淡阴影").forEach { (value, label) ->
+                        val on = beadMode == value
+                        Text(
+                            label,
+                            fontSize = TypeScale.sub,
+                            color = if (on) Primary else Sub,
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(if (on) PrimaryBg else FieldBg)
+                                .clickable { vm.setBottomBeadMode(value) }
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         },

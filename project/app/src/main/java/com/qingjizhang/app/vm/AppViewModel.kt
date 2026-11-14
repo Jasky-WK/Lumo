@@ -1136,6 +1136,21 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 底栏选中态（v2.21.0）：有人不喜欢「阴影变成珠子」那套动画，所以给三档。
+     *   0 = 互变（默认）：按下浮起玻璃珠，到站落回淡阴影
+     *   1 = 常驻玻璃珠：选中块一直是玻璃
+     *   2 = 常驻淡阴影：选中块永远是那块影子，点击只滑动不变材质
+     * 存 Int 而不是字符串，跟主题色同一套老办法。
+     */
+    private val _bottomBeadMode = MutableStateFlow(prefs.getInt("bottom_bead_mode", 0))
+    val bottomBeadMode: StateFlow<Int> = _bottomBeadMode
+
+    fun setBottomBeadMode(mode: Int) {
+        prefs.edit().putInt("bottom_bead_mode", mode).apply()
+        _bottomBeadMode.value = mode
+    }
+
     /** 记账建议开关（默认开启） */
     private val _suggestEnabled = MutableStateFlow(prefs.getBoolean("suggest_enabled", true))
     val suggestEnabled: StateFlow<Boolean> = _suggestEnabled
