@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -276,7 +277,7 @@ private fun ReportCard(
             val max = topCats.first().second.coerceAtLeast(1L)
             topCats.forEach { (name, cents) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, fontSize = TypeScale.sub, color = Ink, modifier = Modifier.width(64.dp), maxLines = 1)
+                    Text(name, fontSize = TypeScale.sub, color = Ink, modifier = Modifier.width(64.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Box(
                         Modifier
                             .weight(1f)
@@ -359,9 +360,9 @@ private fun StatCell(
     Column(modifier) {
         Text(label, fontSize = TypeScale.caption, color = Sub)
         Spacer(Modifier.height(3.dp))
-        Text(value, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Text(value, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!hint.isNullOrBlank()) {
-            Text(hint, fontSize = TypeScale.caption, color = Muted2, maxLines = 1)
+            Text(hint, fontSize = TypeScale.caption, color = Muted2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

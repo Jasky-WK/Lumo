@@ -317,6 +317,7 @@ private fun TextInputPanel(
                             fontSize = TypeScale.sub,
                             color = Ink,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(Radius.sm))
                                 .background(FieldBg)

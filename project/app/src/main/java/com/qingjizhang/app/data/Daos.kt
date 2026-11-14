@@ -392,6 +392,20 @@ interface TxnDao {
     @Query("SELECT * FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 ORDER BY dateMillis DESC, id DESC")
     suspend fun byLedger(ledgerId: Long): List<Txn>
 
+    /**
+     * 备注记忆（v2.26.0：SQL 聚合）。
+     *
+     * 原来是「在已加载的全量账单上 groupBy」，每记一笔都要把整本账扫一遍；几千笔时
+     * 每保存一笔都白扫一次，结果还只是几十个备注。改成 GROUP BY 之后由 SQLite 处理，
+     * 排序语义与原内存实现完全一致（最近使用 → 使用次数）。
+     */
+    @Query(
+        "SELECT note, MAX(dateMillis) AS lastAt, COUNT(*) AS useCount " +
+            "FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 AND note != '' " +
+            "GROUP BY note ORDER BY lastAt DESC, useCount DESC LIMIT :limit"
+    )
+    fun observeNoteHistory(ledgerId: Long, limit: Int): Flow<List<NoteStat>>
+
     /** v2.9.0：空库判断（自动备份不该给一笔账都没有的库产生备份） */
     @Query("SELECT COUNT(*) FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0")
     suspend fun countLive(ledgerId: Long): Int
@@ -467,14 +481,16 @@ interface TxnDao {
             "type IN (:types) OR " +
             "CAST(amountCents AS TEXT) LIKE '%' || :q || '%' OR " +
             "(amountCents / 100.0) LIKE '%' || :q || '%'" +
-            ") ORDER BY dateMillis DESC, id DESC"
+            ") ORDER BY dateMillis DESC, id DESC LIMIT :limit"
     )
     fun observeSearch(
         ledgerId: Long,
         q: String,
         categoryIds: List<Long>,
         accountIds: List<Long>,
-        types: List<String>
+        types: List<String>,
+        /** 上限。搜「支出」这种词会命中全表，不封顶会把几千行一次性交给 compose */
+        limit: Int
     ): Flow<List<Txn>>
 
     @Query("SELECT * FROM txn WHERE id = :id")

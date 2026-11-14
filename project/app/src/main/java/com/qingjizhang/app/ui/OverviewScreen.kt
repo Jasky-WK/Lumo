@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -605,7 +606,7 @@ private fun LendCell(
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 12.dp)
     ) {
-        Text(label, fontSize = TypeScale.caption, color = Sub, maxLines = 1)
+        Text(label, fontSize = TypeScale.caption, color = Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(5.dp))
         Text(
             "¥" + Money.text(cents),

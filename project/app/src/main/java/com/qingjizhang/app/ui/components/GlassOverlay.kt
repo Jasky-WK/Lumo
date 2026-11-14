@@ -1,0 +1,263 @@
+package com.qingjizhang.app.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.qingjizhang.app.ui.theme.GlassLevel
+import com.qingjizhang.app.ui.theme.GlassShapes
+import com.qingjizhang.app.ui.theme.LocalAppColors
+import com.qingjizhang.app.ui.theme.liquidGlass
+
+/**
+ * 浮层专用的真折射采样源（v2.26.0）。
+ *
+ * ### 为什么需要第二个 CompositionLocal
+ *
+ * `LocalGlassBackdrop` 被**故意锁死为 null**（v2.22.1 血泪教训）：页面内的控件画在
+ * NavHost 那块 layer **内部**，一旦拿到它，就变成「图层里的东西采样包含自己的图层」
+ * → 采样递归 → RenderThread 在 native 层崩，Java 层抓不到堆栈。
+ *
+ * 但**浮层画在那块 layer 外面**（`AppRoot` 里 NavHost 的兄弟节点，和底栏 / FAB 同一层），
+ * 采样它是完全安全的 —— 底栏和 FAB 从 v2.17.1 起就一直这么干。
+ *
+ * 所以这里另开一个 local：**只在 [GlassOverlay] 的内容里 provide**，
+ * 页面主体永远读不到它（读到的还是 null）。名字分开是刻意的 ——
+ * 谁要是把它误 provide 到全局，至少不会和那个被锁死的 local 混为一谈。
+ *
+ * 用法：浮层里的 [GlassButton] / [GlassSlider] 不传 `backdrop` 参数时会自动读这里。
+ */
+val LocalOverlayBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/**
+ * 跨页面弹玻璃浮层的通道（v2.26.0）。
+ *
+ * ### 为什么不直接在页面里写 `GlassOverlay`
+ *
+ * `GlassOverlay` 必须画在 NavHost 那块 layer **外面**才安全（见下面的说明）。
+ * 而页面代码全都跑在 layer **里面** —— 页面里直接调用就等于「自己采自己」，必崩。
+ *
+ * 所以拆成两半：
+ * - 页面只通过 [LocalGlassOverlay] 说「我要弹这个」；
+ * - 真正绘制发生在 `AppRoot` 的 `Box` 里、NavHost 之后（和底栏同一层），
+ *   由 [GlassOverlayHost] 完成。
+ *
+ * ### ⚠️ 唯一的硬约束
+ *
+ * [show] **只能在事件回调 / `LaunchedEffect` 里调用**，绝不能在组合过程中直接调用。
+ * 在组合里调用会「改状态 → 重组 → 又调用 → 再改状态」死循环。
+ *
+ * ### 内容 lambda 里的 remember
+ *
+ * 内容按 [key] 重建组合，所以同一个 key 内 `remember` 是稳定的；
+ * 换 key（弹另一个东西）才会重置。别在内容里依赖「页面那次组合的 remember」。
+ */
+class GlassOverlayController {
+    internal var content by mutableStateOf<GlassOverlayContent?>(null)
+        private set
+
+    val isShowing: Boolean get() = content != null
+
+    /**
+     * 弹出浮层。[key] 相同则复用同一份组合状态；换 key 会重建。
+     * **不可以在组合期间调用**。
+     *
+     * [onDismiss] 会在**用户点遮罩 / 按返回键**时调用 —— 千万别省。
+     * 省略它不会崩，但会出现一个很隐蔽的 bug：浮层关掉了、页面那边「要不要显示」的状态
+     * 还挂着 true，于是用户再点同一个入口时状态没变化、浮层不会重新出现，看起来像「点了没反应」。
+     */
+    fun show(
+        key: String,
+        onDismiss: () -> Unit = {},
+        render: @Composable ColumnScope.() -> Unit
+    ) {
+        content = GlassOverlayContent(key, onDismiss, render)
+    }
+
+    fun dismiss() {
+        content = null
+    }
+}
+
+internal data class GlassOverlayContent(
+    val key: String,
+    /** 用户主动关掉浮层时回调给调用方，用来清掉它自己那份「显示中」的状态 */
+    val onDismiss: () -> Unit,
+    val render: @Composable ColumnScope.() -> Unit
+)
+
+val LocalGlassOverlay = staticCompositionLocalOf<GlassOverlayController?> { null }
+
+/**
+ * 浮层的绘制端。**只能放在 `AppRoot` 的 `Box` 里、`NavHost` 之后。**
+ */
+@Composable
+fun GlassOverlayHost(backdrop: Backdrop?, controller: GlassOverlayController) {
+    val c = controller.content ?: return
+    // key：内容随 key 重建，避免上一个浮层的 remember 状态串到下一个
+    androidx.compose.runtime.key(c.key) {
+        GlassOverlay(
+            backdrop = backdrop,
+            // 先通知调用方清状态，再收掉浮层。顺序反了会让调用方那次重组看到「已经关了」
+            // 而跳过自己的清理逻辑（两者其实都会执行，但先通知更容易读懂）。
+            onDismiss = {
+                c.onDismiss()
+                controller.dismiss()
+            }
+        ) {
+            c.render(this)
+        }
+    }
+}
+
+
+/**
+ * 液态玻璃浮层（v2.26.0）。
+ *
+ * ### 和 `AppDialog` 的分工（重要，别乱换）
+ *
+ * | | `AppDialog`（系统 Dialog） | `GlassOverlay`（本组件） |
+ * |---|---|---|
+ * | 宿主 | 独立 Window | 主 Window 内的浮层 |
+ * | 采得到背后内容 | ❌ 采不到 | ✅ 真折射 |
+ * | 输入法 | ✅ 稳定 | ⚠️ 会顶飞 |
+ * | 适用 | **任何带输入框的弹窗** | **纯展示 / 纯选择** |
+ *
+ * `AppDialog` 走的是「窗口背景模糊」补出来的 vibrancy（`DialogWindowBlur`），
+ * 看着也不错，但**玻璃边缘不会把背景吸进去**。真正的折射只有本组件做得到。
+ *
+ * 所以：**凡是要弹键盘的，一律继续用 `AppDialog` / `InputDialog` / `TextInputSheet`。**
+ * 只有「看一眼」「选一个」「确认一下子」这类浮层才换成这里。
+ *
+ * ### 放哪里
+ *
+ * 必须放在 `AppRoot` 的 `Box` 里、`NavHost` **之后**（也就是它的兄弟节点）：
+ * ```kotlin
+ * Box(Modifier.fillMaxSize()) {
+ *     Scaffold { NavHost(Modifier.layerBackdrop(backdrop)) { ... } }
+ *     if (showChrome) BottomBar(...)
+ *     if (someDialogVisible) GlassOverlay(backdrop = backdrop, onDismiss = {...}) { ... }
+ * }
+ * ```
+ * 放在 NavHost **里面**就退化成「自己采自己」，和 v2.22.0 的闪退是同一个错误。
+ *
+ * ### 视觉
+ *
+ * - 遮罩 22% 深墨：比系统默认 32% 浅。遮罩太黑的话背后被糊掉的东西看不见，玻璃感就没了
+ *   （和 `AppDialog` 的 `dimAmount` 同一条理由）。
+ * - 面板 `Thin` 档：透一点、阴影大而软（大浮层用薄材质，和 iOS 26 的分层一致）。
+ * - 入场：整体 scale 0.94 → 1 + 淡入，弹簧收尾；**不做位移动画** ——
+ *   浮层从下往上滑会和「面板已经在那儿」的玻璃质感打架。
+ */
+@Composable
+fun GlassOverlay(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** 真折射采样源。传 `AppRoot` 里那个 `backdrop`，不传就退化成仿制玻璃 */
+    backdrop: Backdrop? = null,
+    /** 内容区最大高度，超出内部滚动（窄屏 + 大字号时必备） */
+    maxHeight: androidx.compose.ui.unit.Dp = 520.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val c = LocalAppColors.current
+
+    // 入场进度：0 = 起始（略小 + 全透明），1 = 到位
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
+    }
+
+    // 返回键等同于点遮罩
+    BackHandler(enabled = true) { onDismiss() }
+
+    Box(modifier.fillMaxSize()) {
+        // ---- 遮罩 ----
+        // 底色按最终浓度给，整体 alpha 由进度驱动 —— 这样每帧只走绘制阶段，不重组
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = enter.value }
+                .background(c.ink.copy(alpha = 0.22f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onDismiss() }
+        )
+
+        // ---- 面板 ----
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 26.dp)
+                .graphicsLayer {
+                    val p = enter.value
+                    scaleX = 0.94f + 0.06f * p
+                    scaleY = 0.94f + 0.06f * p
+                    alpha = p
+                }
+                .fillMaxWidth()
+                .liquidGlass(
+                    level = GlassLevel.Thin,
+                    shape = GlassShapes.Dialog,
+                    backdrop = backdrop
+                )
+                // 空点击：吃掉落在面板上的触摸，否则会穿透到下面的遮罩把浮层关掉
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { }
+        ) {
+            CompositionLocalProvider(LocalOverlayBackdrop provides backdrop) {
+                Column(
+                    Modifier
+                        .heightIn(max = maxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 22.dp, vertical = 20.dp),
+                    content = content
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 浮层里的分隔线。浮层底色是半透明的，直接用 `c.line` 会偏淡，
+ * 用 ink 压 10% 在深浅两套主题下都能看清。
+ */
+@Composable
+fun OverlayDivider(modifier: Modifier = Modifier) {
+    val c = LocalAppColors.current
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp)
+            .heightIn(min = 1.dp)
+            .background(if (c.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f))
+    )
+}

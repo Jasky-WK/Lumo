@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -262,13 +263,13 @@ private fun DayCell(
             color = if (isToday) Primary else Ink
         )
         if (stat.expenseCents > 0L) {
-            Text("-" + compactYuan(stat.expenseCents), fontSize = TypeScale.caption, color = Expense, maxLines = 1)
+            Text("-" + compactYuan(stat.expenseCents), fontSize = TypeScale.caption, color = Expense, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (stat.incomeCents > 0L) {
-            Text("+" + compactYuan(stat.incomeCents), fontSize = TypeScale.caption, color = Income, maxLines = 1)
+            Text("+" + compactYuan(stat.incomeCents), fontSize = TypeScale.caption, color = Income, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (stat.expenseCents == 0L && stat.incomeCents == 0L && stat.otherCount > 0) {
-            Text("${stat.otherCount} 笔", fontSize = TypeScale.caption, color = Sub, maxLines = 1)
+            Text("${stat.otherCount} 笔", fontSize = TypeScale.caption, color = Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

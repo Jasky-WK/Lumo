@@ -137,7 +137,8 @@ class SqlPushdownTest {
                     ledgerId, q,
                     catIds.ifEmpty { listOf(-1L) },
                     accIds.ifEmpty { listOf(-1L) },
-                    types.ifEmpty { listOf("__no_match__") }
+                    types.ifEmpty { listOf("__no_match__") },
+                    400
                 ).first().map { it.id }
 
             // 备注包含
@@ -158,4 +159,82 @@ class SqlPushdownTest {
             db.close()
         }
     }
+    /**
+     * v2.26.0：备注记忆改成 SQL 聚合（GROUP BY note）之后，排序语义必须和原来的
+     * 内存实现一致 —— 最近使用优先，同一次时间戳再按使用次数降序；空备注与已删除的不算。
+     */
+    @Test
+    fun note_history_matches_old_in_memory_semantics() = runBlocking {
+        val db = freshDb()
+        try {
+            val ledgerId = db.ledgerDao().insert(Ledger(name = "L", isDefault = true))
+            val accId = db.accountDao().insert(
+                Account(ledgerId = ledgerId, name = "现金", type = "现金与储值")
+            )
+
+            suspend fun add(note: String, at: Long, deleted: Long = 0L) {
+                val id = db.txnDao().insert(
+                    Txn(
+                        ledgerId = ledgerId, accountId = accId, type = TxnType.EXPENSE,
+                        amountCents = 100L, note = note, dateMillis = at
+                    )
+                )
+                if (deleted > 0L) db.txnDao().setDeletedAt(id, deleted)
+            }
+
+            val base = 1_700_000_000_000L
+            add("午餐", base + 3000)      // 最近
+            add("午餐", base + 2000)      // 同备注再记一次
+            add("打车", base + 1000)
+            add("打车", base + 500)
+            add("打车", base + 400)       // 三次，但最近时间比午餐早
+            add("", base + 9000)          // 空备注要排除
+            add("已删除", base + 8000, deleted = base + 9000)
+
+            val stats = db.txnDao().observeNoteHistory(ledgerId, 200).first()
+            // 午餐最近（base+3000）→ 打车（base+1000）；空备注和已删除不入榜
+            assertEquals(listOf("午餐", "打车"), stats.map { it.note })
+            assertEquals(2, stats.first { it.note == "午餐" }.useCount)
+            assertEquals(3, stats.first { it.note == "打车" }.useCount)
+            assertEquals(base + 3000, stats.first { it.note == "午餐" }.lastAt)
+        } finally {
+            db.close()
+        }
+    }
+
+    /**
+     * v2.26.0：搜索加 LIMIT 之后，超限只返回前 N 条（按 dateMillis DESC），
+     * 且不会因为 LIMIT 把本该命中的更早记录的错误顺序带进来。
+     */
+    @Test
+    fun search_respects_limit() = runBlocking {
+        val db = freshDb()
+        try {
+            val ledgerId = db.ledgerDao().insert(Ledger(name = "L", isDefault = true))
+            val accId = db.accountDao().insert(
+                Account(ledgerId = ledgerId, name = "现金", type = "现金与储值")
+            )
+            val base = 1_700_000_000_000L
+            repeat(5) { i ->
+                db.txnDao().insert(
+                    Txn(
+                        ledgerId = ledgerId, accountId = accId, type = TxnType.EXPENSE,
+                        amountCents = 100L, note = "咖啡$i", dateMillis = base + i * 1000L
+                    )
+                )
+            }
+
+            suspend fun q(limit: Int) = db.txnDao().observeSearch(
+                ledgerId, "咖啡", listOf(-1L), listOf(-1L), listOf("__no_match__"), limit
+            ).first()
+
+            assertEquals(3, q(3).size)
+            // 最新的在前：咖啡4 / 咖啡3 / 咖啡2
+            assertEquals(listOf("咖啡4", "咖啡3", "咖啡2"), q(3).map { it.note })
+            assertEquals(5, q(100).size)
+        } finally {
+            db.close()
+        }
+    }
+
 }

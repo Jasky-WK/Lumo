@@ -381,7 +381,7 @@ private fun HeadCell(label: String, value: String, color: Color, modifier: Modif
     Column(modifier) {
         Text(label, fontSize = TypeScale.caption, color = Sub)
         Spacer(Modifier.height(4.dp))
-        Text(value, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Text(value, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -235,7 +235,7 @@ fun AmountText(
             }
         }
     }
-    Text(text = text, color = color, modifier = modifier, maxLines = 1)
+    Text(text = text, color = color, modifier = modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** 圆形/圆角图标徽标 */

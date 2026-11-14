@@ -522,21 +522,15 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
 
     /**
      * 备注记忆（N22）：当前账本里用过的备注，去重后按「最近使用 → 使用次数」排序。
-     * 直接由已观测的账单列表聚合（账单表备注列去重），不额外建表，也就没有跨账本串数据的可能。
+     *
+     * v2.26.0：从「在全量账单上 groupBy」改成 SQL 聚合（GROUP BY note）。
+     * 原来每保存一笔都要把整本账扫一遍，才换来几十条候选；现在由 SQLite 处理，
+     * 而且账单 Flow 变动不再带着这个列表一起重算。排序语义不变。
      */
     val noteHistory: StateFlow<List<String>> =
-        txns.map { list ->
-            list.asSequence()
-                .filter { it.note.isNotBlank() }
-                .groupBy({ it.note }, { it.dateMillis })
-                .map { (note, dates) -> Triple(note, dates.max(), dates.size) }
-                .sortedWith(
-                    compareByDescending<Triple<String, Long, Int>> { it.second }
-                        .thenByDescending { it.third }
-                )
-                .map { it.first }
-                .toList()
-        }.stateInLazy(emptyList())
+        key.flatMapLatest { (db, id) -> db.txnDao().observeNoteHistory(id, NOTE_HISTORY_LIMIT) }
+            .map { list -> list.map { it.note } }
+            .stateInLazy(emptyList())
 
     val rules: StateFlow<List<RecurringRule>> =
         key.flatMapLatest { (db, id) -> db.ruleDao().observeByLedger(id) }
@@ -1368,7 +1362,8 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
                         q = escaped,
                         categoryIds = catIds.ifEmpty { listOf(NO_ID) },
                         accountIds = accIds.ifEmpty { listOf(NO_ID) },
-                        types = types.ifEmpty { listOf(NO_TYPE) }
+                        types = types.ifEmpty { listOf(NO_TYPE) },
+                        limit = SEARCH_LIMIT
                     )
                 }
             }
@@ -1394,7 +1389,7 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             SearchFilterInput(q.trim(), res, all, f, cats)
         }.map { input ->
             val base = if (input.query.isEmpty()) input.all else input.results
-            filterBySearch(base, input.filter, input.cats)
+            filterBySearch(base, input.filter, input.cats).take(SEARCH_LIMIT)
         }.flowOn(Dispatchers.Default).stateInLazy(emptyList())
 
     internal data class SearchFilterInput(
@@ -1442,6 +1437,21 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
 
 internal const val NO_ID = -1L
 internal const val NO_TYPE = "__no_match__"
+
+/**
+ * 搜索结果上限（v2.26.0）。
+ *
+ * 搜索页是「Column + verticalScroll」，没有窗口化 —— 结果有多少就 compose 多少。
+ * 搜「支出」「100」这种词会命中全表，几千行一次性建出来，输入框直接卡住。
+ * 封在 400：正常搜索根本用不到这么多，超了就提示再加关键词缩小范围。
+ *
+ * 注意这个上限**同时**作用在 SQL（`LIMIT`）和内存筛选之后，两条路都封，
+ * 否则「不输关键词、只开筛选」会从内存那条路绕过去。
+ */
+internal const val SEARCH_LIMIT = 400
+
+/** 备注候选最多留多少条。备注面板是横向滚动的胶囊，用不到更多 */
+internal const val NOTE_HISTORY_LIMIT = 200
 
 /** P2-1：拆分后的命令函数在扩展文件里，通过它拿 viewModelScope */
 internal val AppViewModel.scope: CoroutineScope

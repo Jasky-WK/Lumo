@@ -243,6 +243,20 @@ data class MonthSum(
     val expenseCents: Long = 0L
 )
 
+/**
+ * 备注记忆的一行（v2.26.0：SQL 聚合投影，配合 TxnDao.observeNoteHistory）。
+ *
+ * 以前是在已加载的全量账单列表上 `groupBy`，每记一笔就要把整本账扫一遍（O(n)）；
+ * 改成 `GROUP BY note` 之后由 SQLite 走索引，且账单 Flow 再怎么变也不会带着备注列表重算。
+ */
+data class NoteStat(
+    val note: String,
+    /** 最近一次使用的时间戳，用于排序 */
+    val lastAt: Long,
+    /** 用过几次，同时间戳时按次数排 */
+    val useCount: Int
+)
+
 @Entity(tableName = "category")
 data class Category(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,

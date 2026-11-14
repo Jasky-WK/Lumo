@@ -113,8 +113,12 @@ fun HomeScreen(
 
     // v2.7.0：首页只放最近 5 笔（原来把全部账单按日期全量铺开，越用越长）。
     // 想看更早的点底部「查看全部账单」进明细页。
+    //
+    // v2.26.0：去掉这里的 `sortedByDescending` —— `txns` 这条 Flow 的 SQL 本身已经
+    // `ORDER BY dateMillis DESC, id DESC`，再排一次是全量 O(n log n) 的纯浪费。
+    // 以后要是有别的地方把顺序打乱了，改那条查询，不要在这里补排序。
     val recentTxns = remember(txns) {
-        txns.sortedByDescending { it.dateMillis }.take(HOME_RECENT_LIMIT)
+        txns.take(HOME_RECENT_LIMIT)
     }
     val groups = remember(recentTxns) {
         recentTxns.groupBy { DateFmt.dateOf(it.dateMillis) }

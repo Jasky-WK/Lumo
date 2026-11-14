@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -465,7 +466,7 @@ private fun LedgerStat(
     Column(modifier) {
         Text(label, fontSize = TypeScale.caption, color = Sub)
         Spacer(Modifier.height(2.dp))
-        Text(value, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+        Text(value, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -633,7 +634,7 @@ private fun CatTable(
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(row.name, fontSize = TypeScale.body, color = Ink, maxLines = 1, modifier = Modifier.weight(1.6f))
+                        Text(row.name, fontSize = TypeScale.body, color = Ink, maxLines = 1, modifier = Modifier.weight(1.6f), overflow = TextOverflow.Ellipsis)
                         Text(
                             "${row.count}",
                             fontSize = TypeScale.sub,

@@ -204,6 +204,10 @@ fun AppRoot(
     // 自动判定只在连续 24 秒持续掉帧时降一档，且不写盘（重启从完整档重试）。
     val glassPerf = rememberGlassPerfState()
     GlassPerfWatcher(glassPerf)
+    // v2.26.0：跨页面弹「真折射」玻璃浮层的通道。
+    // 页面只能通过 LocalGlassOverlay 说「弹这个」，真正绘制在下面 Box 里、NavHost 之后完成。
+    // 原因见 GlassOverlay.kt 顶部：画在 NavHost 那块 layer 内部 = 自己采自己 = native 崩。
+    val glassOverlay = remember { GlassOverlayController() }
     CompositionLocalProvider(
         LocalReduceEffects provides reduceEffects,
         LocalChromeCollapsed provides chromeCollapsed,
@@ -217,7 +221,8 @@ fun AppRoot(
         // 所以 LocalGlassBackdrop 保持默认 null：真折射只给**图层外面**的浮层
         // （底栏 / FAB / 抽屉），页面内控件走仿制路径。想让页面内也有真折射，
         // 正确做法是给那一页单独套一层内部 layerBackdrop 再 provide 它，不能复用这个。
-        LocalGlassPerf provides glassPerf.level
+        LocalGlassPerf provides glassPerf.level,
+        LocalGlassOverlay provides glassOverlay
     ) {
 
     LaunchedEffect(Unit) {
@@ -602,6 +607,9 @@ fun AppRoot(
                     beadMode = beadMode
                 )
             }
+            // 玻璃浮层的绘制端：必须在 NavHost 之后（也就是它那块 layer 外面）。
+            // 浮层要盖住底栏，所以放在这条语句之后。
+            GlassOverlayHost(backdrop = backdrop, controller = glassOverlay)
         }   // Box：底栏容器（内容 + 悬浮底栏）
     }
 
@@ -623,49 +631,59 @@ fun AppRoot(
         )
     }
 
-    // 导入结果：把「跳过的那几行 + 原因」直接摆出来，避免只看到"成功 0 笔"却不知道哪错了
-    importReport?.let { r ->
-        AppDialog(
-            onDismissRequest = { vm.dismissImportReport() },
-            confirmButton = {
-                TextButton(onClick = { vm.dismissImportReport() }) {
-                    Text("知道了", color = Primary)
-                }
-            },
-            title = { Text("导入结果", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
+    // 导入结果：把「跳过的那几行 + 原因」直接摆出来，避免只看到「成功 0 笔」却不知道哪错了。
+    //
+    // v2.26.0：从系统 Dialog 换成玻璃浮层。它是纯展示 + 一个「知道了」，不弹键盘，
+    // 正是 GlassOverlay 的适用范围（两者对比表见 GlassOverlay.kt）。
+    // 换过来之后最大的区别：**玻璃边缘会把背后的账单列表吸进去**，
+    // 而 AppDialog 那条路只能靠「窗口背景模糊 + 半透明白」，折射是假的。
+    LaunchedEffect(importReport) {
+        val r = importReport
+        if (r == null) {
+            glassOverlay.dismiss()
+        } else {
+            glassOverlay.show("import_report", onDismiss = { vm.dismissImportReport() }) {
+                Text("导入结果", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    if (r.skipped == 0) "成功导入 ${r.success} 笔账单。"
+                    else "成功导入 ${r.success} 笔，跳过 ${r.skipped} 笔。",
+                    fontSize = TypeScale.body,
+                    color = Ink
+                )
+                if (r.details.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        if (r.skipped == 0) "成功导入 ${r.success} 笔账单。"
-                        else "成功导入 ${r.success} 笔，跳过 ${r.skipped} 笔。",
-                        fontSize = TypeScale.body,
-                        color = Ink
+                        "没进来的原因：",
+                        fontSize = TypeScale.sub,
+                        color = Sub,
+                        fontWeight = FontWeight.SemiBold
                     )
-                    if (r.details.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        Text("没进来的原因：", fontSize = TypeScale.sub, color = Sub, fontWeight = FontWeight.SemiBold)
-                        r.details.forEach { d ->
-                            Text(
-                                "· $d",
-                                fontSize = TypeScale.sub,
-                                color = Expense,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-                    }
-                    if (r.skipped > 0) {
-                        Spacer(Modifier.height(10.dp))
+                    r.details.forEach { d ->
                         Text(
-                            "提示：日期写成 2026-09-21，类型填 支出 / 收入 / 互转 / 借出 / 借入 即可；" +
-                                "从 Excel 直接另存为 CSV 也行，GBK 编码、分号或 Tab 分隔都会自动识别。",
-                            fontSize = TypeScale.caption,
-                            color = Sub,
-                            lineHeight = 17.sp
+                            "· $d",
+                            fontSize = TypeScale.sub,
+                            color = Expense,
+                            modifier = Modifier.padding(top = 4.dp)
                         )
                     }
                 }
+                if (r.skipped > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "提示：日期写成 2026-09-21，类型填 支出 / 收入 / 互转 / 借出 / 借入 即可；" +
+                            "从 Excel 直接另存为 CSV 也行，GBK 编码、分号或 Tab 分隔都会自动识别。",
+                        fontSize = TypeScale.caption,
+                        color = Sub,
+                        lineHeight = 17.sp
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    GlassButton("知道了", onClick = { vm.dismissImportReport() })
+                }
             }
-        )
+        }
     }
     }   // CompositionLocalProvider（P1 液态玻璃：减弱视觉效果）
 }

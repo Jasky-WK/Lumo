@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -336,13 +337,14 @@ private fun TrashRow(
                     fontWeight = FontWeight.SemiBold,
                     color = Ink,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(amountText, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = amountColor)
             }
             Spacer(Modifier.height(3.dp))
-            Text(subtitle, fontSize = TypeScale.caption, color = Sub, maxLines = 1)
+            Text(subtitle, fontSize = TypeScale.caption, color = Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
             Text("还有 $daysLeft 天可还原", fontSize = TypeScale.caption, color = Sub)
         }

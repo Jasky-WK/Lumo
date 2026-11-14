@@ -410,7 +410,7 @@ private fun SimpleHeader(
                 modifier = Modifier.size(15.dp)
             )
             Spacer(Modifier.width(5.dp))
-            Text(dateLabel, fontSize = TypeScale.sub, color = Sub2, maxLines = 1)
+            Text(dateLabel, fontSize = TypeScale.sub, color = Sub2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

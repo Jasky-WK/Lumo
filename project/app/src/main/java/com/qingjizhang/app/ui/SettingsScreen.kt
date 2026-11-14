@@ -37,6 +37,7 @@ import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
+import kotlin.math.roundToInt
 import com.qingjizhang.app.vm.addLedger
 import com.qingjizhang.app.vm.beginCsvImport
 import com.qingjizhang.app.vm.createDemoLedger
@@ -237,7 +238,6 @@ fun SettingsScreen(
     // 分组从功能域改成用户场景：记账偏好（开关型）/ 账本与分类（入口型）/ 数据（任务型）/ 外观 / 关于
     var settingsQuery by remember { mutableStateOf("") }
     var showIaHint by remember { mutableStateOf(vm.iaMoveHintPending()) }
-    var showWarnLine by remember { mutableStateOf(false) }
     // v2.8.0 高级功能开关
     val advArAp by vm.advArAp.collectAsStateWithLifecycle()
     val advLend by vm.advLend.collectAsStateWithLifecycle()
@@ -284,14 +284,37 @@ fun SettingsScreen(
                 onClick = { showBudget = true }
             )
         },
-        SettingItem("记账偏好", "预算预警线", "预算 预警 提醒 80 90 到线") {
-            SettingRow(
-                label = "预算预警线",
-                value = if (warnPercent >= 100) "不预警（只在超支时提醒）" else "预算的 $warnPercent%",
-                icon = Icons.Rounded.Speed,
-                iconTint = Orange,
-                onClick = { showWarnLine = true }
-            )
+        // v2.26.0：从「弹窗里选 80 / 90 / 不预警」改成内嵌玻璃滑块（50~100，步进 5）。
+        // 三个固定档位本来就别扭——有人想 75%，只能凑到 80。滑块一次拖到位，且不用开弹窗。
+        SettingItem("记账偏好", "预算预警线", "预算 预警 提醒 80 90 到线 滑块 比例") {
+            Column {
+                SettingRow(
+                    label = "预算预警线",
+                    value = warnLineText(warnPercent),
+                    icon = Icons.Rounded.Speed,
+                    iconTint = Orange,
+                    showArrow = false
+                )
+                GlassSlider(
+                    value = ((warnPercent.coerceIn(50, 100) - 50) / 50f),
+                    // 50..100 步进 5 = 11 个落点 = 10 段，所以 steps = 9
+                    steps = 9,
+                    onValueChange = { v -> vm.setWarnPercent(50 + (v * 50f).roundToInt()) },
+                    valueLabel = { v ->
+                        val p = 50 + (v * 50f).roundToInt()
+                        if (p >= 100) "不预警" else "$p%"
+                    },
+                    stateDescription = warnLineText(warnPercent),
+                    modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 2.dp)
+                )
+                Text(
+                    "账单花到预算的这个比例时先提醒你一次（真的超支还会再提醒一次），每个自然月最多各一条。",
+                    fontSize = TypeScale.caption,
+                    color = Muted2,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 4.dp, bottom = 12.dp)
+                )
+            }
         },
         SettingItem("记账偏好", "预算超支提醒", "预算 超支 通知 提醒") {
             SettingRow(
@@ -766,52 +789,6 @@ fun SettingsScreen(
 
     val currentSection = SETTINGS_SECTIONS.firstOrNull { it.key == section }
 
-    // 预算预警线选择（80 / 90 / 不预警）
-    if (showWarnLine) {
-        AppDialog(
-            onDismissRequest = { showWarnLine = false },
-            title = { Text("预算预警线", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    Text(
-                        "账单花到预算的这个比例时先提醒你一次（真的超支还会再提醒一次）。" +
-                            "每个自然月最多各一条。",
-                        fontSize = TypeScale.body,
-                        color = Sub2,
-                        lineHeight = 19.sp
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    listOf(80, 90, 100).forEach { p ->
-                        val on = p == warnPercent
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(Radius.md))
-                                .clickable {
-                                    vm.setWarnPercent(p)
-                                    showWarnLine = false
-                                }
-                                .padding(horizontal = 6.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                if (p == 100) "不预警（只在超支时提醒）" else "预算的 $p%",
-                                fontSize = TypeScale.body,
-                                color = if (on) Primary else Ink,
-                                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
-                            )
-                            Spacer(Modifier.weight(1f))
-                            if (on) Icon(Icons.Rounded.Check, null, tint = Primary, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showWarnLine = false }) { Text("关闭", color = Sub) }
-            }
-        )
-    }
-
     Column(
         Modifier
             .fillMaxSize()
@@ -975,6 +952,10 @@ fun SettingsScreen(
 }
 
 /** 设置页里主题色的色点（用固定的主色常量，切换后一眼能看出差别） */
+/** 预算预警线的文案：100% 表示「不预警」（只在真超支时提醒） */
+private fun warnLineText(percent: Int): String =
+    if (percent >= 100) "不预警（只在超支时提醒）" else "预算的 $percent%"
+
 private fun themeSwatch(c: ThemeColor): Color = when (c) {
     ThemeColor.BLUE -> BrandBlue
     ThemeColor.GREEN -> Income

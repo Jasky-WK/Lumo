@@ -542,40 +542,47 @@ private fun DirAction(
  */
 @Composable
 private fun ReminderHelpDialog(context: Context, onDismiss: () -> Unit) {
+    // v2.26.0：优先走玻璃浮层（玻璃边缘会把背后的帮助页吸进去）；没有通道时退回系统 Dialog。
+    // 这是纯展示 + 三个跳转按钮，不弹键盘，属于 GlassOverlay 的适用范围。
+    val overlay = LocalGlassOverlay.current
+    val dismissNow = rememberUpdatedState(onDismiss)
+
+    if (overlay != null) {
+        LaunchedEffect(Unit) {
+            overlay.show("reminder_help", onDismiss = { dismissNow.value() }) {
+                Text(
+                    "收不到提醒？",
+                    fontSize = TypeScale.title,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink
+                )
+                Spacer(Modifier.height(12.dp))
+                ReminderHelpBody()
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    GlassButton("电池优化", primary = false, onClick = { openBatterySettings(context) })
+                    Spacer(Modifier.width(8.dp))
+                    GlassButton("应用信息", primary = false, onClick = { openAppDetails(context) })
+                }
+                Spacer(Modifier.height(10.dp))
+                GlassButton(
+                    "通知设置",
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        openNotificationSettings(context)
+                        dismissNow.value()
+                    }
+                )
+            }
+        }
+        DisposableEffect(Unit) { onDispose { overlay.dismiss() } }
+        return
+    }
+
     AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("收不到提醒？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
-                Modifier
-                    .heightIn(max = 380.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    "Lumo 的提醒走系统本地闹钟（不联网、不上传）。下面任意一项没开，提醒都可能不响：",
-                    fontSize = TypeScale.body,
-                    color = Sub2,
-                    lineHeight = 20.sp
-                )
-                Spacer(Modifier.height(10.dp))
-                listOf(
-                    "1. 通知权限：Android 13 起需要手动允许，关掉后所有提醒都不显示。",
-                    "2. 电池优化：把 Lumo 设为「不限制」，否则系统会冻结后台、清掉闹钟。",
-                    "3. 自启动 / 后台白名单：MIUI、ColorOS、EMUI 等各有开关，在「应用信息 → 权限 / 自启动」里。",
-                    "4. 打开一次 App 会自动重排提醒——被清掉之后，通常打开一次就恢复了。"
-                ).forEach { line ->
-                    Text(line, fontSize = TypeScale.sub, color = Sub2, lineHeight = 19.sp)
-                    Spacer(Modifier.height(6.dp))
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "按上面的顺序检查一遍，多数情况下就能恢复。",
-                    fontSize = TypeScale.sub,
-                    color = Sub,
-                    lineHeight = 18.sp
-                )
-            }
-        },
+        text = { ReminderHelpBody() },
         confirmButton = {
             TextButton(onClick = {
                 openNotificationSettings(context)
@@ -593,6 +600,44 @@ private fun ReminderHelpDialog(context: Context, onDismiss: () -> Unit) {
             }
         }
     )
+}
+
+/**
+ * 排查步骤正文（两条路径共用）。
+ * 原实现把 380dp 的 scroll 框套在 AppDialog 的 text 里；浮层这条路由 GlassOverlay 自己限高，
+ * 再套一层会出现「滚动套滚动」。这里的 heightIn 只对 AppDialog 那条路有意义。
+ */
+@Composable
+private fun ReminderHelpBody() {
+    Column(
+        Modifier
+            .heightIn(max = 380.dp)
+            .verticalScroll(rememberScrollState())
+    ) {
+        Text(
+            "Lumo 的提醒走系统本地闹钟（不联网、不上传）。下面任意一项没开，提醒都可能不响：",
+            fontSize = TypeScale.body,
+            color = Sub2,
+            lineHeight = 20.sp
+        )
+        Spacer(Modifier.height(10.dp))
+        listOf(
+            "1. 通知权限：Android 13 起需要手动允许，关掉后所有提醒都不显示。",
+            "2. 电池优化：把 Lumo 设为「不限制」，否则系统会冻结后台、清掉闹钟。",
+            "3. 自启动 / 后台白名单：MIUI、ColorOS、EMUI 等各有开关，在「应用信息 → 权限 / 自启动」里。",
+            "4. 打开一次 App 会自动重排提醒——被清掉之后，通常打开一次就恢复了。"
+        ).forEach { line ->
+            Text(line, fontSize = TypeScale.sub, color = Sub2, lineHeight = 19.sp)
+            Spacer(Modifier.height(6.dp))
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "按上面的顺序检查一遍，多数情况下就能恢复。",
+            fontSize = TypeScale.sub,
+            color = Sub,
+            lineHeight = 18.sp
+        )
+    }
 }
 
 private fun openNotificationSettings(context: Context) {

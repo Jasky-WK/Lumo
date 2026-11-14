@@ -1001,6 +1001,7 @@ fun AddEntrySheet(
                                         color = if (on) MaterialTheme.colorScheme.onPrimary else Sub2,
                                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                     )
                                 }
@@ -1493,6 +1494,7 @@ private fun SubCategoryPanel(
                             color = if (on) MaterialTheme.colorScheme.onPrimary else Sub2,
                             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                         )
                     }
@@ -1695,6 +1697,7 @@ private fun AttrChip(text: String, highlighted: Boolean = false, onClick: () -> 
             color = if (highlighted) Primary else Sub2,
             fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }

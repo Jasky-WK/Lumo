@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +31,7 @@ import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.SEARCH_LIMIT
 import com.qingjizhang.app.vm.SearchHit
 import com.qingjizhang.app.vm.SearchFilter
 import com.qingjizhang.app.vm.buildHits
@@ -250,7 +252,7 @@ fun SearchScreen(
                                 IconBadge(Icons.Rounded.Label, Teal, size = 32.dp, iconSize = 16.dp)
                                 Spacer(Modifier.width(11.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(t.name, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
+                                    Text(t.name, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.height(3.dp))
                                     Text("${vm.tagUsage(t)} 笔账单", fontSize = TypeScale.caption, color = Sub)
                                 }
@@ -296,9 +298,19 @@ fun SearchScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("找到 ", fontSize = TypeScale.sub, color = Sub)
-                        Text("${hits.size}", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
-                        Text(" 笔", fontSize = TypeScale.sub, color = Sub)
+                        // v2.26.0：结果封顶 400（SQL + 内存两条路都封）。
+                        // 搜索页是 verticalScroll 不是 LazyColumn，不封顶的话几千行会一次性建出来。
+                        if (hits.size >= SEARCH_LIMIT) {
+                            Text(
+                                "前 $SEARCH_LIMIT 笔 · 加关键词缩小范围",
+                                fontSize = TypeScale.sub,
+                                color = Sub
+                            )
+                        } else {
+                            Text("找到 ", fontSize = TypeScale.sub, color = Sub)
+                            Text("${hits.size}", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+                            Text(" 笔", fontSize = TypeScale.sub, color = Sub)
+                        }
                         Spacer(Modifier.weight(1f))
                         Text("净额 ", fontSize = TypeScale.sub, color = Sub)
                         AmountText(
@@ -464,6 +476,7 @@ private fun FilterGroup(
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (on) Primary else Sub2,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                 )
             }

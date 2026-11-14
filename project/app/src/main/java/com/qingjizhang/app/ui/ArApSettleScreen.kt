@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -343,7 +344,7 @@ private fun SettleRow(label: String, value: String, onClick: () -> Unit) {
     ) {
         Text(label, fontSize = TypeScale.body, color = Ink)
         Spacer(Modifier.weight(1f))
-        Text(value, fontSize = TypeScale.body, color = Sub, maxLines = 1)
+        Text(value, fontSize = TypeScale.body, color = Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(4.dp))
         Icon(
             Icons.Rounded.KeyboardArrowRight,
