@@ -81,8 +81,11 @@ if (-not $SkipDocsCheck) {
     if (-not (Select-String -Path $changeKt -SimpleMatch "version = `"$Version`"" -Quiet)) {
         $missing += "Changelog.kt 缺少 version = `"$Version`" 的条目"
     }
-    if (-not (Select-String -Path $changeMd -SimpleMatch "## v$Version" -Quiet)) {
-        $missing += "CHANGELOG.md 缺少 ## v$Version 段落"
+    # 更新日志只按大版本分节，补丁版写成 `### 2.21.1` 这样的小节；两种都认。
+    # （v2.19.x / v2.20.1 时期脚本只认 `## vX.Y.Z`，每次补丁版都得 -SkipDocsCheck，等于把守门关掉了）
+    $verPattern = "^#{2,3} v?$([regex]::Escape($Version))\b"
+    if (-not (Select-String -Path $changeMd -Pattern $verPattern -Quiet)) {
+        $missing += "CHANGELOG.md 缺少 `## v$Version` 或 `### $Version` 段落"
     }
     if (-not (Select-String -Path $prdMd -SimpleMatch "v$Version" -Quiet)) {
         $missing += "PRD.md 缺少 v$Version 版本行"
@@ -144,7 +147,8 @@ Ok "APK 元信息正确：$Version / Lumo / 无 INTERNET"
 New-Item -ItemType Directory -Force -Path $currentDir | Out-Null
 New-Item -ItemType Directory -Force -Path $mappingDir | Out-Null
 
-$targetApk = Join-Path $currentDir "记账App-v$Version.apk"
+# 2.20.1 起统一用 Lumo-vX.Y.Z.apk（用户 2026-11-14 明确，不再用「记账App」前缀）
+$targetApk = Join-Path $currentDir "Lumo-v$Version.apk"
 Copy-Item -Path $apkPath -Destination $targetApk -Force
 Ok "交付：$targetApk"
 

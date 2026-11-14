@@ -4,9 +4,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
@@ -53,8 +54,10 @@ fun TxnListScreen(
     // N28：长按账单进入多选
     val multi = remember { TxnMultiSelectState() }
     // F20：滚动状态提到变量，交给左滑行做「一开始滚动就自动收起」的宿主
-    val scrollState = rememberScrollState()
-    val swipe = rememberSwipeOpenState(scrollState.isScrollInProgress)
+    // v2.21.1：列表改窗口化——原来整页一个 Column + verticalScroll，几千笔时会把所有行
+    // 一次性 compose 出来（首屏卡、内存随滚动增长）。LazyColumn 只挂可见行。
+    val listState = rememberLazyListState()
+    val swipe = rememberSwipeOpenState(listState.isScrollInProgress)
 
     val catById = remember(categories) { categories.associateBy { it.id } }
     val accById = remember(accounts) { accounts.associateBy { it.id } }
@@ -126,14 +129,21 @@ fun TxnListScreen(
             .sortedByDescending { it.second }
     }
 
+    val sorted = remember(filtered, sort) { sortTxns(filtered, sort) }
+    // 时间排序保留按天分组：sorted 本身已按日期排好，groupBy 的首次出现顺序就是日期顺序，
+    // 不必再排一次 key；金额排序按天分组没有意义（会退化成"每天各自排序"），直接平铺。
+    val byDay = remember(sorted, sort) {
+        if (sort.flat) emptyList<Pair<java.time.LocalDate, List<Txn>>>()
+        else sorted.groupBy { DateFmt.dateOf(it.dateMillis) }.toList()
+    }
+
     Box(Modifier.fillMaxSize()) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            // F20：用提到变量的 scrollState，左滑状态才能感知「列表正在滚动」
-            .verticalScroll(scrollState)
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize()
     ) {
-        BackTopBar(spec.title, onBack)
+        item(key = "topbar") { BackTopBar(spec.title, onBack) }
+        item(key = "head") {
         Column(Modifier.padding(horizontal = 14.dp)) {
 
             // 顶部摘要
@@ -244,53 +254,54 @@ fun TxnListScreen(
                         Text("这个条件下还没有账单", fontSize = TypeScale.body, color = Sub2)
                     }
                 }
-            } else {
-                // N36：排序只作用在当前筛选结果 filtered 上（不碰 vm.txns / 全局数据）。
-                // 排序与分组都只在「筛选结果或排序方式」变化时算一次，避免每次重组都重排一遍（N16）。
-                val sorted = remember(filtered, sort) { sortTxns(filtered, sort) }
-                // 时间排序保留按天分组：sorted 本身已按日期排好，groupBy 的首次出现顺序就是日期顺序，
-                // 不必再排一次 key；金额排序按天分组没有意义（会退化成"每天各自排序"），直接平铺。
-                val byDay = remember(sorted, sort) {
-                    if (sort.flat) emptyList<Pair<java.time.LocalDate, List<Txn>>>()
-                    else sorted.groupBy { DateFmt.dateOf(it.dateMillis) }.toList()
-                }
-                if (sort.flat) {
-                    sorted.forEach { t ->
-                        DetailTxnRow(
-                            t = t,
-                            multi = multi,
-                            swipe = swipe,
-                            catById = catById,
-                            accById = accById,
-                            lendOutstanding = lendOutstanding,
-                            tagMap = tagMap,
-                            onOpenTxn = onOpenTxn,
-                            onEdit = { editing = it },
-                            onDelete = { pendingDelete = it }
-                        )
-                    }
-                } else {
-                    byDay.forEach { (day, list) ->
+            }
+        }
+        }
+        // N36：排序只作用在当前筛选结果 filtered 上（不碰 vm.txns / 全局数据）。
+        // 排序与分组在 LazyColumn 外面算好（remember），窗口化后行会随滚动反复进出组合，
+        // 不能每行都重排一遍（N16）。
+        if (sort.flat) {
+            items(sorted, key = { it.id }) { t ->
+                DetailTxnRow(
+                    t = t,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    multi = multi,
+                    swipe = swipe,
+                    catById = catById,
+                    accById = accById,
+                    lendOutstanding = lendOutstanding,
+                    tagMap = tagMap,
+                    onOpenTxn = onOpenTxn,
+                    onEdit = { editing = it },
+                    onDelete = { pendingDelete = it }
+                )
+            }
+        } else {
+            byDay.forEach { (day, list) ->
+                item(key = "day-" + day.toString()) {
+                    Box(Modifier.padding(horizontal = 14.dp)) {
                         DayHeader(day, list, statsExcluded)
-                        list.forEach { t ->
-                            DetailTxnRow(
-                                t = t,
-                                multi = multi,
-                                swipe = swipe,
-                                catById = catById,
-                                accById = accById,
-                                lendOutstanding = lendOutstanding,
-                                tagMap = tagMap,
-                                onOpenTxn = onOpenTxn,
-                                onEdit = { editing = it },
-                                onDelete = { pendingDelete = it }
-                            )
-                        }
                     }
+                }
+                items(list, key = { it.id }) { t ->
+                    DetailTxnRow(
+                        t = t,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        multi = multi,
+                        swipe = swipe,
+                        catById = catById,
+                        accById = accById,
+                        lendOutstanding = lendOutstanding,
+                        tagMap = tagMap,
+                        onOpenTxn = onOpenTxn,
+                        onEdit = { editing = it },
+                        onDelete = { pendingDelete = it }
+                    )
                 }
             }
-            Spacer(Modifier.height(if (multi.active) 190.dp else 30.dp))
         }
+        // 多选栏浮在底部，列表末尾留出高度，否则最后几行会被挡住
+        item(key = "bottom") { Spacer(Modifier.height(if (multi.active) 190.dp else 30.dp)) }
     }
         // N28：多选操作栏 + 批量弹窗（未进入多选时不渲染）
         TxnBatchHost(
@@ -319,9 +330,10 @@ private fun DetailTxnRow(
     tagMap: Map<Long, List<String>>,
     onOpenTxn: (Long) -> Unit,
     onEdit: (Txn) -> Unit,
-    onDelete: (Txn) -> Unit
+    onDelete: (Txn) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Box(Modifier.padding(bottom = 6.dp)) {
+    Box(modifier.padding(bottom = 6.dp)) {
         TxnSelectableRow(
             state = multi,
             id = t.id,

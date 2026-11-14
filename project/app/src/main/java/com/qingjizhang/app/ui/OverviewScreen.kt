@@ -814,7 +814,7 @@ private fun InsightRow(
 
 /** v2.15.20：环形 / 气泡 切换图标按钮（30dp，比文字胶囊省一半宽度） */
 @Composable
-private fun ChartIcon(
+internal fun ChartIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     on: Boolean,
     label: String,

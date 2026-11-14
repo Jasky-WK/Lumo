@@ -57,6 +57,8 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
     val rangeEnd by vm.rangeEnd.collectAsStateWithLifecycle()
     // v2.10.0：最近一次导出的 Excel，导出后直接给「分享」入口
     val lastExcel by vm.lastExcelPath.collectAsStateWithLifecycle()
+    // v2.21.1：分类块的呈现方式（0 表格 / 1 气泡），和总览页的开关分开存
+    val reportCatStyle by vm.reportChartStyle.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var showReportCard by remember { mutableStateOf(false) }
@@ -215,12 +217,16 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 }
             }
 
-            // ---------------- 支出分类表 ----------------
-            SectionTitle("支出分类", trailing = "点一行看明细 ›")
-            CatTable(
+            // ---------------- 支出分类 ----------------
+            // v2.21.1：标题行右侧加了「表格 / 气泡」切换。默认表格——报表是拿来看数字办事的，
+            // 气泡只是给人扫一眼形状，所以不做默认。
+            CatSection(
+                title = "支出分类",
                 rows = stats.expenseCats,
                 totalCents = stats.expenseCents,
                 color = Expense,
+                bubble = reportCatStyle == 1,
+                onToggleBubble = { vm.setReportChartStyle(if (reportCatStyle == 1) 0 else 1) },
                 onRowClick = {
                     vm.openTxnList(
                         TxnListSpecs.category(
@@ -236,26 +242,28 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 }
             )
 
-            // ---------------- 收入分类表 ----------------
+            // ---------------- 收入分类 ----------------
             if (stats.incomeCats.isNotEmpty()) {
-                SectionTitle("收入分类", trailing = "点一行看明细 ›")
-                CatTable(
+                CatSection(
+                    title = "收入分类",
                     rows = stats.incomeCats,
                     totalCents = stats.incomeCents,
                     color = Income,
+                    bubble = reportCatStyle == 1,
+                    onToggleBubble = { vm.setReportChartStyle(if (reportCatStyle == 1) 0 else 1) },
                     onRowClick = {
                         vm.openTxnList(
                             TxnListSpecs.category(
-                            kind = kind,
-                            anchor = anchor,
-                            categoryId = it.id,
-                            name = it.name,
-                            amountText = "",
-                            rangeStart = rangeStart,
-                            rangeEnd = rangeEnd
+                                kind = kind,
+                                anchor = anchor,
+                                categoryId = it.id,
+                                name = it.name,
+                                amountText = "",
+                                rangeStart = rangeStart,
+                                rangeEnd = rangeEnd
+                            )
                         )
-                        )
-                        }
+                    }
                 )
             }
 
@@ -487,6 +495,71 @@ private fun LegendDots() {
             Text(name, fontSize = TypeScale.caption, color = Sub)
             Spacer(Modifier.width(10.dp))
         }
+    }
+}
+
+/**
+ * v2.21.1：分类块 = 标题（含「表格 / 气泡」切换）+ 表格或气泡。
+ *
+ * 为什么默认表格：报表页的定位是「看数字办事」（笔数、金额、占比都要能读），
+ * 气泡图只能表达「谁大谁小」，所以它是可选视图，不抢默认位。
+ * 两种视图共用同一个点击回调，下钻行为完全一致。
+ */
+@Composable
+private fun CatSection(
+    title: String,
+    rows: List<ReportCat>,
+    totalCents: Long,
+    color: Color,
+    bubble: Boolean,
+    onToggleBubble: () -> Unit,
+    onRowClick: (ReportCat) -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+        if (rows.isNotEmpty()) {
+            Spacer(Modifier.weight(1f))
+            ChartIcon(Icons.Rounded.TableRows, !bubble, "表格") { if (bubble) onToggleBubble() }
+            Spacer(Modifier.width(6.dp))
+            ChartIcon(Icons.Rounded.BubbleChart, bubble, "气泡") { if (!bubble) onToggleBubble() }
+        }
+    }
+    if (bubble) {
+        CardBox {
+            if (rows.isEmpty()) {
+                Text(
+                    "这段时间没有记录",
+                    fontSize = TypeScale.sub,
+                    color = Sub,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                    textAlign = TextAlign.Center
+                )
+            } else {
+                // 颜色按行序循环取调色板，和总览页的 DonutSlice 取色规则保持一致
+                val slices = remember(rows) {
+                    rows.mapIndexed { i, r ->
+                        DonutSlice(
+                            label = r.name,
+                            valueCents = r.cents,
+                            color = Palette[i % Palette.size],
+                            id = r.id
+                        )
+                    }
+                }
+                GravityBubbleChart(
+                    slices = slices,
+                    height = 236.dp,
+                    onSliceClick = { id -> rows.firstOrNull { it.id == id }?.let(onRowClick) }
+                )
+            }
+        }
+    } else {
+        CatTable(rows, totalCents, color, onRowClick)
     }
 }
 

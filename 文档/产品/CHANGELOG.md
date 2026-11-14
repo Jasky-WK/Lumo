@@ -31,6 +31,15 @@ val lit = when (beadMode) {
 
 档位存在 `SharedPreferences`（`bottom_bead_mode`，0/1/2）。
 
+### 2.21.1：报表气泡图 + 账单列表窗口化
+
+> 版本号：versionCode 119 / versionName 2.21.1（数据库仍 v22）
+
+- **报表页支持气泡图**：支出分类 / 收入分类标题右侧加了「表格 / 气泡」切换，气泡点一下照样能下钻进该分类明细。默认仍是表格——笔数、金额、占比这些数字只有表格能读，气泡图只表达「谁大谁小」，所以不抢默认位。开关和总览页的分开存（`report_cat_style`），改一边不影响另一边。
+- **账单列表窗口化**：`TxnListScreen` 从「整页一个 `Column` + `verticalScroll`」改成 `LazyColumn`。以前进列表会把当前条件下**所有**账单一次性 compose 出来，几千笔时首屏明显卡、内存随滚动增长；现在只挂屏幕上看得见的那几行。
+- 排序与按天分组移到懒加载作用域之外用 `remember` 算一次——行会随滚动反复进出组合，不能每行重排一遍。
+- 底部仍给多选操作栏留出 190dp 空隙（`item` 形式），左滑行「滚动即收起」照旧（`listState.isScrollInProgress` 替代原来的 `scrollState`）。
+
 ---
 
 ## v2.20 · 2026-11-14

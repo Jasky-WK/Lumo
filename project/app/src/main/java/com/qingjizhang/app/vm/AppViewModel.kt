@@ -1179,6 +1179,21 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * v2.21.1：报表页的分类呈现方式——0 表格（默认）/ 1 气泡。
+     *
+     * 和总览页的 [chartStyle] 分开存：两页用途不同，总览是「扫一眼占比」，
+     * 报表是「看数字办事」，同一个开关会互相干扰。
+     */
+    private val _reportChartStyle = MutableStateFlow(prefs.getInt("report_cat_style", 0).coerceIn(0, 1))
+    val reportChartStyle: StateFlow<Int> = _reportChartStyle
+
+    fun setReportChartStyle(style: Int) {
+        val v = style.coerceIn(0, 1)
+        prefs.edit().putInt("report_cat_style", v).apply()
+        _reportChartStyle.value = v
+    }
+
+    /**
      * v2.15.25：记一笔的分类选择样式——0 胶囊（旧版外观）/ 1 圆形网格（默认）。
      *
      * 换成圆形网格是因为有用户反馈「胶囊里的图标太小、认不出」。网格默认开启，
