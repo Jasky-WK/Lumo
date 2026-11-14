@@ -49,36 +49,9 @@ fun catStyle(name: String?): CatStyle =
     catStyles[name] ?: CatStyle(Icons.Rounded.Category, NeutralGray)
 
 // ---------------- 一级分类预设图标（N1） ----------------
-
-/** 可选的预设图标（key 存进数据库；"none" = 不显示图标） */
-val categoryIconOptions: List<Pair<String, ImageVector>> = listOf(
-    "food" to Icons.Rounded.Restaurant,
-    "bus" to Icons.Rounded.DirectionsBus,
-    "home" to Icons.Rounded.Home,
-    "shop" to Icons.Rounded.ShoppingBag,
-    "fun" to Icons.Rounded.SportsEsports,
-    "medical" to Icons.Rounded.MedicalServices,
-    "gift" to Icons.Rounded.CardGiftcard,
-    "salary" to Icons.Rounded.Payments,
-    "invest" to Icons.Rounded.TrendingUp,
-    "work" to Icons.Rounded.WorkOutline,
-    "pet" to Icons.Rounded.Pets,
-    "edu" to Icons.Rounded.School,
-    "phone" to Icons.Rounded.Smartphone,
-    "sport" to Icons.Rounded.FitnessCenter,
-    "travel" to Icons.Rounded.Flight,
-    "other" to Icons.Rounded.MoreHoriz,
-    "none" to Icons.Rounded.Remove
-)
-
-private val iconByKey: Map<String, ImageVector> = categoryIconOptions.toMap()
-
-/** 自动分配时用到的顺序（不含「不显示图标」） */
-val autoIconKeys: List<String> = categoryIconOptions.map { it.first }.filter { it != "none" }
-
-/** 新建一级分类且没指定图标时，按现有数量自动挑一个预设图标 */
-fun autoIconKeyFor(count: Int): String =
-    autoIconKeys[Math.floorMod(count, autoIconKeys.size)]
+//
+// v2.23.0：图标目录搬到 CategoryIcons.kt（17 个 → 168 个，按 15 个场景分组 + 搜索）。
+// 这里只留「怎么选图标」的逻辑，目录本身不在这里，避免一个文件塞两百行图标定义。
 
 /**
  * 分类图标：优先用户指定的 key → 其次按名称匹配 → 最后按 sortOrder 分配预设图标。
@@ -87,10 +60,11 @@ fun autoIconKeyFor(count: Int): String =
 fun categoryIcon(category: Category?, fallbackName: String? = null): ImageVector? {
     if (category == null) return catStyles[fallbackName]?.icon ?: Icons.Rounded.Category
     if (category.iconKey == "none") return null
-    iconByKey[category.iconKey]?.let { return it }
+    iconFor(category.iconKey)?.let { return it }
     catStyles[category.name]?.let { return it.icon }
     if (category.parentId == 0L) {
-        return iconByKey[autoIconKeys[Math.floorMod(category.sortOrder, autoIconKeys.size)]]
+        return iconFor(autoIconKeys[Math.floorMod(category.sortOrder, autoIconKeys.size)])
+            ?: Icons.Rounded.Category
     }
     return Icons.Rounded.Label
 }

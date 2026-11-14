@@ -44,6 +44,11 @@ import com.qingjizhang.app.vm.accountMonths
 import com.qingjizhang.app.vm.balanceOfAccount
 import com.qingjizhang.app.vm.deleteTxn
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.pow
+
+/** 全息卡的倾斜幅度上限（度）。档案 04 §6.5 用的就是 ±14°，再大就看出是假 3D 了 */
+private const val HOLO_MAX_DEG = 14f
 
 /**
  * 账户详情：先逐月流水总览，点某个月才展开该月的每一笔。
@@ -165,6 +170,12 @@ fun AccountMonthlyScreen(
         item {
             Column(Modifier.padding(horizontal = 14.dp)) {
                 // v2.15.1：账户卡面（样式由 account.cardStyle 决定，0 表示按类型自动分配）
+                // 全息卡：跟手倾斜（v2.23.0）。翻到侧面（90°）时权重 cos⁴ 趋近 0，
+                // 避免翻转动画和倾斜叠在一起抖动——这是档案 04 §6.5 的做法。
+                val holo = rememberHoloTilt()
+                val holoWeight = remember(cardRotation) {
+                    cos(Math.toRadians(cardRotation.toDouble())).toFloat().pow(4)
+                }
                 Box(
                     Modifier
                         .graphicsLayer {
@@ -172,8 +183,10 @@ fun AccountMonthlyScreen(
                             scaleY = cardPressScale
                             translationX = pressOffX
                             translationY = pressOffY
-                            rotationX = pressTiltX
-                            rotationY = cardRotation + pressTiltY
+                            // 上下倾 → rotationX；左右倾 → rotationY，各自 ±14°
+                            rotationX = pressTiltX - holo.y * HOLO_MAX_DEG * holoWeight
+                            rotationY = cardRotation + pressTiltY +
+                                holo.x * HOLO_MAX_DEG * holoWeight
                             cameraDistance = 18f * density
                         }
                         // 自己处理手势：按下缩 + 跟手偏移，抬起判断是点击还是拖动
@@ -215,11 +228,19 @@ fun AccountMonthlyScreen(
                 ) {
                     // 0~90° 显示正面，过了 90° 就是背面
                     if (cardRotation <= 90f) {
-                        AccountCardFace(account = account, balanceCents = balance)
+                        AccountCardFace(
+                            account = account,
+                            balanceCents = balance,
+                            tilt = holo
+                        )
                     } else {
                         // 背面自身再转 180°，否则文字是镜像的
                         Box(Modifier.graphicsLayer { rotationY = 180f }) {
-                            AccountCardBack(account = account)
+                            AccountCardBack(
+                                account = account,
+                                tilt = holo,
+                                mirrorTiltX = true
+                            )
                         }
                     }
                 }

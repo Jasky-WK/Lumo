@@ -212,7 +212,9 @@ fun parseHexColor(text: String): Long {
 fun AccountCardFace(
     account: Account,
     balanceCents: Long,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 全息卡姿态；null = 不跟手（小组件、截图等静态场景） */
+    tilt: HoloTilt? = null
 ) {
     val paint = cardPaintOf(account)
     val texture = cardTextureOf(account)
@@ -278,8 +280,11 @@ fun AccountCardFace(
             )
         }
 
-        // ③ 光泽扫过
-        Canvas(Modifier.matchParentSize()) { drawShine(shine.value) }
+        // ③ 光泽：进场扫一道 + 常态跟手的全息高光（v2.23.0）
+        Canvas(Modifier.matchParentSize()) {
+            drawShine(shine.value)
+            if (tilt != null && tilt.available) drawHoloPointer(tilt.x, tilt.y)
+        }
 
         // ④ 内容：账户名与卡号尾号同行，余额做主角，类型收在底部
         Column(
@@ -408,12 +413,64 @@ private fun DrawScope.drawShine(pos: Float) {
     )
 }
 
+/**
+ * 全息高光（v2.23.0）：跟着设备倾斜走的反光点。
+ *
+ * 和 [drawShine] 的分工：扫光是「进场一次」的仪式感，这个是「常态」的材质感——
+ * 手机往左倾，亮部往左跑，卡面才像一张有厚度的箔卡而不是一张贴图。
+ *
+ * 两个光斑叠加：
+ * - 大光斑（半径 0.62 宽）负责整体明暗转移，透明度很低（0.13 → 0），只做氛围；
+ * - 小光斑（半径 0.16 宽）是真正的「镜面反射点」，稍亮一点（0.22），让边缘有锐度。
+ *
+ * 位置映射照档案 04 §6.5 的 pointer 公式：中心 0.5 / 0.38，偏移幅度 0.3。
+ */
+private fun DrawScope.drawHoloPointer(tx: Float, ty: Float) {
+    val cx = size.width * (0.5f + tx * 0.30f)
+    val cy = size.height * (0.38f - ty * 0.30f)
+
+    val big = size.width * 0.62f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.13f),
+                Color.White.copy(alpha = 0.05f),
+                Color.Transparent
+            ),
+            center = Offset(cx, cy),
+            radius = big
+        ),
+        radius = big,
+        center = Offset(cx, cy)
+    )
+
+    val small = size.width * 0.16f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+            center = Offset(cx, cy),
+            radius = small
+        ),
+        radius = small,
+        center = Offset(cx, cy)
+    )
+}
+
 /** 卡号分组显示：每 4 位一个空格 */
 private fun formatCardNumber(raw: String): String =
     if (raw.isBlank()) "" else raw.chunked(4).joinToString(" ")
 
 @Composable
-fun AccountCardBack(account: Account, modifier: Modifier = Modifier) {
+fun AccountCardBack(
+    account: Account,
+    modifier: Modifier = Modifier,
+    tilt: HoloTilt? = null,
+    /**
+     * 调用方是否把整块反面又转了 180°（现在的账户页会）。
+     * 转了的话「左右」在屏幕上正好反着，高光要反向补偿，否则往右倾、亮部往左跑。
+     */
+    mirrorTiltX: Boolean = false
+) {
     val paint = cardPaintOf(account)
     val texture = cardTextureOf(account)
     val shape = RoundedCornerShape(Radius.pill)
@@ -442,8 +499,13 @@ fun AccountCardBack(account: Account, modifier: Modifier = Modifier) {
                 .offset(x = 120.dp, y = (-74).dp)
                 .background(paint.sheen.copy(alpha = 0.07f), CircleShape)
         )
-        // 扫光
-        Canvas(Modifier.matchParentSize()) { drawShine(shine.value) }
+        // 扫光 + 跟手的全息高光（反面和正面同一套）
+        Canvas(Modifier.matchParentSize()) {
+            drawShine(shine.value)
+            if (tilt != null && tilt.available) {
+                drawHoloPointer(if (mirrorTiltX) -tilt.x else tilt.x, tilt.y)
+            }
+        }
 
         Column(
             Modifier
