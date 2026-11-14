@@ -98,6 +98,8 @@ fun SettingsScreen(
     val reduceEffects by vm.reduceEffects.collectAsStateWithLifecycle()
     // v2.21.0：底栏选中态三档（0 互变 / 1 常驻玻璃珠 / 2 常驻淡阴影）
     val beadMode by vm.bottomBeadMode.collectAsStateWithLifecycle()
+    // v2.22.2：玻璃性能档（Full / LensOff / Fake）。只降不升，所以要给一个「重新检测」出口
+    val glassPerf = rememberGlassPerfState()
     // 标签（N38）：记账组里的「标签管理」入口
     val tags by vm.tags.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -656,6 +658,22 @@ fun SettingsScreen(
                 icon = Icons.Rounded.BlurOn,
                 iconTint = Sky,
                 onClick = { vm.setReduceEffects(!reduceEffects) }
+            )
+        },
+        SettingItem("外观", "玻璃性能", "玻璃 性能 卡顿 掉帧 降级 流畅 重新检测 检测 折射 模糊") {
+            SettingRow(
+                label = "玻璃性能",
+                value = when (glassPerf.level) {
+                    GlassPerf.Full -> "完整 · 折射 + 模糊"
+                    GlassPerf.LensOff -> "仅模糊 · 已自动关闭折射，点此重新检测"
+                    GlassPerf.Fake -> "纯色 · 已自动关闭玻璃，点此重新检测"
+                },
+                icon = Icons.Rounded.Speed,
+                iconTint = if (glassPerf.level == GlassPerf.Full) Income else WarnIcon,
+                // 只有降过档才需要重测；已经满血时点了也没意义
+                onClick = if (glassPerf.level == GlassPerf.Full) null else {
+                    { glassPerf.redetect() }
+                }
             )
         },
         SettingItem("外观", "当前外观", "外观 主题 汇总") {

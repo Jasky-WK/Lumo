@@ -15,6 +15,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.qingjizhang.app.data.AppDatabase
 import com.qingjizhang.app.ui.AppRoot
 import com.qingjizhang.app.ui.theme.BookkeepingTheme
+import com.qingjizhang.app.ui.theme.notifyGlassUserInteraction
 import com.qingjizhang.app.util.BootLog
 import com.qingjizhang.app.util.StartupTrace
 import com.qingjizhang.app.vm.AppViewModel
@@ -95,6 +96,19 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         pendingAction.value = extractAction(intent)
         pendingCategoryId.value = extractCategoryId(intent)
+    }
+
+    /**
+     * v2.22.2：玻璃性能监控的「用户正在操作」信号。
+     *
+     * 厘米记账 07 §3 的 `ACTIVE_INTERACTION_COOLDOWN_MS = 1000`：只有距最后一次触摸
+     * 1 秒以内的帧才算数。用户不动屏幕时 App 本来就没帧要画，那时候的帧耗时
+     * 既测不出真实负载，又会把一次偶发 GC 放大成「该降级了」的证据。
+     * 这里不做事，只把时间戳喂给监控。
+     */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        notifyGlassUserInteraction()
     }
 
     /**
