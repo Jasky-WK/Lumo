@@ -221,6 +221,11 @@ fun AppViewModel.exportCsv() {
                 }
                 val accs = accounts.value
                 val cats = categories.value
+                // v2.24：标签也要导出，否则「导出 → 换机 → 导入」标签全丢
+                val tagsByTxn = runCatching {
+                    repo().txnTagNames(_currentLedgerId.value).first()
+                        .groupBy({ it.txnId }, { it.name })
+                }.getOrDefault(emptyMap())
                 val content = CsvManager.buildCsv(
                     txns = list,
                     accountName = { id -> accs.firstOrNull { it.id == id }?.name ?: "未知账户" },
@@ -231,7 +236,8 @@ fun AppViewModel.exportCsv() {
                             if (c.parentId == 0L) c.name
                             else cats.firstOrNull { it.id == c.parentId }?.name ?: c.name
                         }
-                    }
+                    },
+                    tagNames = { id -> tagsByTxn[id].orEmpty() }
                 )
                 val name = "Lumo账单-" + DateFmt.isoDate(System.currentTimeMillis()) + ".csv"
                 val path = CsvManager.saveToDownloads(app, name, content)
@@ -264,6 +270,10 @@ fun AppViewModel.exportExcel() {
                 }
                 val accs = accounts.value
                 val cats = categories.value
+                val tagsByTxn = runCatching {
+                    repo().txnTagNames(_currentLedgerId.value).first()
+                        .groupBy({ it.txnId }, { it.name })
+                }.getOrDefault(emptyMap())
                 val bytes = XlsxExporter.build(
                     txns = list,
                     accountName = { id -> accs.firstOrNull { it.id == id }?.name ?: "未知账户" },
@@ -274,7 +284,8 @@ fun AppViewModel.exportExcel() {
                             if (c.parentId == 0L) c.name
                             else cats.firstOrNull { it.id == c.parentId }?.name ?: c.name
                         }
-                    }
+                    },
+                    tagNames = { id -> tagsByTxn[id].orEmpty() }
                 )
                 val name = "Lumo账单-" + DateFmt.isoDate(System.currentTimeMillis()) + ".xlsx"
                 val path = CsvManager.saveToDownloads(app, name, bytes, XlsxExporter.MIME)
@@ -435,7 +446,26 @@ fun AppViewModel.confirmCsvImport() {
                             }
                         }
                         val note = cell(CsvManager.Field.NOTE)
-                        repo().addTxn(
+                        // v2.24：附加金额与开关，老文件这几列映射到 -1，取出来都是空串
+                        val fee = CsvManager.parseExtraCents(cell(CsvManager.Field.FEE))
+                            ?: throw IllegalArgumentException("手续费「${cell(CsvManager.Field.FEE)}」读不出来")
+                        val discount = CsvManager.parseExtraCents(cell(CsvManager.Field.DISCOUNT))
+                            ?: throw IllegalArgumentException("优惠「${cell(CsvManager.Field.DISCOUNT)}」读不出来")
+                        val refund = CsvManager.parseExtraCents(cell(CsvManager.Field.REFUND))
+                            ?: throw IllegalArgumentException("退款「${cell(CsvManager.Field.REFUND)}」读不出来")
+                        val counterparty = cell(CsvManager.Field.COUNTERPARTY)
+                        // 互转子类型只在互转时有意义；其余类型恒为默认值，避免脏数据
+                        val transferKind = if (type == TxnType.TRANSFER) {
+                            cell(CsvManager.Field.TRANSFER_KIND).ifBlank { TransferKind.COMMON }
+                        } else TransferKind.COMMON
+                        val tagNames = cell(CsvManager.Field.TAGS)
+                            .split(',', '，', '|', '#')
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                            .take(20)
+                        val tagIds = tagNames.map { ensureTag(lid, it) }
+                        val newId = repo().addTxn(
                             Txn(
                                 ledgerId = lid,
                                 accountId = accountId,
@@ -444,11 +474,21 @@ fun AppViewModel.confirmCsvImport() {
                                 type = type,
                                 direction = direction,
                                 amountCents = cents,
-                                counterparty = if (type == TxnType.LEND_BORROW) note else "",
+                                // 借贷的「对方」历史上塞的是备注，这里改成优先用「对方」列
+                                counterparty = counterparty.ifBlank {
+                                    if (type == TxnType.LEND_BORROW) note else ""
+                                },
                                 note = note,
-                                dateMillis = millis
+                                dateMillis = millis,
+                                excludeFromStats = CsvManager.parseFlag(cell(CsvManager.Field.EXCLUDE_STATS)),
+                                excludeFromBudget = CsvManager.parseFlag(cell(CsvManager.Field.EXCLUDE_BUDGET)),
+                                refundCents = refund,
+                                feeCents = fee,
+                                discountCents = discount,
+                                transferKind = transferKind
                             )
                         )
+                        if (tagIds.isNotEmpty()) repo().setTxnTags(newId, tagIds)
                         ok++
                     } catch (e: Exception) {
                         bad++
@@ -516,4 +556,13 @@ internal suspend fun AppViewModel.ensureCategory(
                 parentId = parentId
             )
         )
+    }
+
+/** v2.24：按名字取标签 id，没有就建一个（CSV 导入时标签列可能出现账本里还没有的名字） */
+internal suspend fun AppViewModel.ensureTag(ledgerId: Long, name: String): Long {
+        val trimmed = Repository.normalizedTagName(name)
+        if (trimmed.isEmpty()) return 0L
+        val existing = repo().tags(ledgerId).first()
+        existing.firstOrNull { it.name == trimmed }?.let { return it.id }
+        return repo().addTag(ledgerId, trimmed)
     }

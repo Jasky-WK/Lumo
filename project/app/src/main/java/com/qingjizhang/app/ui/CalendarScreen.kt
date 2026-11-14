@@ -53,6 +53,15 @@ fun CalendarScreen(
     val lead = anchor.withDayOfMonth(1).dayOfWeek.value - 1   // 周一为一周起始
     val rows = (lead + total + 6) / 7
 
+    // v2.24：本月「繁忙阈值」= 非零支出日的 P95（最近秩法）。
+    // 用最大值当分母的话，一笔房租就能把整月其余日子压成近白，
+    // 「这个月哪天花得多」直接看不出来。
+    val monthBusy = remember(days) {
+        val nz = days.map { it.expenseCents }.filter { it > 0L }.sorted()
+        if (nz.isEmpty()) 0L
+        else nz[Math.floor((nz.size - 1) * 0.95).toInt().coerceIn(0, nz.size - 1)]
+    }
+
     Column(Modifier.fillMaxSize()) {
         BackTopBar(
             title = "收支日历",
@@ -149,8 +158,9 @@ fun CalendarScreen(
                                     DayCell(
                                         stat = stat,
                                         isToday = date == today,
-                                        // v2.15.1：热力图基准——本月单日最高支出
-                                        peakExpense = days.maxOfOrNull { it.expenseCents } ?: 0L,
+                                        // v2.24：基准从「本月最高单日」改成「本月非零日的 P95」，
+                                        // 和报表一年热力图用同一口径（见 HeatmapData）
+                                        busyExpense = monthBusy,
                                         modifier = Modifier.weight(1f),
                                         onClick = { onOpenDay(date) }
                                     )
@@ -211,24 +221,24 @@ private fun LegendDot(color: Color, label: String) {
 private fun DayCell(
     stat: DayStat,
     isToday: Boolean,
-    peakExpense: Long,
+    busyExpense: Long,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    // v2.15.1 热力图：按「当天支出 / 本月最高单日支出」分 5 档，花得越多越红。
-    // 用单色（支出红）的深浅而不是红绿渐变——记账语境里绿色容易被理解成"省钱"。
-    val heat = if (peakExpense > 0L && stat.expenseCents > 0L) {
-        val ratio = stat.expenseCents.toFloat() / peakExpense.toFloat()
-        val alpha = when {
-            ratio < 0.15f -> 0.10f
-            ratio < 0.35f -> 0.22f
-            ratio < 0.60f -> 0.38f
-            ratio < 0.85f -> 0.52f
-            else -> 0.66f
-        }
-        Expense.copy(alpha = alpha)
-    } else {
-        Color.Transparent
+    // v2.24 热力分档：ratio = 当天支出 / 繁忙阈值（P95），四等分取档，
+    // level = clamp(floor(ratio*4), 0, 3) + 1，P95 及以上统一最深——
+    // 与档案 05 §3.2 的 levelOf 一致，也和报表一年热力图同一套颜色语义。
+    // 用单色（支出红）深浅而不是红绿渐变：记账语境里绿色容易被读成「省钱」。
+    val level = if (busyExpense > 0L && stat.expenseCents > 0L) {
+        val ratio = stat.expenseCents.toFloat() / busyExpense.toFloat()
+        (Math.min(3.0, Math.floor(ratio * 4.0))).toInt() + 1
+    } else if (stat.expenseCents > 0L) 4 else 0
+    val heat = when (level) {
+        1 -> Expense.copy(alpha = 0.10f)
+        2 -> Expense.copy(alpha = 0.24f)
+        3 -> Expense.copy(alpha = 0.42f)
+        4 -> Expense.copy(alpha = 0.64f)
+        else -> Color.Transparent
     }
     val bg = when {
         heat != Color.Transparent -> heat

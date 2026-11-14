@@ -1,0 +1,239 @@
+package com.qingjizhang.app.ui.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.qingjizhang.app.data.HeatCell
+import com.qingjizhang.app.data.HeatMetric
+import com.qingjizhang.app.data.HeatmapModel
+import com.qingjizhang.app.ui.theme.FieldBg
+import com.qingjizhang.app.ui.theme.Ink
+import com.qingjizhang.app.ui.theme.LocalAppColors
+import com.qingjizhang.app.ui.theme.Sub
+import com.qingjizhang.app.ui.theme.TypeScale
+import com.qingjizhang.app.util.Money
+import java.time.LocalDate
+
+// 格子几何：13dp 方块 + 3dp 缝（pitch 16dp）。再小就点不准，再大 53 列要滚很远。
+private val HeatCellDp = 13.dp
+private val HeatGapDp = 3.dp
+private val HeatGutterDp = 18.dp
+private val HeatMonthBandDp = 15.dp
+
+/** 四档渐变的插值权重：0 档单独用底色，1~4 档由底色往品牌色走 */
+private val HeatSteps = floatArrayOf(0f, 0.30f, 0.54f, 0.78f, 1f)
+
+/**
+ * 一年记账热力图（v2.24）。
+ *
+ * 抄的是厘米记账 `ReportHeatmapKt` 的**规则**，不是像素：
+ * - 颜色由 **P95 繁忙阈值** 分 5 档（见 [HeatmapModel.levelOf]），不是除以最大值；
+ * - 指标切换（金额 / 笔数）是**逐格颜色 lerp**，不重建网格 —— 重建会闪一下白；
+ * - 月份标记只保留「换月那一列」，前两个挨太近就丢掉第一个，否则标签叠字。
+ *
+ * 手机上 53 列铺不下，所以整块**横向滚动**并默认停在最右侧（最近的日子）。
+ * 点有记录的格子 → 跳那天的账单列表。
+ */
+@Composable
+fun HeatmapChart(
+    model: HeatmapModel,
+    metric: HeatMetric,
+    onDayClick: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = LocalAppColors.current
+    val textMeasurer = rememberTextMeasurer()
+    val base = FieldBg
+    val subColor = Sub
+
+    fun colorOf(level: Int): Color =
+        if (level <= 0) base else lerp(base, c.primary, HeatSteps[level.coerceIn(0, 4)])
+
+    // 指标切换时同一格从「金额档颜色」插到「笔数档颜色」
+    val mix by animateFloatAsState(
+        targetValue = if (metric == HeatMetric.AMOUNT) 0f else 1f,
+        animationSpec = tween(420),
+        label = "heatMetric"
+    )
+
+    val scroll = rememberScrollState()
+    val today = remember { LocalDate.now() }
+    // 默认停到最右边（今天）。要等宽度量出来再滚，否则 maxValue 还是 0
+    LaunchedEffect(model.weeks, scroll.maxValue) {
+        if (model.weeks > 0 && scroll.maxValue > 0) scroll.scrollTo(scroll.maxValue)
+    }
+
+    Column(modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                if (metric == HeatMetric.AMOUNT) "全年支出 " + Money.withSymbol(model.totalAmountCents)
+                else "全年 " + model.totalCount + " 笔",
+                fontSize = TypeScale.title,
+                fontWeight = FontWeight.Bold,
+                color = Ink
+            )
+            Spacer(Modifier.weight(1f))
+            Text("记账 ${model.activeDays} 天", fontSize = TypeScale.caption, color = Sub)
+        }
+
+        if (model.isEmpty) {
+            Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
+                Text("还没有可以铺进热力图的数据", fontSize = TypeScale.sub, color = Sub)
+            }
+            return@Column
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // 一整年的列宽（dp）：左侧星期栏 + 每周一格
+        val contentWidth = HeatGutterDp +
+            (HeatCellDp + HeatGapDp) * model.weeks.coerceAtLeast(1) + 4.dp
+
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scroll)
+        ) {
+            Canvas(
+                Modifier
+                    // 关键：在 horizontalScroll 里必须给**确定宽度**，
+                    // 用 fillMaxWidth 只会拿到视口宽度，超出部分直接被裁掉、滚不动
+                    .width(contentWidth)
+                    .height(HeatMonthBandDp + HeatCellDp * 7 + HeatGapDp * 6)
+                    .pointerInput(model) {
+                        // PointerInputScope 本身就是 Density，直接在这里换算，
+                        // 别把密度写死成 1f —— 那样在所有真机上都点不准
+                        val pitch = (HeatCellDp + HeatGapDp).toPx()
+                        val gutter = HeatGutterDp.toPx()
+                        val band = HeatMonthBandDp.toPx()
+                        detectTapGestures { pos ->
+                            if (pos.x < gutter || pos.y < band) return@detectTapGestures
+                            val week = ((pos.x - gutter) / pitch).toInt()
+                            val day = ((pos.y - band) / pitch).toInt()
+                            if (day !in 0..6 || week < 0 || week >= model.weeks) return@detectTapGestures
+                            val cell = model.cells.getOrNull(week * 7 + day) ?: return@detectTapGestures
+                            if (cell.count > 0 || cell.amountCents > 0L) onDayClick(cell.date)
+                        }
+                    }
+            ) {
+            val cell = HeatCellDp.toPx()
+            val gap = HeatGapDp.toPx()
+            val pitch = cell + gap
+            val gutter = HeatGutterDp.toPx()
+            val band = HeatMonthBandDp.toPx()
+            val radius = CornerRadius(cell * 0.28f, cell * 0.28f)
+
+            // 星期标签：只画一/三/五/日，7 行全画会挤成一片
+            listOf(0 to "一", 2 to "三", 4 to "五", 6 to "日").forEach { (row, label) ->
+                val layout = textMeasurer.measure(label, TextStyle(fontSize = 8.sp, color = subColor))
+                drawText(
+                    textLayoutResult = layout,
+                    topLeft = Offset(
+                        x = (gutter - layout.size.width) / 2f,
+                        y = band + row * pitch + (cell - layout.size.height) / 2f
+                    )
+                )
+            }
+
+            // 月份标记
+            model.marks.forEach { mark ->
+                val layout = textMeasurer.measure(mark.label, TextStyle(fontSize = 8.sp, color = subColor))
+                drawText(textLayoutResult = layout, topLeft = Offset(gutter + mark.week * pitch, 0f))
+            }
+
+            // 格子
+            model.cells.forEach { heat ->
+                val x = gutter + heat.week * pitch
+                val y = band + heat.day * pitch
+                val amountColor = colorOf(model.levelOf(heat, HeatMetric.AMOUNT))
+                val countColor = colorOf(model.levelOf(heat, HeatMetric.COUNT))
+                drawRoundRect(
+                    color = when {
+                        mix <= 0f -> amountColor
+                        mix >= 1f -> countColor
+                        else -> lerp(amountColor, countColor, mix)
+                    },
+                    topLeft = Offset(x, y),
+                    size = Size(cell, cell),
+                    cornerRadius = radius
+                )
+                // 今天描一圈品牌色，不填色（填色会盖掉档位信息）
+                if (heat.date == today) {
+                    drawRoundRect(
+                        color = c.primary,
+                        topLeft = Offset(x, y),
+                        size = Size(cell, cell),
+                        cornerRadius = radius,
+                        style = Stroke(width = 1.6.dp.toPx())
+                    )
+                }
+            }
+        }
+        }
+
+        Spacer(Modifier.height(9.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("少", fontSize = TypeScale.caption, color = Sub)
+            Spacer(Modifier.size(5.dp))
+            repeat(5) { lv ->
+                Canvas(Modifier.size(11.dp)) {
+                    drawRoundRect(
+                        color = colorOf(lv),
+                        size = Size(size.width, size.height),
+                        cornerRadius = CornerRadius(size.width * 0.28f, size.width * 0.28f)
+                    )
+                }
+                Spacer(Modifier.size(3.dp))
+            }
+            Text("多", fontSize = TypeScale.caption, color = Sub)
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (metric == HeatMetric.AMOUNT) "P95 " + Money.withSymbol(model.busyAmountCents) + " / 天"
+                else "P95 " + model.busyCount + " 笔 / 天",
+                fontSize = TypeScale.caption,
+                color = Sub
+            )
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "颜色按「日常水平（P95）」分档，不按最高的一天——否则一笔房租就把整年压成白色。",
+            fontSize = TypeScale.caption,
+            color = Sub,
+            lineHeight = 15.sp
+        )
+    }
+}

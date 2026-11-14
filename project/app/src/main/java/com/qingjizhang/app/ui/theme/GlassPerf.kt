@@ -41,10 +41,10 @@ import kotlin.math.ceil
  * 2. **连续两个中度窗口才降**（强证据窗口一窗即降）。
  * 3. **结果落盘**。下次启动直接从这个档开始，不重新试探。
  */
-enum class GlassPerf {
-    Full,
-    LensOff,
-    Fake;
+enum class GlassPerf(val label: String) {
+    Full("完整（模糊 + 折射）"),
+    LensOff("仅模糊（折射已关闭）"),
+    Fake("纯色回退（降级终态）");
 
     /** 本次运行内是否还允许对背后内容做折射采样 */
     val allowLens: Boolean get() = this == Full
@@ -175,6 +175,17 @@ class GlassPerfState internal constructor(private val prefs: SharedPreferences) 
  * 互不相干的对象——设置页改档位，AppRoot 不知道，玻璃不会跟着变。
  */
 private var perfSingleton: GlassPerfState? = null
+
+/**
+ * 只读当前落盘的玻璃性能档位（不建监听器、不做任何采样）。
+ *
+ * 给诊断日志用：用户反馈「掉帧 / 玻璃糊」时，第一件事就是确认他现在在哪一档。
+ */
+fun readGlassPerfLevel(context: Context): GlassPerf = runCatching {
+    val prefs = context.applicationContext
+        .getSharedPreferences("glass_perf", Context.MODE_PRIVATE)
+    GlassPerf.entries[prefs.getInt(PREF_PERF, 0).coerceIn(0, GlassPerf.entries.size - 1)]
+}.getOrDefault(GlassPerf.Full)
 
 @Composable
 fun rememberGlassPerfState(): GlassPerfState {

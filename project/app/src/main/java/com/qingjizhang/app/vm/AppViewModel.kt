@@ -921,6 +921,33 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             buildReport(list, cats, period, ledger)
         }.stateInLazy(ReportStats("", "", emptyList(), 0, 0, 0, emptyList(), emptyList()))
 
+    /**
+     * v2.24：一年记账热力图。
+     *
+     * **不能用 [statsTxns]**：那个 Flow 的取数窗口跟着「按日 / 按月 / 按年」变
+     * （按日只取 7 天），拿它铺 365 天会在「按日」模式下变成一片空白。
+     * 这里单独按「今天往前一年多」查一次，与页面上的时间选择无关。
+     *
+     * 口径仍与统计一致：排除「不计入净资产」账户的账单，再交给 [HeatmapData] 过滤
+     * 不计收支 / 回收站 / 未来日期。
+     */
+    val heatmap: StateFlow<HeatmapModel> =
+        combine(_currentLedgerId, statsExcludedAccountIds) { id, excluded -> id to excluded }
+            .flatMapLatest { (ledgerId, excluded) ->
+                dbReady.flatMapLatest { db ->
+                    val today = java.time.LocalDate.now()
+                    // 多取一周，让 build 自己把首列对齐到周一，不会因为起点差几天丢格子
+                    val fromMs = DateFmt.toMillis(today.minusDays(HeatmapData.DAYS.toLong() + 7))
+                    val toMs = DateFmt.toMillis(today.plusDays(1))
+                    db.txnDao().observeByLedgerBetween(ledgerId, fromMs, toMs).map { list ->
+                        val scoped = if (excluded.isEmpty()) list
+                        else list.filter { Repository.inStatsAccountScope(it, excluded) }
+                        HeatmapData.build(scoped, today)
+                    }
+                }
+            }
+            .stateInLazy(HeatmapModel())
+
     /** 报表用的周期快照（避免 combine 参数过多） */
     internal data class PeriodKey(
         val kind: Int,

@@ -246,8 +246,8 @@ class LogicTest {
         assertEquals(CsvManager.HEADER, rows[0])
         // 模板必须带 BOM，Excel 打开才不乱码
         assertTrue(template.startsWith("\uFEFF"))
-        // 模板里的示例行应能被解析成 8 列
-        assertEquals(8, rows[1].size)
+        // 模板里的示例行必须与表头同列数（v2.24 起是 16 列，不再是 8 列）
+        assertEquals(CsvManager.HEADER.size, rows[1].size)
     }
 
     // ---------------- CSV 导入预览与列映射（M2） ----------------

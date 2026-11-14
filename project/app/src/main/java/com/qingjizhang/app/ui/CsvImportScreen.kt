@@ -98,7 +98,12 @@ fun CsvImportScreen(vm: AppViewModel, onBack: () -> Unit) {
                     SectionTitle("列对应关系", trailing = "不对就点右侧改一下")
                     CardBox {
                         Column {
-                            CsvManager.Field.entries.forEachIndexed { i, f ->
+                            // v2.24：文件只有老 8 列时，不把 8 个「未对应」的新字段摆出来占屏；
+                            // 有多余列才展开，让人能手动把它们指过去
+                            val fields = CsvManager.Field.entries.filter { f ->
+                                f.ordinal < 8 || d.headers.size > 8
+                            }
+                            fields.forEachIndexed { i, f ->
                                 if (i > 0) RowDivider()
                                 ColumnMappingRow(
                                     field = f,
@@ -313,6 +318,7 @@ private fun summaryOf(p: CsvManager.RowPreview): String {
     if (cat.isNotBlank()) parts += cat
     parts += "¥" + p.amountText.ifBlank { "—" }
     if (p.accText.isNotBlank()) parts += p.accText
+    if (p.extraText.isNotBlank()) parts += p.extraText
     return parts.joinToString(" · ")
 }
 

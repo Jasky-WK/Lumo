@@ -1,12 +1,19 @@
 package com.qingjizhang.app.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -17,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +31,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -32,33 +39,38 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.util.Money
+import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.hypot
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
- * 随重力气泡图（v2.15.18 起，v2.15.22 重做动画）。
+ * 分类气泡图（v2.24 重写布局）。
  *
- * 两个关键点，都是踩过的坑：
+ * **换掉了原来那套物理模拟**。之前是「球从上面掉下来 + 重力 + 冲量碰撞」，
+ * 结果是：落点由物理过程决定，同一份数据每次进页面位置都不一样；
+ * 小分类常被挤到角落；而且静止前要跑满几十帧。
  *
- * 1. **每帧的所有值都必须走 Compose 快照。**
- *    v2.15.21 把位置存在普通可变字段里，靠一个 tick 计数器「假装」触发重绘——
- *    这种写法在真机上不可靠，表现就是「完全没有动画，直接是堆好的结果」。
- *    现在每帧把位置打包成不可变的 [RenderBubble] 列表整体替换，Compose 必然感知到。
+ * 现在照厘米记账 `ReportCategoryBubblesKt` 的做法：**确定性底部对齐圆打包**
+ * （见 `文档/规划/厘米记账逆向/05` §5.2）——
+ * - 按金额从大到小依次落位，候选 x = 贴左 / 贴右 / 居中 / 与已放圆的左右切点；
+ * - 每个候选 x 取「不压在上方任何一个圆之下」的最低高度，同高度优先靠近中线；
+ * - 纯几何、无随机、O(n²)（n ≤ 8），同一份数据永远长一个样，且**一定不重叠**；
+ * - 入场保留「从上方落下」的观感，改成错开的弹簧（stagger + spring），不再跑物理循环；
+ * - 静止后只有一层极小的呼吸抖动（振幅 = 画布宽 × 8e-4，频率按索引错开）。
  *
- * 2. **物理单位是 dp/秒，不是「像素/帧」。**
- *    按帧算的话，120Hz 屏上速度会快一倍；而且「每帧加一点重力」这种写法算出来的
- *    落地时间只有半秒，肉眼几乎看不到过程。
- *
- * 另外：所有球静止后循环自动结束，不会一直在后台跑动画耗电。
+ * 动画全部走 `graphicsLayer` 的 lambda，读状态只触发**绘制**阶段，不重组。
  */
 @Composable
 fun GravityBubbleChart(
@@ -94,67 +106,83 @@ fun GravityBubbleChart(
     val densityScope = LocalDensity.current
     val density = densityScope.density
 
-    var boxSize by remember { mutableStateOf(Offset.Zero) }
-    // 渲染用的不可变快照：每帧整体替换，Compose 一定能感知到
-    var frameBubbles by remember { mutableStateOf<List<RenderBubble>>(emptyList()) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
 
-    LaunchedEffect(boxSize, items) {
-        val w = boxSize.x
-        val h = boxSize.y
-        if (w <= 0f || h <= 0f) return@LaunchedEffect
+    // 布局结果：与 items 一一对应的半径 + 圆心（画面坐标，px）
+    val placed = remember(items, boxSize) {
+        if (boxSize.width <= 0 || boxSize.height <= 0) emptyList()
+        else packBubbles(
+            weights = items.map { it.valueCents.toFloat() / total },
+            width = boxSize.width.toFloat(),
+            height = boxSize.height.toFloat(),
+            minRadius = 16f * density,
+            maxRadius = minOf(boxSize.width, boxSize.height) * 0.34f
+        )
+    }
 
-        val bodies = items.map { s ->
-            BubbleBody(
-                id = s.id,
-                label = s.label,
-                valueCents = s.valueCents,
-                color = s.color,
-                percent = (s.valueCents * 100.0 / total).toFloat()
-            )
-        }
-        // 先按面积正比算半径，再摆位（半径不知道就没法保证不越界）
-        assignRadii(bodies, w, h)
-        bodies.forEachIndexed { i, b -> b.place(i, bodies.size, w, h, density) }
-
-        frameBubbles = bodies.toRender()
-
-        var last = 0L
-        var running = true
-        while (running) {
-            withFrameNanos { now ->
-                val dt = if (last == 0L) 0.016f
-                else ((now - last) / 1_000_000_000.0).toFloat().coerceIn(0.008f, 0.05f)
-                last = now
-                running = bodies.step(w, h, dt, density)
-                frameBubbles = bodies.toRender()
+    // 每个球一个入场进度（可打断、互不阻塞）
+    val enters = remember(placed) { List(placed.size) { Animatable(0f) } }
+    LaunchedEffect(placed) {
+        enters.forEach { it.snapTo(0f) }
+        enters.forEachIndexed { i, a ->
+            launch {
+                delay(i * 55L) // 错开一点点，落下来才有先后
+                a.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow))
             }
         }
     }
+
+    // 静止后的呼吸：一个小数在转，读它只影响绘制
+    val breath = rememberInfiniteTransition(label = "bubbleBreath")
+    val phase by breath.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing)),
+        label = "bubblePhase"
+    )
+    val amp = boxSize.width * 8e-4f * (1f + density)
 
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
-            .onSizeChanged { boxSize = Offset(it.width.toFloat(), it.height.toFloat()) }
+            .onSizeChanged { boxSize = it }
     ) {
-        frameBubbles.forEach { b ->
-            val full = b.r * 2f
+        if (placed.isEmpty()) return@Box
+
+        placed.forEachIndexed { i, p ->
+            val slice = items[i]
+            val full = p.r * 2f
             val fullDp = with(densityScope) { full.toDp() }
             val rDp = fullDp / 2
+            val percent = (slice.valueCents * 100.0 / total).toFloat()
 
-            // 文字宽度上限 = 直径 74%：圆的四角是留白，占满直径会让字顶到弧线外
-            val textWidth = fullDp * 0.74f
             val level = when {
                 rDp >= 32.dp -> LabelLevel.FULL
                 rDp >= 20.dp -> LabelLevel.LABELED
                 rDp >= 14.dp -> LabelLevel.MINI
                 else -> LabelLevel.NONE
             }
+            // 文字宽度上限 = 直径 74%：圆的四角是留白，占满直径会让字顶到弧线外
+            val textWidth = fullDp * 0.74f
 
             Box(
                 Modifier
-                    .offset { IntOffset((b.x - b.r).roundToInt(), (b.y - b.r).roundToInt()) }
                     .size(fullDp)
+                    .graphicsLayer {
+                        val prog = enters[i].value
+                        val bx = p.cx + sin(2.1f * i + phase) * amp
+                        // 入场：从画布上方 90% 处落到目标点
+                        val targetY = p.cy + cos(1.7f * i + 0.8f * phase) * amp
+                        val by = targetY - (1f - prog) * size.height * 0.9f - (1f - prog) * p.r
+                        translationX = bx - p.r
+                        translationY = by - p.r
+                        alpha = 0.25f + 0.75f * prog
+                        // 落下时略微压扁一点，落地瞬间更像"球"而不是"圆片"
+                        val squash = 1f + (1f - prog) * 0.06f
+                        scaleX = squash
+                        scaleY = 2f - squash
+                    }
                     .shadow(
                         elevation = if (rDp >= 20.dp) 8.dp else 4.dp,
                         shape = CircleShape,
@@ -166,18 +194,18 @@ fun GravityBubbleChart(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                lerp(Color.White, b.color, 0.03f),
-                                lerp(Color.White, b.color, 0.09f),
-                                lerp(Color.White, b.color, 0.18f),
-                                lerp(Color.White, b.color, 0.30f)
+                                lerp(Color.White, slice.color, 0.03f),
+                                lerp(Color.White, slice.color, 0.09f),
+                                lerp(Color.White, slice.color, 0.18f),
+                                lerp(Color.White, slice.color, 0.30f)
                             ),
                             center = Offset(full * 0.34f, full * 0.27f),
                             radius = full * 0.80f
                         )
                     )
                     .then(
-                        if (onSliceClick != null && b.id != 0L)
-                            Modifier.clickable { onSliceClick(b.id) }
+                        if (onSliceClick != null && slice.id != 0L)
+                            Modifier.clickable { onSliceClick(slice.id) }
                         else Modifier
                     ),
                 contentAlignment = Alignment.Center
@@ -188,10 +216,9 @@ fun GravityBubbleChart(
                     Modifier.width(textWidth),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // 分类名：最多 3 个字，字号自适应，放不下就减字（v2.15.23）
                     when (level) {
                         LabelLevel.FULL, LabelLevel.LABELED -> {
-                            fitLabel(b.label, textWidth, if (level == LabelLevel.FULL) 13f else 11f, 8.5f)
+                            fitLabel(slice.label, textWidth, if (level == LabelLevel.FULL) 13f else 11f, 8.5f)
                                 ?.let { (txt, size) ->
                                     Text(
                                         txt,
@@ -206,8 +233,7 @@ fun GravityBubbleChart(
                                 }
                         }
                         LabelLevel.MINI -> {
-                            // 最小档：两个字也放不下就退回百分比
-                            fitLabel(b.label.take(2), textWidth, 9f, 7.5f)?.let { (txt, size) ->
+                            fitLabel(slice.label.take(2), textWidth, 9f, 7.5f)?.let { (txt, size) ->
                                 Text(
                                     txt,
                                     fontSize = size,
@@ -219,7 +245,7 @@ fun GravityBubbleChart(
                                     textAlign = TextAlign.Center
                                 )
                             } ?: Text(
-                                "${b.percent.roundToInt()}%",
+                                "${percent.roundToInt()}%",
                                 fontSize = 9.sp,
                                 color = Color(0xFF6C7891),
                                 maxLines = 1,
@@ -232,7 +258,7 @@ fun GravityBubbleChart(
                     }
                     if (level == LabelLevel.FULL) {
                         Text(
-                            "¥" + Money.text(b.valueCents),
+                            "¥" + Money.text(slice.valueCents),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFF1B2434),
@@ -244,7 +270,7 @@ fun GravityBubbleChart(
                     }
                     if (level == LabelLevel.FULL || level == LabelLevel.LABELED) {
                         Text(
-                            "${b.percent.roundToInt()}%",
+                            "${percent.roundToInt()}%",
                             fontSize = if (level == LabelLevel.FULL) 10.5.sp else 9.5.sp,
                             color = Color(0xFF6C7891),
                             maxLines = 1,
@@ -261,6 +287,107 @@ fun GravityBubbleChart(
 
 private enum class LabelLevel { FULL, LABELED, MINI, NONE }
 
+/** 打包结果：圆半径与圆心（画面坐标，px，y 向下） */
+internal data class PackedBubble(val r: Float, val cx: Float, val cy: Float)
+
+/**
+ * 底部对齐圆打包（幂等、无随机）。
+ *
+ * @param weights 各分类占比（已归一化，和 = 1）
+ * @return 与 weights 同序的圆；放不下时整体等比缩小后再试，最多 8 轮
+ */
+internal fun packBubbles(
+    weights: List<Float>,
+    width: Float,
+    height: Float,
+    minRadius: Float,
+    maxRadius: Float
+): List<PackedBubble> {
+    if (weights.isEmpty() || width <= 0f || height <= 0f) return emptyList()
+
+    var scale = 1f
+    repeat(8) {
+        val radii = radiiOf(weights, width, height, minRadius, maxRadius, scale)
+        val packed = tryPack(radii, width, height)
+        if (packed != null) return packed
+        scale *= 0.88f // 整体缩小再试，保证最终一定能放下
+    }
+    // 兜底：极窄画布（比如折叠屏分栏）时按顺序贴底横排，宁可挤也不返回空
+    val r = minRadius
+    return weights.indices.map { i ->
+        val x = (r + i * (r * 2.05f)).coerceAtMost((width - r).coerceAtLeast(r))
+        PackedBubble(r, x, height - r)
+    }
+}
+
+/**
+ * 半径：面积正比于占比（即半径 ∝ √占比），再整体缩放到「总面积占画布 [AREA_RATIO]」。
+ * 不按面积算的话，33% 的球看起来会比 2% 的大十倍以上。
+ */
+private const val AREA_RATIO = 0.42f
+
+private fun radiiOf(
+    weights: List<Float>,
+    width: Float,
+    height: Float,
+    minRadius: Float,
+    maxRadius: Float,
+    scale: Float
+): List<Float> {
+    val maxW = weights.max().coerceAtLeast(1e-6f)
+    val sumSq = weights.sumOf { (it / maxW).toDouble() }.toFloat()
+    val targetArea = width * height * AREA_RATIO * scale
+    val k = sqrt(targetArea / (PI.toFloat() * sumSq))
+    return weights.map { w ->
+        (k * sqrt(w / maxW)).coerceIn(minRadius, maxRadius)
+    }
+}
+
+/** 逐个放圆；任何一个放不进去就整体失败（交给调用方缩小重试） */
+private fun tryPack(radii: List<Float>, width: Float, height: Float): List<PackedBubble>? {
+    data class Placed(val x: Float, val yFromBottom: Float, val r: Float)
+
+    val placed = ArrayList<Placed>(radii.size)
+    for (r in radii) {
+        // 候选 x：贴左壁、贴右壁、居中、以及与每个已放圆左右相切的位置
+        val candidates = LinkedHashSet<Float>()
+        candidates += r
+        candidates += width - r
+        candidates += width / 2f
+        placed.forEach { p ->
+            candidates += p.x
+            candidates += p.x - (p.r + r)
+            candidates += p.x + (p.r + r)
+        }
+
+        var bestY = Float.MAX_VALUE
+        var bestX = width / 2f
+        for (x in candidates) {
+            if (x < r - 0.01f || x > width - r + 0.01f) continue
+            // 从地面往上抬：必须高过所有与它相交的已放圆
+            var y = r
+            for (p in placed) {
+                val dx = abs(x - p.x)
+                val rr = p.r + r
+                if (dx < rr) {
+                    y = maxOf(y, p.yFromBottom + sqrt(rr * rr - dx * dx))
+                }
+            }
+            if (y + r > height + 0.5f) continue // 这一列放不下，换下一个候选
+            // 先比谁低；高度相同则比谁更靠中线（视觉更稳，也不会全挤在一边）
+            val better = y < bestY - 0.01f ||
+                (abs(y - bestY) <= 0.01f && abs(x - width / 2f) < abs(bestX - width / 2f))
+            if (better) {
+                bestY = y
+                bestX = x
+            }
+        }
+        if (bestY == Float.MAX_VALUE) return null
+        placed += Placed(bestX, bestY, r)
+    }
+    return placed.map { PackedBubble(r = it.r, cx = it.x, cy = height - it.yFromBottom) }
+}
+
 /**
  * 在 textWidth 里放下最多 3 个字：字号按「宽度 ÷ 字数」自适应，封顶 maxSp；
  * 连最小字号都放不下就减字，一个字也放不下返回 null。
@@ -273,152 +400,4 @@ private fun fitLabel(label: String, textWidth: Dp, maxSp: Float, minSp: Float): 
         if (size >= minSp) return t.take(n) to TextUnit(size, TextUnitType.Sp)
     }
     return null
-}
-
-/** 一帧要画的东西，全部是不可变值——替换整个列表就一定会触发重组 */
-private data class RenderBubble(
-    val id: Long,
-    val label: String,
-    val valueCents: Long,
-    val color: Color,
-    val percent: Float,
-    val r: Float,
-    val x: Float,
-    val y: Float
-)
-
-/** 物理本体。位置存在这里，每帧转成 [RenderBubble] 快照给 UI */
-private class BubbleBody(
-    val id: Long,
-    val label: String,
-    val valueCents: Long,
-    val color: Color,
-    val percent: Float
-) {
-    var r = 0f
-    var x = 0f
-    var y = 0f
-    var vx = 0f
-    var vy = 0f
-
-    /**
-     * 摆到初始位置：横向按槽位铺开（避免全叠在中间），纵向错落三档，
-     * 落下来就有先后，像一串球接连掉下去，而不是同时出现。
-     */
-    fun place(index: Int, count: Int, w: Float, h: Float, density: Float) {
-        val slot = w / count
-        x = (slot * (index + 0.5f)).coerceIn(r, (w - r).coerceAtLeast(r))
-        y = (r + h * 0.05f * (index % 3)).coerceIn(r, (h - r).coerceAtLeast(r))
-        vx = ((index % 3) - 1) * 120f * density
-        vy = 0f
-    }
-}
-
-private fun List<BubbleBody>.toRender(): List<RenderBubble> =
-    map { RenderBubble(it.id, it.label, it.valueCents, it.color, it.percent, it.r, it.x, it.y) }
-
-// ---- 物理常量，单位都是「dp / 秒」 ----
-private const val GRAVITY_DP = 1150f        // 重力加速度
-private const val BOUNCE_FLOOR = 0.50f      // 落地反弹保留比例（越小越沉闷）
-private const val BOUNCE_WALL = 0.42f       // 撞墙反弹
-private const val AIR_DRAG = 1.1f           // 水平空气阻力（每秒衰减比例）
-private const val FLOOR_FRICTION = 5.0f     // 触地滚动摩擦（每秒衰减比例）
-private const val REST_SPEED_DP = 8f        // 低于这个速度算静止
-private const val MICRO_BOUNCE = 3f         // 速度低于 rest 的这么多倍就不弹了，直接贴地
-private const val REST_OVERLAP = 0.6f
-
-/**
- * 半径按面积正比分配（√占比），整体缩放到「总面积不超过画布 46%」。
- * 不这么做的话，33% 的球看起来会比 2% 的大十倍以上。
- */
-private fun assignRadii(bodies: List<BubbleBody>, w: Float, h: Float) {
-    if (bodies.isEmpty() || w <= 0f || h <= 0f) return
-    val maxPct = bodies.maxOf { it.percent }.coerceAtLeast(0.01f)
-    val sumSq = bodies.sumOf { (it.percent / maxPct).toDouble() }.toFloat()
-    val targetArea = w * h * 0.38f
-    val k = sqrt(targetArea / (Math.PI.toFloat() * sumSq)).coerceAtLeast(1f)
-    val cap = minOf(w, h) * 0.32f
-    bodies.forEach { b ->
-        b.r = (k * sqrt(b.percent / maxPct)).coerceIn(6f, cap)
-    }
-}
-
-/**
- * 一帧物理。返回 true 表示还在动，需要继续下一帧。
- *
- * 顺序：积分 → 边界 → 碰撞（法向冲量）→ **纯位置分离**。
- * 最后那步不能省：只靠冲量消不掉残余压入，两个球一旦叠住，里面的字就糊在一起。
- */
-private fun List<BubbleBody>.step(w: Float, h: Float, dt: Float, density: Float): Boolean {
-    if (w <= 0f || h <= 0f) return false
-    var moving = false
-    val gravity = GRAVITY_DP * density
-    val restSpeed = REST_SPEED_DP * density
-    val microBounce = MICRO_BOUNCE * restSpeed
-    val airKeep = (1f - AIR_DRAG * dt).coerceIn(0f, 1f)
-    val floorKeep = (1f - FLOOR_FRICTION * dt).coerceIn(0f, 1f)
-
-    forEach { b ->
-        b.vy += gravity * dt
-        b.vx *= airKeep
-        b.x += b.vx * dt
-        b.y += b.vy * dt
-
-        // 落地：小到自己都弹不起来的反弹直接抹成 0，否则球会在底部无限微颤，循环永远停不下来
-        if (b.y + b.r >= h) {
-            b.y = h - b.r
-            val bounced = -b.vy * BOUNCE_FLOOR
-            b.vy = if (abs(bounced) < microBounce) 0f else bounced
-            b.vx *= floorKeep
-        }
-        if (b.y - b.r < 0f) { b.y = b.r; b.vy = abs(b.vy) * BOUNCE_WALL }
-        if (b.x - b.r < 0f) { b.x = b.r; b.vx = abs(b.vx) * BOUNCE_WALL }
-        if (b.x + b.r > w) { b.x = w - b.r; b.vx = -abs(b.vx) * BOUNCE_WALL }
-
-        if (abs(b.vx) > restSpeed || abs(b.vy) > restSpeed) moving = true
-    }
-
-    var worstOverlap = 0f
-    repeat(2) { pass ->
-        for (i in indices) {
-            for (j in i + 1 until size) {
-                val a = this[i]
-                val b = this[j]
-                var dx = b.x - a.x
-                var dy = b.y - a.y
-                var dist = hypot(dx, dy)
-                if (dist < 0.001f) { dx = 0.01f; dy = 0f; dist = 0.01f }
-                val minD = a.r + b.r
-                if (dist >= minD) continue
-
-                val overlap = minD - dist
-                if (overlap > worstOverlap) worstOverlap = overlap
-
-                val nx = dx / dist
-                val ny = dy / dist
-                val push = overlap / 2f
-                a.x -= nx * push; a.y -= ny * push
-                b.x += nx * push; b.y += ny * push
-
-                if (pass == 0) {
-                    val rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny
-                    if (rel < 0f) {
-                        val imp = rel * 0.52f
-                        a.vx += imp * nx; a.vy += imp * ny
-                        b.vx -= imp * nx; b.vy -= imp * ny
-                        moving = true
-                    }
-                }
-            }
-        }
-    }
-
-    // 分离可能把球推出边界，收回来
-    forEach { b ->
-        b.x = b.x.coerceIn(b.r, (w - b.r).coerceAtLeast(b.r))
-        b.y = b.y.coerceIn(b.r, (h - b.r).coerceAtLeast(b.r))
-    }
-
-    if (worstOverlap > REST_OVERLAP) moving = true
-    return moving
 }

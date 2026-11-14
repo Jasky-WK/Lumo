@@ -245,6 +245,11 @@ object BackupManager {
         val accountTypes: Int,
         val trashTxns: Int,
         val trashAccounts: Int,
+        /** v2.24：完整备份里后来新增的表也要让人看见，否则「备份了但好像少了什么」没法自查 */
+        val tags: Int = 0,
+        val budgets: Int = 0,
+        val receivables: Int = 0,
+        val transferKinds: Int = 0,
         val settings: List<String>,
         val warnings: List<String>
     )
@@ -415,7 +420,19 @@ object BackupManager {
         RefRule("category", "parentId", "category", false, "分类的上级分类"),
         RefRule("account_types", "ledgerId", "ledger", false, "账户类型的账本"),
         RefRule("recurring_rule", "ledgerId", "ledger", false, "周期规则的账本"),
-        RefRule("recurring_rule", "categoryId", "category", false, "周期规则的分类")
+        RefRule("recurring_rule", "categoryId", "category", false, "周期规则的分类"),
+        // ---- v2.24：补齐后来新增的表，否则恢复时孤立的标签关联 / 预算 / 应收应付悄无声息 ----
+        RefRule("tags", "ledgerId", "ledger", false, "标签的账本"),
+        RefRule("txn_tags", "txnId", "txn", false, "标签关联的账单"),
+        RefRule("txn_tags", "tagId", "tags", false, "标签关联的标签"),
+        RefRule("transfer_kinds", "ledgerId", "ledger", false, "互转类型的账本"),
+        RefRule("budgets", "ledgerId", "ledger", false, "预算的账本"),
+        RefRule("budgets", "categoryId", "category", false, "预算的分类"),
+        RefRule("budgets", "accountId", "account", false, "预算的账户"),
+        RefRule("receivables", "ledgerId", "ledger", false, "应收应付的账本"),
+        RefRule("receivables", "categoryId", "category", false, "应收应付的分类"),
+        RefRule("receivables", "accountId", "account", false, "应收应付的账户"),
+        RefRule("receivables", "settledTxnId", "txn", false, "应收应付的结算账单")
     )
 
     // ---------------------------------------------------------------- 导出
@@ -478,6 +495,16 @@ object BackupManager {
         val txn = tables["txn"]
         val rule = tables["recurring_rule"]
         val accountTypes = tables["account_types"]
+        // v2.24：旧版本备份可能压根没有后来才加的表；恢复语义是「整表覆盖」，
+        // 缺表 = 恢复后那张表会是空的，必须提前说清楚，不能等用户发现标签没了
+        val laterTables = listOf(
+            "tags" to "标签", "txn_tags" to "账单标签关联", "budgets" to "自定义预算",
+            "receivables" to "应收应付", "transfer_kinds" to "互转类型"
+        )
+        val missing = laterTables.filter { tables[it.first] == null }.map { it.second }
+        if (missing.isNotEmpty()) {
+            warnings += "这份备份由旧版本生成，不含「" + missing.joinToString("、") + "」，恢复后这些数据会是空的"
+        }
         val lendCount = txn?.let { t -> t.countWhere { t.text(it, "type") == "LEND_BORROW" } } ?: 0
         val settlementCount = txn?.let { t -> t.countWhere { t.long(it, "settledTxnId") > 0L } } ?: 0
         val trashTxns = txn?.let { t -> t.countWhere { t.long(it, "deletedAt") > 0L } } ?: 0
@@ -499,6 +526,10 @@ object BackupManager {
             accountTypes = accountTypes?.rows?.size ?: 0,
             trashTxns = trashTxns,
             trashAccounts = trashAccounts,
+            tags = tables["tags"]?.rows?.size ?: 0,
+            budgets = tables["budgets"]?.rows?.size ?: 0,
+            receivables = tables["receivables"]?.rows?.size ?: 0,
+            transferKinds = tables["transfer_kinds"]?.rows?.size ?: 0,
             settings = settingsSummary(root, ledger),
             warnings = warnings
         )

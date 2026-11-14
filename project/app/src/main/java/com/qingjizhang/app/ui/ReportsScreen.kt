@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingjizhang.app.data.HeatMetric
 import com.qingjizhang.app.util.ReportCat
 import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
@@ -59,6 +60,9 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
     val lastExcel by vm.lastExcelPath.collectAsStateWithLifecycle()
     // v2.21.1：分类块的呈现方式（0 表格 / 1 气泡），和总览页的开关分开存
     val reportCatStyle by vm.reportChartStyle.collectAsStateWithLifecycle()
+    // v2.24：一年热力图（走 statsTxns，与报表同口径）
+    val heatmap by vm.heatmap.collectAsStateWithLifecycle()
+    var heatMetric by remember { mutableStateOf(HeatMetric.AMOUNT) }
     val context = LocalContext.current
 
     var showReportCard by remember { mutableStateOf(false) }
@@ -148,6 +152,32 @@ fun ReportsScreen(vm: AppViewModel, onBack: () -> Unit) {
                         color = Muted2
                     )
                 }
+            }
+
+            // ---------------- v2.24 一年热力图 ----------------
+            // 与上面选的时间范围无关：热力图固定看近一年，用来回答「我什么时候记账最密」，
+            // 跟着「按日」切只会剩一个格子，没有意义。
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("记账热力图", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.weight(1f))
+                SegSmall(
+                    listOf("金额", "笔数"),
+                    if (heatMetric == HeatMetric.AMOUNT) 0 else 1,
+                    Modifier.width(124.dp)
+                ) { idx -> heatMetric = if (idx == 0) HeatMetric.AMOUNT else HeatMetric.COUNT }
+            }
+            CardBox {
+                HeatmapChart(
+                    model = heatmap,
+                    metric = heatMetric,
+                    onDayClick = { vm.openTxnList(TxnListSpecs.day(it)) },
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                )
             }
 
             // ---------------- v2.9.0 图表：月内累计 / 环比 ----------------

@@ -19,9 +19,11 @@ object XlsxExporter {
         txns: List<Txn>,
         accountName: (Long) -> String,
         categoryName: (Long) -> String,
-        parentName: (Long) -> String
+        parentName: (Long) -> String,
+        /** 某笔账单的标签名（v2.24 起导出到「标签」列）；不传就是空 */
+        tagNames: (Long) -> List<String> = { emptyList() }
     ): ByteArray {
-        val headers = listOf("日期", "时间", "类型", "大类", "二级分类", "账户", "金额", "备注")
+        val headers = CsvManager.HEADER
         val rows = txns.sortedBy { it.dateMillis }.map { t ->
             val typeText = when (t.type) {
                 TxnType.EXPENSE -> "支出"
@@ -50,7 +52,17 @@ object XlsxExporter {
                 XlsxWriter.Cell.Text(sub),
                 XlsxWriter.Cell.Text(acc),
                 XlsxWriter.Cell.Num(t.amountCents / 100.0),
-                XlsxWriter.Cell.Text(t.note)
+                XlsxWriter.Cell.Text(t.note),
+                XlsxWriter.Cell.Text(t.counterparty),
+                // 附加金额同样写成数字单元格（0 也写 0，Excel 里求和不会漏），
+                // 与 CSV 的「空串」不同——xlsx 是拿来算账的，列必须齐
+                XlsxWriter.Cell.Num(t.feeCents / 100.0),
+                XlsxWriter.Cell.Num(t.discountCents / 100.0),
+                XlsxWriter.Cell.Num(t.refundCents / 100.0),
+                XlsxWriter.Cell.Text(if (t.type == TxnType.TRANSFER) t.transferKind else ""),
+                XlsxWriter.Cell.Text(tagNames(t.id).joinToString(",")),
+                XlsxWriter.Cell.Text(if (t.excludeFromStats) "是" else ""),
+                XlsxWriter.Cell.Text(if (t.excludeFromBudget) "是" else "")
             )
         }
         // 列宽：内容最大宽度 + 2（中文按 2 个字符宽），夹在 8~40 之间

@@ -23,8 +23,20 @@ import java.time.LocalTime
  */
 object CsvManager {
 
-    /** 导出列（导入模板同款） */
-    val HEADER = listOf("日期", "时间", "类型", "大类", "二级分类", "账户", "金额", "备注")
+    /**
+     * 导出列（导入模板同款）。
+     *
+     * **前 8 列顺序永远不动**——2026-11 之前的导出文件都只有这 8 列，
+     * 老文件导进来时后面 8 列自动视为空（见 [autoMap] 的 fallback）。
+     * 后 8 列是 v2.24 补的：对方 / 手续费 / 优惠 / 退款 / 互转类型 / 标签 / 不计收支 / 不计预算。
+     */
+    val HEADER = listOf(
+        "日期", "时间", "类型", "大类", "二级分类", "账户", "金额", "备注",
+        "对方", "手续费", "优惠", "退款", "互转类型", "标签", "不计收支", "不计预算"
+    )
+
+    /** 老版本导出文件的列数（只有这 8 列时按「其余全空」处理） */
+    private const val LEGACY_COLUMNS = 8
 
     data class ImportResult(val success: Int, val failed: Int, val message: String)
 
@@ -40,7 +52,9 @@ object CsvManager {
         txns: List<Txn>,
         accountName: (Long) -> String,
         categoryName: (Long) -> String,
-        parentName: (Long) -> String
+        parentName: (Long) -> String,
+        /** 某笔账单的标签名（导出成「早餐,出差」）；不传就是空 */
+        tagNames: (Long) -> List<String> = { emptyList() }
     ): String {
         val sb = StringBuilder()
         sb.append('\uFEFF') // BOM
@@ -76,7 +90,18 @@ object CsvManager {
                         sub,
                         acc,
                         Money.text(t.amountCents),
-                        t.note
+                        t.note,
+                        // ---- v2.24 新增 8 列 ----
+                        t.counterparty,
+                        // 0 导出成空串而不是 "0.00"：Excel 里一列 0 看着像脏数据
+                        if (t.feeCents > 0L) Money.text(t.feeCents) else "",
+                        if (t.discountCents > 0L) Money.text(t.discountCents) else "",
+                        if (t.refundCents > 0L) Money.text(t.refundCents) else "",
+                        // 互转子类型只在互转时有意义，其余留空
+                        if (t.type == TxnType.TRANSFER) t.transferKind else "",
+                        tagNames(t.id).joinToString(","),
+                        if (t.excludeFromStats) "是" else "",
+                        if (t.excludeFromBudget) "是" else ""
                     )
                 )
             ).append("\r\n")
@@ -89,9 +114,27 @@ object CsvManager {
         val sb = StringBuilder()
         sb.append('\uFEFF')
         sb.append(row(HEADER)).append("\r\n")
-        sb.append(row(listOf("2026-09-21", "12:30", "支出", "餐饮美食", "午餐", "支付宝", "38.00", "公司楼下"))).append("\r\n")
-        sb.append(row(listOf("2026-09-21", "09:00", "收入", "工资薪资", "月薪", "储蓄卡", "12000.00", "9 月工资"))).append("\r\n")
-        sb.append(row(listOf("2026-09-20", "20:00", "互转", "账户互转", "", "支付宝", "500.00", "转到储蓄卡"))).append("\r\n")
+        // 老 8 列示例（后 8 列留空，代表「这些留空就是默认值」）
+        sb.append(row(listOf("2026-09-21", "12:30", "支出", "餐饮美食", "午餐", "支付宝", "38.00", "公司楼下") + List(8) { "" })).append("\r\n")
+        sb.append(row(listOf("2026-09-21", "09:00", "收入", "工资薪资", "月薪", "储蓄卡", "12000.00", "9 月工资") + List(8) { "" })).append("\r\n")
+        sb.append(row(listOf("2026-09-20", "20:00", "互转", "账户互转", "", "支付宝 → 储蓄卡", "500.00", "转到储蓄卡", "", "", "", "", "账户互转", "", "", ""))).append("\r\n")
+        // 新 8 列示例：带标签、优惠、退款、不计收支
+        sb.append(
+            row(
+                listOf(
+                    "2026-09-19", "19:30", "支出", "购物消费", "数码", "信用卡", "1000.00", "耳机",
+                    "京东", "0", "50.00", "0", "", "数码,报销", "", ""
+                )
+            )
+        ).append("\r\n")
+        sb.append(
+            row(
+                listOf(
+                    "2026-09-18", "08:00", "互转", "账户互转", "", "储蓄卡 → 信用卡", "2000.00", "还信用卡",
+                    "", "", "", "", "还款", "", "是", "是"
+                )
+            )
+        ).append("\r\n")
         return sb.toString()
     }
 
@@ -232,7 +275,11 @@ object CsvManager {
     enum class Field(val label: String) {
         DATE("日期"), TIME("时间"), TYPE("类型"),
         CATEGORY("大类"), SUB("二级分类"), ACCOUNT("账户"),
-        AMOUNT("金额"), NOTE("备注")
+        AMOUNT("金额"), NOTE("备注"),
+        // ---- v2.24 新增（老文件没有这些列时映射到 -1，不影响导入）----
+        COUNTERPARTY("对方"), FEE("手续费"), DISCOUNT("优惠"), REFUND("退款"),
+        TRANSFER_KIND("互转类型"), TAGS("标签"),
+        EXCLUDE_STATS("不计收支"), EXCLUDE_BUDGET("不计预算")
     }
 
     /** 单行预览：解析出来的关键字段 + 这一行为什么导不进来 */
@@ -247,7 +294,9 @@ object CsvManager {
         val noteText: String,
         val error: String?,
         /** v2.10.0：与账本里已有账单「同日期 + 同金额 + 同备注」——疑似重复导入 */
-        val duplicate: Boolean = false
+        val duplicate: Boolean = false,
+        /** v2.24：对方 / 标签 / 互转类型的摘录，给预览行做副标题 */
+        val extraText: String = ""
     ) {
         val ok: Boolean get() = error == null
         /** 能导入且不是疑似重复 */
@@ -272,7 +321,9 @@ object CsvManager {
     }
 
     private val knownHeaderNames = listOf(
-        "日期", "时间", "类型", "大类", "一级分类", "二级分类", "小类", "账户", "金额", "备注"
+        "日期", "时间", "类型", "大类", "一级分类", "二级分类", "小类", "账户", "金额", "备注",
+        "对方", "商户", "手续费", "优惠", "折扣", "退款", "报销",
+        "互转类型", "转账类型", "标签", "不计收支", "不计入收支", "不计预算", "不计入预算"
     )
 
     /** 表头里能认出 3 个以上列名，就按列名定位；否则认为文件没有表头 */
@@ -299,7 +350,15 @@ object CsvManager {
             Field.SUB to pick("二级分类", "小类", fallback = 4),
             Field.ACCOUNT to pick("账户", fallback = 5),
             Field.AMOUNT to pick("金额", fallback = 6),
-            Field.NOTE to pick("备注", fallback = 7)
+            Field.NOTE to pick("备注", fallback = 7),
+            Field.COUNTERPARTY to pick("对方", "商户", fallback = 8),
+            Field.FEE to pick("手续费", fallback = 9),
+            Field.DISCOUNT to pick("优惠", "折扣", fallback = 10),
+            Field.REFUND to pick("退款", "报销", fallback = 11),
+            Field.TRANSFER_KIND to pick("互转类型", "转账类型", fallback = 12),
+            Field.TAGS to pick("标签", fallback = 13),
+            Field.EXCLUDE_STATS to pick("不计收支", "不计入收支", fallback = 14),
+            Field.EXCLUDE_BUDGET to pick("不计预算", "不计入预算", fallback = 15)
         )
     }
 
@@ -321,10 +380,22 @@ object CsvManager {
         val dateText = cellOf(Field.DATE)
         val typeText = cellOf(Field.TYPE)
         val amount = parseAmount(amountText)
+        // v2.24：手续费 / 优惠 / 退款三列是「附加金额」，留空 = 0，填了就必须读得出来
+        val feeText = cellOf(Field.FEE)
+        val discountText = cellOf(Field.DISCOUNT)
+        val refundText = cellOf(Field.REFUND)
+        val fee = parseExtraCents(feeText)
+        val discount = parseExtraCents(discountText)
+        val refund = parseExtraCents(refundText)
         val error = when {
             amountText.isBlank() -> "金额为空"
             amount == null -> "金额「$amountText」读不出来"
             amount.first <= 0L -> "金额必须大于 0"
+            feeText.isNotBlank() && fee == null -> "手续费「$feeText」读不出来"
+            discountText.isNotBlank() && discount == null -> "优惠「$discountText」读不出来"
+            refundText.isNotBlank() && refund == null -> "退款「$refundText」读不出来"
+            // 退款 + 优惠超过原价，实收会变成负数（effectiveCents 会兜到 0），是明显录错
+            (refund ?: 0L) + (discount ?: 0L) > amount.first -> "退款 + 优惠大于金额"
             dateText.isBlank() -> "日期为空"
             parseDate(dateText) == null -> "日期「$dateText」读不出来（建议写成 2026-09-21）"
             parseTime(cellOf(Field.TIME)) == null && cellOf(Field.TIME).isNotBlank() ->
@@ -345,8 +416,48 @@ object CsvManager {
             error = error,
             // 只在能正常解析时判断重复：坏行另有 error 提示，不叠加噪音
             duplicate = error == null &&
-                duplicateKeyOf(dateText, amountText, cellOf(Field.NOTE))?.let { it in existingKeys } == true
+                duplicateKeyOf(dateText, amountText, cellOf(Field.NOTE))?.let { it in existingKeys } == true,
+            extraText = extraTextOf(cellOf, fee, discount, refund)
         )
+    }
+
+    /** 预览行副标题：只挑「用户填了的」那几项，避免每行都挂一串占位 */
+    private fun extraTextOf(
+        cellOf: (Field) -> String,
+        fee: Long?,
+        discount: Long?,
+        refund: Long?
+    ): String {
+        val parts = mutableListOf<String>()
+        cellOf(Field.COUNTERPARTY).takeIf { it.isNotBlank() }?.let { parts += it }
+        if ((fee ?: 0L) > 0L) parts += "手续费 " + Money.text(fee!!)
+        if ((discount ?: 0L) > 0L) parts += "优惠 " + Money.text(discount!!)
+        if ((refund ?: 0L) > 0L) parts += "退款 " + Money.text(refund!!)
+        cellOf(Field.TRANSFER_KIND).takeIf { it.isNotBlank() }?.let { parts += it }
+        cellOf(Field.TAGS).takeIf { it.isNotBlank() }?.let { parts += "#" + it.replace(",", " #") }
+        if (parseFlag(cellOf(Field.EXCLUDE_STATS))) parts += "不计收支"
+        if (parseFlag(cellOf(Field.EXCLUDE_BUDGET))) parts += "不计预算"
+        return parts.joinToString(" · ")
+    }
+
+    /**
+     * 附加金额（手续费 / 优惠 / 退款）：留空返回 0，填了但读不出来返回 null。
+     * 负号一律当 0 处理——这三项语义上恒为正，「-50」是填错而不是减 50。
+     */
+    fun parseExtraCents(raw: String): Long? {
+        if (raw.isBlank()) return 0L
+        val parsed = parseAmount(raw) ?: return null
+        // parseAmount 会把负号剥掉、只留绝对值 + 一个 negative 标记，这里必须看那个标记，
+        // 否则「-50」会被当成「手续费 50」，正好反了
+        if (parsed.second) return 0L
+        return parsed.first
+    }
+
+    /** 「是 / 1 / true / ✔ / Y / 对」都算真；空串与「否 / 0 / false」算假 */
+    fun parseFlag(raw: String): Boolean {
+        val s = raw.trim().lowercase()
+        if (s.isEmpty()) return false
+        return s in setOf("是", "1", "true", "y", "yes", "对", "✓", "√", "✔", "不计")
     }
 
     /**

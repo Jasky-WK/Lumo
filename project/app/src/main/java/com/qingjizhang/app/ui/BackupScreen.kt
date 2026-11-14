@@ -689,6 +689,12 @@ private fun FullBackupPreviewDialog(
                 PreviewLine("账单", "${preview.txns} 笔，其中借贷 ${preview.lends} 笔、还款流水 ${preview.settlements} 笔")
                 PreviewLine("周期规则", "${preview.rules} 条")
                 PreviewLine("回收站", "账单 ${preview.trashTxns} 笔 · 账户 ${preview.trashAccounts} 个")
+                // v2.24：后来新增的表也要在预览里可见，否则「备份到底全不全」无从判断
+                PreviewLine(
+                    "其他数据",
+                    "标签 ${preview.tags} 个 · 自定义预算 ${preview.budgets} 条" +
+                        " · 应收应付 ${preview.receivables} 条 · 互转类型 ${preview.transferKinds} 条"
+                )
                 Spacer(Modifier.height(8.dp))
                 preview.settings.forEach { PreviewLine("设置", it) }
                 Spacer(Modifier.height(8.dp))

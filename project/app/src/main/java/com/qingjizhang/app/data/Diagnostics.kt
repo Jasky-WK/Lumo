@@ -8,7 +8,9 @@ import android.os.Environment
 import android.os.PowerManager
 import android.provider.MediaStore
 import androidx.core.app.NotificationManagerCompat
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.qingjizhang.app.BuildConfig
+import com.qingjizhang.app.ui.theme.readGlassPerfLevel
 import com.qingjizhang.app.util.BootLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -66,6 +68,26 @@ object Diagnostics {
                 " · Android " + Build.VERSION.RELEASE + "（API " + Build.VERSION.SDK_INT + "）"
         )
         sb.appendLine("ABI：" + Build.SUPPORTED_ABIS.joinToString(","))
+        // v2.24：性能档位是「玻璃掉帧」类反馈的第一现场；库结构版本决定迁移链走到哪
+        sb.appendLine("玻璃性能档位：" + readGlassPerfLevel(context).label)
+        runCatching {
+            val raw = AppDatabase.get(context).openHelper.readableDatabase
+            sb.appendLine("数据库结构版本：v" + raw.version)
+        }.onFailure {
+            sb.appendLine("数据库结构版本：读取失败（" + (it.message ?: it.javaClass.simpleName) + "）")
+        }
+        runCatching {
+            val backups = BackupManager.listFull(context)
+            sb.appendLine(
+                "完整备份：" + if (backups.isEmpty()) "还没有备份过" else {
+                    "共 " + backups.size + " 份，最近一份 " + backups.first().timeText
+                }
+            )
+            val legacy = BackupManager.list(context)
+            sb.appendLine("数据库快照（旧版 .zip）：" + legacy.size + " 份")
+        }.onFailure {
+            sb.appendLine("备份概况：读取失败（" + (it.message ?: it.javaClass.simpleName) + "）")
+        }
         sb.appendLine()
         sb.appendLine("---- 提醒相关 ----")
 
@@ -104,6 +126,7 @@ object Diagnostics {
         // 数据量与待入账（只统计条数，不涉及任何金额与备注）
         runCatching {
             val db = AppDatabase.get(context)
+            val raw = db.openHelper.readableDatabase
             val ledgers = db.ledgerDao().all().filter { it.deletedAt == 0L }
             val accounts = db.accountDao().all()
             var txns = 0
@@ -120,6 +143,20 @@ object Diagnostics {
             sb.appendLine(
                 "数据量：账本 " + ledgers.size + " · 账户 " + accounts.size +
                     " · 账单 " + txns + " · 分类 " + cats + "（不含金额与备注）"
+            )
+            // v2.24：后来新增的数据类型也要有数——只报「账单/账户」两张老表，
+            // 用户说「我标签没了」时无从判断到底有没有存进去
+            sb.appendLine(
+                "其他数据：标签 " + countOf(raw, "tags") +
+                    " · 自定义预算 " + countOf(raw, "budgets") +
+                    " · 应收应付 " + countOf(raw, "receivables") +
+                    " · 周期规则 " + countOf(raw, "recurring_rule") +
+                    " · 互转类型 " + countOf(raw, "transfer_kinds")
+            )
+            sb.appendLine(
+                "回收站：账单 " + countOf(raw, "txn WHERE deletedAt > 0") +
+                    " · 账户 " + countOf(raw, "account WHERE deletedAt > 0") +
+                    " · 账本 " + countOf(raw, "ledger WHERE deletedAt > 0")
             )
         }.onFailure {
             sb.appendLine("数据量：读取失败（" + (it.message ?: it.javaClass.simpleName) + "）")
@@ -173,8 +210,17 @@ object Diagnostics {
         sb.toString()
     }
 
-    /** 写「下载/Lumo日志」（Q+ 走 MediaStore，低版本写公共 Downloads） */
-    private fun writeDownloads(context: Context, name: String, body: String): Boolean {
+    /**
+     * 单纯 COUNT。
+     *
+     * `from` 允许带 WHERE（如 `"txn WHERE deletedAt > 0"`），拼的是内部常量，不接受外部输入；
+     * 表不存在（老库还没迁移到）就返回 0，不让诊断因为一张表缺失整体失败。
+     */
+    private fun countOf(raw: SupportSQLiteDatabase, from: String): Int = runCatching {
+        raw.query("SELECT COUNT(*) FROM $from").use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+    }.getOrDefault(0)
+
+    /** 写「下载/Lumo日志」（Q+ 走 MediaStore，低版本写公共 Downloads） */    private fun writeDownloads(context: Context, name: String, body: String): Boolean {
         val bytes = body.toByteArray()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
