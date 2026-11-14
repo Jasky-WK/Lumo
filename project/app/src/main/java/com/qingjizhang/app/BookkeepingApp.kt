@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import com.qingjizhang.app.data.AccountLedgerSync
 import com.qingjizhang.app.data.AppDatabase
 import com.qingjizhang.app.data.DbGuard
+import com.qingjizhang.app.data.Diagnostics
 import com.qingjizhang.app.data.RecurringEngine
 import com.qingjizhang.app.data.Seed
 import com.qingjizhang.app.util.BootLog
@@ -60,6 +61,11 @@ class BookkeepingApp : Application() {
                 }
                 Seed.initIfEmpty(db)
                 BootLog.log(this@BookkeepingApp, "预设数据已确保")
+                // v2.24：抓一份环境快照（版本 / 库结构版本 / 数据量 / 玻璃档位），
+                // 崩溃报告会原样带上。放在这里是因为此时库已打开、预设已补齐，计数才是准的。
+                runCatching {
+                    BootLog.setEnvSnapshot(Diagnostics.envSnapshot(this@BookkeepingApp, db))
+                }
                 RecurringEngine.catchUp(db)
                 BootLog.log(this@BookkeepingApp, "周期记账补齐完成")
             }.onFailure {

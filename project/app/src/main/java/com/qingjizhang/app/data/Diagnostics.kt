@@ -211,6 +211,34 @@ object Diagnostics {
     }
 
     /**
+     * v2.24：启动时抓一份「环境快照」交给 [BootLog]，崩溃报告会原样带上。
+     *
+     * 为什么不放在崩溃回调里现查：崩溃当下再开库 / 查表很可能二次异常，
+     * 反而把真正的堆栈冲掉。这里在启动后台线程抓一次，之后纯内存读取。
+     */
+    fun envSnapshot(context: Context, db: AppDatabase): String = buildString {
+        appendLine("版本：" + BuildConfig.VERSION_NAME + "（code " + BuildConfig.VERSION_CODE + "）")
+        val raw = runCatching { db.openHelper.readableDatabase }.getOrNull()
+        if (raw == null) {
+            appendLine("数据库结构版本：读取失败")
+        } else {
+            appendLine("数据库结构版本：v" + raw.version)
+            appendLine(
+                "数据量：账单 " + countOf(raw, "txn WHERE deletedAt = 0") +
+                    " · 账户 " + countOf(raw, "account WHERE deletedAt = 0") +
+                    " · 账本 " + countOf(raw, "ledger") +
+                    " · 分类 " + countOf(raw, "category") +
+                    " · 标签 " + countOf(raw, "tags") +
+                    " · 周期规则 " + countOf(raw, "recurring_rule") +
+                    " · 预算 " + countOf(raw, "budgets") +
+                    " · 应收应付 " + countOf(raw, "receivables")
+            )
+        }
+        appendLine("玻璃性能档位：" + readGlassPerfLevel(context).label)
+        toString()
+    }
+
+    /**
      * 单纯 COUNT。
      *
      * `from` 允许带 WHERE（如 `"txn WHERE deletedAt > 0"`），拼的是内部常量，不接受外部输入；

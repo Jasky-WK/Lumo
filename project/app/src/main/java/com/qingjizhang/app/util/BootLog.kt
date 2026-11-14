@@ -77,6 +77,18 @@ object BootLog {
     /** 本次会话（进程启动以来）最近的打点，供诊断导出 */
     fun recentLines(): List<String> = synchronized(recent) { recent.toList() }
 
+    /**
+     * v2.24：启动时抓的「环境快照」（版本 / 库结构版本 / 数据量 / 玻璃档位）。
+     *
+     * 崩溃那一刻不再去查库——真崩溃时再碰数据库很容易二次异常，把原始堆栈冲掉。
+     * 这里只是内存字符串，`writeCrash` 原样贴进报告。
+     */
+    @Volatile private var envSnapshot: String = ""
+
+    fun setEnvSnapshot(text: String) {
+        envSnapshot = text
+    }
+
     /** 崩溃报告文件（应用私有目录那份，按时间倒序） */
     fun crashFiles(context: Context): List<File> {
         val dir = File(context.getExternalFilesDir(null), FOLDER)
@@ -109,6 +121,10 @@ object BootLog {
         sb.append("ABI：").append(Build.SUPPORTED_ABIS.joinToString(",")).append('\n')
         sb.append("线程：").append(thread.name).append('\n')
         sb.append("异常：").append(error.javaClass.name).append(": ").append(error.message).append('\n')
+        if (envSnapshot.isNotBlank()) {
+            sb.append("\n---- 启动快照 ----\n").append(envSnapshot)
+            if (!envSnapshot.endsWith("\n")) sb.append('\n')
+        }
         sb.append("\n---- 堆栈 ----\n")
         sb.append(android.util.Log.getStackTraceString(error)).append('\n')
         error.cause?.let { c ->
