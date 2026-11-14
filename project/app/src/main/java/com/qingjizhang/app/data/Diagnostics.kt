@@ -69,7 +69,7 @@ object Diagnostics {
         )
         sb.appendLine("ABI：" + Build.SUPPORTED_ABIS.joinToString(","))
         // v2.24：性能档位是「玻璃掉帧」类反馈的第一现场；库结构版本决定迁移链走到哪
-        sb.appendLine("玻璃性能档位：" + readGlassPerfLevel(context).label)
+        sb.appendLine("玻璃性能档位：" + readGlassPerfLevel(context))
         runCatching {
             val raw = AppDatabase.get(context).openHelper.readableDatabase
             sb.appendLine("数据库结构版本：v" + raw.version)
@@ -234,7 +234,7 @@ object Diagnostics {
                     " · 应收应付 " + countOf(raw, "receivables")
             )
         }
-        appendLine("玻璃性能档位：" + readGlassPerfLevel(context).label)
+        appendLine("玻璃性能档位：" + readGlassPerfLevel(context))
         toString()
     }
 

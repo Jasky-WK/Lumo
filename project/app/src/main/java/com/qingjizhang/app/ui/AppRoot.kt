@@ -200,7 +200,8 @@ fun AppRoot(
 
     // v2.11.0：滚动状态由底栏（收缩）与顶栏（玻璃浮现）共用
     val chromeCollapsed = remember { mutableStateOf(false) }
-    // v2.22.0：玻璃性能三档（Full / LensOff / Fake）。只降不升，结果落盘。
+    // v2.22.0 引入三档玻璃效果（Full / LensOff / Fake）；v2.25.0 改为「用户可选 + 自动兜底」，
+    // 自动判定只在连续 24 秒持续掉帧时降一档，且不写盘（重启从完整档重试）。
     val glassPerf = rememberGlassPerfState()
     GlassPerfWatcher(glassPerf)
     CompositionLocalProvider(

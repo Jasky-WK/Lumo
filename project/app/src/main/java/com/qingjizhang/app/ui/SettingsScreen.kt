@@ -660,21 +660,69 @@ fun SettingsScreen(
                 onClick = { vm.setReduceEffects(!reduceEffects) }
             )
         },
-        SettingItem("外观", "玻璃性能", "玻璃 性能 卡顿 掉帧 降级 流畅 重新检测 检测 折射 模糊") {
-            SettingRow(
-                label = "玻璃性能",
-                value = when (glassPerf.level) {
-                    GlassPerf.Full -> "完整 · 折射 + 模糊"
-                    GlassPerf.LensOff -> "仅模糊 · 已自动关闭折射，点此重新检测"
-                    GlassPerf.Fake -> "纯色 · 已自动关闭玻璃，点此重新检测"
-                },
-                icon = Icons.Rounded.Speed,
-                iconTint = if (glassPerf.level == GlassPerf.Full) Income else WarnIcon,
-                // 只有降过档才需要重测；已经满血时点了也没意义
-                onClick = if (glassPerf.level == GlassPerf.Full) null else {
-                    { glassPerf.redetect() }
+        // v2.25.0：改成「用户可选 + 自动兜底」。
+        // v2.24 之前只有自动，而且一窗掉帧就永久降档写盘 —— 旗舰机滑两下就被降成
+        // 「仅模糊」，次旗舰直接「纯色」，重启也回不来。现在手动档完全锁死，
+        // 自动档只在连续 24 秒持续掉帧时才降一档，且不写盘。
+        SettingItem("外观", "玻璃效果", "玻璃 性能 卡顿 掉帧 降级 流畅 折射 模糊 纯色 玻璃效果") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("玻璃效果", fontSize = TypeScale.body, color = Ink)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "当前 · " + glassPerf.level.shortLabel,
+                        fontSize = TypeScale.caption,
+                        color = if (glassPerf.level == GlassPerf.Full) Primary else Sub
+                    )
                 }
-            )
+                Text(
+                    "手感不够顺就往下调一档，不会影响记账数据。手动选了就不再自动判断。",
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    lineHeight = 16.sp
+                )
+                Row(Modifier.padding(top = 10.dp)) {
+                    GlassQuality.entries.forEach { q ->
+                        val on = glassPerf.quality == q
+                        Text(
+                            q.label,
+                            fontSize = TypeScale.sub,
+                            color = if (on) Primary else Sub,
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(if (on) PrimaryBg else FieldBg)
+                                .clickable { glassPerf.choose(q) }
+                                .padding(horizontal = 13.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                if (Build.VERSION.SDK_INT < 33) {
+                    Text(
+                        "本机是 Android " + Build.VERSION.RELEASE + "，系统还不支持玻璃折射（要 Android 13+），" +
+                            "「完整」档实际只有模糊。",
+                        fontSize = TypeScale.caption,
+                        color = Sub,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                if (glassPerf.isAuto && glassPerf.level != GlassPerf.Full) {
+                    Text(
+                        "自动判定已降档。真机本来就是流畅的话，点这里强制恢复完整效果",
+                        fontSize = TypeScale.caption,
+                        color = Primary,
+                        lineHeight = 16.sp,
+                        modifier = Modifier
+                            .padding(top = 10.dp)
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(PrimaryBg)
+                            .clickable { glassPerf.redetect() }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+            }
         },
         SettingItem("外观", "当前外观", "外观 主题 汇总") {
             SettingRow(
