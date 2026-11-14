@@ -1,5 +1,8 @@
 package com.qingjizhang.app.ui.components
 
+import android.os.Build
+import android.view.ViewParent
+import android.view.WindowManager
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
 import com.qingjizhang.app.ui.theme.TypeScale
@@ -91,7 +94,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
 import com.qingjizhang.app.ui.theme.CardWhite
 import com.qingjizhang.app.ui.theme.ContShapes
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import com.qingjizhang.app.ui.theme.LocalAppColors
+import com.qingjizhang.app.ui.theme.GlassLevel
 import com.qingjizhang.app.ui.theme.GlassShapes
+import com.qingjizhang.app.ui.theme.liquidGlass
 import com.qingjizhang.app.ui.theme.LocalChromeCollapsed
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -538,8 +547,26 @@ fun SegTabs(
     modifier: Modifier = Modifier,
     onSelect: (Int) -> Unit
 ) {
-    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(Radius.lg), color = CardWhite) {
-        Row(Modifier.padding(4.dp)) {
+    // v2.22.0：轨道从实心 CardWhite 换成液态玻璃。
+    //
+    // 为什么只有它做真折射、[SegSmall] 不做：分段控件直接浮在页面背景上，背后是列表、
+    // 卡片、文字，折射采得到内容；而 SegSmall 普遍长在白色卡片**内部**，四周全是白色，
+    // 折射采样回来的还是白色 —— 多一次全屏采样却看不出差别，是负收益。
+    //
+    // `refractionHeightOverride = Radius.lg`：折射带宽度不能超过最小圆角，
+    // 16dp 圆角配 18dp 默认带宽会溢出去，把整块都折变形。
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                level = GlassLevel.Regular,
+                shape = ContShapes.card(Radius.lg),
+                // 嵌入式控件不要 28dp 的悬浮落影，否则分段块像浮在页面上
+                showShadow = false,
+                refractionHeightOverride = Radius.lg
+            )
+            .padding(4.dp)
+    ) {
             items.forEachIndexed { i, label ->
                 val on = i == selectedIndex
                 Box(
@@ -559,7 +586,6 @@ fun SegTabs(
                     )
                 }
             }
-        }
     }
 }
 
@@ -613,11 +639,25 @@ fun ToggleSwitch(
     modifier: Modifier = Modifier,
     contentDescription: String? = null
 ) {
+    // v2.22.0：轨道加一层「受光」渐变。
+    //
+    // 开关长在白色卡片**内部**，做真折射采样回来的还是白色（多一次全屏采样却看不出差别），
+    // 所以这里走材质路线而不是玻璃：顶部提亮 + 底部压暗 + 圆钮落影，
+    // 用光影表达「这是个立体的东西」，每帧成本基本为零。
     Box(
         modifier = modifier
             .size(width = 44.dp, height = 25.dp)
             .clip(CircleShape)
             .background(if (checked) Primary else Track)
+            .background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to Color.White.copy(alpha = 0.22f),
+                        0.55f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.06f)
+                    )
+                )
+            )
             .semantics {
                 role = Role.Switch
                 stateDescription = if (checked) "已开启" else "已关闭"
@@ -630,6 +670,8 @@ fun ToggleSwitch(
             modifier = Modifier
                 .padding(start = if (checked) 22.dp else 3.dp)
                 .size(19.dp)
+                // 圆钮落影：让它「坐在」轨道上而不是贴在上面
+                .shadow(1.5.dp, CircleShape, clip = false)
                 .clip(CircleShape)
                 .background(CardWhite)
         )
@@ -698,9 +740,7 @@ fun ConfirmDialog(
 ) {
     AppDialog(
         onDismissRequest = onDismiss,
-        // v2.11.5：浮层回实心（路线 A）。玻璃对话框叠在半透明上，背后文字全透上来读不清，
-        // 观感也和 App 里其它实心弹窗割裂。用不透明卡片 + 系统自带的柔和阴影。
-        containerColor = CardWhite,
+        // v2.22.0：和 [InputDialog] 一起改回玻璃（现在有窗口级背景模糊兜底，见 [DialogWindowBlur]）
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = { Text(text, fontSize = TypeScale.body, color = Sub2, lineHeight = 20.sp) },
         confirmButton = {
@@ -729,9 +769,9 @@ fun DeleteAccountDialog(
 ) {
     AppDialog(
         onDismissRequest = onDismiss,
-        // v2.11.5：浮层回实心（路线 A）。玻璃对话框叠在半透明上，背后文字全透上来读不清，
-        // 观感也和 App 里其它实心弹窗割裂。用不透明卡片 + 系统自带的柔和阴影。
-        containerColor = CardWhite,
+        // v2.11.5 曾把浮层改回实心（「玻璃叠在半透明上，背后文字全透上来读不清」）。
+        // v2.22.0 重新开启玻璃：现在有窗口级背景模糊（[DialogWindowBlur]），背后内容
+        // 已经被糊掉了，不存在「透上来」的问题。
         shape = GlassShapes.Dialog,
         title = { Text("删除账户「$accountName」？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
@@ -775,6 +815,32 @@ fun DeleteAccountDialog(
     )
 }
 
+/**
+ * 给弹窗所在 Window 加「背景模糊」（v2.22.0，API 31+）。
+ *
+ * 弹窗是独立 Window，`LayerBackdrop` 采不到宿主画面，所以做不了真折射——这是硬限制。
+ * 系统提供的 `Window.setBackgroundBlurRadius` 能把窗口背后的内容糊掉，
+ * 配合半透明底色就是标准的 vibrancy 材质，这是独立 Window 唯一能拿到的「玻璃」。
+ *
+ * @param radius 模糊半径。太小（<10dp）背后内容仍可辨认，看着脏；太大（>40dp）像纯色块。
+ * @param dim 遮罩浓度。系统默认 0.32 太黑，会把背后吃干净，糊了也看不出，所以压到 0.22。
+ */
+@Composable
+internal fun DialogWindowBlur(radius: Dp = 26.dp, dim: Float = 0.22f) {
+    val view = LocalView.current
+    val px = with(LocalDensity.current) { radius.roundToPx() }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT < 31) return@LaunchedEffect
+        // Dialog 的 ComposeView 外面可能还包着一两层，逐级往上找
+        var p: ViewParent? = view.parent
+        while (p != null && p !is DialogWindowProvider) p = p.parent
+        val window = (p as? DialogWindowProvider)?.window ?: return@LaunchedEffect
+        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        window.setBackgroundBlurRadius(px)
+        window.attributes = window.attributes.apply { dimAmount = dim }
+    }
+}
+
 /** 输入弹窗（改余额、改名称、设预算） */
 @Composable
 fun InputDialog(
@@ -788,9 +854,9 @@ fun InputDialog(
     var value by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initial) }
     AppDialog(
         onDismissRequest = onDismiss,
-        // v2.11.5：浮层回实心（路线 A）。玻璃对话框叠在半透明上，背后文字全透上来读不清，
-        // 观感也和 App 里其它实心弹窗割裂。用不透明卡片 + 系统自带的柔和阴影。
-        containerColor = CardWhite,
+        // v2.11.5 曾把浮层改回实心（「玻璃叠在半透明上，背后文字全透上来读不清」）。
+        // v2.22.0 重新开启玻璃：现在有窗口级背景模糊（[DialogWindowBlur]），背后内容
+        // 已经被糊掉了，不存在「透上来」的问题。
         shape = GlassShapes.Dialog,
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
@@ -852,14 +918,34 @@ fun AppDialog(
     text: (@Composable () -> Unit)? = null,
     dismissButton: (@Composable () -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null,
-    containerColor: Color = CardWhite,
+    /** 指定容器底色。不传时按深浅模式给半透明玻璃色（v2.22.0 起弹窗默认玻璃化） */
+    containerColor: Color = Color.Unspecified,
     shape: Shape = ContShapes.card(Radius.pill)
 ) {
+    // v2.22.0：弹窗玻璃化。
+    //
+    // 弹窗是独立 Window，`LayerBackdrop` 采不到宿主画面，所以**做不了真折射**
+    // ——这是硬限制，不是没写。改用系统级「窗口背景模糊」补上：
+    // API 31+ 的 `Window.setBackgroundBlurRadius` 会把窗口背后的内容糊掉，
+    // 再叠一层半透明白，就是标准的 vibrancy 材质。
+    //
+    // 顺带把遮罩从默认 0.32 压到 0.22：遮罩太黑会把背后的东西全吃掉，
+    // 糊了也看不出来，玻璃感就没了。
+    val c = LocalAppColors.current
+    val glassBg = when {
+        containerColor != Color.Unspecified -> containerColor
+        c.isDark -> Color(0xFF1B222B).copy(alpha = 0.84f)
+        else -> Color.White.copy(alpha = 0.80f)
+    }
+    val glassEdge = if (c.isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.75f)
+
     Dialog(onDismissRequest = onDismissRequest) {
+        DialogWindowBlur()
         Surface(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            color = containerColor
+            color = glassBg,
+            border = BorderStroke(1.dp, glassEdge)
         ) {
             Column(
                 Modifier

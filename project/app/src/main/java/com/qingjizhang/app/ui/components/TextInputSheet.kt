@@ -121,6 +121,8 @@ fun TextInputSheet(
         // 关掉平台默认宽度约束，下面自己控制左右边距
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        // v2.22.0：底部输入面板也是独立 Window，同样用窗口级背景模糊补玻璃感
+        DialogWindowBlur(radius = 22.dp)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()

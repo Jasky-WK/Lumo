@@ -1,9 +1,12 @@
 package com.qingjizhang.app.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -78,9 +81,28 @@ private data class GlassSpec(
     val dispersion: Boolean
 )
 
+/*
+ * v2.22.0 参数重定：从「毛玻璃」改回「透镜」。
+ *
+ * 起因是把厘米记账的 AGSL 抠出来对比，发现**两边折射用的是同一个公式**
+ * （`circleMap(x) = 1 - √(1-x²)`，见反编译 `com/Mashiro/c1/br0.java`，Backdrop 的
+ * `effects/LensKt` 里也是它）。所以差的不是算法，是三个参数的比例：
+ *
+ * | | 我们（v2.21.1） | 厘米记账 | 观感差在哪 |
+ * |---|---|---|---|
+ * | blur | 22~24 dp | **3 dp** | 糊太多，背后内容全抹平 → 像毛玻璃 |
+ * | 折射带 H | 8 dp | **20 dp** | 带太窄，边缘只有一条细线在折 |
+ * | 折射位移 | 14~16 dp | **24 dp** | 折得浅，凸透镜感不足 |
+ *
+ * 新值统一按「糊得轻、折得重」的方向靠近他们（不完全照抄，因为我们的底色是纯色不是图片，
+ * blur 太小会让玻璃后面的文字太清楚反而不干净，所以留了 3~6dp 而非 3dp）。
+ *
+ * **一条硬约束**：`refractionHeight` 必须 ≤ 控件最小圆角半径，否则折射带会吃掉整个圆角，
+ * 整块面积都在变形。圆角小的控件（SegSmall 12dp）要显式传 `refractionHeightOverride`。
+ */
 private val ThinSpec = GlassSpec(
-    tintLight = Color.White.copy(alpha = 0.62f),
-    tintDark = Color(0xFF161C24).copy(alpha = 0.66f),
+    tintLight = Color.White.copy(alpha = 0.52f),
+    tintDark = Color(0xFF161C24).copy(alpha = 0.58f),
     tintFallbackLight = Color.White.copy(alpha = 0.62f),
     tintFallbackDark = Color(0xFF161C24).copy(alpha = 0.66f),
     borderLight = Color.White.copy(alpha = 0.85f),
@@ -90,16 +112,16 @@ private val ThinSpec = GlassSpec(
     highlight = 0.12f,
     shadowNear = 8.dp,
     shadowFar = 32.dp,
-    blur = 24.dp,
-    refractionHeight = 8.dp,
-    refractionAmount = 14.dp,
+    blur = 6.dp,
+    refractionHeight = 18.dp,
+    refractionAmount = 22.dp,
     dispersion = false,
 )
 
 private val RegularSpec = GlassSpec(
     // 真折射下背景已经被模糊+挤压，膜层不需要那么白，否则看不出「透」
-    tintLight = Color.White.copy(alpha = 0.42f),
-    tintDark = Color(0xFF161C24).copy(alpha = 0.46f),
+    tintLight = Color.White.copy(alpha = 0.46f),
+    tintDark = Color(0xFF161C24).copy(alpha = 0.50f),
     // 2.16.x 的取值：没有模糊时靠高不透明度保证任何页面下都干净
     tintFallbackLight = Color.White.copy(alpha = 0.90f),
     tintFallbackDark = Color(0xFF161C24).copy(alpha = 0.92f),
@@ -111,9 +133,9 @@ private val RegularSpec = GlassSpec(
     highlight = 0.20f,
     shadowNear = 10.dp,
     shadowFar = 28.dp,
-    blur = 22.dp,
-    refractionHeight = 8.dp,
-    refractionAmount = 16.dp,
+    blur = 4.dp,
+    refractionHeight = 18.dp,
+    refractionAmount = 22.dp,
     dispersion = false,
 )
 
@@ -132,9 +154,10 @@ private val ThickSpec = GlassSpec(
     // v2.11.2：落影减半——原来 12/24dp 在加号下方看得见一片暗影
     shadowNear = 6.dp,
     shadowFar = 14.dp,
-    blur = 4.dp,
-    refractionHeight = 12.dp,
+    blur = 3.dp,
+    refractionHeight = 16.dp,
     refractionAmount = 24.dp,
+    // 小面积才开色散（厘米记账也只给滑块开）：FAB / 珠子这种尺寸，彩虹边是加分
     dispersion = true,
 )
 
@@ -183,14 +206,35 @@ fun Modifier.liquidGlass(
      * 覆盖档位的模糊半径。做形变动画的控件（选中珠）用小一点：
      * 模糊半径直接决定每帧采样次数，22dp 在缩放动画里会明显掉帧。
      */
-    blurOverride: Dp? = null
+    blurOverride: Dp? = null,
+    /**
+     * 覆盖档位的折射带宽度。**必须 <= 控件最小圆角半径**，否则折射带会吃掉整个圆角，
+     * 整块面积都在变形。圆角小的控件（次级分段 12dp）必须显式传小值。
+     */
+    refractionHeightOverride: Dp? = null
 ): Modifier {
     val c = LocalAppColors.current
     val dark = c.isDark
     val spec = specOf(level)
+    val perf = LocalGlassPerf.current
 
-    // 「减弱视觉效果」= 降低透明度：实心回退，不留任何高光与阴影
-    if (LocalReduceEffects.current) {
+    // 按压强度（v2.22.0）：0 = 静置，1 = 按到底。
+    //
+    // 这一行抄的是厘米记账「按下时玻璃变清澈」那条（02 §?）：按下 blur 递减、折射增强，
+    // 手抬起来回落。他们是用手写 shader 的 progress uniform 做的，我们不需要——
+    // 直接改 blur/lens 两个参数就是同一个效果（Backdrop 每帧重设 RenderEffect）。
+    //
+    // 必须放在「减弱视觉效果」提前 return **之前**：Compose 要求 composable 的调用顺序
+    // 在重组之间保持稳定，不能只在某条分支里调 animateFloatAsState。
+    val press by animateFloatAsState(
+        targetValue = if (pointer?.pressed == true) 1f else 0f,
+        animationSpec = spring(dampingRatio = 1f, stiffness = 1200f),
+        label = "glassPress"
+    )
+
+    // 「减弱视觉效果」= 降低透明度：实心回退，不留任何高光与阴影。
+    // v2.22.0：性能降级到 Fake 时也走这条路——这是最后一道兜底，宁可难看也不能卡。
+    if (LocalReduceEffects.current || perf == GlassPerf.Fake) {
         return this
             .clip(shape)
             .background(accent ?: c.card)
@@ -207,7 +251,10 @@ fun Modifier.liquidGlass(
     // API 31 才有 RenderEffect（模糊），33 才有 RuntimeShader（lens），更低时 Backdrop 会
     // 自己跳过对应效果；但**不能**低于 31——那时滤镜整体失效，玻璃里会出现一块「清晰复制」
     // 的背景，比不透明还难看，所以直接走仿制路径。
-    if (backdrop != null && Build.VERSION.SDK_INT >= 31) {
+    // 真折射的采样源：调用方显式传的优先，否则用全局下发的那个
+    // （v2.22.0 起页面内任意控件都能直接拿到 NavHost 上的 backdrop，不用改调用点）
+    val backdropSource = backdrop ?: LocalGlassBackdrop.current
+    if (backdropSource != null && Build.VERSION.SDK_INT >= 31) {
         var m: Modifier = this
         if (showShadow && !round) {
             m = m
@@ -215,7 +262,7 @@ fun Modifier.liquidGlass(
                 .shadow(spec.shadowNear, shape, clip = false)
         }
         m = m.drawBackdrop(
-            backdrop = backdrop,
+            backdrop = backdropSource,
             shape = { shape },
             effects = {
                 // 顺序锁死：colorFilter → blur → lens（官方要求，乱序出来是脏的）
@@ -223,11 +270,14 @@ fun Modifier.liquidGlass(
                     brightness = if (dark) -0.04f else 0.02f,
                     saturation = if (dark) 1.15f else 1.45f
                 )
-                blur((blurOverride ?: spec.blur).toPx())
-                if (Build.VERSION.SDK_INT >= 33) {
+                // 按下变清澈：模糊退到 40%（v2.22.0）
+                blur(((blurOverride ?: spec.blur) * (1f - 0.6f * press)).toPx())
+                if (Build.VERSION.SDK_INT >= 33 && perf.allowLens) {
                     lens(
-                        refractionHeight = spec.refractionHeight.toPx(),
-                        refractionAmount = spec.refractionAmount.toPx(),
+                        // 折射带加宽 25%、位移加深 20%：按下时「玻璃长厚了」
+                        refractionHeight = (refractionHeightOverride ?: spec.refractionHeight)
+                            .toPx() * (1f + 0.25f * press),
+                        refractionAmount = spec.refractionAmount.toPx() * (1f + 0.2f * press),
                         chromaticAberration = dispersion ?: spec.dispersion
                     )
                 }

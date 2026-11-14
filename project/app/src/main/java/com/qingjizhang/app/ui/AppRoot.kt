@@ -200,9 +200,16 @@ fun AppRoot(
 
     // v2.11.0：滚动状态由底栏（收缩）与顶栏（玻璃浮现）共用
     val chromeCollapsed = remember { mutableStateOf(false) }
+    // v2.22.0：玻璃性能三档（Full / LensOff / Fake）。只降不升，结果落盘。
+    val glassPerf = rememberGlassPerfState()
+    GlassPerfWatcher(glassPerf)
     CompositionLocalProvider(
         LocalReduceEffects provides reduceEffects,
-        LocalChromeCollapsed provides chromeCollapsed
+        LocalChromeCollapsed provides chromeCollapsed,
+        // v2.22.0：把 NavHost 上那个采样源下发给全局，页面内的开关/分段/卡片
+        // 不用改调用点就能拿到真折射；性能档同理，玻璃自己按档位收窄能力。
+        LocalGlassBackdrop provides backdrop,
+        LocalGlassPerf provides glassPerf.level
     ) {
 
     LaunchedEffect(Unit) {
