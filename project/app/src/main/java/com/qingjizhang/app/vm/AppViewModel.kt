@@ -200,6 +200,15 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     internal val _snack = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snack: SharedFlow<String> = _snack
 
+    /**
+     * v2.40.0 · §8.7：可撤销的删除事件。
+     *
+     * 和 [snack] 分开是因为它要多带一个「撤销」动作 —— 普通 snack 只是通知，
+     * 这条要由 AppRoot 用 `showSnackbar(actionLabel = "撤销")` 渲染，用户点了才回调 [undoDelete]。
+     */
+    internal val _undoEvent = MutableSharedFlow<com.qingjizhang.app.vm.UndoDelete>(extraBufferCapacity = 4)
+    val undoEvent: SharedFlow<com.qingjizhang.app.vm.UndoDelete> = _undoEvent
+
     internal val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
 
@@ -290,6 +299,15 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     val searchFilter: StateFlow<SearchFilter> = _searchFilter
 
     /**
+     * v2.40.0 · §8.1：保存下来的「智能账单」（筛选组合）。
+     *
+     * 这里只放初始空表，真正的读取在 init 里做 —— [prefs] 是 lazy 的，
+     * 在这里的 initializer 里读它会踩到「属性还没轮到初始化」。
+     */
+    internal val _savedSearches = MutableStateFlow<List<SavedSearch>>(emptyList())
+    val savedSearches: StateFlow<List<SavedSearch>> = _savedSearches
+
+    /**
      * v2.10.0：本次启动补记的周期账单（首页给一条可撤销的提示）。
      * 放在 init 之前声明——init 里的启动补记会写它（参见 InitOrderTest）。
      */
@@ -317,6 +335,8 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
 
     init {
         bootLog("AppViewModel 初始化开始")
+        // v2.40.0 · §8.1：智能账单存 prefs，构造期同步读一次（就十几条，不占启动时间）
+        runCatching { _savedSearches.value = loadSavedSearches() }
         viewModelScope.launch {
             runCatching {
                 // S1：开库放 IO 线程（升级后的首次启动要跑完整迁移链，不能占主线程），
@@ -526,6 +546,12 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     val txnTagMap: StateFlow<Map<Long, List<String>>> =
         key.flatMapLatest { (db, id) -> db.tagDao().observeTagNamesByLedger(id) }
             .map { list -> list.groupBy({ it.txnId }, { it.name }) }
+            .stateInShared(emptyMap())
+
+    /** v2.40.0 · §8.1：账单 → 标签 id（搜索的标签筛选用，按 id 判不按名字） */
+    val txnTagIds: StateFlow<Map<Long, List<Long>>> =
+        key.flatMapLatest { (db, id) -> db.tagDao().observeTagIdsByLedger(id) }
+            .map { list -> list.groupBy({ it.txnId }, { it.tagId }) }
             .stateInShared(emptyMap())
 
     /**
@@ -1282,20 +1308,16 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      * 筛选本身在后台线程做（万笔账本也不卡输入）。
      */
     val searchFiltered: StateFlow<List<Txn>> =
-        combine(_searchQuery, searchResults, txns, _searchFilter, categories) { q, res, all, f, cats ->
-            SearchFilterInput(q.trim(), res, all, f, cats)
-        }.map { input ->
-            val base = if (input.query.isEmpty()) input.all else input.results
-            filterBySearch(base, input.filter, input.cats).take(SEARCH_LIMIT)
+        combine(
+            combine(_searchQuery, searchResults, txns) { q, res, all -> Triple(q.trim(), res, all) },
+            // v2.40.0 · §8.1：标签筛选要 id 映射；6 个源超过 combine 的重载，先各自合成一组
+            combine(_searchFilter, categories, txnTagIds) { f, cats, links -> Triple(f, cats, links) }
+        ) { base, rest ->
+            val (q, res, all) = base
+            val (f, cats, links) = rest
+            val src = if (q.isEmpty()) all else res
+            filterBySearch(src, f, cats, tagLinks = links).take(SEARCH_LIMIT)
         }.flowOn(Dispatchers.Default).stateInLazy(emptyList())
-
-    internal data class SearchFilterInput(
-        val query: String,
-        val results: List<Txn>,
-        val all: List<Txn>,
-        val filter: SearchFilter,
-        val cats: List<Category>
-    )
 
 
     /** 合并分类：把 A 的账单全部归入 B，随后删除 A（统计随 txns 变化自动重算） */

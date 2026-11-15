@@ -621,6 +621,9 @@ fun SegSmall(
             .background(FieldBg)
             .padding(3.dp)
     ) {
+        // v2.40.0：范围段从 4 项变 5 项（加了「按周」）。等宽 Row 下每项只有 ~66dp，
+        // 「最近 7 天」用 sub(12.5sp) 会挤到换行，所以 5 项起自动降一档字号并禁止换行。
+        val dense = items.size >= 5
         items.forEachIndexed { i, label ->
             val on = i == selectedIndex
             Box(
@@ -639,9 +642,11 @@ fun SegSmall(
             ) {
                 Text(
                     label,
-                    fontSize = TypeScale.sub,
+                    fontSize = if (dense) TypeScale.caption else TypeScale.sub,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                    color = if (on) Primary else Sub2
+                    color = if (on) Primary else Sub2,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }

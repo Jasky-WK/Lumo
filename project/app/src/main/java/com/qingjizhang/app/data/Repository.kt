@@ -139,6 +139,12 @@ class Repository(private val db: AppDatabase) {
         db.txnDao().clearDeletedAt(txn.id)
     }
 
+    /** v2.40.0 · §8.7：撤销批量删除（把刚进回收站的那批拉回来） */
+    suspend fun restoreTxnsByIds(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        db.txnDao().clearDeletedAtByIds(ids)
+    }
+
     suspend fun restoreAccount(account: Account) {
         db.accountDao().setDeletedAt(account.id, 0L)
         // 只还原当初跟着这个账户一起进回收站的那批账单
@@ -521,6 +527,22 @@ class Repository(private val db: AppDatabase) {
 
     /** 某笔账单已选的标签 id（编辑账单时回显） */
     suspend fun tagIdsOf(txnId: Long): List<Long> = db.tagDao().tagIdsOf(txnId)
+
+    /**
+     * 批量覆盖标签（v2.40.0 · §8.7）：整批账单的标签集合统一换成 [tagIds]。
+     * 一个事务里全部写完，中途失败不会只改了一半。
+     */
+    suspend fun setTagsForTxns(txnIds: List<Long>, tagIds: List<Long>) {
+        val ids = txnIds.filter { it > 0L }
+        if (ids.isEmpty()) return
+        db.withTransaction {
+            ids.forEach { txnId ->
+                db.tagDao().clearTxnTags(txnId)
+                val tags = tagIds.distinct()
+                if (tags.isNotEmpty()) db.tagDao().insertLinks(tags.map { TxnTagEntity(txnId, it) })
+            }
+        }
+    }
 
     // ---------- 小票照片（N56） ----------
 

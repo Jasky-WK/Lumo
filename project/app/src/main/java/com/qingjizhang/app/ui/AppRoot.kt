@@ -65,6 +65,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.applySavedSearch
 import com.qingjizhang.app.vm.createDemoLedger
 import com.qingjizhang.app.vm.dismissImportReport
 import com.qingjizhang.app.vm.openTxnList
@@ -72,6 +73,7 @@ import com.qingjizhang.app.vm.purgeExpiredTrash
 import com.qingjizhang.app.vm.reorderAccounts
 import com.qingjizhang.app.vm.switchLedger
 import com.qingjizhang.app.vm.toast
+import com.qingjizhang.app.vm.undoDelete
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -250,6 +252,19 @@ fun AppRoot(
 
     LaunchedEffect(Unit) {
         vm.snack.collect { snackbarHostState.showSnackbar(it) }
+    }
+
+    // v2.40.0 · §8.7：删除后的提示带一个「撤销」动作，点了直接把账单从回收站拉回来
+    LaunchedEffect(Unit) {
+        vm.undoEvent.collect { e ->
+            val r = snackbarHostState.showSnackbar(
+                message = e.message,
+                actionLabel = "撤销",
+                withDismissAction = false,
+                duration = SnackbarDuration.Short
+            )
+            if (r == SnackbarResult.ActionPerformed) vm.undoDelete(e.ids)
+        }
     }
 
     // 打开 App 时顺手清理回收站里超过 30 天的记录
@@ -523,6 +538,8 @@ fun AppRoot(
                             // 应收应付汇总表格点进去看明细
                             onOpenArAp = { nav.navigate(Routes.AR_AP) },
                             onDrillDown = { spec -> vm.openTxnList(spec) },
+                            // v2.40.0 · §5.4：下钻浮层里点某一笔 → 账单详情
+                            onOpenTxn = { nav.navigate(Routes.DETAIL + "/" + it) },
                             onOpenRecurring = { nav.navigate(Routes.RECURRING) { launchSingleTop = true } },
                             onOpenInsight = { nav.navigate(Routes.INSIGHT) { launchSingleTop = true } }
                         )
@@ -1152,6 +1169,8 @@ private fun DrawerContent(
     val currentId by vm.currentLedgerId.collectAsStateWithLifecycle()
     val rules by vm.rules.collectAsStateWithLifecycle()
     val backups by vm.backups.collectAsStateWithLifecycle()
+    // v2.40.0 · §8.1：保存下来的智能账单（筛选组合）
+    val savedSearches by vm.savedSearches.collectAsStateWithLifecycle()
 
     ModalDrawerSheet(
         drawerContainerColor = CardWhite,
@@ -1226,6 +1245,15 @@ private fun DrawerContent(
             )
 
             DrawerSection("更多")
+            // v2.40.0 · §8.1：智能账单直达。存的是筛选组合，点一下直接把条件装回搜索页
+            if (savedSearches.isNotEmpty()) {
+                savedSearches.forEach { s ->
+                    DrawerItem(Icons.Rounded.BookmarkBorder, s.name, null, {
+                        vm.applySavedSearch(s)
+                        onNavigate(Routes.SEARCH)
+                    })
+                }
+            }
             DrawerItem(Icons.Rounded.Settings, "设置", null, { onNavigate(Routes.SETTINGS) })
             DrawerItem(Icons.Rounded.HelpOutline, "帮助与反馈", null, { onNavigate(Routes.HELP) })
 

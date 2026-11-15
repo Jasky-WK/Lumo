@@ -8,6 +8,7 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.vm.SearchFilter
 import com.qingjizhang.app.vm.filterBySearch
 import com.qingjizhang.app.vm.searchTimeWindow
+import com.qingjizhang.app.vm.searchWindowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -124,14 +125,14 @@ class SearchFilterTest {
 
     @Test
     fun `按一级分类筛选会连它的二级分类一起命中`() {
-        val out = filterBySearch(all, SearchFilter(categoryId = 10), cats, today)
+        val out = filterBySearch(all, SearchFilter(categoryIds = setOf(10L)), cats, today)
         // 餐饮下的早餐 / 晚餐 + 直接挂在餐饮上的账单
         assertEquals(setOf(1L, 3L, 4L, 5L), out.map { it.id }.toSet())
     }
 
     @Test
     fun `按二级分类只命中它自己`() {
-        val out = filterBySearch(all, SearchFilter(categoryId = 12), cats, today)
+        val out = filterBySearch(all, SearchFilter(categoryIds = setOf(12L)), cats, today)
         assertEquals(setOf(4L), out.map { it.id }.toSet())
     }
 
@@ -142,8 +143,106 @@ class SearchFilterTest {
             txn(11, ms(2026, 1, 11), 2000, accountId = 3L),
             txn(12, ms(2026, 1, 12), 3000, accountId = 2L)
         )
-        val out = filterBySearch(list, SearchFilter(accountId = 2L), cats, today)
+        val out = filterBySearch(list, SearchFilter(accountIds = setOf(2L)), cats, today)
         assertEquals(setOf(10L, 12L), out.map { it.id }.toSet())
+    }
+
+    // ---------------- v2.40.0 · §8.1 新增维度 ----------------
+
+    @Test
+    fun `账户多选是并集`() {
+        val list = listOf(
+            txn(10, ms(2026, 1, 10), 1000, accountId = 1L),
+            txn(11, ms(2026, 1, 11), 2000, accountId = 3L),
+            txn(12, ms(2026, 1, 12), 3000, accountId = 2L)
+        )
+        val out = filterBySearch(list, SearchFilter(accountIds = setOf(1L, 3L)), cats, today)
+        assertEquals(setOf(10L, 11L), out.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `分类多选是并集且各自带上子类`() {
+        // 餐饮(10) 含早餐(11)/晚餐(12)；交通(20)
+        val out = filterBySearch(all, SearchFilter(categoryIds = setOf(10L, 20L)), cats, today)
+        assertEquals(setOf(1L, 2L, 3L, 4L, 5L, 6L), out.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `类型筛选只留指定类型`() {
+        val withIncome = all + Txn(
+            id = 7, ledgerId = ledgerId, accountId = 1L, type = TxnType.INCOME,
+            amountCents = 200000, dateMillis = ms(2026, 1, 20)
+        )
+        val out = filterBySearch(
+            withIncome,
+            SearchFilter(types = setOf(TxnType.INCOME.name)),
+            cats,
+            today
+        )
+        assertEquals(listOf(7L), out.map { it.id })
+    }
+
+    @Test
+    fun `标签筛选按标签 id 命中任一即可`() {
+        val links = mapOf(1L to listOf(100L, 101L), 2L to listOf(200L))
+        val out = filterBySearch(
+            all,
+            SearchFilter(tagIds = setOf(101L, 200L)),
+            cats,
+            today,
+            tagLinks = links
+        )
+        assertEquals(setOf(1L, 2L), out.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `排除关键词剔除备注或对方命中的账单`() {
+        val list = listOf(
+            txn(30, ms(2026, 1, 3), 1000).copy(note = "奶茶"),
+            txn(31, ms(2026, 1, 4), 2000).copy(note = "咖啡"),
+            txn(32, ms(2026, 1, 5), 3000).copy(counterparty = "咖啡店")
+        )
+        val out = filterBySearch(list, SearchFilter(excludeWords = "咖啡"), cats, today)
+        assertEquals(listOf(30L), out.map { it.id })
+    }
+
+    @Test
+    fun `多个排除词空格分隔`() {
+        val list = listOf(
+            txn(30, ms(2026, 1, 3), 1000).copy(note = "奶茶"),
+            txn(31, ms(2026, 1, 4), 2000).copy(note = "咖啡"),
+            txn(32, ms(2026, 1, 5), 3000).copy(note = "午饭")
+        )
+        val out = filterBySearch(list, SearchFilter(excludeWords = "咖啡 奶茶"), cats, today)
+        assertEquals(listOf(32L), out.map { it.id })
+    }
+
+    @Test
+    fun `自定义区间含首尾两天`() {
+        val f = SearchFilter(
+            timeKind = 5,
+            customStart = LocalDate.of(2025, 12, 20),
+            customEnd = LocalDate.of(2026, 1, 5)
+        )
+        val out = filterBySearch(all, f, cats, today)
+        // 12/20（首日）与 1/5（末日）都要在，12/19 与 1/6 不在
+        assertEquals(setOf(2L, 3L), out.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `自定义区间首尾写反也能用`() {
+        val f = SearchFilter(
+            timeKind = 5,
+            customStart = LocalDate.of(2026, 1, 5),
+            customEnd = LocalDate.of(2025, 12, 20)
+        )
+        val out = filterBySearch(all, f, cats, today)
+        assertEquals(setOf(2L, 3L), out.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `自定义区间缺一端时视为不限`() {
+        assertNull(searchWindowOf(SearchFilter(timeKind = 5, customStart = LocalDate.of(2026, 1, 1)), today))
     }
 
     @Test
@@ -170,7 +269,7 @@ class SearchFilterTest {
 
     @Test
     fun `多个条件取交集`() {
-        val f = SearchFilter(timeKind = 3, categoryId = 10, minCents = 6000)
+        val f = SearchFilter(timeKind = 3, categoryIds = setOf(10L), minCents = 6000)
         val out = filterBySearch(all, f, cats, today)
         // 近三月 + 餐饮（含子类）+ ≥60 元
         assertEquals(setOf(3L, 4L), out.map { it.id }.toSet())
@@ -191,5 +290,8 @@ class SearchFilterTest {
         assertEquals(1, SearchFilter(minCents = 100, maxCents = 200).badgeCount)
         assertTrue(SearchFilter(minCents = 100).active)
         assertTrue(!SearchFilter(minCents = 0, maxCents = 0).active)
+        // v2.40.0：每个新维度各算一项
+        assertEquals(3, SearchFilter(accountIds = setOf(1L), types = setOf("EXPENSE"), excludeWords = "咖啡").badgeCount)
+        assertTrue(SearchFilter(excludeWords = " ").let { !it.active })
     }
 }

@@ -57,6 +57,8 @@ fun OverviewScreen(
     /** 应收应付汇总表格：点进去看应收应付明细 */
     onOpenArAp: () -> Unit,
     onDrillDown: (TxnListSpec) -> Unit,
+    /** v2.40.0：下钻浮层里点某一笔 → 账单详情 */
+    onOpenTxn: (Long) -> Unit = {},
     /** v2.15.0：洞察卡片里的「设为周期」跳转 */
     onOpenRecurring: () -> Unit = {},
     /** v2.39.0 · §10：进洞察全文页 */
@@ -70,29 +72,73 @@ fun OverviewScreen(
 
     // 区间条文案：
     // - 按日 = 最近 7 天（决策 D3）。锚点就是今天时直接写「最近 7 天」，翻到过去就写日期范围；
+    // - 按周（v2.40.0）：锚点在本周时写「本周」，否则写「M月D日 那周」；
     // - 自定义写首尾日期；
     // - 按月 / 按年沿用既有格式。
     val today = java.time.LocalDate.now()
+    val thisMonday = StatsPeriod.mondayOf(today)
     val periodLabel = when {
-        kind == 3 -> DateFmt.isoRange(rangeStart, rangeEnd)
-        kind == 0 && anchor == today -> "最近 7 天"
+        kind == StatsPeriod.CUSTOM -> DateFmt.isoRange(rangeStart, rangeEnd)
+        kind == StatsPeriod.DAY && anchor == today -> "最近 7 天"
+        kind == StatsPeriod.WEEK && StatsPeriod.mondayOf(anchor) == thisMonday -> "本周"
         else -> StatsPeriod.of(kind, anchor, rangeStart, rangeEnd).label
     }
-    // 「回到当前」的文案跟着模式走：按日说今天、按月说本月、按年说今年
+    // 「回到当前」的文案跟着模式走：按日说今天、按周说本周、按月说本月、按年说今年
     val atNow = when (kind) {
-        0 -> anchor == today
-        1 -> anchor.year == today.year && anchor.monthValue == today.monthValue
-        2 -> anchor.year == today.year
+        StatsPeriod.DAY -> anchor == today
+        StatsPeriod.WEEK -> StatsPeriod.mondayOf(anchor) == thisMonday
+        StatsPeriod.MONTH -> anchor.year == today.year && anchor.monthValue == today.monthValue
+        StatsPeriod.YEAR -> anchor.year == today.year
         else -> false
     }
     val backLabel = when (kind) {
-        0 -> "回到今天"
-        2 -> "回到今年"
+        StatsPeriod.DAY -> "回到今天"
+        StatsPeriod.WEEK -> "回到本周"
+        StatsPeriod.YEAR -> "回到今年"
         else -> "回到本月"
     }
 
     var showRange by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
+
+    /**
+     * 下钻减重（v2.40.0 · §5.4）：**先在本页弹浮层，不整页跳走**。
+     *
+     * 以前点图例 / 表格行 / 洞察条目都是 `onDrillDown` 直接换页，用户看完那几笔
+     * 想回到刚才那张图要按返回 + 重新滚回位置。现在浮层里给合计 + 前 20 笔，
+     * 底部「查看全部 N 笔」才走原来的整页明细。
+     *
+     * 兜底：拿不到浮层宿主（预览 / 单测）或不在主窗口时，退回整页跳转，行为不变。
+     */
+    val overlay = LocalGlassOverlay.current
+    val canPeek = overlay != null && inMainWindow()
+
+    fun drill(spec: TxnListSpec) {
+        if (!canPeek || overlay == null) {
+            onDrillDown(spec)
+            return
+        }
+        overlay.show("txnPeek", onDismiss = { }) {
+            TxnPeekBody(
+                vm = vm,
+                spec = spec,
+                onOpenTxn = { id ->
+                    overlay.dismiss()
+                    onOpenTxn(id)
+                },
+                onOpenFull = {
+                    overlay.dismiss()
+                    onDrillDown(spec)
+                },
+                onClose = { overlay.dismiss() }
+            )
+        }
+    }
+
+    // 离开总览页时收掉自己的浮层，别把面板留在别的页面上
+    DisposableEffect(Unit) {
+        onDispose { if (overlay?.isShowingKey("txnPeek") == true) overlay.dismiss() }
+    }
 
     if (showRange) {
         RangePickerDialog(
@@ -113,12 +159,16 @@ fun OverviewScreen(
     val scope = rememberCoroutineScope()
 
     /**
-     * 翻页：日历视图显示的是「整月」，按日模式的 ‹ › 一次只挪 7 天，在月历上看不出变化，
-     * 所以日历视图里一次挪一个月（锚点月份 +delta，区间种类不变）。
+     * 翻页：日历视图显示的是「整月」，按日 / 按周模式的 ‹ › 一次只挪 7 天 / 一周，
+     * 在月历上看不出变化，所以日历视图里一次挪一个月（锚点月份 +delta，区间种类不变）。
      * 其余情况沿用统一的 [shiftPeriod]：按周 / 按月 / 按年 / 自定义各自翻各自的一页。
      */
     fun shift(delta: Int) {
-        if (view == 1 && kind == 0) vm.shiftAnchorMonths(delta) else vm.shiftPeriod(delta)
+        if (view == 1 && (kind == StatsPeriod.DAY || kind == StatsPeriod.WEEK)) {
+            vm.shiftAnchorMonths(delta)
+        } else {
+            vm.shiftPeriod(delta)
+        }
     }
 
     // 换视角就是换一屏内容，留在原来的滚动位置上会落在空白里
@@ -184,27 +234,36 @@ fun OverviewScreen(
                 SegTabs(listOf("概览", "日历", "排行", "趋势"), view) { vm.setOverviewView(it) }
                 Spacer(Modifier.height(8.dp))
 
-                // 范围（次切换）：按日 = 最近 7 天，文案要在段上写清楚而不是只写「按日」
+                // 范围（次切换）：按日 = 最近 7 天，文案要在段上写清楚而不是只写「按日」。
+                // v2.40.0：加「按周」——StatsPeriod 早就能表达周区间（趋势图会画近 4 周），
+                // 只是区间条上一直没有入口。
                 SegSmall(
-                    listOf("最近 7 天", "按月", "按年", "自定义"),
+                    listOf("最近 7 天", "按周", "按月", "按年", "自定义"),
                     when (kind) {
-                        0 -> 0
-                        1 -> 1
-                        2 -> 2
-                        else -> 3
+                        StatsPeriod.DAY -> 0
+                        StatsPeriod.WEEK -> 1
+                        StatsPeriod.MONTH -> 2
+                        StatsPeriod.YEAR -> 3
+                        else -> 4
                     }
                 ) {
-                    if (it == 3) showRange = true else vm.setPeriodKind(it)
+                    when (it) {
+                        0 -> vm.setPeriodKind(StatsPeriod.DAY)
+                        1 -> vm.setPeriodKind(StatsPeriod.WEEK)
+                        2 -> vm.setPeriodKind(StatsPeriod.MONTH)
+                        3 -> vm.setPeriodKind(StatsPeriod.YEAR)
+                        else -> showRange = true
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
 
                 when (view) {
-                    1 -> CalendarPane(vm = vm, onDrillDown = onDrillDown)
-                    2 -> RankPane(vm = vm, onDrillDown = onDrillDown)
-                    3 -> TrendPane(vm = vm, onDrillDown = onDrillDown)
+                    1 -> CalendarPane(vm = vm, onDrillDown = ::drill)
+                    2 -> RankPane(vm = vm, onDrillDown = ::drill)
+                    3 -> TrendPane(vm = vm, onDrillDown = ::drill)
                     else -> OverviewPane(
                         vm = vm,
-                        onDrillDown = onDrillDown,
+                        onDrillDown = ::drill,
                         onOpenArAp = onOpenArAp,
                         onOpenRecurring = onOpenRecurring,
                         onOpenInsight = onOpenInsight

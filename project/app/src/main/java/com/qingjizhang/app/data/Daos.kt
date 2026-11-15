@@ -265,6 +265,18 @@ interface TagDao {
             "ORDER BY t.sortOrder ASC, t.id ASC"
     )
     fun observeTagNamesByLedger(ledgerId: Long): Flow<List<TxnTagName>>
+
+    /**
+     * v2.40.0 · §8.1：当前账本「账单 id + 标签 id」，给搜索的标签筛选按 id 匹配用。
+     * 与上面那条同源同口径（已进回收站的不算），只是投影成 id 而不是名字 ——
+     * 按名字匹配的话，标签一改名，存下来的智能账单就悄悄失效了。
+     */
+    @Query(
+        "SELECT tt.txnId AS txnId, tt.tagId AS tagId FROM txn_tags tt " +
+            "INNER JOIN txn x ON x.id = tt.txnId " +
+            "WHERE x.ledgerId = :ledgerId AND x.deletedAt = 0"
+    )
+    fun observeTagIdsByLedger(ledgerId: Long): Flow<List<TxnTagId>>
 }
 
 @Dao

@@ -34,18 +34,23 @@ import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.SEARCH_LIMIT
 import com.qingjizhang.app.vm.SearchHit
 import com.qingjizhang.app.vm.SearchFilter
+import com.qingjizhang.app.vm.applySavedSearch
 import com.qingjizhang.app.vm.buildHits
 import com.qingjizhang.app.vm.clearSearchFilter
+import com.qingjizhang.app.vm.deleteSavedSearch
 import com.qingjizhang.app.vm.deleteTxn
 import com.qingjizhang.app.vm.openTxnList
+import com.qingjizhang.app.vm.saveCurrentSearch
 import com.qingjizhang.app.vm.setSearchFilter
 import com.qingjizhang.app.vm.setSearchQuery
 import com.qingjizhang.app.vm.tagUsage
+import java.time.LocalDate
 
 /**
  * 首页右上角搜索：按金额 / 备注 / 类型 / 分类 / 账户搜已记的账。
  * 结果会标出命中原因（匹配金额、匹配备注…）。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
     vm: AppViewModel,
@@ -61,6 +66,8 @@ fun SearchScreen(
 
     var input by remember { mutableStateOf(query) }
     var filterOpen by remember { mutableStateOf(false) }
+    // v2.40.0 · §8.1：把当前筛选存成「智能账单」
+    var showSave by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     var pendingDelete by remember { mutableStateOf<Txn?>(null) }
     var editing by remember { mutableStateOf<Txn?>(null) }
@@ -76,6 +83,8 @@ fun SearchScreen(
     val tagMap by vm.txnTagMap.collectAsStateWithLifecycle()
     // N54：标签搜索——命中的标签单独列出来，点进去看该标签下的全部账单
     val tags by vm.tags.collectAsStateWithLifecycle()
+    // v2.40.0 · §8.1：已保存的智能账单
+    val saved by vm.savedSearches.collectAsStateWithLifecycle()
     val tagHits = remember(input, tags) {
         if (input.isBlank()) emptyList()
         else tags.filter { it.name.contains(input.trim(), ignoreCase = true) }
@@ -105,6 +114,19 @@ fun SearchScreen(
     }
     editing?.let { t ->
         AddEntrySheet(vm = vm, request = AddSheetRequest(editing = t), onDismiss = { editing = null })
+    }
+
+    if (showSave) {
+        InputDialog(
+            title = "存为智能账单",
+            initial = "",
+            label = "给这组筛选起个名字，抽屉里可以直接调出来",
+            onConfirm = { name ->
+                vm.saveCurrentSearch(name)
+                showSave = false
+            },
+            onDismiss = { showSave = false }
+        )
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -218,8 +240,56 @@ fun SearchScreen(
                     filter = filter,
                     accounts = accounts,
                     categories = categories,
-                    onChange = { vm.setSearchFilter(it) }
+                    tags = tags,
+                    onChange = { vm.setSearchFilter(it) },
+                    onSave = { showSave = true }
                 )
+                // v2.40.0 · §8.1：已保存的智能账单，点应用、点 × 删除
+                if (saved.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    CardBox(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text("已保存的智能账单", fontSize = TypeScale.caption, color = Sub)
+                            Spacer(Modifier.height(6.dp))
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                saved.forEach { s ->
+                                    Surface(
+                                        shape = RoundedCornerShape(Radius.md),
+                                        color = FieldBg
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(start = 11.dp, end = 4.dp)
+                                        ) {
+                                            Text(
+                                                s.name,
+                                                fontSize = TypeScale.sub,
+                                                color = Sub2,
+                                                modifier = Modifier
+                                                    .clickable { vm.applySavedSearch(s) }
+                                                    .padding(vertical = 7.dp)
+                                            )
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                contentDescription = "删除 " + s.name,
+                                                tint = Chevron,
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(RoundedCornerShape(Radius.sm))
+                                                    .clickable { vm.deleteSavedSearch(s.id) }
+                                                    .padding(6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // 关键词建议
@@ -398,10 +468,15 @@ private fun FlowRowChips(items: List<String>, onPick: (String) -> Unit) {
 }
 
 /**
- * v2.10.0：搜索的组合筛选面板。
+ * 搜索的组合筛选面板（v2.10.0 起，v2.40.0 · §8.1 扩成多维度）。
  *
- * 四组条件：时间档位、账户、一级分类（选一级连它的二级一起命中）、金额区间。
- * 每组都有「不限/全部」，不选就是不过滤；现金额按「实际金额」比较，与列表显示一致。
+ * 六组条件：
+ * - 时间档位（含**自定义区间**）；
+ * - 账户 / 分类 / 类型 / 标签（**全部多选**，命中任一即算）；
+ * - 金额区间 + **排除关键词**。
+ *
+ * 分类选一级会连它的二级一起命中（口径在 [com.qingjizhang.app.vm.filterBySearch]）。
+ * 面板底部可以把这个组合存成「智能账单」，抽屉里能直接调出来。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -409,10 +484,31 @@ private fun SearchFilterPanel(
     filter: SearchFilter,
     accounts: List<Account>,
     categories: List<Category>,
-    onChange: (SearchFilter) -> Unit
+    tags: List<TagEntity>,
+    onChange: (SearchFilter) -> Unit,
+    onSave: () -> Unit
 ) {
-    val timeOptions = listOf(0 to "不限", 1 to "本月", 2 to "上月", 3 to "近三月", 4 to "今年")
+    val timeOptions = listOf(0 to "不限", 1 to "本月", 2 to "上月", 3 to "近三月", 4 to "今年", 5 to "自定义")
     val topCats = remember(categories) { categories.filter { it.parentId == 0L } }
+    val typeOptions = listOf(
+        TxnType.EXPENSE.name to "支出",
+        TxnType.INCOME.name to "收入",
+        TxnType.TRANSFER.name to "互转",
+        TxnType.LEND_BORROW.name to "借贷"
+    )
+    var showCustom by remember { mutableStateOf(false) }
+
+    if (showCustom) {
+        RangePickerDialog(
+            initialStart = filter.customStart ?: LocalDate.now().withDayOfMonth(1),
+            initialEnd = filter.customEnd ?: LocalDate.now(),
+            onDismiss = { showCustom = false },
+            onConfirm = { s, e ->
+                onChange(filter.copy(timeKind = 5, customStart = s, customEnd = e))
+                showCustom = false
+            }
+        )
+    }
 
     CardBox(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -420,20 +516,71 @@ private fun SearchFilterPanel(
                 title = "时间",
                 labels = timeOptions.map { it.second },
                 selected = timeOptions.indexOfFirst { it.first == filter.timeKind }
-            ) { i -> onChange(filter.copy(timeKind = timeOptions[i].first)) }
+            ) { i ->
+                val k = timeOptions[i].first
+                if (k == 5) showCustom = true
+                else onChange(filter.copy(timeKind = k, customStart = null, customEnd = null))
+            }
+            // 自定义区间生效时给一行可点的摘要，点回去还能改
+            if (filter.timeKind == 5 && filter.customStart != null && filter.customEnd != null) {
+                Text(
+                    "区间 " + DateFmt.isoRange(filter.customStart, filter.customEnd) + " · 点击修改",
+                    fontSize = TypeScale.caption,
+                    color = Primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable { showCustom = true }
+                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+            }
 
-            FilterGroup(
+            FilterMulti(
                 title = "账户",
-                labels = listOf("全部") + accounts.map { it.name },
-                selected = accounts.indexOfFirst { it.id == filter.accountId } + 1
-            ) { i -> onChange(filter.copy(accountId = if (i == 0) 0L else accounts[i - 1].id)) }
+                labels = accounts.map { it.name },
+                isOn = { accounts[it].id in filter.accountIds },
+                onToggle = { i ->
+                    val id = accounts[i].id
+                    val set = filter.accountIds
+                    onChange(filter.copy(accountIds = if (id in set) set - id else set + id))
+                }
+            )
 
             if (topCats.isNotEmpty()) {
-                FilterGroup(
+                FilterMulti(
                     title = "分类",
-                    labels = listOf("全部") + topCats.map { it.name },
-                    selected = topCats.indexOfFirst { it.id == filter.categoryId } + 1
-                ) { i -> onChange(filter.copy(categoryId = if (i == 0) 0L else topCats[i - 1].id)) }
+                    labels = topCats.map { it.name },
+                    isOn = { topCats[it].id in filter.categoryIds },
+                    onToggle = { i ->
+                        val id = topCats[i].id
+                        val set = filter.categoryIds
+                        onChange(filter.copy(categoryIds = if (id in set) set - id else set + id))
+                    }
+                )
+            }
+
+            FilterMulti(
+                title = "类型",
+                labels = typeOptions.map { it.second },
+                isOn = { typeOptions[it].first in filter.types },
+                onToggle = { i ->
+                    val key = typeOptions[i].first
+                    val set = filter.types
+                    onChange(filter.copy(types = if (key in set) set - key else set + key))
+                }
+            )
+
+            if (tags.isNotEmpty()) {
+                FilterMulti(
+                    title = "标签",
+                    labels = tags.map { "#" + it.name },
+                    isOn = { tags[it].id in filter.tagIds },
+                    onToggle = { i ->
+                        val id = tags[i].id
+                        val set = filter.tagIds
+                        onChange(filter.copy(tagIds = if (id in set) set - id else set + id))
+                    }
+                )
             }
 
             Text("金额", fontSize = TypeScale.caption, color = Sub)
@@ -443,8 +590,95 @@ private fun SearchFilterPanel(
                 Text("—", fontSize = TypeScale.body, color = Chevron, modifier = Modifier.padding(horizontal = 8.dp))
                 AmountBound("最高", filter.maxCents) { onChange(filter.copy(maxCents = it)) }
             }
+
+            // 排除关键词（v2.40.0）：空格分隔，备注 / 对方 / 商家命中任一就剔除
+            Spacer(Modifier.height(12.dp))
+            Text("排除关键词", fontSize = TypeScale.caption, color = Sub)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(Radius.sm), color = FieldBg) {
+                    TextField(
+                        value = filter.excludeWords,
+                        onValueChange = { onChange(filter.copy(excludeWords = it)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("如：咖啡 奶茶（空格分隔）", fontSize = TypeScale.sub, color = Muted) },
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = Ink,
+                            unfocusedTextColor = Ink,
+                            cursorColor = Primary
+                        ),
+                        textStyle = TextStyle(fontSize = TypeScale.sub)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "存为智能账单",
+                    fontSize = TypeScale.sub,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (filter.active) Primary else Muted2,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable(enabled = filter.active) { onSave() }
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                )
+                Spacer(Modifier.weight(1f))
+                if (filter.active) {
+                    Text(
+                        "这几项会一起生效",
+                        fontSize = TypeScale.caption,
+                        color = Muted2
+                    )
+                }
+            }
         }
     }
+}
+
+/** 多选版筛选组：点一下切换，可同时选中多个 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterMulti(
+    title: String,
+    labels: List<String>,
+    isOn: (Int) -> Boolean,
+    onToggle: (Int) -> Unit
+) {
+    if (labels.isEmpty()) return
+    Text(title, fontSize = TypeScale.caption, color = Sub)
+    Spacer(Modifier.height(6.dp))
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        labels.forEachIndexed { i, label ->
+            val on = isOn(i)
+            Surface(
+                shape = RoundedCornerShape(Radius.md),
+                color = if (on) PrimaryBg else FieldBg,
+                modifier = Modifier.clickable { onToggle(i) }
+            ) {
+                Text(
+                    label,
+                    fontSize = TypeScale.sub,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) Primary else Sub2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
 }
 
 @OptIn(ExperimentalLayoutApi::class)

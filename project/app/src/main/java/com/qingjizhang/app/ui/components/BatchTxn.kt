@@ -36,7 +36,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.qingjizhang.app.data.Account
 import com.qingjizhang.app.data.Category
 import com.qingjizhang.app.data.Ledger
+import com.qingjizhang.app.data.Repository
 import com.qingjizhang.app.data.Txn
+import com.qingjizhang.app.data.TxnType
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.ui.theme.CardWhite
 import com.qingjizhang.app.ui.theme.Chevron
@@ -55,6 +57,7 @@ import com.qingjizhang.app.vm.changeTxnsAccount
 import com.qingjizhang.app.vm.changeTxnsCategory
 import com.qingjizhang.app.vm.changeTxnsRefund
 import com.qingjizhang.app.vm.changeTxnsStats
+import com.qingjizhang.app.vm.changeTxnsTag
 import com.qingjizhang.app.vm.deleteTxns
 import com.qingjizhang.app.vm.moveTxnsToLedger
 import com.qingjizhang.app.vm.settleLendsBatch
@@ -168,6 +171,8 @@ fun TxnBatchBar(
     onMoveLedger: () -> Unit,
     onCategory: () -> Unit,
     onAccount: () -> Unit,
+    /** v2.40.0 · §8.7：批量改标签 */
+    onTag: () -> Unit,
     onStats: () -> Unit,
     onRefund: () -> Unit,
     /** N55：借贷列表多选时额外提供「批量收回」；其它列表传 null 不显示 */
@@ -204,6 +209,7 @@ fun TxnBatchBar(
                 BarChip("移动账本", Icons.Rounded.SwapHoriz, Primary, onMoveLedger)
                 BarChip("修改分类", Icons.Rounded.Category, Primary, onCategory)
                 BarChip("修改账户", Icons.Rounded.AccountBalanceWallet, Primary, onAccount)
+                BarChip("修改标签", Icons.Rounded.Sell, Primary, onTag)
                 BarChip("统计口径", Icons.Rounded.Tune, Primary, onStats)
                 BarChip("报销/退款", Icons.Rounded.Receipt, Primary, onRefund)
             }
@@ -245,14 +251,19 @@ private fun BarChip(text: String, icon: ImageVector, tint: androidx.compose.ui.g
     }
 }
 
-/** 通用选择弹窗：目标账本 / 分类 / 账户都复用它 */
+/** 通用选择弹窗：目标账本 / 分类 / 账户 / 标签都复用它 */
 @Composable
 fun BatchPickDialog(
     title: String,
     subtitle: String,
     options: List<Pair<Long, String>>,
     onPick: (Long) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /**
+     * 影响范围（v2.40.0 · §8.7）：操作前先让用户看清「这一下会动多少钱」。
+     * 空串不显示，保持旧调用点的样子。
+     */
+    impact: String = ""
 ) {
     AppDialog(
         onDismissRequest = onDismiss,
@@ -263,6 +274,20 @@ fun BatchPickDialog(
         text = {
             Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
                 Text(subtitle, fontSize = TypeScale.caption, color = Sub, lineHeight = 17.sp)
+                if (impact.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        impact,
+                        fontSize = TypeScale.caption,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.sm))
+                            .background(FieldBgAlt)
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 if (options.isEmpty()) {
                     Text("没有可选的项", fontSize = TypeScale.body, color = Sub2)
@@ -386,6 +411,7 @@ private const val BATCH_PICK_NONE = 0
 private const val BATCH_PICK_LEDGER = 1
 private const val BATCH_PICK_CATEGORY = 2
 private const val BATCH_PICK_ACCOUNT = 3
+private const val BATCH_PICK_TAG = 4
 
 /**
  * 多选模式的「底部操作栏 + 各批量弹窗」宿主（N28）。
@@ -407,6 +433,7 @@ fun TxnBatchHost(
     val ledgers by vm.ledgers.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val tags by vm.tags.collectAsStateWithLifecycle()
     val currentLedgerId by vm.currentLedgerId.collectAsStateWithLifecycle()
 
     var pick by remember { mutableStateOf(BATCH_PICK_NONE) }
@@ -416,6 +443,22 @@ fun TxnBatchHost(
 
     val selectedIds = state.selected.value
     fun selectedTxns(): List<Txn> = allTxns.filter { it.id in state.selected.value }
+
+    /**
+     * 影响范围（v2.40.0 · §8.7）：批量操作的弹窗里先说清「会动多少钱」。
+     * 以前只有笔数，用户对「全选后删掉」的金额完全没有概念 —— 选错范围就再也救不回来
+     * （回收站能还原，但余额调整那批账单要手工清理）。
+     */
+    fun impactOf(list: List<Txn>): String {
+        if (list.isEmpty()) return ""
+        val expense = list.filter { it.type == TxnType.EXPENSE }.sumOf { Repository.effectiveCents(it) }
+        val income = list.filter { it.type == TxnType.INCOME }.sumOf { Repository.effectiveCents(it) }
+        val parts = buildList {
+            if (expense > 0L) add("支出 ¥" + Money.text(expense))
+            if (income > 0L) add("收入 ¥" + Money.text(income))
+        }
+        return "影响 ${list.size} 笔" + if (parts.isEmpty()) "" else " · " + parts.joinToString(" / ")
+    }
 
     TxnBatchBar(
         selectedCount = selectedIds.size,
@@ -430,6 +473,7 @@ fun TxnBatchHost(
         onMoveLedger = { pick = BATCH_PICK_LEDGER },
         onCategory = { pick = BATCH_PICK_CATEGORY },
         onAccount = { pick = BATCH_PICK_ACCOUNT },
+        onTag = { pick = BATCH_PICK_TAG },
         onStats = { showStats = true },
         onRefund = { showRefund = true },
         onSettleLend = if (lendMode) {
@@ -443,6 +487,7 @@ fun TxnBatchHost(
     deleteTargets?.let { list ->
         BatchDeleteDialog(
             count = list.size,
+            impact = impactOf(list),
             onConfirm = { keep ->
                 vm.deleteTxns(list, keepBalance = keep)
                 state.exit()
@@ -455,6 +500,7 @@ fun TxnBatchHost(
         BATCH_PICK_LEDGER -> BatchPickDialog(
             title = "移动到哪个账本",
             subtitle = "会把这批账单整体移到目标账本",
+            impact = impactOf(selectedTxns()),
             options = ledgers.filter { it.id != currentLedgerId }.map { it.id to it.name },
             onPick = { id ->
                 ledgers.firstOrNull { it.id == id }?.let { vm.moveTxnsToLedger(selectedTxns(), it) }
@@ -466,6 +512,7 @@ fun TxnBatchHost(
         BATCH_PICK_CATEGORY -> BatchPickDialog(
             title = "改成哪个分类",
             subtitle = "隐藏的分类不会出现在这里",
+            impact = impactOf(selectedTxns()),
             options = categories.filter { !it.hidden }
                 .map { it.id to (if (it.parentId == 0L) it.name else "　└ " + it.name) },
             onPick = { id ->
@@ -478,9 +525,30 @@ fun TxnBatchHost(
         BATCH_PICK_ACCOUNT -> BatchPickDialog(
             title = "改成哪个账户",
             subtitle = "隐藏的账户不会出现在这里",
+            impact = impactOf(selectedTxns()),
             options = accounts.filter { !it.hidden }.map { it.id to it.name },
             onPick = { id ->
                 accounts.firstOrNull { it.id == id }?.let { vm.changeTxnsAccount(selectedTxns(), it) }
+                pick = BATCH_PICK_NONE
+                state.exit()
+            },
+            onDismiss = { pick = BATCH_PICK_NONE }
+        )
+        // v2.40.0 · §8.7：批量改标签。用 -1 表示「清空标签」，
+        // 因为标签表里没有 id = -1 的记录，不会和真实标签撞上。
+        BATCH_PICK_TAG -> BatchPickDialog(
+            title = "改成哪个标签",
+            subtitle = "会覆盖这批账单原有的标签（不是追加）",
+            impact = impactOf(selectedTxns()),
+            options = listOf(-1L to "清空标签") +
+                tags.map { it.id to "#" + it.name },
+            onPick = { id ->
+                val tag = tags.firstOrNull { it.id == id }
+                vm.changeTxnsTag(
+                    selectedTxns(),
+                    if (tag == null) emptyList() else listOf(tag.id),
+                    tag?.name ?: ""
+                )
                 pick = BATCH_PICK_NONE
                 state.exit()
             },
@@ -515,7 +583,9 @@ fun TxnBatchHost(
 private fun BatchDeleteDialog(
     count: Int,
     onConfirm: (keepBalance: Boolean) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** v2.40.0 · §8.7：删之前先说明这笔钱有多大 */
+    impact: String = ""
 ) {
     var keepBalance by remember { mutableStateOf(false) }
 
@@ -531,6 +601,20 @@ private fun BatchDeleteDialog(
         title = { Text("删除这 $count 笔账单？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
+                if (impact.isNotBlank()) {
+                    Text(
+                        impact,
+                        fontSize = TypeScale.caption,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.sm))
+                            .background(FieldBgAlt)
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
                 Text("删除后账户余额怎么处理？", fontSize = TypeScale.sub, color = Sub)
                 Spacer(Modifier.height(8.dp))
                 BatchDeleteOption(

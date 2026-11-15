@@ -234,6 +234,12 @@ data class TxnTagName(
     val name: String
 )
 
+/** v2.40.0 · §8.1：标签筛选要按 id 判，不是按名字（改名后已保存的智能账单仍然有效） */
+data class TxnTagId(
+    val txnId: Long,
+    val tagId: Long
+)
+
 /**
  * 当月收入 / 支出合计（N60：SQL 聚合投影，配合 TxnDao.observeMonthIncomeExpense）。
  * 口径与 Repository.countsInStats / effectiveCents 一致，见 DAO 上的注释。

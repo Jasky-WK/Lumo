@@ -24,6 +24,14 @@ import java.time.LocalTime
  * 记账命令：账单的保存 / 再记 / 删除 / 批量 / 借贷结算（P2-1 从 AppViewModel 拆出）
  */
 
+/**
+ * 一次「可以撤销的删除」（v2.40.0 · §8.7）。
+ *
+ * 只带 id 不带 Txn：撤销走的是「把 deletedAt 清零」，不需要重建整行，
+ * 也就不怕期间账单被别的操作改过字段。
+ */
+data class UndoDelete(val ids: List<Long>, val message: String)
+
 fun AppViewModel.saveTxn(txn: Txn, isNew: Boolean, tagIds: List<Long> = emptyList()) {
         scope.launch {
             if (writeTxn(txn, isNew, tagIds)) _snack.emit(if (isNew) "已记一笔" else "已保存修改")
@@ -176,9 +184,26 @@ fun AppViewModel.deleteTxn(txn: Txn, keepBalance: Boolean = false) {
                     compensateBalance(txn)
                     _snack.emit("已删除，并补了一笔不计收支的余额调整")
                 } else {
-                    _snack.emit("已删除，可在回收站还原")
+                    // v2.40.0 · §8.7：普通删除给一条带「撤销」的提示，不必再去回收站里翻
+                    _undoEvent.emit(UndoDelete(listOf(txn.id), "已删除 1 笔"))
                 }
             }.onFailure { _snack.emit(UserError.text("删除失败", it)) }
+        }
+    }
+
+    /**
+     * 撤销删除（v2.40.0 · §8.7）：把刚删的那批从回收站拉回来。
+     *
+     * 只覆盖「余额跟着回滚」的普通删除 —— 选了「余额保持不变」时已经补了一笔
+     * 余额调整账单，撤销会把两笔一起留下，数字反而更乱，所以那条路径不给撤销入口。
+     */
+fun AppViewModel.undoDelete(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        scope.launch {
+            runCatching {
+                repo().restoreTxnsByIds(ids)
+                _snack.emit("已撤销删除")
+            }.onFailure { _snack.emit(UserError.text("撤销失败", it)) }
         }
     }
 
@@ -243,7 +268,7 @@ fun AppViewModel.deleteTxns(txns: List<Txn>, keepBalance: Boolean = false) {
                     compensateBalanceFor(txns)
                     _snack.emit("已批量删除 $n 笔，并补了余额调整")
                 } else {
-                    _snack.emit("已批量删除 $n 笔，可在回收站还原")
+                    _undoEvent.emit(UndoDelete(txns.map { it.id }, "已批量删除 $n 笔"))
                 }
             }.onFailure { _snack.emit(UserError.text("批量删除失败", it)) }
         }
@@ -279,6 +304,25 @@ fun AppViewModel.changeTxnsAccount(txns: List<Txn>, account: Account) {
                 repo().setTxnsAccount(txns.map { it.id }, account.id)
                 _snack.emit("已把 ${txns.size} 笔改到账户「${account.name}」")
             }.onFailure { _snack.emit(UserError.text("批量修改失败", it)) }
+        }
+    }
+
+    /**
+     * 批量改标签（v2.40.0 · §8.7）。
+     *
+     * 语义是**覆盖**不是追加：那笔账单的标签集合整体换成 [tagIds]，传空列表就是清空标签。
+     * 「追加」会让同名的两三笔越滚越多，用户还看不出是哪一次操作加进去的。
+     */
+fun AppViewModel.changeTxnsTag(txns: List<Txn>, tagIds: List<Long>, tagLabel: String) {
+        if (txns.isEmpty()) return
+        scope.launch {
+            runCatching {
+                repo().setTagsForTxns(txns.map { it.id }, tagIds)
+                _snack.emit(
+                    if (tagIds.isEmpty()) "已清空 ${txns.size} 笔的标签"
+                    else "已把 ${txns.size} 笔标为「$tagLabel」"
+                )
+            }.onFailure { _snack.emit(UserError.text("批量改标签失败", it)) }
         }
     }
 
