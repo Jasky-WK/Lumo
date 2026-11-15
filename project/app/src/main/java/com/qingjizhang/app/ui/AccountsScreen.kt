@@ -12,10 +12,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +54,8 @@ fun AccountsScreen(
     // 账户类型（N19）：分组顺序、分组名都跟着当前账本的类型列表走
     val typeList by vm.accountTypes.collectAsStateWithLifecycle()
 
+    // v2.30.0：分组折叠 / 箭头旋转的时长从这里取（跟随「动效」档位）
+    val motion = LocalAppMotion.current
     val collapsed = remember { mutableStateMapOf<String, Boolean>() }
     var deleteTarget by remember { mutableStateOf<Account?>(null) }
     var showTypes by remember { mutableStateOf(false) }
@@ -250,92 +255,105 @@ fun AccountsScreen(
                     }
                     Spacer(Modifier.weight(1f))
                     Text(Money.text(subtotal), fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+                    // v2.30.0：一枚下箭头转 -90° 表示收起，不再切换两枚图标
+                    val arrow by animateFloatAsState(
+                        targetValue = if (isOpen) 0f else -90f,
+                        animationSpec = motion.quick(220),
+                        label = "groupArrow"
+                    )
                     Icon(
-                        if (isOpen) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowRight,
+                        Icons.Rounded.KeyboardArrowDown,
                         null,
                         tint = Sub,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(18.dp).rotate(arrow)
                     )
                 }
-                if (isOpen) {
-                    items.forEach { ab ->
-                        Box(Modifier.padding(bottom = 8.dp)) {
-                            SwipeRow(
-                                onEdit = { onEditAccount(ab.account.id) },
-                                onDelete = { deleteTarget = ab.account },
-                                onTap = { onOpenAccount(ab.account.id) },
-                                expanded = swipe.isOpen(ab.account.id),
-                                anyExpanded = swipe.id != null,
-                                onExpand = { swipe.setOpen(ab.account.id, true) },
-                                onCollapse = { swipe.close() }
-                            ) {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        // v2.13.1step2：账户行合成一句给读屏
-                                        .semantics(mergeDescendants = true) {}
-                                        // v2.15.4：加竖色条那次误删了这行 padding，行高被吃成一条扁条，
-                                        // 去掉竖条时又没补回来——恢复成原来的 14 / 12
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                // v2.30.0：分组折叠也走弹簧（原来是整组账户一瞬间消失 / 出现）
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(motion.expand())
+                ) {
+                    if (isOpen) {
+                        items.forEach { ab ->
+                            Box(Modifier.padding(bottom = 8.dp)) {
+                                SwipeRow(
+                                    onEdit = { onEditAccount(ab.account.id) },
+                                    onDelete = { deleteTarget = ab.account },
+                                    onTap = { onOpenAccount(ab.account.id) },
+                                    expanded = swipe.isOpen(ab.account.id),
+                                    anyExpanded = swipe.id != null,
+                                    onExpand = { swipe.setOpen(ab.account.id, true) },
+                                    onCollapse = { swipe.close() }
                                 ) {
-                                    // v2.15.4：色条加回来——之前显得乱不是色条的错，是行高被压扁了；
-                                    // 行高修好后色条看着是「标签感」而不是「糊在一起」
-                                    if (cardColorInList) {
-                                        Box(
-                                            Modifier
-                                                .width(3.dp)
-                                                .height(34.dp)
-                                                .clip(RoundedCornerShape(Radius.xs))
-                                                .background(cardAccentOf(ab.account))
-                                        )
-                                        Spacer(Modifier.width(9.dp))
-                                    }
-                                    val badge = accountBadge(ab.account.type, ab.account.name)
-                                    val tint = if (cardColorInList) cardAccentOf(ab.account) else accountColor(ab.account.type)
-                                    if (badge != null) {
-                                        TextBadge(badge, tint)
-                                    } else {
-                                        IconBadge(accountIcon(ab.account.type), tint)
-                                    }
-                                    Spacer(Modifier.width(11.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                ab.account.name,
-                                                fontSize = TypeScale.body,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Ink,
-                                                maxLines = 1
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            // v2.13.1step2：账户行合成一句给读屏
+                                            .semantics(mergeDescendants = true) {}
+                                            // v2.15.4：加竖色条那次误删了这行 padding，行高被吃成一条扁条，
+                                            // 去掉竖条时又没补回来——恢复成原来的 14 / 12
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        // v2.15.4：色条加回来——之前显得乱不是色条的错，是行高被压扁了；
+                                        // 行高修好后色条看着是「标签感」而不是「糊在一起」
+                                        if (cardColorInList) {
+                                            Box(
+                                                Modifier
+                                                    .width(3.dp)
+                                                    .height(34.dp)
+                                                    .clip(RoundedCornerShape(Radius.xs))
+                                                    .background(cardAccentOf(ab.account))
                                             )
-                                            if (ab.account.note.isNotBlank()) {
-                                                Spacer(Modifier.width(5.dp))
+                                            Spacer(Modifier.width(9.dp))
+                                        }
+                                        val badge = accountBadge(ab.account.type, ab.account.name)
+                                        val tint = if (cardColorInList) cardAccentOf(ab.account) else accountColor(ab.account.type)
+                                        if (badge != null) {
+                                            TextBadge(badge, tint)
+                                        } else {
+                                            IconBadge(accountIcon(ab.account.type), tint)
+                                        }
+                                        Spacer(Modifier.width(11.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
-                                                    ab.account.note,
-                                                    fontSize = TypeScale.caption,
-                                                    color = Sub,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    ab.account.name,
+                                                    fontSize = TypeScale.body,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Ink,
+                                                    maxLines = 1
                                                 )
-                                            }
-                                        }
-                                        if (ab.account.hidden || !ab.account.countInNetWorth) {
-                                            Spacer(Modifier.height(3.dp))
-                                            Row {
-                                                if (ab.account.hidden) {
-                                                    TagChip("已隐藏")
+                                                if (ab.account.note.isNotBlank()) {
                                                     Spacer(Modifier.width(5.dp))
+                                                    Text(
+                                                        ab.account.note,
+                                                        fontSize = TypeScale.caption,
+                                                        color = Sub,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
                                                 }
-                                                if (!ab.account.countInNetWorth) TagChip("不计净资产")
+                                            }
+                                            if (ab.account.hidden || !ab.account.countInNetWorth) {
+                                                Spacer(Modifier.height(3.dp))
+                                                Row {
+                                                    if (ab.account.hidden) {
+                                                        TagChip("已隐藏")
+                                                        Spacer(Modifier.width(5.dp))
+                                                    }
+                                                    if (!ab.account.countInNetWorth) TagChip("不计净资产")
+                                                }
                                             }
                                         }
+                                        Spacer(Modifier.width(8.dp))
+                                        AmountText(
+                                            ab.balanceCents,
+                                            fontSize = TypeScale.title,
+                                            color = if (ab.balanceCents < 0) Expense else Ink
+                                        )
                                     }
-                                    Spacer(Modifier.width(8.dp))
-                                    AmountText(
-                                        ab.balanceCents,
-                                        fontSize = TypeScale.title,
-                                        color = if (ab.balanceCents < 0) Expense else Ink
-                                    )
                                 }
                             }
                         }

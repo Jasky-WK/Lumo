@@ -186,7 +186,8 @@ fun AppRoot(
     // 性能代价差得远，所以分开给开关
     val glassBar by vm.glassBar.collectAsStateWithLifecycle()
     val glassCard by vm.glassCard.collectAsStateWithLifecycle()
-    // 「减少动效」开关（v2.27.0 起只管动效，不再管玻璃）
+    // 动效档位（v2.30.0）：关闭 / 精简 / 标准 / 完整。老的「减少动效」布尔已在 VM 里迁移过来
+    val motionLevel by vm.motionLevel.collectAsStateWithLifecycle()
     val reduceEffects by vm.reduceEffects.collectAsStateWithLifecycle()
     // v2.21.0：底栏选中态三档（0 互变 / 1 常驻玻璃珠 / 2 常驻淡阴影），设置 → 外观 里切换
     val beadMode by vm.bottomBeadMode.collectAsStateWithLifecycle()
@@ -220,6 +221,9 @@ fun AppRoot(
         // 所以 liquidGlass 里只看这一个就行；设置页那两格显示的是分开关自己的原始值。
         LocalGlassBar provides (glassEnabled && glassBar),
         LocalGlassCard provides (glassEnabled && glassCard),
+        // v2.30.0：动效档位下发。所有自绘动画（按压 / 展开收起 / 箭头旋转）都从这里取 spec，
+        // 所以设置页改一档，全站立刻跟着变。
+        LocalAppMotion provides remember(motionLevel) { AppMotion(motionLevel) },
         LocalReduceEffects provides reduceEffects,
         LocalChromeCollapsed provides chromeCollapsed,
         // ⚠️ v2.22.1 血泪教训：**绝不能**把 `backdrop` 从这里 provide 出去。
@@ -235,6 +239,9 @@ fun AppRoot(
         LocalGlassPerf provides glassPerf.level,
         LocalGlassOverlay provides glassOverlay
     ) {
+    // v2.30.0：页面转场时长跟随动效档位（NavHost 的 enterTransition lambda 不是 Composable，
+    // 所以必须在这里先取出来）
+    val navMotion = LocalAppMotion.current
 
     LaunchedEffect(Unit) {
         vm.snack.collect { snackbarHostState.showSnackbar(it) }
@@ -405,10 +412,11 @@ fun AppRoot(
                     // v2.17.1：内容层录成一块图层，底栏 / FAB 的玻璃从这里取景
                     modifier = Modifier.layerBackdrop(backdrop),
                     // M8：页面切换统一走快速过渡（默认是 700ms 渐隐，切页有明显等待感）
-                    enterTransition = { Motion.enter },
-                    exitTransition = { Motion.exit },
-                    popEnterTransition = { Motion.popEnter },
-                    popExitTransition = { Motion.popExit }
+                    // v2.30.0：时长跟随动效档位，「关闭」档下时长为 0 = 直接切
+                    enterTransition = { Motion.enter(navMotion) },
+                    exitTransition = { Motion.exit(navMotion) },
+                    popEnterTransition = { Motion.popEnter(navMotion) },
+                    popExitTransition = { Motion.popExit(navMotion) }
                 ) {
                     composable(Routes.HOME) {
                         HomeScreen(

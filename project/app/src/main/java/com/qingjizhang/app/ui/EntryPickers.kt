@@ -43,6 +43,7 @@ import com.qingjizhang.app.ui.components.TextInputSheet
 import com.qingjizhang.app.ui.components.rememberKeyHaptics
 import com.qingjizhang.app.ui.components.rememberKeySound
 import com.qingjizhang.app.ui.components.cardAccentOf
+import com.qingjizhang.app.ui.components.pressable
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.KeySound
@@ -566,62 +567,57 @@ internal fun KeyButton(
     val haptic = LocalKeyHaptic.current
     // N39：每个按键都轻响一下
     val sound = LocalKeySound.current
-    val gesture = if (onLongClick != null) {
-        Modifier.combinedClickable(
-            onLongClick = {
-                haptic()
-                sound(soundScene)
-                onLongClick()
-            },
+    // v2.30.0：按压反馈走统一的 Modifier.pressable —— 按下缩到 97%、底色压暗 7%，
+    // 抬手弹回。键盘是每天按上百次的地方，之前只有水波纹（那是「点中了」而不是「按下去了」）。
+    // 缩放后水波纹跟着一起缩会显得抖，所以这里关掉波纹，纯靠缩放+压暗表达。
+    Box(
+        modifier = modifier.pressable(
             onClick = {
                 haptic()
                 sound(soundScene)
                 onClick()
-            }
-        )
-    } else {
-        Modifier.clickable {
-            haptic()
-            sound(soundScene)
-            onClick()
-        }
-    }
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(Radius.md))
-            .then(gesture),
-        shape = RoundedCornerShape(Radius.md),
-        color = bg
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (icon != null) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = if (primary) MaterialTheme.colorScheme.onPrimary else if (opKey) Primary else Sub2,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    if (label != null) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            label,
-                            fontSize = TypeScale.caption,
-                            color = if (primary) MaterialTheme.colorScheme.onPrimary else Sub2,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+            },
+            shape = RoundedCornerShape(Radius.md),
+            background = bg,
+            scale = true,
+            ripple = false,
+            onLongClick = onLongClick?.let {
+                {
+                    haptic()
+                    sound(soundScene)
+                    it()
                 }
-            } else {
-                Text(
-                    label ?: "",
-                    fontSize = if (small) 13.sp else if (primary) 15.sp else 18.sp,
-                    fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (primary) MaterialTheme.colorScheme.onPrimary else if (opKey) Primary else Ink,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 18.sp
-                )
             }
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (icon != null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (primary) MaterialTheme.colorScheme.onPrimary else if (opKey) Primary else Sub2,
+                    modifier = Modifier.size(18.dp)
+                )
+                if (label != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        label,
+                        fontSize = TypeScale.caption,
+                        color = if (primary) MaterialTheme.colorScheme.onPrimary else Sub2,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        } else {
+            Text(
+                label ?: "",
+                fontSize = if (small) 13.sp else if (primary) 15.sp else 18.sp,
+                fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (primary) MaterialTheme.colorScheme.onPrimary else if (opKey) Primary else Ink,
+                textAlign = TextAlign.Center,
+                lineHeight = 18.sp
+            )
         }
     }
 }

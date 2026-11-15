@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,9 +31,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import com.qingjizhang.app.ui.theme.AppMotionLevel
 import com.qingjizhang.app.ui.theme.GlassLevel
 import com.qingjizhang.app.ui.theme.GlassShapes
 import com.qingjizhang.app.ui.theme.LocalAppColors
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.liquidGlass
 
 /**
@@ -210,9 +213,21 @@ fun GlassOverlay(
     val c = LocalAppColors.current
 
     // 入场进度：0 = 起始（略小 + 全透明），1 = 到位
-    val enter = remember { Animatable(0f) }
+    // v2.30.0：时长 / 曲线跟随动效档位。「关闭」档下直接落 1，浮层瞬间出现
+    val motion = LocalAppMotion.current
+    val enter = remember { Animatable(if (motion.enabled) 0f else 1f) }
     LaunchedEffect(Unit) {
-        enter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
+        if (!motion.enabled) {
+            enter.snapTo(1f)
+            return@LaunchedEffect
+        }
+        enter.animateTo(
+            1f,
+            when (motion.level) {
+                AppMotionLevel.Lite -> tween(durationMillis = 150)
+                else -> spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+            }
+        )
     }
 
     // 返回键等同于点遮罩

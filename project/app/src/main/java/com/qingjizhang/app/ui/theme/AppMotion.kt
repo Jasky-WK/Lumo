@@ -1,0 +1,142 @@
+package com.qingjizhang.app.ui.theme
+
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.IntSize
+
+/**
+ * 全局动效档位（v2.30.0）。
+ *
+ * 之前只有「减少动效」一个布尔开关，而且它只管全息卡的传感器倾斜 —— 关掉之后
+ * 页面转场、按压回弹、展开收起该有的动画一个不少，对晕动症或者低端机用户等于没管。
+ *
+ * 现在统一成四档，所有自绘动画都从这里取时长：
+ *
+ * | 档位 | 含义 |
+ * |---|---|
+ * | [Off] | 全部瞬时完成（等于无障碍里的「移除动画」） |
+ * | [Lite] | 只保留短促的 tween，去掉 spring 回弹与按压缩放 —— 低端机首选 |
+ * | [Standard] | 默认档：弹簧但不夸张 |
+ * | [Full] | 更弹一点，适合愿意看动效的人 |
+ *
+ * **落盘只存 ordinal**（`motion_level`），跟主题色一样：新档位只能加在末尾，
+ * 否则老用户的设置会被解析成别的档。
+ *
+ * 玻璃不在这里管 —— 它有自己的 `glass_quality`（见 GlassPerf）。两者独立：
+ * 有人要大动效但关玻璃，也有人要玻璃但不想要晃动的动画。
+ */
+enum class AppMotionLevel {
+    Off,
+    Lite,
+    Standard,
+    Full;
+
+    val label: String
+        get() = when (this) {
+            Off -> "关闭"
+            Lite -> "精简"
+            Standard -> "标准"
+            Full -> "完整"
+        }
+
+    val desc: String
+        get() = when (this) {
+            Off -> "所有动画瞬时完成，界面直接跳变"
+            Lite -> "保留淡入淡出，去掉弹跳与按压缩放，低端机更稳"
+            Standard -> "默认。按压有回弹，展开有弹簧"
+            Full -> "动画更有弹性，观感更活泼"
+        }
+}
+
+/**
+ * 动效参数的唯一来源。
+ *
+ * 用法：`val motion = LocalAppMotion.current`，然后 `animateFloatAsState(..., motion.press())`。
+ * **不要在调用点直接写 `spring(...)` / `tween(...)` 的字面量** —— 那样按档位降级就失效了。
+ */
+@Immutable
+class AppMotion(val level: AppMotionLevel) {
+
+    val enabled: Boolean get() = level != AppMotionLevel.Off
+
+    /** 全息卡的传感器倾斜要不要跟手：关闭档不动，其余都动 */
+    val sensorTilt: Boolean get() = enabled
+
+    /** 按压缩放的目标值（1f = 不缩放）。[AppMotionLevel.Lite] 缩得更浅，避免小屏幕上跳 */
+    val pressScale: Float
+        get() = when (level) {
+            AppMotionLevel.Off -> 1f
+            AppMotionLevel.Lite -> 0.985f
+            else -> 0.97f
+        }
+
+    /** 页面转场时长（毫秒） */
+    val pageIn: Int
+        get() = when (level) {
+            AppMotionLevel.Off -> 0
+            AppMotionLevel.Lite -> 140
+            AppMotionLevel.Standard -> 180
+            AppMotionLevel.Full -> 220
+        }
+
+    val pageOut: Int
+        get() = when (level) {
+            AppMotionLevel.Off -> 0
+            AppMotionLevel.Lite -> 90
+            AppMotionLevel.Standard -> 110
+            AppMotionLevel.Full -> 130
+        }
+
+    /** 按压进 / 出：按下去要快（跟手），弹回来慢一点（不生硬） */
+    fun <T> press(): AnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 90)
+        AppMotionLevel.Standard -> spring(dampingRatio = 0.6f, stiffness = 250f)
+        AppMotionLevel.Full -> spring(dampingRatio = 0.48f, stiffness = 220f)
+    }
+
+    /** 展开 / 收起：作用于 `animateContentSize`，取整尺寸 */
+    fun expand(): FiniteAnimationSpec<IntSize> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 140)
+        AppMotionLevel.Standard -> spring(dampingRatio = 0.85f, stiffness = 500f)
+        AppMotionLevel.Full -> spring(dampingRatio = 0.72f, stiffness = 380f)
+    }
+
+    /**
+     * 通用的「短动画」。图标旋转、数值滚动这类不需要弹簧的地方用它。
+     * 关闭档返回 `snap()`，精简档压到 160ms 以内。
+     */
+    fun <T> quick(millis: Int = 220): AnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = millis.coerceAtMost(160))
+        else -> tween(durationMillis = millis)
+    }
+
+    override fun equals(other: Any?): Boolean = other is AppMotion && other.level == level
+
+    override fun hashCode(): Int = level.hashCode()
+}
+
+/** 默认标准档。设置页改了之后由 AppRoot 用 `CompositionLocalProvider` 下发 */
+val LocalAppMotion = staticCompositionLocalOf { AppMotion(AppMotionLevel.Standard) }
+
+/** 从落盘的 ordinal 还原，越界一律回标准档 */
+internal fun motionLevelOf(ordinal: Int): AppMotionLevel =
+    AppMotionLevel.entries.getOrElse(ordinal) { AppMotionLevel.Standard }
+
+/**
+ * 老用户迁移：以前只有一个 `reduce_effects` 布尔。
+ * 没写过 `motion_level` 时按它反推并落盘，否则升级之后所有人的动效都变回标准档。
+ */
+internal fun resolveMotionLevel(ordinal: Int?, legacyReduce: Boolean): AppMotionLevel = when {
+    ordinal != null -> motionLevelOf(ordinal)
+    legacyReduce -> AppMotionLevel.Off
+    else -> AppMotionLevel.Standard
+}

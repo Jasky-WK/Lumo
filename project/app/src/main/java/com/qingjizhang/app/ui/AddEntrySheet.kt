@@ -15,11 +15,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
@@ -131,6 +134,8 @@ fun AddEntrySheet(
     // v2.29.0：滚动位置要能被「再记」控制（记完一笔把面板滚回顶部），
     // 所以必须提到修饰符外面存成变量，不能直接写 rememberScrollState()
     val scrollState = rememberScrollState()
+    // v2.30.0：动效档位（按压 / 展开收起 / 箭头旋转都从这里取时长）
+    val motion = LocalAppMotion.current
 
     // 编辑已有账单时是「改」，点「再记」保存完这一笔后切成连续新增，所以用可变状态
     var editing by remember { mutableStateOf(request.editing) }
@@ -246,6 +251,12 @@ fun AddEntrySheet(
     var showNoteSettings by remember { mutableStateOf(false) }
     // 分类胶囊默认展开（记一笔的第一步通常就是选分类），点分类行可收起腾出空间
     var catsExpanded by remember { mutableStateOf(true) }
+    // v2.30.0：展开 / 收起不再硬跳。箭头转 180°、内容高度走弹簧
+    val catsArrow by animateFloatAsState(
+        targetValue = if (catsExpanded) 180f else 0f,
+        animationSpec = motion.quick(220),
+        label = "catsArrow"
+    )
     // 互转子类型（N26）：互转 / 还款 / 理财买入 / 理财赎回，或用户自定义
     var transferKind by remember { mutableStateOf(request.editing?.transferKind ?: TransferKind.COMMON) }
     var showKindManager by remember { mutableStateOf(false) }
@@ -819,11 +830,12 @@ fun AddEntrySheet(
                             modifier = Modifier.widthIn(max = 130.dp)
                         )
                         if (isIncomeType) {
+                            // v2.30.0：一枚箭头转 180°，不再在 Up/Down 两枚图标之间瞬切
                             Icon(
-                                if (catsExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = null,
                                 tint = Chevron,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(18.dp).rotate(catsArrow)
                             )
                         }
                     }
@@ -860,44 +872,52 @@ fun AddEntrySheet(
 
                 when (type) {
                     TxnType.EXPENSE, TxnType.INCOME -> {
-                        if (catsExpanded) {
-                            Spacer(Modifier.height(10.dp))
-                            if (catPickStyle == 1) {
-                                // v2.15.25：圆形网格（默认）。图标 22dp，是胶囊里 13dp 的近 3 倍
-                                CategoryGrid(level1, parentId) { id ->
-                                    amountReplacePending = false
-                                    // 换一级分类时，二级默认落到「无」（不细分）
-                                    if (parentId != id) childId = noChildOf(id)
-                                    parentId = id
-                                    catTouched = true   // P0-1：用户自己选了分类，本笔不再提示建议
-                                }
-                                if (level2.isNotEmpty()) {
-                                    Spacer(Modifier.height(10.dp))
-                                    SubCategoryPanel(
-                                        title = level1.firstOrNull { it.id == parentId }?.name ?: "二级分类",
-                                        list = level2,
-                                        selectedId = childId
-                                    ) { picked ->
+                        // v2.30.0：展开 / 收起不再硬跳（原来整个分类网格是一瞬间出现的）。
+                        // animateContentSize 会跟着内容高度做弹簧插值，箭头那边同步转 180°。
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .animateContentSize(motion.expand())
+                        ) {
+                            if (catsExpanded) {
+                                Spacer(Modifier.height(10.dp))
+                                if (catPickStyle == 1) {
+                                    // v2.15.25：圆形网格（默认）。图标 22dp，是胶囊里 13dp 的近 3 倍
+                                    CategoryGrid(level1, parentId) { id ->
                                         amountReplacePending = false
-                                        childId = picked
-                                        catTouched = true
+                                        // 换一级分类时，二级默认落到「无」（不细分）
+                                        if (parentId != id) childId = noChildOf(id)
+                                        parentId = id
+                                        catTouched = true   // P0-1：用户自己选了分类，本笔不再提示建议
                                     }
-                                }
-                            } else {
-                                // 旧版胶囊：一级带小图标、二级只有名称，选中 = 品牌色实心
-                                CategoryChips(level1, parentId, showIcon = true) { id ->
-                                    // F18：切换分类也放弃「整体替换旧金额」的语义
-                                    amountReplacePending = false
-                                    parentId = id
-                                    childId = noChildOf(id)
-                                    catTouched = true   // P0-1：用户自己选了分类，本笔不再提示建议
-                                }
-                                if (level2.isNotEmpty()) {
-                                    Spacer(Modifier.height(7.dp))
-                                    CategoryChips(level2, childId, showIcon = false) {
+                                    if (level2.isNotEmpty()) {
+                                        Spacer(Modifier.height(10.dp))
+                                        SubCategoryPanel(
+                                            title = level1.firstOrNull { it.id == parentId }?.name ?: "二级分类",
+                                            list = level2,
+                                            selectedId = childId
+                                        ) { picked ->
+                                            amountReplacePending = false
+                                            childId = picked
+                                            catTouched = true
+                                        }
+                                    }
+                                } else {
+                                    // 旧版胶囊：一级带小图标、二级只有名称，选中 = 品牌色实心
+                                    CategoryChips(level1, parentId, showIcon = true) { id ->
+                                        // F18：切换分类也放弃「整体替换旧金额」的语义
                                         amountReplacePending = false
-                                        childId = it
-                                        catTouched = true   // P0-1：同上
+                                        parentId = id
+                                        childId = noChildOf(id)
+                                        catTouched = true   // P0-1：用户自己选了分类，本笔不再提示建议
+                                    }
+                                    if (level2.isNotEmpty()) {
+                                        Spacer(Modifier.height(7.dp))
+                                        CategoryChips(level2, childId, showIcon = false) {
+                                            amountReplacePending = false
+                                            childId = it
+                                            catTouched = true   // P0-1：同上
+                                        }
                                     }
                                 }
                             }

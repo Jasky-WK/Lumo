@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -171,13 +172,17 @@ fun SwipeRow(
                         }
                     )
                 }
-                .combinedClickable(
-                    enabled = onTap != null || onLongPress != null,
+                // v2.30.0：整行按压反馈（只压暗不缩放 —— 列表行一缩就看出破绽）。
+                // 放在 pointerInput 之后，手势顺序不变：先横向拖拽判定，再点击。
+                .pressable(
                     onClick = {
                         // 已经展开了（自己或别的行）就先收起，避免误触详情
                         if (expanded || anyExpanded) onCollapse() else onTap?.invoke()
                     },
-                    onLongClick = { onLongPress?.invoke() }
+                    enabled = onTap != null || onLongPress != null,
+                    shape = RectangleShape,
+                    scale = false,
+                    onLongClick = onLongPress
                 )
         ) { content() }
     }

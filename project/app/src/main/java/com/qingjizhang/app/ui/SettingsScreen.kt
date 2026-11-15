@@ -96,7 +96,8 @@ fun SettingsScreen(
     // P1：新增设置项的状态
     val warnPercent by vm.warnPercent.collectAsStateWithLifecycle()
     val suggestOn by vm.suggestEnabled.collectAsStateWithLifecycle()
-    val reduceEffects by vm.reduceEffects.collectAsStateWithLifecycle()
+    // v2.30.0：动效四档（关闭 / 精简 / 标准 / 完整），老的「减少动效」已由 VM 迁移过来
+    val motionLevel by vm.motionLevel.collectAsStateWithLifecycle()
     // v2.27.0：液态玻璃总开关（关掉 = 普通界面，全部玻璃退成实心卡片）
     val glassEnabled by vm.glassEnabled.collectAsStateWithLifecycle()
     // v2.28.0：底栏 / 卡片两个面各自独立一档
@@ -725,15 +726,46 @@ fun SettingsScreen(
             }
         } else null,
 
-        // v2.27.0：原来叫「减弱视觉效果」，它当时同时管玻璃和动效，和「玻璃效果」重叠。
-        // 现在玻璃归上面的总开关，这里只管动效（全息卡倾斜这类传感器效果）。
-        SettingItem("外观", "减少动效", "减少动效 全息 倾斜 晃动 传感器 动效 卡顿", sub = "动效") {
-            AdvSwitchRow(
-                label = "减少动效",
-                desc = "关掉全息卡的随手机倾斜晃动。和玻璃无关，想关玻璃请看上面「液态玻璃」",
-                checked = reduceEffects,
-                onChange = { vm.setReduceEffects(it) }
-            )
+        // v2.30.0：一个布尔（原来只管全息倾斜）升级成四档，管页面转场 / 按压 / 展开收起 /
+        // 全息倾斜全部。低端机选「精简」，晕动症选「关闭」。玻璃有自己的一档，两者独立。
+        SettingItem(
+            "外观", "动效",
+            "动效 动画 速度 卡顿 低端机 晕动症 减少动效 全息 倾斜 关闭动画 精简 标准 完整",
+            sub = "动效"
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp)) {
+                Text("动效", fontSize = TypeScale.body, color = Ink)
+                Text(
+                    "管页面切换、按键按压、列表展开和全息卡倾斜。和玻璃是两回事，想关玻璃看上一条",
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    lineHeight = 16.sp
+                )
+                Row(Modifier.padding(top = 10.dp)) {
+                    AppMotionLevel.entries.forEach { level ->
+                        val on = motionLevel == level
+                        Text(
+                            level.label,
+                            fontSize = TypeScale.sub,
+                            color = if (on) Primary else Sub,
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(if (on) PrimaryBg else FieldBg)
+                                .clickable { vm.setMotionLevel(level) }
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                Text(
+                    motionLevel.desc,
+                    fontSize = TypeScale.caption,
+                    color = Sub2,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
         },
 
         // v2.15.2：卡面颜色是否映射到列表

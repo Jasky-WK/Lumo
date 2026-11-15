@@ -17,7 +17,7 @@ import androidx.compose.animation.slideOutHorizontally
  * 避免多条动画叠加时互相排队。
  */
 object Motion {
-    /** 页面进入时长（毫秒） */
+    /** 页面进入时长（毫秒）。v2.30.0 起实际时长由 `AppMotion.pageIn` 决定，这里是兜底默认值 */
     const val PAGE_IN = 180
 
     /** 页面退出时长：比进入更短，旧页面尽快让位 */
@@ -26,15 +26,17 @@ object Motion {
     /** 页面切换附带的横向位移比例（相对屏宽），越小越干脆 */
     private const val SLIDE = 0.06f
 
-    val enter: EnterTransition =
-        fadeIn(tween(PAGE_IN)) + slideInHorizontally(tween(PAGE_IN)) { (it * SLIDE).toInt() }
+    // v2.30.0：四个转场改成接收动效档位。「关闭」档下时长为 0，
+    // Compose 的 tween(0) 会直接落终值，等于没有转场。
+    fun enter(motion: AppMotion): EnterTransition = fadeIn(tween(motion.pageIn)) +
+        slideInHorizontally(tween(motion.pageIn)) { (it * SLIDE).toInt() }
 
-    val exit: ExitTransition =
-        fadeOut(tween(PAGE_OUT)) + slideOutHorizontally(tween(PAGE_OUT)) { -(it * SLIDE / 2).toInt() }
+    fun exit(motion: AppMotion): ExitTransition = fadeOut(tween(motion.pageOut)) +
+        slideOutHorizontally(tween(motion.pageOut)) { -(it * SLIDE / 2).toInt() }
 
-    val popEnter: EnterTransition =
-        fadeIn(tween(PAGE_IN)) + slideInHorizontally(tween(PAGE_IN)) { -(it * SLIDE).toInt() }
+    fun popEnter(motion: AppMotion): EnterTransition = fadeIn(tween(motion.pageIn)) +
+        slideInHorizontally(tween(motion.pageIn)) { -(it * SLIDE).toInt() }
 
-    val popExit: ExitTransition =
-        fadeOut(tween(PAGE_OUT)) + slideOutHorizontally(tween(PAGE_OUT)) { (it * SLIDE / 2).toInt() }
+    fun popExit(motion: AppMotion): ExitTransition = fadeOut(tween(motion.pageOut)) +
+        slideOutHorizontally(tween(motion.pageOut)) { (it * SLIDE / 2).toInt() }
 }

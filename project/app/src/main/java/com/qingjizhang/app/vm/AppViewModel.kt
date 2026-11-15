@@ -7,9 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.qingjizhang.app.data.*
 import com.qingjizhang.app.ui.autoIconKeyFor
 import com.qingjizhang.app.ui.components.DonutSlice
+import com.qingjizhang.app.ui.theme.AppMotionLevel
 import com.qingjizhang.app.ui.theme.Palette
 import com.qingjizhang.app.ui.theme.ThemeColor
 import com.qingjizhang.app.ui.theme.ThemeMode
+import com.qingjizhang.app.ui.theme.resolveMotionLevel
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.util.ReportCat
@@ -1190,16 +1192,37 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 「减少动效」开关（v2.27.0 起只管动效：全息倾斜这类传感器效果，不再管玻璃） */
-    private val _reduceEffects = MutableStateFlow(prefs.getBoolean("reduce_effects", false))
+    /**
+     * 全局动效档位（v2.30.0）。
+     *
+     * 之前是「减少动效」一个布尔，只关全息倾斜。现在扩成四档，管页面转场、按压、
+     * 展开收起、全息倾斜全部 —— 老的 `reduce_effects` 只用来做一次性迁移：
+     * 没写过 `motion_level` 的老用户，如果以前开过「减少动效」就落到「关闭」档。
+     */
+    private val _motionLevel = MutableStateFlow(
+        resolveMotionLevel(
+            ordinal = if (prefs.contains("motion_level")) prefs.getInt("motion_level", 2) else null,
+            legacyReduce = prefs.getBoolean("reduce_effects", false)
+        ).also { prefs.edit().putInt("motion_level", it.ordinal).apply() }
+    )
+    val motionLevel: StateFlow<AppMotionLevel> = _motionLevel
+
+    /** 兼容老开关语义：等于「动效关闭」，全息倾斜据此判断 */
+    private val _reduceEffects = MutableStateFlow(_motionLevel.value == AppMotionLevel.Off)
     val reduceEffects: StateFlow<Boolean> = _reduceEffects
 
-    fun setReduceEffects(on: Boolean) {
-        prefs.edit().putBoolean("reduce_effects", on).apply()
-        _reduceEffects.value = on
+    fun setMotionLevel(level: AppMotionLevel) {
+        prefs.edit().putInt("motion_level", level.ordinal).apply()
+        _motionLevel.value = level
+        _reduceEffects.value = level == AppMotionLevel.Off
         viewModelScope.launch {
-            _snack.emit(if (on) "已减少动效（关闭全息倾斜）" else "已恢复完整动效")
+            _snack.emit(if (level == AppMotionLevel.Off) "已关闭所有动画" else "动效已设为「${level.label}」")
         }
+    }
+
+    /** @deprecated v2.30.0：改用 [setMotionLevel]。保留是因为系统层面还有调用点 */
+    fun setReduceEffects(on: Boolean) {
+        setMotionLevel(if (on) AppMotionLevel.Off else AppMotionLevel.Standard)
     }
 
     /**

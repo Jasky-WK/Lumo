@@ -71,6 +71,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -316,7 +317,15 @@ fun SettingRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(enabled = !disabled) { onClick() } else Modifier)
+            // v2.30.0：整行按压反馈（只压暗、不缩放 —— 设置行缩一下会像「往里抽」）
+            .then(
+                if (onClick != null) Modifier.pressable(
+                    onClick = onClick,
+                    enabled = !disabled,
+                    shape = RectangleShape,
+                    scale = false
+                ) else Modifier
+            )
             .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -574,9 +583,15 @@ fun SegTabs(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(Radius.md))
-                        .background(if (on) PrimaryBg else Color.Transparent)
-                        .clickable { onSelect(i) }
+                        // v2.30.0：分段块也接统一按压反馈（缩放 + 压暗，关波纹）
+                        .pressable(
+                            onClick = { onSelect(i) },
+                            shape = RoundedCornerShape(Radius.md),
+                            background = if (on) PrimaryBg else Color.Unspecified,
+                            scale = true,
+                            ripple = false,
+                            tintAmount = 0.05f
+                        )
                         .padding(vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -611,9 +626,14 @@ fun SegSmall(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(Radius.sm))
-                    .background(if (on) CardWhite else Color.Transparent)
-                    .clickable { onSelect(i) }
+                    .pressable(
+                        onClick = { onSelect(i) },
+                        shape = RoundedCornerShape(Radius.sm),
+                        background = if (on) CardWhite else Color.Unspecified,
+                        scale = true,
+                        ripple = false,
+                        tintAmount = 0.05f
+                    )
                     .padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
