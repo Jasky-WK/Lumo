@@ -515,9 +515,52 @@ object TxnListSpecs {
         )
     }
 
-    /** 借贷明细：同样跟随总览当前周期 */
-    fun lend(
+    /**
+     * v2.39.0：标签维度下钻 —— 跟随总览当前区间（老的 [tag] 不带时间，用于搜索与设置页的「全部账单」）。
+     */
+    fun tagInRange(
         kind: Int,
+        anchor: java.time.LocalDate,
+        name: String,
+        filter: Int = 1,
+        rangeStart: java.time.LocalDate? = null,
+        rangeEnd: java.time.LocalDate? = null
+    ): TxnListSpec {
+        val (s, e) = rangeOf(kind, anchor, rangeStart, rangeEnd)
+        return TxnListSpec(
+            title = "标签 · $name",
+            subtitle = labelOf(kind, anchor, rangeStart, rangeEnd) + " · " +
+                rangeLabel(kind, anchor, rangeStart, rangeEnd) + " · 标签",
+            filter = filter,
+            tagName = name,
+            monthStart = s,
+            monthEnd = e
+        )
+    }
+
+    /** v2.39.0：商家维度下钻 —— 同样跟随总览当前区间 */
+    fun merchant(
+        kind: Int,
+        anchor: java.time.LocalDate,
+        name: String,
+        filter: Int = 1,
+        rangeStart: java.time.LocalDate? = null,
+        rangeEnd: java.time.LocalDate? = null
+    ): TxnListSpec {
+        val (s, e) = rangeOf(kind, anchor, rangeStart, rangeEnd)
+        return TxnListSpec(
+            title = "商家 · $name",
+            subtitle = labelOf(kind, anchor, rangeStart, rangeEnd) + " · " +
+                rangeLabel(kind, anchor, rangeStart, rangeEnd) + " · 商家",
+            filter = filter,
+            merchantName = name,
+            monthStart = s,
+            monthEnd = e
+        )
+    }
+
+    /** 借贷明细：同样跟随总览当前周期 */
+    fun lend(        kind: Int,
         anchor: java.time.LocalDate,
         rangeStart: java.time.LocalDate? = null,
         rangeEnd: java.time.LocalDate? = null
@@ -575,5 +618,13 @@ internal fun matchesSpec(
     if (spec.accountId != 0L && t.accountId != spec.accountId) return false
     if (spec.lendOnly && t.type != TxnType.LEND_BORROW) return false
     if (spec.tagName.isNotEmpty() && tagMap[t.id]?.contains(spec.tagName) != true) return false
+    // v2.39.0：商家维度下钻。「未填商家」这个桶单独处理 —— 它代表 merchant 为空那批
+    if (spec.merchantName.isNotEmpty()) {
+        if (spec.merchantName == "未填商家") {
+            if (t.merchant.isNotBlank()) return false
+        } else if (!t.merchant.equals(spec.merchantName, ignoreCase = true)) {
+            return false
+        }
+    }
     return true
 }

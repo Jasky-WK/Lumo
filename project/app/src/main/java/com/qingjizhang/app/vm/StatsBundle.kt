@@ -95,7 +95,30 @@ internal data class StatsBundle(
 
     /* ---------------- 每日聚合（日历格子） ---------------- */
     /** 下标 0 = 区间第一天；`DayStat.day` 是「几号」 */
-    val days: List<DayStat> = emptyList()
+    val days: List<DayStat> = emptyList(),
+
+    /* ---------------- 维度排行（v2.39.0 · §5.3） ---------------- */
+    /**
+     * 除分类以外的三个排行维度。全部按「本期 + 计入收支」的同一批账单算，
+     * 所以这四个维度的合计**必然**等于 [expenseCents] / [incomeCents]——
+     * 一个账单挂两个标签时会分别计入两个标签，这是维度本身的性质，不是口径错。
+     */
+    val tagCats: List<ReportCat> = emptyList(),
+    val tagIncomeCats: List<ReportCat> = emptyList(),
+    val accountCats: List<ReportCat> = emptyList(),
+    val accountIncomeCats: List<ReportCat> = emptyList(),
+    val merchantCats: List<ReportCat> = emptyList(),
+    val merchantIncomeCats: List<ReportCat> = emptyList(),
+
+    /* ---------------- 口径透明化（v2.39.0 · §5.1） ---------------- */
+    /** 本期支出账单上带的退款合计（不管口径开关怎么设，都是原始值，供说明文字用） */
+    val refundCents: Long = 0L,
+    val discountCents: Long = 0L,
+    val feeCents: Long = 0L,
+    /** 带退款的账单笔数 */
+    val refundCount: Int = 0,
+    /** 口径：true = 退款计入收入（支出不扣退款） */
+    val refundAsIncome: Boolean = false
 ) {
     val balanceCents: Long get() = incomeCents - expenseCents
 
@@ -150,6 +173,32 @@ internal data class StatsBundle(
 }
 
 /**
+ * 统计口径（v2.39.0 · §5.1「退款口径」开关）。
+ *
+ * ⚠️ 它**只影响统计**，不影响账户余额 —— 余额永远按真实现金流（[Repository.accountDeltas]，
+ * 内部仍用 `Repository.effectiveCents`）算。钱退回来了，卡里就是多了那笔，不会因为
+ * 用户把口径切成「计入收入」而改变。
+ *
+ * 两种口径的**结余恒等**，只是收入 / 支出的分解不同：
+ * ```
+ * 冲减支出：支出 = 金额 − 退款 − 优惠 + 手续费
+ * 计入收入：支出 = 金额 − 优惠 + 手续费，收入 += 退款
+ * ```
+ * 所以切换口径不会让「结余」跳变，只会让两个数字互相搬一点，这正是它安全的理由。
+ */
+internal data class StatsCaliber(val refundAsIncome: Boolean = false) {
+    fun cents(t: Txn): Long = when (t.type) {
+        TxnType.EXPENSE, TxnType.INCOME ->
+            if (refundAsIncome) {
+                (t.amountCents - t.discountCents + t.feeCents).coerceAtLeast(0L)
+            } else {
+                Repository.effectiveCents(t)
+            }
+        else -> t.amountCents
+    }
+}
+
+/**
  * 一次扫描算出全部聚合。
  *
  * 入参 [list] 必须已经按 [StatsPeriod.fetchRange] 取回、并已按「不计入净资产」账户过滤过
@@ -166,7 +215,11 @@ internal fun buildStatsBundle(
     nowMs: Long,
     /** 账本的月度预算（分）；非按月区间不参与计算 */
     monthlyBudgetCents: Long = 0L,
-    ledgerName: String = "账本"
+    ledgerName: String = "账本",
+    /** 账单 id → 标签名（§5.3 标签排行用；不传就只有分类维度） */
+    tagMap: Map<Long, List<String>> = emptyMap(),
+    /** 统计口径（§5.1）；默认「退款冲减支出」= 老行为 */
+    caliber: StatsCaliber = StatsCaliber()
 ): StatsBundle {
     val flowType = if (flow == 1) TxnType.INCOME else TxnType.EXPENSE
     val flowLabel = if (flow == 1) "收入" else "支出"
@@ -176,8 +229,19 @@ internal fun buildStatsBundle(
     val endMs = period.endMs
     val inRange = list.filter { it.dateMillis in startMs until endMs }
     val counted = inRange.filter { Repository.countsInStats(it) }
-    val income = counted.filter { it.type == TxnType.INCOME }.sumOf { Repository.effectiveCents(it) }
-    val expense = counted.filter { it.type == TxnType.EXPENSE }.sumOf { Repository.effectiveCents(it) }
+    // 「退款计入收入」口径：退款不进支出，改加到收入里（结余恒等，见 StatsCaliber 注释）
+    val refundToIncome = if (caliber.refundAsIncome) {
+        counted.filter { it.type == TxnType.EXPENSE }.sumOf { it.refundCents }
+    } else 0L
+    val income = counted.filter { it.type == TxnType.INCOME }.sumOf { caliber.cents(it) } + refundToIncome
+    val expense = counted.filter { it.type == TxnType.EXPENSE }.sumOf { caliber.cents(it) }
+
+    // ---------------- 口径透明化：退款 / 优惠 / 手续费（原始值，与开关无关） ----------------
+    val expenseTxns = counted.filter { it.type == TxnType.EXPENSE }
+    val refundCents = expenseTxns.sumOf { it.refundCents }
+    val discountCents = expenseTxns.sumOf { it.discountCents }
+    val feeCents = expenseTxns.sumOf { it.feeCents }
+    val refundCount = expenseTxns.count { it.refundCents > 0L }
 
     // ---------------- 分类（切片 + 排行） ----------------
     val parentOf = { id: Long -> cats.firstOrNull { it.id == id }?.parentId ?: 0L }
@@ -198,12 +262,42 @@ internal fun buildStatsBundle(
             .map { (name, ts) ->
                 ReportCat(
                     name = name,
-                    cents = ts.sumOf { Repository.effectiveCents(it) },
+                    cents = ts.sumOf { caliber.cents(it) },
                     count = ts.size,
                     id = ts.firstOrNull()?.let { parentIdOf(it.categoryId) } ?: 0L
                 )
             }
             .sortedByDescending { it.cents }
+
+    /**
+     * 通用维度排行（§5.3）：一笔账单可以落到多个键上（标签是一对多），
+     * 所以用 `flatMap` 展开而不是 `groupBy`。键的第二个值是「下钻用的真实 id」，
+     * 标签 / 商家没有 id，用 0，下钻靠名字。
+     */
+    fun rankBy(type: TxnType, keysOf: (Txn) -> List<Pair<String, Long>>): List<ReportCat> =
+        counted.filter { it.type == type }
+            .flatMap { t -> keysOf(t).map { (name, id) -> Triple(name, id, caliber.cents(t)) } }
+            .groupBy { it.first }
+            .map { (name, rows) ->
+                ReportCat(
+                    name = name,
+                    cents = rows.sumOf { it.third },
+                    count = rows.size,
+                    id = rows.firstOrNull { it.second != 0L }?.second ?: 0L
+                )
+            }
+            .sortedByDescending { it.cents }
+
+    val tagKeys = { t: Txn ->
+        tagMap[t.id].orEmpty().filter { it.isNotBlank() }.map { it to 0L }
+    }
+    val accKeys = { t: Txn ->
+        val name = accs.firstOrNull { it.id == t.accountId }?.name ?: "未知账户"
+        listOf(name to t.accountId)
+    }
+    val merchantKeys = { t: Txn ->
+        listOf(t.merchant.trim().ifBlank { "未填商家" } to 0L)
+    }
 
     val grouped = mutableMapOf<String, Long>()
     // 每个桶记住它的真实 id（分类 id 或账户 id），供图例下钻精确过滤（F17）
@@ -226,7 +320,7 @@ internal fun buildStatsBundle(
         }
         // 同一名称只记第一个 id（「未分类」这类 id = 0 的桶本来就不可下钻）
         if (bucketId != 0L && !idOfBucket.containsKey(key)) idOfBucket[key] = bucketId
-        grouped[key] = (grouped[key] ?: 0L) + Repository.effectiveCents(t)
+        grouped[key] = (grouped[key] ?: 0L) + caliber.cents(t)
     }
     val entries = grouped.entries.sortedByDescending { it.value }
     val shown: List<Pair<String, Long>> = if (entries.size <= 6) {
@@ -249,7 +343,7 @@ internal fun buildStatsBundle(
     val avg = if (flowCents == 0L) 0L else (flowCents.toDouble() / period.dayCount).roundToLong()
 
     // ---------------- 趋势（窗口以这一期为基准） ----------------
-    val (trendValues, trendLabels, trendTitle) = buildTrend(list, flowType, flowLabel, period)
+    val (trendValues, trendLabels, trendTitle) = buildTrend(list, flowType, flowLabel, period, caliber)
 
     // ---------------- 月度柱 / 月内累计 ----------------
     val months: List<ReportMonth> = if (period.kind == StatsPeriod.YEAR) {
@@ -259,8 +353,11 @@ internal fun buildStatsBundle(
             val sub = counted.filter { it.dateMillis in s until e }
             ReportMonth(
                 label = "${m}月",
-                incomeCents = sub.filter { it.type == TxnType.INCOME }.sumOf { Repository.effectiveCents(it) },
-                expenseCents = sub.filter { it.type == TxnType.EXPENSE }.sumOf { Repository.effectiveCents(it) },
+                incomeCents = sub.filter { it.type == TxnType.INCOME }.sumOf { caliber.cents(it) } +
+                    sub.filter { it.type == TxnType.EXPENSE }.sumOf {
+                        if (caliber.refundAsIncome) it.refundCents else 0L
+                    },
+                expenseCents = sub.filter { it.type == TxnType.EXPENSE }.sumOf { caliber.cents(it) },
                 count = sub.size
             )
         }
@@ -275,7 +372,7 @@ internal fun buildStatsBundle(
         )
     }
     val cum = if (period.kind == StatsPeriod.MONTH) {
-        buildCumulativeSeries(list, startMs, endMs, nowMs)
+        buildCumulativeSeries(list, startMs, endMs, nowMs, caliber)
     } else {
         CumulativeSeries(emptyList(), emptyList(), 0)
     }
@@ -284,32 +381,35 @@ internal fun buildStatsBundle(
     val prev = period.prev
     val prevCounted = list.filter { it.dateMillis in prev.startMs until prev.endMs }
         .filter { Repository.countsInStats(it) }
-    val prevIncome = prevCounted.filter { it.type == TxnType.INCOME }.sumOf { Repository.effectiveCents(it) }
-    val prevExpense = prevCounted.filter { it.type == TxnType.EXPENSE }.sumOf { Repository.effectiveCents(it) }
+    val prevRefundIncome = if (caliber.refundAsIncome) {
+        prevCounted.filter { it.type == TxnType.EXPENSE }.sumOf { it.refundCents }
+    } else 0L
+    val prevIncome = prevCounted.filter { it.type == TxnType.INCOME }.sumOf { caliber.cents(it) } + prevRefundIncome
+    val prevExpense = prevCounted.filter { it.type == TxnType.EXPENSE }.sumOf { caliber.cents(it) }
 
     val (prevSameIncome, prevSameExpense) = if (period.kind == StatsPeriod.MONTH && cum.dayCount > 0) {
         val prevFirst = period.start.minusMonths(1)
         val days = minOf(cum.dayCount, prevFirst.lengthOfMonth())
         val prevEnd = DateFmt.toMillis(prevFirst.withDayOfMonth(days).plusDays(1))
         val sub = counted.filter { it.dateMillis in DateFmt.toMillis(prevFirst) until prevEnd }
-        sub.filter { it.type == TxnType.INCOME }.sumOf { Repository.effectiveCents(it) } to
-            sub.filter { it.type == TxnType.EXPENSE }.sumOf { Repository.effectiveCents(it) }
+        sub.filter { it.type == TxnType.INCOME }.sumOf { caliber.cents(it) } to
+            sub.filter { it.type == TxnType.EXPENSE }.sumOf { caliber.cents(it) }
     } else {
         0L to 0L
     }
 
     // ---------------- 极值 / 活跃度 / 预算 ----------------
     val maxExpense = counted.filter { it.type == TxnType.EXPENSE }
-        .maxByOrNull { Repository.effectiveCents(it) }
+        .maxByOrNull { caliber.cents(it) }
     val activeDays = counted.map { DateFmt.dateOf(it.dateMillis) }.distinct().size
     val oneMonth = period.kind == StatsPeriod.MONTH
     val budgetUsed = if (oneMonth) {
         counted.filter { it.type == TxnType.EXPENSE && Repository.countsInBudget(it) }
-            .sumOf { Repository.effectiveCents(it) }
+            .sumOf { caliber.cents(it) }
     } else 0L
 
     // ---------------- 分类逐月（近 12 个月） ----------------
-    val (trendMonths, catTrend) = buildCatTrend(list, cats, endMs)
+    val (trendMonths, catTrend) = buildCatTrend(list, cats, endMs, caliber)
 
     return StatsBundle(
         period = period,
@@ -338,14 +438,25 @@ internal fun buildStatsBundle(
         prevExpenseCents = prevExpense,
         prevSameIncomeCents = prevSameIncome,
         prevSameExpenseCents = prevSameExpense,
-        maxExpenseCents = maxExpense?.let { Repository.effectiveCents(it) } ?: 0L,
+        maxExpenseCents = maxExpense?.let { caliber.cents(it) } ?: 0L,
         maxExpenseNote = maxExpense?.note.orEmpty(),
         activeDays = activeDays,
         budgetCents = if (oneMonth) monthlyBudgetCents else 0L,
         budgetUsedCents = budgetUsed,
         trendMonths = trendMonths,
         catTrend = catTrend,
-        days = buildDayStats(inRange, period)
+        days = buildDayStats(inRange, period, caliber),
+        tagCats = rankBy(TxnType.EXPENSE, tagKeys),
+        tagIncomeCats = rankBy(TxnType.INCOME, tagKeys),
+        accountCats = rankBy(TxnType.EXPENSE, accKeys),
+        accountIncomeCats = rankBy(TxnType.INCOME, accKeys),
+        merchantCats = rankBy(TxnType.EXPENSE, merchantKeys),
+        merchantIncomeCats = rankBy(TxnType.INCOME, merchantKeys),
+        refundCents = refundCents,
+        discountCents = discountCents,
+        feeCents = feeCents,
+        refundCount = refundCount,
+        refundAsIncome = caliber.refundAsIncome
     )
 }
 
@@ -354,13 +465,14 @@ private fun buildTrend(
     list: List<Txn>,
     flowType: TxnType,
     flowLabel: String,
-    period: StatsPeriod
+    period: StatsPeriod,
+    caliber: StatsCaliber = StatsCaliber()
 ): Triple<List<Long>, List<String>, String> {
     fun sumOf(dateRange: Pair<Long, Long>): Long =
         list.filter {
             Repository.countsInStats(it) && it.type == flowType &&
                 it.dateMillis in dateRange.first until dateRange.second
-        }.sumOf { Repository.effectiveCents(it) }
+        }.sumOf { caliber.cents(it) }
 
     return when (period.kind) {
         StatsPeriod.DAY -> {
@@ -429,7 +541,11 @@ private fun buildTrend(
  * 日历页的「本月合计」就是它求和，所以和总览/报表**不可能**再算出两个数——
  * 以前日历是拿全表自己扫一遍，还没过「不计入净资产」账户的口径，同一个月的合计能和总览差几千块。
  */
-internal fun buildDayStats(list: List<Txn>, period: StatsPeriod): List<DayStat> {
+internal fun buildDayStats(
+    list: List<Txn>,
+    period: StatsPeriod,
+    caliber: StatsCaliber = StatsCaliber()
+): List<DayStat> {
     val arr = MutableList(period.dayCount) { i ->
         DayStat(day = period.start.plusDays(i.toLong()).dayOfMonth)
     }
@@ -440,11 +556,14 @@ internal fun buildDayStats(list: List<Txn>, period: StatsPeriod): List<DayStat> 
         val counts = Repository.countsInStats(t)
         arr[idx] = when {
             counts && t.type == TxnType.INCOME -> cur.copy(
-                incomeCents = cur.incomeCents + Repository.effectiveCents(t),
+                incomeCents = cur.incomeCents + caliber.cents(t),
                 count = cur.count + 1
             )
             counts && t.type == TxnType.EXPENSE -> cur.copy(
-                expenseCents = cur.expenseCents + Repository.effectiveCents(t),
+                expenseCents = cur.expenseCents + caliber.cents(t),
+                // 「退款计入收入」口径：退款不扣支出，改成当天的一笔收入。
+                // 日历的日合计必须和 bundle 的合计一致，所以这里不能省。
+                incomeCents = cur.incomeCents + (if (caliber.refundAsIncome) t.refundCents else 0L),
                 count = cur.count + 1
             )
             // 互转 / 借贷 / 不计入收支的账单：只算「几笔」，不进收入支出

@@ -252,6 +252,8 @@ fun SettingsScreen(
     val advReceipt by vm.advReceipt.collectAsStateWithLifecycle()
     val autoBackupOn by vm.autoBackupOn.collectAsStateWithLifecycle()
     val cardColorInList by vm.cardColorInList.collectAsStateWithLifecycle()
+    // v2.39.0 · §5.1：退款口径（只影响统计，不影响余额）
+    val refundAsIncome by vm.refundAsIncome.collectAsStateWithLifecycle()
 
     // listOfNotNull：外观页的「玻璃质感」只在液态玻璃开着时才有意义，关掉就整项不出现
     // （留一个灰着的下拉只会让人更困惑）
@@ -282,6 +284,14 @@ fun SettingsScreen(
             AdvSwitchRow("小票附件", "关掉后账单详情里不再显示小票", advReceipt) { vm.setAdv("adv_receipt", it) }
         },
         // ---------------- 记账偏好（开关 / 数值，天天用） ----------------
+        SettingItem("记账偏好", "退款口径", "退款 退货 冲减 计入收入 统计口径 公式") {
+            AdvSwitchRow(
+                "退款计入收入",
+                "关（默认）：退款从支出里扣掉；开：退款不冲减支出，单独算成一笔收入。" +
+                    "两种口径的结余完全一样，只影响收入 / 支出的分法，也不影响账户余额。",
+                refundAsIncome
+            ) { vm.setRefundAsIncome(it) }
+        },
         SettingItem("记账偏好", "月度预算", "预算 金额 上限 flag") {
             SettingRow(
                 label = "月度预算",

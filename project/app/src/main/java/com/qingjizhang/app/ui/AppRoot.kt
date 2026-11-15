@@ -123,6 +123,8 @@ object Routes {
     const val ACCOUNT_EDIT = "account_edit"
     const val ACCOUNT_SORT = "account_sort"
     const val AR_AP = "ar_ap"
+    /** v2.39.0 · §10：洞察全文页 */
+    const val INSIGHT = "insight"
 }
 
 private val mainRoutes = setOf(Routes.HOME, Routes.ACCOUNTS, Routes.OVERVIEW)
@@ -436,7 +438,9 @@ fun AppRoot(
                             // N43 / 修正 1：右上角记账本图案 → 应收应付
                             onOpenArAp = { nav.navigate(Routes.AR_AP) },
                             // F56：多选时收起悬浮加号
-                            onMultiActive = { homeMultiActive = it }
+                            onMultiActive = { homeMultiActive = it },
+                            // v2.39.0 · §10：通知面板里的「看洞察」
+                            onOpenInsight = { nav.navigate(Routes.INSIGHT) { launchSingleTop = true } }
                         )
                     }
                     composable(Routes.AR_AP) {
@@ -519,7 +523,15 @@ fun AppRoot(
                             // 应收应付汇总表格点进去看明细
                             onOpenArAp = { nav.navigate(Routes.AR_AP) },
                             onDrillDown = { spec -> vm.openTxnList(spec) },
-                            onOpenRecurring = { nav.navigate(Routes.RECURRING) { launchSingleTop = true } }
+                            onOpenRecurring = { nav.navigate(Routes.RECURRING) { launchSingleTop = true } },
+                            onOpenInsight = { nav.navigate(Routes.INSIGHT) { launchSingleTop = true } }
+                        )
+                    }
+                    composable(Routes.INSIGHT) {
+                        InsightScreen(
+                            vm = vm,
+                            onBack = { safeBack() },
+                            onDrillDown = { spec -> vm.openTxnList(spec) }
                         )
                     }
                     composable(Routes.HELP) {

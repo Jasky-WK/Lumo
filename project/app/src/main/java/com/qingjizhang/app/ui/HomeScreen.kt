@@ -37,6 +37,7 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.NoticeAction
 import com.qingjizhang.app.vm.deleteTxn
 import com.qingjizhang.app.vm.dismissCatchUpNotice
 import com.qingjizhang.app.vm.switchLedger
@@ -61,7 +62,9 @@ fun HomeScreen(
     /** F56：多选模式变化上报，宿主据此隐藏悬浮加号，避免遮住底部「完成」 */
     onMultiActive: (Boolean) -> Unit = {},
     /** v2.16.2：傻瓜模式记的账没指定账户时，点提醒进来补 */
-    onOpenUnassigned: () -> Unit = {}
+    onOpenUnassigned: () -> Unit = {},
+    /** v2.39.0 · §10：通知面板里的「看洞察」 */
+    onOpenInsight: () -> Unit = {}
 ) {
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
     val txns by vm.txns.collectAsStateWithLifecycle()
@@ -76,12 +79,9 @@ fun HomeScreen(
     val tagMap by vm.txnTagMap.collectAsStateWithLifecycle()
     // N39：空态里的「记一笔」按钮沿用「记一笔」音效
     val soundOn by vm.keySound.collectAsStateWithLifecycle()
-    // P1-3：异常账单提示（疑似重复扣款 / 金额偏高），忽略过的不会再出现
-    val anomalies by vm.anomalies.collectAsStateWithLifecycle()
-    // v2.16.2：傻瓜模式里没指定账户的支出
-    val unassigned by vm.unassignedExpenseTxns.collectAsStateWithLifecycle()
-    // v2.10.0：本次启动自动补记的周期账单（可撤销，只在本次运行内有效）
-    val catchUp by vm.catchUpNotice.collectAsStateWithLifecycle()
+    // v2.39.0 · §9 通知中心：铃铛角标与面板条目
+    val notices by vm.notices.collectAsStateWithLifecycle()
+    val noticeBadge by vm.noticeBadge.collectAsStateWithLifecycle()
     val keyDing = rememberKeySound(soundOn)
 
     val catById = remember(categories) { categories.associateBy { it.id } }
@@ -91,6 +91,47 @@ fun HomeScreen(
     var editing by remember { mutableStateOf<Txn?>(null) }
     var showReceipt by remember { mutableStateOf(false) }
     var showLedgerSwitch by remember { mutableStateOf(false) }
+    // v2.39.0 · §9：通知面板
+    var showNotices by remember { mutableStateOf(false) }
+
+    // 浮层内容只在第一次创建，必须用 rememberUpdatedState 拿最新的列表与角标，
+    // 否则面板开着的时候补完账户，里面还挂着旧数字
+    val noticesNow = rememberUpdatedState(notices)
+    val badgeNow = rememberUpdatedState(noticeBadge)
+    val glassOverlay = LocalGlassOverlay.current
+    if (showNotices && glassOverlay != null) {
+        LaunchedEffect(Unit) {
+            glassOverlay.show("notices", onDismiss = { showNotices = false }) {
+                NotificationPanelBody(
+                    notices = noticesNow.value,
+                    unreadCount = badgeNow.value,
+                    onAction = { n ->
+                        when (n.actionCode) {
+                            NoticeAction.CATCHUP_UNDO -> { vm.undoCatchUp(); showNotices = false }
+                            NoticeAction.CATCHUP_DISMISS -> { vm.dismissCatchUpNotice(); showNotices = false }
+                            NoticeAction.UNASSIGNED -> { showNotices = false; onOpenUnassigned() }
+                            NoticeAction.ANOMALY_VIEW -> {
+                                showNotices = false
+                                if (n.txnId != 0L) onOpenTxn(n.txnId)
+                            }
+                            NoticeAction.RECURRING -> { showNotices = false; onOpenRecurring() }
+                            NoticeAction.INSIGHT -> { showNotices = false; onOpenInsight() }
+                        }
+                    },
+                    onSecondary = { n ->
+                        when (n.secondaryCode) {
+                            NoticeAction.CATCHUP_DISMISS -> vm.dismissCatchUpNotice()
+                            NoticeAction.ANOMALY_IGNORE -> vm.ignoreAnomaly(n.anomalyKey)
+                        }
+                    },
+                    onAckAll = { vm.ackAllNotices() },
+                    onClose = { showNotices = false }
+                )
+            }
+        }
+        // 页面把 showNotices 置 false 时本块退出组合，顺手收掉浮层
+        DisposableEffect(Unit) { onDispose { glassOverlay.dismiss() } }
+    }
     if (showLedgerSwitch) {
         LedgerSwitchSheet(vm = vm, onDismiss = { showLedgerSwitch = false })
     }
@@ -148,6 +189,30 @@ fun HomeScreen(
         // 点左上角账本名 / ∨ 直接切换账本（抽屉里也能切）
         onTitleClick = { showLedgerSwitch = true },
         actions = {
+            // v2.39.0 · §9：铃铛 + 角标。角标只算「待办 + 提醒」，「发现」不计，
+            // 否则角标常年红着，用户就学会无视它了。
+            Box {
+                IconAction(Icons.Rounded.NotificationsNone, { showNotices = true })
+                if (noticeBadge > 0) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-2).dp, y = 2.dp)
+                            .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
+                            .clip(CircleShape)
+                            .background(Expense),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (noticeBadge > 9) "9+" else "$noticeBadge",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = OnPrimary,
+                            modifier = Modifier.padding(horizontal = 3.dp)
+                        )
+                    }
+                }
+            }
             IconAction(Icons.Rounded.Search, onOpenSearch)
             // N43 / 修正 1：右上角记账本图案 → 应收应付
             IconAction(Icons.Rounded.MenuBook, onOpenArAp)
@@ -168,156 +233,9 @@ fun HomeScreen(
         modifier = Modifier.fillMaxSize().chromeCollapseOnScroll(),
         contentPadding = PaddingValues(bottom = if (multi.active) 200.dp else 140.dp)
     ) {
-        // v2.10.0：本次启动补记了周期账单——给一次「撤销」机会（重启后就落定）
-        catchUp?.let { notice ->
-            item {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                    CardBox {
-                        Row(
-                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconBadge(Icons.Rounded.EventRepeat, Primary, size = 30.dp, iconSize = 16.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "已自动补记 ${notice.count} 笔周期账单",
-                                    fontSize = TypeScale.body,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Ink
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    "补错了可以撤销，规则会回到补记前",
-                                    fontSize = TypeScale.caption,
-                                    color = Sub
-                                )
-                            }
-                            Text(
-                                "撤销",
-                                fontSize = TypeScale.sub,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(Radius.sm))
-                                    .clickable { vm.undoCatchUp() }
-                                    .padding(horizontal = 9.dp, vertical = 6.dp)
-                            )
-                            Spacer(Modifier.width(2.dp))
-                            IconAction(
-                                Icons.Rounded.Close,
-                                { vm.dismissCatchUpNotice() },
-                                tint = Sub,
-                                size = 16.dp
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // v2.16.2：傻瓜模式不强制选账户，这里提示「有 N 笔支出没选账户」，点进去逐笔补
-        if (unassigned.isNotEmpty()) {
-            item {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.lg))
-                            .background(WarnBg)
-                            .clickable(onClick = onOpenUnassigned)
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconBadge(Icons.Rounded.AccountBalanceWallet, WarnIcon, size = 30.dp, iconSize = 16.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "有 ${unassigned.size} 笔支出没选账户",
-                                fontSize = TypeScale.body,
-                                fontWeight = FontWeight.SemiBold,
-                                color = WarnFg
-                            )
-                            Text(
-                                "金额已计入统计，但没进任何账户余额",
-                                fontSize = TypeScale.caption,
-                                color = WarnFg.copy(alpha = 0.78f)
-                            )
-                        }
-                        Text(
-                            "去补 ›",
-                            fontSize = TypeScale.sub,
-                            fontWeight = FontWeight.SemiBold,
-                            color = WarnFg
-                        )
-                    }
-                }
-            }
-        }
-
-        // P1-3：异常账单横幅（最多 3 条，可逐条忽略；忽略后写在本地，不再提示）
-        if (anomalies.isNotEmpty()) {
-            item {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                    CardBox {
-                        Column(Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconBadge(
-                                    Icons.Rounded.ReportGmailerrorred,
-                                    Amber,
-                                    size = 30.dp,
-                                    iconSize = 16.dp
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    "发现 ${anomalies.size} 条可能记错的账",
-                                    fontSize = TypeScale.body,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Ink
-                                )
-                            }
-                            anomalies.forEach { f ->
-                                Spacer(Modifier.height(10.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            f.title,
-                                            fontSize = TypeScale.sub,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Ink,
-                                            maxLines = 1
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(f.detail, fontSize = TypeScale.caption, color = Sub, maxLines = 2)
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "查看",
-                                        fontSize = TypeScale.sub,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Primary,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(Radius.sm))
-                                            .clickable { onOpenTxn(f.txnIds.first()) }
-                                            .padding(horizontal = 9.dp, vertical = 6.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        "忽略",
-                                        fontSize = TypeScale.sub,
-                                        color = Sub,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(Radius.sm))
-                                            .clickable { vm.ignoreAnomaly(f.key) }
-                                            .padding(horizontal = 9.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // v2.39.0 · §9：原来这里堆着三块全宽卡片（周期补记 / 未选账户 / 异常账单），
+        // 启动后第一眼看到的是它们，结余被推到两屏以下。现在统一收进右上角铃铛的面板里，
+        // 首屏只留账本本身；角标只算待办 + 提醒，「发现」类不计。
         item {
             Column(Modifier.padding(horizontal = 14.dp)) {
                 // 本月结余（长按 → 小票模式）

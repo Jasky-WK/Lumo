@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -35,6 +36,10 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.util.ReportCat
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.InsightEvidence
+import com.qingjizhang.app.vm.InsightGroup
+import com.qingjizhang.app.vm.InsightItem
+import com.qingjizhang.app.vm.StatsBundle
 import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.openTxnList
 import com.qingjizhang.app.vm.setCatMode
@@ -54,9 +59,12 @@ internal fun OverviewPane(
     vm: AppViewModel,
     onDrillDown: (TxnListSpec) -> Unit,
     onOpenArAp: () -> Unit,
-    onOpenRecurring: () -> Unit
+    onOpenRecurring: () -> Unit,
+    onOpenInsight: () -> Unit = {}
 ) {
     val stats by vm.periodStats.collectAsStateWithLifecycle()
+    // v2.39.0 · §5.1：口径透明化要的原始值（退款 / 优惠 / 手续费）只在 bundle 里
+    val bundle by vm.statsBundle.collectAsStateWithLifecycle()
     val kind by vm.periodKind.collectAsStateWithLifecycle()
     val anchor by vm.anchor.collectAsStateWithLifecycle()
     val rangeStart by vm.rangeStart.collectAsStateWithLifecycle()
@@ -78,6 +86,8 @@ internal fun OverviewPane(
         list.sumOf { (it.amountCents - it.settledCents).coerceAtLeast(0L) }
     }
     val catChart by vm.chartStyle.collectAsStateWithLifecycle()
+    // v2.39.0 · §5.1：口径明细弹窗
+    var showCaliber by remember { mutableStateOf(false) }
 
     /**
      * 点图例下钻（F17）：直接用切片带的真实 id 过滤明细 ——
@@ -105,6 +115,50 @@ internal fun OverviewPane(
             else -> onDrillDown(
                 TxnListSpecs.category(
                     kind, anchor, slice.id, slice.label, amountText, rangeStart, rangeEnd, filter
+                )
+            )
+        }
+    }
+
+    /**
+     * v2.39.0 · §10：洞察条目的下钻。凭据只带原始信息（类型 / id / 名字），
+     * 在这里翻译成 [TxnListSpec] —— 这样洞察引擎不用依赖 UI 包。
+     */
+    fun drillEvidence(ev: InsightEvidence) {
+        when (ev.kind) {
+            1 -> onDrillDown(
+                TxnListSpecs.category(
+                    kind, anchor, ev.id, ev.name, "",
+                    rangeStart = rangeStart, rangeEnd = rangeEnd,
+                    filter = if (ev.filter == 0) 1 else ev.filter
+                )
+            )
+            2 -> onDrillDown(
+                TxnListSpecs.tagInRange(
+                    kind, anchor, ev.name,
+                    filter = if (ev.filter == 0) 1 else ev.filter,
+                    rangeStart = rangeStart, rangeEnd = rangeEnd
+                )
+            )
+            3 -> onDrillDown(
+                TxnListSpecs.account(
+                    kind, anchor, ev.id, ev.name, "",
+                    rangeStart = rangeStart, rangeEnd = rangeEnd,
+                    filter = if (ev.filter == 0) 1 else ev.filter
+                )
+            )
+            4 -> onDrillDown(
+                TxnListSpecs.merchant(
+                    kind, anchor, ev.name,
+                    filter = if (ev.filter == 0) 1 else ev.filter,
+                    rangeStart = rangeStart, rangeEnd = rangeEnd
+                )
+            )
+            else -> onDrillDown(
+                TxnListSpecs.period(
+                    kind, anchor, ev.filter,
+                    title = "本期明细",
+                    rangeStart = rangeStart, rangeEnd = rangeEnd
                 )
             )
         }
@@ -156,6 +210,29 @@ internal fun OverviewPane(
                             maxLines = 1
                         )
                     }
+                }
+            }
+            // v2.39.0 · §5.1 口径透明化：把三个「调整项」摊开写一行。
+            // 意义是「数字对不上时用户能自己找到原因」，不是装饰。
+            if (bundle.refundCents > 0L || bundle.discountCents > 0L || bundle.feeCents > 0L) {
+                Spacer(Modifier.height(7.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable { showCaliber = true }
+                        .padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        caliberSummary(bundle),
+                        fontSize = TypeScale.caption,
+                        color = Muted2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("怎么算的", fontSize = TypeScale.caption, color = Primary)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -251,71 +328,57 @@ internal fun OverviewPane(
         }
     }
 
-    // v2.15.0：本月洞察——周期识别 / 月度对比 / 预算预测。
-    // 全部是统计与规则，不依赖任何模型；没有值得说的内容就整块不显示。
-    val allTxns by vm.txns.collectAsStateWithLifecycle()
-    val rules by vm.rules.collectAsStateWithLifecycle()
-    val nameOf = remember(categories) { categories.associateBy({ it.id }, { it.name }) }
-    val insight = remember(allTxns, rules, budgetUsed, ledger) {
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
-        fun ms(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
-        val monthStart = ms(today.withDayOfMonth(1))
-        val nextMonth = ms(today.withDayOfMonth(1).plusMonths(1))
-        val prevMonth = ms(today.withDayOfMonth(1).minusMonths(1))
-        val cur = allTxns.filter { it.dateMillis >= monthStart && it.dateMillis < nextMonth }
-        val prev = allTxns.filter { it.dateMillis >= prevMonth && it.dateMillis < monthStart }
-        HouseInsights(
-            recurring = HouseInsight.recurringCandidates(
-                allTxns,
-                rules.map { HouseInsight.signatureOfRule(it) }.toSet(),
-                limit = 1
-            ).firstOrNull(),
-            compares = HouseInsight.monthCompare(cur, prev, limit = 2),
-            forecast = HouseInsight.forecast(
-                spentCents = budgetUsed,
-                budgetCents = ledger?.monthlyBudgetCents ?: 0L,
-                dayOfMonth = today.dayOfMonth,
-                daysInMonth = today.lengthOfMonth()
-            )
-        )
-    }
-    if (insight.hasAny) {
-        SectionTitle("本月洞察", trailing = "根据你的账单自动总结")
-        CardBox {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(11.dp)
-            ) {
-                insight.recurring?.let { c ->
-                    InsightRow(
-                        icon = Icons.Rounded.Repeat,
+    // v2.39.0 · §10 洞察 2.0：摘要 3 条 + 「生成完整洞察」。
+    //
+    // 和老版的区别：不再固定算「本月」，而是跟着页面上选的区间；
+    // 不再「算不出就整块消失」—— 空区间也会给一句「这段时间还没有记账」，
+    // 用户至少知道这个功能在，而不是以为坏了。
+    val report by vm.insightReport.collectAsStateWithLifecycle()
+    SectionTitle(
+        "本期洞察",
+        trailing = if (report.empty) "这段时间还没有数据" else "${report.periodLabel} · 自动生成"
+    )
+    CardBox {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp)) {
+            report.summary.forEachIndexed { index, item ->
+                if (index > 0) Spacer(Modifier.height(12.dp))
+                InsightBriefRow(item, onDrill = { ev -> drillEvidence(ev) })
+            }
+            if (!report.empty) {
+                Spacer(Modifier.height(13.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Line)
+                )
+                Spacer(Modifier.height(11.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable { onOpenInsight() }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "生成完整洞察",
+                        fontSize = TypeScale.sub,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Primary
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "共 ${report.items.size} 条 · 五段式",
+                        fontSize = TypeScale.caption,
+                        color = Muted2
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        null,
                         tint = Primary,
-                        text = "每月 " + c.dayOfMonth + " 号有一笔 " +
-                            Money.withSymbol(c.amountCents) +
-                            (nameOf[c.categoryId]?.let { "（$it）" } ?: "") +
-                            "，已经出现 " + c.count + " 次",
-                        action = "设为周期",
-                        onAction = onOpenRecurring
-                    )
-                }
-                insight.compares.forEach { c ->
-                    val cat = nameOf[c.categoryId] ?: "某个分类"
-                    val pctText = if (c.isNew) "本月新增" else Math.abs(c.percent).toString() + "%"
-                    InsightRow(
-                        icon = if (c.up) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown,
-                        tint = if (c.up) Expense else Income,
-                        text = cat + (if (c.up) " 比上月多 " else " 比上月少 ") + pctText +
-                            "（" + (if (c.up) "+" else "-") +
-                            Money.withSymbol(Math.abs(c.deltaCents)) + "）"
-                    )
-                }
-                insight.forecast?.let { f ->
-                    InsightRow(
-                        icon = Icons.Rounded.WarningAmber,
-                        tint = Orange,
-                        text = "按现在的节奏，本月会超支 " + Money.withSymbol(f.overspendCents) +
-                            "（预计花 " + Money.withSymbol(f.projectedCents) + "）"
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -382,6 +445,9 @@ internal fun OverviewPane(
     // 自定义预算（N30）：与月度预算并存；没有自定义预算时不显示、不占空间
     if (advCustomBudget) CustomBudgetOverview(vm)
 
+    // v2.39.0 · §5.1：数字带的「怎么算的」弹窗
+    if (showCaliber) CaliberDetailDialog(bundle) { showCaliber = false }
+
     // 借贷汇总（点任意一格看明细）
     if (advLend) {
         SectionTitle("资产与借贷", trailing = "点任意一格看明细 ›")
@@ -437,8 +503,9 @@ internal fun OverviewPane(
 /**
  * v2.32.0：总览页「排行」视图段 —— 原来的报表页分类表格。
  *
- * 只做「谁花得多」这一件事：分类 / 笔数 / 金额 / 占比 四列，点整行进该分类明细。
- * 标签 / 账户 / 商家 三个维度是后续版本的事（见总清单 §5），这版先把分类搬干净。
+ * v2.39.0 · §5.3：补上「标签 / 账户 / 商家」三个维度。**口径全部来自同一个 [StatsBundle]**，
+ * 四个维度的合计与页面顶部数字对齐；区别只在于「一笔账单归到哪个键上」：
+ * 分类是一对一，标签是一对多（一笔挂两个标签就分别计两次），账户与商家是一对一。
  */
 @Composable
 internal fun RankPane(
@@ -446,10 +513,12 @@ internal fun RankPane(
     onDrillDown: (TxnListSpec) -> Unit
 ) {
     val stats by vm.reportStats.collectAsStateWithLifecycle()
+    val bundle by vm.statsBundle.collectAsStateWithLifecycle()
     val kind by vm.periodKind.collectAsStateWithLifecycle()
     val anchor by vm.anchor.collectAsStateWithLifecycle()
     val rangeStart by vm.rangeStart.collectAsStateWithLifecycle()
     val rangeEnd by vm.rangeEnd.collectAsStateWithLifecycle()
+    val dim by vm.rankDim.collectAsStateWithLifecycle()
     // v2.21.1：分类块的呈现方式（0 表格 / 1 气泡），和概览的分类图开关分开存
     val reportCatStyle by vm.reportChartStyle.collectAsStateWithLifecycle()
 
@@ -467,37 +536,186 @@ internal fun RankPane(
         )
     }
 
-    CatSection(
-        title = "支出分类",
-        trailing = "共 ${stats.count} 笔 · ${stats.ledgerName}",
-        rows = stats.expenseCats,
-        totalCents = stats.expenseCents,
-        color = Expense,
-        bubble = reportCatStyle == 1,
-        onToggleBubble = { vm.setReportChartStyle(if (reportCatStyle == 1) 0 else 1) },
-        onRowClick = { openCat(it) }
-    )
-
-    if (stats.incomeCats.isNotEmpty()) {
-        CatSection(
-            title = "收入分类",
-            trailing = null,
-            rows = stats.incomeCats,
-            totalCents = stats.incomeCents,
-            color = Income,
-            bubble = reportCatStyle == 1,
-            onToggleBubble = { vm.setReportChartStyle(if (reportCatStyle == 1) 0 else 1) },
-            onRowClick = { openCat(it) }
+    fun openTag(row: ReportCat, filter: Int) {
+        onDrillDown(
+            TxnListSpecs.tagInRange(
+                kind = kind,
+                anchor = anchor,
+                name = row.name,
+                filter = filter,
+                rangeStart = rangeStart,
+                rangeEnd = rangeEnd
+            )
         )
     }
 
-    Spacer(Modifier.height(10.dp))
-    Text(
-        "占比按当前区间的合计计算；点任意一行看该分类的每一笔",
-        fontSize = TypeScale.caption,
-        color = Muted2,
-        modifier = Modifier.padding(horizontal = 4.dp)
-    )
+    fun openAccount(row: ReportCat, filter: Int) {
+        onDrillDown(
+            TxnListSpecs.account(
+                kind = kind,
+                anchor = anchor,
+                accountId = row.id,
+                name = row.name,
+                amountText = "",
+                rangeStart = rangeStart,
+                rangeEnd = rangeEnd,
+                filter = filter
+            )
+        )
+    }
+
+    fun openMerchant(row: ReportCat, filter: Int) {
+        onDrillDown(
+            TxnListSpecs.merchant(
+                kind = kind,
+                anchor = anchor,
+                name = row.name,
+                filter = filter,
+                rangeStart = rangeStart,
+                rangeEnd = rangeEnd
+            )
+        )
+    }
+
+    SegSmall(listOf("分类", "标签", "账户", "商家"), dim) { vm.setRankDim(it) }
+    Spacer(Modifier.height(2.dp))
+
+    when (dim) {
+        1 -> {
+            CatSection(
+                title = "支出标签",
+                trailing = if (bundle.tagCats.isEmpty()) null else "共 ${stats.count} 笔 · ${stats.ledgerName}",
+                rows = bundle.tagCats,
+                totalCents = stats.expenseCents,
+                color = Expense,
+                bubble = false,
+                onToggleBubble = {},
+                showStyleToggle = false,
+                emptyText = "这段时间的支出还没打标签",
+                onRowClick = { openTag(it, 1) }
+            )
+            if (bundle.tagIncomeCats.isNotEmpty()) {
+                CatSection(
+                    title = "收入标签",
+                    trailing = null,
+                    rows = bundle.tagIncomeCats,
+                    totalCents = stats.incomeCents,
+                    color = Income,
+                    bubble = false,
+                    onToggleBubble = {},
+                    showStyleToggle = false,
+                    onRowClick = { openTag(it, 2) }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "一笔账单可以挂多个标签，所以各标签金额之和可能大于总支出",
+                fontSize = TypeScale.caption,
+                color = Muted2,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+        2 -> {
+            CatSection(
+                title = "支出账户",
+                trailing = "共 ${stats.count} 笔 · ${stats.ledgerName}",
+                rows = bundle.accountCats,
+                totalCents = stats.expenseCents,
+                color = Expense,
+                bubble = false,
+                onToggleBubble = {},
+                showStyleToggle = false,
+                onRowClick = { openAccount(it, 1) }
+            )
+            if (bundle.accountIncomeCats.isNotEmpty()) {
+                CatSection(
+                    title = "收入账户",
+                    trailing = null,
+                    rows = bundle.accountIncomeCats,
+                    totalCents = stats.incomeCents,
+                    color = Income,
+                    bubble = false,
+                    onToggleBubble = {},
+                    showStyleToggle = false,
+                    onRowClick = { openAccount(it, 2) }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "这里说的是「钱从哪个账户花出去」，互转与借贷不计入",
+                fontSize = TypeScale.caption,
+                color = Muted2,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+        3 -> {
+            CatSection(
+                title = "支出商家",
+                trailing = "共 ${stats.count} 笔 · ${stats.ledgerName}",
+                rows = bundle.merchantCats,
+                totalCents = stats.expenseCents,
+                color = Expense,
+                bubble = false,
+                onToggleBubble = {},
+                showStyleToggle = false,
+                emptyText = "这段时间的支出还没填商家",
+                onRowClick = { openMerchant(it, 1) }
+            )
+            if (bundle.merchantIncomeCats.isNotEmpty()) {
+                CatSection(
+                    title = "收入商家",
+                    trailing = null,
+                    rows = bundle.merchantIncomeCats,
+                    totalCents = stats.incomeCents,
+                    color = Income,
+                    bubble = false,
+                    onToggleBubble = {},
+                    showStyleToggle = false,
+                    onRowClick = { openMerchant(it, 2) }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "商家是记一笔里「对方 / 店铺」那一栏，没填的归到「未填商家」",
+                fontSize = TypeScale.caption,
+                color = Muted2,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+        else -> {
+            CatSection(
+                title = "支出分类",
+                trailing = "共 ${stats.count} 笔 · ${stats.ledgerName}",
+                rows = stats.expenseCats,
+                totalCents = stats.expenseCents,
+                color = Expense,
+                bubble = reportCatStyle == 1,
+                onToggleBubble = { vm.setReportChartStyle(if (reportCatStyle == 1) 0 else 1) },
+                onRowClick = { openCat(it) }
+            )
+
+            if (stats.incomeCats.isNotEmpty()) {
+                CatSection(
+                    title = "收入分类",
+                    trailing = null,
+                    rows = stats.incomeCats,
+                    totalCents = stats.incomeCents,
+                    color = Income,
+                    bubble = reportCatStyle == 1,
+                    onToggleBubble = { vm.setReportChartStyle(if (reportCatStyle == 1) 0 else 1) },
+                    onRowClick = { openCat(it) }
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "占比按当前区间的合计计算；点任意一行看该分类的每一笔",
+                fontSize = TypeScale.caption,
+                color = Muted2,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+    }
 }
 
 /**
@@ -843,7 +1061,10 @@ private fun CatSection(
     color: Color,
     bubble: Boolean,
     onToggleBubble: () -> Unit,
-    onRowClick: (ReportCat) -> Unit
+    onRowClick: (ReportCat) -> Unit,
+    /** 标签 / 账户 / 商家三个维度只有表格形态，不显示气泡切换按钮 */
+    showStyleToggle: Boolean = true,
+    emptyText: String = "这段时间没有记录"
 ) {
     Row(
         Modifier
@@ -859,16 +1080,18 @@ private fun CatSection(
         }
         if (rows.isNotEmpty()) {
             Spacer(Modifier.weight(1f))
-            ChartIcon(Icons.Rounded.TableRows, !bubble, "表格") { if (bubble) onToggleBubble() }
-            Spacer(Modifier.width(6.dp))
-            ChartIcon(Icons.Rounded.BubbleChart, bubble, "气泡") { if (!bubble) onToggleBubble() }
+            if (showStyleToggle) {
+                ChartIcon(Icons.Rounded.TableRows, !bubble, "表格") { if (bubble) onToggleBubble() }
+                Spacer(Modifier.width(6.dp))
+                ChartIcon(Icons.Rounded.BubbleChart, bubble, "气泡") { if (!bubble) onToggleBubble() }
+            }
         }
     }
     if (bubble) {
         CardBox {
             if (rows.isEmpty()) {
                 Text(
-                    "这段时间没有记录",
+                    emptyText,
                     fontSize = TypeScale.sub,
                     color = Sub,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
@@ -894,7 +1117,7 @@ private fun CatSection(
             }
         }
     } else {
-        CatTable(rows, totalCents, color, onRowClick)
+        CatTable(rows, totalCents, color, onRowClick, emptyText)
     }
 }
 
@@ -904,7 +1127,8 @@ private fun CatTable(
     rows: List<ReportCat>,
     totalCents: Long,
     color: Color,
-    onRowClick: (ReportCat) -> Unit
+    onRowClick: (ReportCat) -> Unit,
+    emptyText: String = "这段时间没有记录"
 ) {
     CardBox {
         Column {
@@ -922,7 +1146,7 @@ private fun CatTable(
             RowDivider()
             if (rows.isEmpty()) {
                 Text(
-                    "这段时间没有记录",
+                    emptyText,
                     fontSize = TypeScale.sub,
                     color = Sub,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
@@ -1008,6 +1232,177 @@ private fun InsightRow(
                     .clickable { onAction() }
                     .padding(horizontal = 6.dp, vertical = 3.dp)
             )
+        }
+    }
+}
+
+// ---------------- v2.39.0 · §5.1 口径透明化 ----------------
+
+/**
+ * 数字带下面那行小字：把「记账金额」和「统计金额」之间的三个调整项摊开。
+ *
+ * 用户看到支出比预期少一点时，第一反应是「App 算错了」。这一行就是答案，
+ * 而且点开还有完整公式 —— 与其解释一百遍，不如让数字自己交代。
+ */
+internal fun caliberSummary(b: StatsBundle): String {
+    val parts = mutableListOf<String>()
+    if (b.refundCents > 0L) {
+        parts += if (b.refundAsIncome) {
+            "退款计入收入 " + Money.withSymbol(b.refundCents)
+        } else {
+            "退款冲减 " + Money.withSymbol(b.refundCents)
+        }
+    }
+    if (b.discountCents > 0L) parts += "优惠 " + Money.withSymbol(b.discountCents)
+    if (b.feeCents > 0L) parts += "手续费 " + Money.withSymbol(b.feeCents)
+    return if (parts.isEmpty()) "" else "含 " + parts.joinToString(" · ")
+}
+
+/**
+ * 口径明细弹窗：三类调整项的金额 + 笔数 + 当前公式。
+ *
+ * 只做「解释」，不做「修改」—— 修改入口在设置里（退款口径开关），
+ * 放在这里会让一个说明弹窗变成设置页，反而不好找。
+ */
+@Composable
+internal fun CaliberDetailDialog(
+    b: StatsBundle,
+    onDismiss: () -> Unit
+) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardWhite,
+        shape = RoundedCornerShape(Radius.lg),
+        title = {
+            Text("这笔数怎么来的", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
+        },
+        text = {
+            Column {
+                Text(
+                    b.period.label,
+                    fontSize = TypeScale.caption,
+                    color = Muted2
+                )
+                Spacer(Modifier.height(12.dp))
+                CaliberRow("退款", b.refundCents, "${b.refundCount} 笔带退款")
+                RowDivider()
+                CaliberRow("优惠", b.discountCents, "满减 / 折扣")
+                RowDivider()
+                CaliberRow("手续费", b.feeCents, "提现 / 转账费用")
+                Spacer(Modifier.height(14.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.md))
+                        .background(FieldBgAlt)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        if (b.refundAsIncome) {
+                            "支出 = 记账金额 − 优惠 + 手续费\n收入 = 记账收入 + 退款"
+                        } else {
+                            "支出 = 记账金额 − 退款 − 优惠 + 手续费"
+                        },
+                        fontSize = TypeScale.sub,
+                        color = Ink,
+                        lineHeight = 20.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "两种口径的结余相同，只是退款算在「少花」还是「多赚」。只影响统计，不影响账户余额。",
+                        fontSize = TypeScale.caption,
+                        color = Sub,
+                        lineHeight = 17.sp
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "当前口径：" + if (b.refundAsIncome) "退款计入收入" else "退款冲减支出（默认）" +
+                        " · 可在「设置 → 数据与统计」里切换",
+                    fontSize = TypeScale.caption,
+                    color = Muted2
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("知道了", color = Primary, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
+}
+
+@Composable
+private fun CaliberRow(label: String, cents: Long, hint: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = TypeScale.body, color = Ink)
+        Spacer(Modifier.width(8.dp))
+        Text(hint, fontSize = TypeScale.caption, color = Muted2)
+        Spacer(Modifier.weight(1f))
+        Text(
+            if (cents > 0L) Money.withSymbol(cents) else "—",
+            fontSize = TypeScale.body,
+            fontWeight = FontWeight.SemiBold,
+            color = if (cents > 0L) Ink else Muted2
+        )
+    }
+}
+
+// ---------------- v2.39.0 · §10 洞察摘要行 ----------------
+
+/** 摘要卡里的一行：图标 + 结论 + 依据 + 可选下钻。三段式，不是一句话了事。 */
+@Composable
+private fun InsightBriefRow(item: InsightItem, onDrill: (InsightEvidence) -> Unit) {
+    val icon = when (item.group) {
+        InsightGroup.STRUCTURE -> Icons.Rounded.DonutLarge
+        InsightGroup.COMPARE -> Icons.Rounded.TrendingUp
+        InsightGroup.RHYTHM -> Icons.Rounded.CalendarMonth
+        InsightGroup.ACTION -> Icons.Rounded.Lightbulb
+    }
+    val tint = when (item.group) {
+        InsightGroup.STRUCTURE -> Primary
+        InsightGroup.COMPARE -> if (item.title.contains("少花") || item.title.contains("降")) Income else Expense
+        InsightGroup.RHYTHM -> Sky
+        InsightGroup.ACTION -> Orange
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        IconBadge(icon, tint, size = 30.dp, iconSize = 16.dp)
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                item.title,
+                fontSize = TypeScale.body,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink,
+                lineHeight = 20.sp
+            )
+            if (item.reason.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    item.reason,
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    lineHeight = 17.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            item.evidence?.let { ev ->
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    "看明细 ›",
+                    fontSize = TypeScale.caption,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable { onDrill(ev) }
+                        .padding(vertical = 2.dp, horizontal = 2.dp)
+                )
+            }
         }
     }
 }

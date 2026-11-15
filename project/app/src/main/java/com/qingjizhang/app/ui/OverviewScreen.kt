@@ -58,7 +58,9 @@ fun OverviewScreen(
     onOpenArAp: () -> Unit,
     onDrillDown: (TxnListSpec) -> Unit,
     /** v2.15.0：洞察卡片里的「设为周期」跳转 */
-    onOpenRecurring: () -> Unit = {}
+    onOpenRecurring: () -> Unit = {},
+    /** v2.39.0 · §10：进洞察全文页 */
+    onOpenInsight: () -> Unit = {}
 ) {
     val kind by vm.periodKind.collectAsStateWithLifecycle()
     val anchor by vm.anchor.collectAsStateWithLifecycle()
@@ -204,7 +206,8 @@ fun OverviewScreen(
                         vm = vm,
                         onDrillDown = onDrillDown,
                         onOpenArAp = onOpenArAp,
-                        onOpenRecurring = onOpenRecurring
+                        onOpenRecurring = onOpenRecurring,
+                        onOpenInsight = onOpenInsight
                     )
                 }
 

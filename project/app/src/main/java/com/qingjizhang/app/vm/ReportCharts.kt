@@ -34,7 +34,8 @@ internal fun buildCumulativeSeries(
     list: List<Txn>,
     startMs: Long,
     endMs: Long,
-    nowMs: Long
+    nowMs: Long,
+    caliber: StatsCaliber = StatsCaliber()
 ): CumulativeSeries {
     val first = DateFmt.dateOf(startMs)
     val monthLast = DateFmt.dateOf(endMs - 1)
@@ -53,8 +54,11 @@ internal fun buildCumulativeSeries(
             .between(first, DateFmt.dateOf(t.dateMillis)).toInt()
         if (idx !in 0 until dayCount) return@forEach
         when (t.type) {
-            TxnType.INCOME -> incomeByDay[idx] += Repository.effectiveCents(t)
-            TxnType.EXPENSE -> expenseByDay[idx] += Repository.effectiveCents(t)
+            TxnType.INCOME -> incomeByDay[idx] += caliber.cents(t)
+            TxnType.EXPENSE -> {
+                expenseByDay[idx] += caliber.cents(t)
+                if (caliber.refundAsIncome) incomeByDay[idx] += t.refundCents
+            }
             else -> Unit
         }
     }
@@ -81,7 +85,8 @@ internal fun buildCumulativeSeries(
 internal fun buildCatTrend(
     list: List<Txn>,
     cats: List<Category>,
-    endMs: Long
+    endMs: Long,
+    caliber: StatsCaliber = StatsCaliber()
 ): Pair<List<String>, Map<Long, List<Long>>> {
     val endDate = DateFmt.dateOf(endMs - 1)
     val endMonth = java.time.LocalDate.of(endDate.year, endDate.monthValue, 1)
@@ -102,7 +107,7 @@ internal fun buildCatTrend(
             .between(startMonth, java.time.LocalDate.of(d.year, d.monthValue, 1)).toInt()
         if (idx !in 0..11) return@forEach
         val pid = parentOf[t.categoryId] ?: t.categoryId
-        buckets.getOrPut(pid) { LongArray(12) }[idx] += Repository.effectiveCents(t)
+        buckets.getOrPut(pid) { LongArray(12) }[idx] += caliber.cents(t)
     }
     return labels to buckets.mapValues { it.value.toList() }
 }

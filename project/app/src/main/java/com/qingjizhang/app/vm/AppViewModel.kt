@@ -171,6 +171,8 @@ data class TxnListSpec(
     val lendOnly: Boolean = false,
     /** N54：按标签名过滤（标签账单页用）；空 = 不按标签过滤 */
     val tagName: String = "",
+    /** v2.39.0：按商家过滤（排行 · 商家维度下钻用）；空 = 不按商家过滤 */
+    val merchantName: String = "",
     val monthStart: Long = 0L,
     val monthEnd: Long = Long.MAX_VALUE
 )
@@ -229,6 +231,32 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      */
     internal val _overviewView = MutableStateFlow(0)
     val overviewView: StateFlow<Int> = _overviewView
+
+    /** v2.39.0 · §5.3：排行维度 0 分类 / 1 标签 / 2 账户 / 3 商家（只存内存，冷启动回分类） */
+    internal val _rankDim = MutableStateFlow(0)
+    val rankDim: StateFlow<Int> = _rankDim
+
+    fun setRankDim(dim: Int) {
+        _rankDim.value = dim.coerceIn(0, 3)
+    }
+
+    /**
+     * v2.39.0 · §5.1 退款口径：false = 冲减支出（默认，老行为）/ true = 计入收入。
+     *
+     * **只影响统计**，不影响账户余额（余额永远按真实现金流走）。两种口径的结余恒等，
+     * 只是收入 / 支出的分解不同，详见 [StatsCaliber]。
+     *
+     * ⚠️ 这里先给 false 占位、稍后在 prefs 就绪处（[prefs] 声明之后）用 init 覆盖：
+     * 本属性必须声明在 [statsBundle] **之前**，而 [prefs] 声明在它后面，
+     * 直接在这里读 prefs 会命中「Variable must be initialized」。
+     */
+    private val _refundAsIncome = MutableStateFlow(false)
+    val refundAsIncome: StateFlow<Boolean> = _refundAsIncome
+
+    fun setRefundAsIncome(on: Boolean) {
+        prefs.edit().putBoolean("refund_as_income", on).apply()
+        _refundAsIncome.value = on
+    }
 
     internal val _backups = MutableStateFlow<List<BackupUi>>(emptyList())
     val backups: StateFlow<List<BackupUi>> = _backups
@@ -680,9 +708,13 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     internal val statsBundle: StateFlow<StatsBundle> =
         combine(
             combine(statsTxns, categories, accounts) { t, c, a -> Triple(t, c, a) },
-            combine(statsPeriod, _flowMode, _catMode) { p, f, m -> Triple(p, f, m) },
-            currentLedger
-        ) { (txns, cats, accs), (period, flow, catMode), ledger ->
+            // v2.39.0：标签排行要标签映射，口径开关要一起参与重组
+            combine(statsPeriod, _flowMode, _catMode, txnTagMap) { p, f, m, tags ->
+                Triple(p, f, m) to tags
+            },
+            combine(currentLedger, _refundAsIncome) { l, r -> l to r }
+        ) { (txns, cats, accs), rest, ledgerCal ->
+            val (period, flow, catMode) = rest.first
             buildStatsBundle(
                 list = txns,
                 cats = cats,
@@ -691,8 +723,10 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
                 flow = flow,
                 catMode = catMode,
                 nowMs = System.currentTimeMillis(),
-                monthlyBudgetCents = ledger?.monthlyBudgetCents ?: 0L,
-                ledgerName = ledger?.name ?: "账本"
+                monthlyBudgetCents = ledgerCal.first?.monthlyBudgetCents ?: 0L,
+                ledgerName = ledgerCal.first?.name ?: "账本",
+                tagMap = rest.second,
+                caliber = StatsCaliber(ledgerCal.second)
             )
         }.stateInLazy(StatsBundle.empty())
 
@@ -801,6 +835,11 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     internal val _prefsTick = MutableStateFlow(0L)
     internal val prefs by lazy {
         app.getSharedPreferences("bookkeeping_prefs", android.content.Context.MODE_PRIVATE)
+    }
+
+    // v2.39.0：口径开关的真实值只能在这里读（prefs 刚初始化完），见 _refundAsIncome 的注释
+    init {
+        _refundAsIncome.value = prefs.getBoolean("refund_as_income", false)
     }
 
     /**
@@ -1062,6 +1101,81 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         prefs.edit().putStringSet("ignored_anomalies", next).apply()
         _ignoredAnomalies.value = next
         viewModelScope.launch { _snack.emit("已忽略这条提示") }
+    }
+
+    /**
+     * v2.39.0 · §10：洞察 2.0。
+     *
+     * 输入全部来自已有 Flow（区间聚合 + 上一期明细 + 三处通知计数 + 标签覆盖），
+     * **不新增查询**、不落库。区间一变，摘要与全文一起变。
+     *
+     * 声明位置有讲究：用到 [unassignedExpenseTxns] / [anomalies]，所以必须在它们之后
+     * （Kotlin 属性按声明顺序初始化）。
+     */
+    internal val insightReport: StateFlow<InsightReport> =
+        combine(
+            statsBundle,
+            categories,
+            combine(unassignedExpenseTxns, anomalies, pendingRecurring) { u, a, r ->
+                Triple(u.size, a.size, r)
+            },
+            combine(statsTxns, txnTagMap) { t, m -> t to m }
+        ) { b, cats, counts, tm ->
+            val (txns, tagMap) = tm
+            // 无标签只统计「本期 · 计入收支 · 支出」，和 D7 的说法对齐
+            val noTag = txns.count {
+                it.dateMillis >= b.period.startMs && it.dateMillis < b.period.endMs &&
+                    Repository.countsInStats(it) && it.type == TxnType.EXPENSE &&
+                    tagMap[it.id].isNullOrEmpty()
+            }
+            buildInsightReport(
+                b = b,
+                cats = cats,
+                prevTxns = txns,
+                unassignedCount = counts.first,
+                anomalyCount = counts.second,
+                recurringCount = counts.third,
+                noTagCount = noTag
+            )
+        }.stateInLazy(buildInsightReport(StatsBundle.empty(), emptyList()))
+
+    // ---------------- v2.39.0 · §9 通知中心 ----------------
+
+    /** 已读的 key 集合（prefs 持久化；只影响角标，不影响条目显示） */
+    private val _ackedNotices = MutableStateFlow(
+        prefs.getStringSet("notice_acked", emptySet())?.toSet() ?: emptySet()
+    )
+
+    /** 通知面板的条目（全部派生，不落库） */
+    internal val notices: StateFlow<List<AppNotice>> =
+        combine(
+            _catchUpNotice,
+            unassignedExpenseTxns,
+            anomalies
+        ) { catchUp, unassigned, anomalyList ->
+            Triple(catchUp?.count ?: 0, unassigned.size, anomalyList)
+        }.combine(insightReport) { (catchUpCount, unassignedCount, anomalyList), report ->
+            buildNotices(
+                catchUpCount = catchUpCount,
+                unassignedCount = unassignedCount,
+                anomalies = anomalyList,
+                insights = report.items,
+                acked = _ackedNotices.value
+            )
+        }.stateInLazy(emptyList())
+
+    /** 角标数：未读的待办 + 提醒；「发现」类不计（否则常年红点就没人看了） */
+    internal val noticeBadge: StateFlow<Int> =
+        notices.combine(_ackedNotices) { list, acked -> badgeCount(list, acked) }
+            .stateInLazy(0)
+
+    /** 「全部已读」：把当前所有 key 记下来，角标清零；条目还在，待办照样要处理 */
+    fun ackAllNotices() {
+        val keys = notices.value.map { it.key }.toSet()
+        val next = _ackedNotices.value + keys
+        prefs.edit().putStringSet("notice_acked", next).apply()
+        _ackedNotices.value = next
+        viewModelScope.launch { _snack.emit("通知已全部标记为已读") }
     }
 
     // ---------------- 外观：主题色 + 深浅模式（N11） ----------------
