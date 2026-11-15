@@ -213,7 +213,12 @@ fun AppRoot(
     // 页面只能通过 LocalGlassOverlay 说「弹这个」，真正绘制在下面 Box 里、NavHost 之后完成。
     // 原因见 GlassOverlay.kt 顶部：画在 NavHost 那块 layer 内部 = 自己采自己 = native 崩。
     val glassOverlay = remember { GlassOverlayController() }
+    // v2.37.0：主窗口根 View。AppDialog / 删除确认这些「想走玻璃浮层」的弹窗拿它
+    // 和自己所在的 rootView 比一下 —— 不一致说明自己在 ModalBottomSheet / Dialog 这类
+    // 独立窗口里，浮层会被那个窗口盖住，必须落回系统 Dialog。
+    val mainWindowRoot = LocalView.current.rootView
     CompositionLocalProvider(
+        LocalMainWindowRoot provides mainWindowRoot,
         LocalGlassEnabled provides glassEnabled,
         // v2.28.0：两个「面」的独立开关。这里下发的是**合成值**（总开关 && 分开关），
         // 所以 liquidGlass 里只看这一个就行；设置页那两格显示的是分开关自己的原始值。

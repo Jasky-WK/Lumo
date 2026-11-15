@@ -547,7 +547,8 @@ private fun ReminderHelpDialog(context: Context, onDismiss: () -> Unit) {
     val overlay = LocalGlassOverlay.current
     val dismissNow = rememberUpdatedState(onDismiss)
 
-    if (overlay != null) {
+    // v2.37.0：不在主窗口（ModalBottomSheet / Dialog）里时浮层会被盖住，只能走系统 Dialog
+    if (overlay != null && inMainWindow()) {
         LaunchedEffect(Unit) {
             overlay.show("reminder_help", onDismiss = { dismissNow.value() }) {
                 Text(

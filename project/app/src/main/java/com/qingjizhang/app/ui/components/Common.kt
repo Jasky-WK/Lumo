@@ -952,11 +952,11 @@ fun AppDialog(
      */
     keyboard: Boolean = false,
     /**
-     * 宿主是 `ModalBottomSheet` 这类**独立窗口**时传 true（v2.35.0）。
+     * 强制走系统 Dialog（独立窗口，天然在面板之上），代价是没有真折射。
      *
-     * 玻璃浮层画在主 Window 的 `GlassOverlayHost` 上，层级比 ModalBottomSheet 那个
-     * 窗口低一层 —— 弹了但被面板盖住，用户看到的就是「点了没反应」。
-     * 传 true 强制走系统 Dialog（独立窗口，天然在面板之上），代价是没有真折射。
+     * v2.35.0 加这个参数是为了修 `ModalBottomSheet` 里弹窗被盖住；**v2.37.0 起已经
+     * 自动判定宿主窗口**（[inMainWindow]），独立窗口里的弹窗不用再手写这一条。
+     * 保留它是给「明确知道自己要被嵌进别的窗口」的调用方做显式兜底。
      */
     inSheet: Boolean = false
 ) {
@@ -980,9 +980,18 @@ fun AppDialog(
     // v2.28.0：再加一条 —— 用户单独关掉了「卡片玻璃」。玻璃都没有了，
     // 还费劲把弹窗搬进主 Window 的浮层上画，只会多一份采样开销。
     // （`LocalGlassCard` 下发的已经是「总开关 && 卡片开关」的合成值，不用再判一次总开关。）
+    //
+    // v2.37.0：**第四条，也是最重要的一条** —— 自己是不是还在主窗口里。
+    // `ModalBottomSheet` / `Dialog` / `Popup` 是独立 Window，浮层画在主 Window 上，
+    // 层级永远低于那个窗口 → 弹了但被整个盖住（用户以为「点了没反应」）。
     val overlay = LocalGlassOverlay.current
     val glassCard = LocalGlassCard.current
+    // v2.37.0：**宿主窗口自动判定**（这是硬条件，比 inSheet 可靠）。
+    // 在 ModalBottomSheet / Dialog / Popup 里时 rootView 不是主窗口那个，浮层画在主 Window
+    // 上会被那个窗口整个盖住 —— 表现就是「弹了但看不见、点不到」。
+    val sameWindow = inMainWindow()
     val useOverlay = overlay != null &&
+        sameWindow &&
         glassCard &&
         !keyboard &&
         !inSheet &&

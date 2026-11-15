@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.qingjizhang.app.ui.theme.AppMotionLevel
@@ -138,6 +139,37 @@ internal data class GlassOverlayContent(
 )
 
 val LocalGlassOverlay = staticCompositionLocalOf<GlassOverlayController?> { null }
+
+/**
+ * 主窗口的根 View（v2.37.0）。由 `AppRoot` 下发 `LocalView.current.rootView`。
+ *
+ * ### 为什么需要它
+ *
+ * `ModalBottomSheet` / `Dialog` / `Popup` 都是**独立 Window**，它们的内容虽然能继承
+ * 外层的 CompositionLocal（所以里面读得到 [LocalGlassOverlay]），但画在**另一个窗口**里。
+ * 而玻璃浮层画在主 Window 的 [GlassOverlayHost] 上 —— 层级永远低于那些窗口，
+ * 结果就是「弹了、但被面板整个盖住」，用户看到的只有「点了没反应」。
+ *
+ * v2.35 / v2.36 是靠「每个调用点手写 `inSheet = true`」+ 「`provides null` 圈作用域」顶住的，
+ * 漏一处就复发。这里换成**自动判定**：独立窗口的 `rootView` 是它自己的 DecorView，
+ * 和主窗口那个引用不同，一比就知道。
+ */
+val LocalMainWindowRoot = staticCompositionLocalOf<android.view.View?> { null }
+
+/**
+ * 当前组合是不是还在主窗口里（v2.37.0）。
+ *
+ * `false` = 我在 `ModalBottomSheet` / `Dialog` / `Popup` 这类独立窗口里 —— 这时候
+ * **绝不能**走玻璃浮层（会被那个窗口盖住），必须落回系统 Dialog。
+ *
+ * 拿不到 [LocalMainWindowRoot]（预览、单测、没包 `AppRoot` 的场景）时一律当 `true`，
+ * 保持 v2.36 及之前的行为。
+ */
+@Composable
+fun inMainWindow(): Boolean {
+    val mainRoot = LocalMainWindowRoot.current ?: return true
+    return LocalView.current.rootView === mainRoot
+}
 
 /**
  * 浮层的绘制端。**只能放在 `AppRoot` 的 `Box` 里、`NavHost` 之后。**

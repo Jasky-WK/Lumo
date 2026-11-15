@@ -41,7 +41,9 @@ fun TxnDeleteDialog(
     val confirmNow = rememberUpdatedState(onConfirm)
     val dismissNow = rememberUpdatedState(onDismiss)
 
-    if (overlay != null) {
+    // v2.37.0：只有还在主窗口里才能走浮层。在 ModalBottomSheet / Dialog 里时浮层会被
+    // 那个独立窗口整个盖住，必须落回系统 Dialog。
+    if (overlay != null && inMainWindow()) {
         LaunchedEffect(Unit) {
             overlay.show("txn_delete", onDismiss = { dismissNow.value() }) {
                 Text(
