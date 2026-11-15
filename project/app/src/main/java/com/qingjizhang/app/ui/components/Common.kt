@@ -757,10 +757,13 @@ fun ConfirmDialog(
     text: String,
     confirmText: String = "确认",
     danger: Boolean = false,
+    /** 与 [AppDialog] 同义：调用方住在 `ModalBottomSheet` 里时传 true（v2.37.1） */
+    inSheet: Boolean = false,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AppDialog(
+        inSheet = inSheet,
         onDismissRequest = onDismiss,
         // v2.22.0：和 [InputDialog] 一起改回玻璃（现在有窗口级背景模糊兜底，见 [DialogWindowBlur]）
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },

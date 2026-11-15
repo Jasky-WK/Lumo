@@ -27,12 +27,14 @@ object CsvManager {
      * 导出列（导入模板同款）。
      *
      * **前 8 列顺序永远不动**——2026-11 之前的导出文件都只有这 8 列，
-     * 老文件导进来时后面 8 列自动视为空（见 [autoMap] 的 fallback）。
+     * 老文件导进来时后面的列自动视为空（见 [autoMap] 的 fallback）。
      * 后 8 列是 v2.24 补的：对方 / 手续费 / 优惠 / 退款 / 互转类型 / 标签 / 不计收支 / 不计预算。
+     * 最后一列是 v2.37.0 补的：商家（老文件同样按空处理）。
      */
     val HEADER = listOf(
         "日期", "时间", "类型", "大类", "二级分类", "账户", "金额", "备注",
-        "对方", "手续费", "优惠", "退款", "互转类型", "标签", "不计收支", "不计预算"
+        "对方", "手续费", "优惠", "退款", "互转类型", "标签", "不计收支", "不计预算",
+        "商家"
     )
 
     /** 老版本导出文件的列数（只有这 8 列时按「其余全空」处理） */
@@ -101,7 +103,9 @@ object CsvManager {
                         if (t.type == TxnType.TRANSFER) t.transferKind else "",
                         tagNames(t.id).joinToString(","),
                         if (t.excludeFromStats) "是" else "",
-                        if (t.excludeFromBudget) "是" else ""
+                        if (t.excludeFromBudget) "是" else "",
+                        // ---- v2.37.0：商家（老文件没这列，导入时按空处理）----
+                        t.merchant
                     )
                 )
             ).append("\r\n")
@@ -114,16 +118,16 @@ object CsvManager {
         val sb = StringBuilder()
         sb.append('\uFEFF')
         sb.append(row(HEADER)).append("\r\n")
-        // 老 8 列示例（后 8 列留空，代表「这些留空就是默认值」）
-        sb.append(row(listOf("2026-09-21", "12:30", "支出", "餐饮美食", "午餐", "支付宝", "38.00", "公司楼下") + List(8) { "" })).append("\r\n")
-        sb.append(row(listOf("2026-09-21", "09:00", "收入", "工资薪资", "月薪", "储蓄卡", "12000.00", "9 月工资") + List(8) { "" })).append("\r\n")
-        sb.append(row(listOf("2026-09-20", "20:00", "互转", "账户互转", "", "支付宝 → 储蓄卡", "500.00", "转到储蓄卡", "", "", "", "", "账户互转", "", "", ""))).append("\r\n")
-        // 新 8 列示例：带标签、优惠、退款、不计收支
+        // 老 8 列示例（后面的列留空，代表「这些留空就是默认值」）
+        sb.append(row(listOf("2026-09-21", "12:30", "支出", "餐饮美食", "午餐", "支付宝", "38.00", "公司楼下") + List(9) { "" })).append("\r\n")
+        sb.append(row(listOf("2026-09-21", "09:00", "收入", "工资薪资", "月薪", "储蓄卡", "12000.00", "9 月工资") + List(9) { "" })).append("\r\n")
+        sb.append(row(listOf("2026-09-20", "20:00", "互转", "账户互转", "", "支付宝 → 储蓄卡", "500.00", "转到储蓄卡", "", "", "", "", "账户互转", "", "", "", ""))).append("\r\n")
+        // 新列示例：带标签、优惠、退款、不计收支、商家
         sb.append(
             row(
                 listOf(
                     "2026-09-19", "19:30", "支出", "购物消费", "数码", "信用卡", "1000.00", "耳机",
-                    "京东", "0", "50.00", "0", "", "数码,报销", "", ""
+                    "京东", "0", "50.00", "0", "", "数码,报销", "", "", "京东自营"
                 )
             )
         ).append("\r\n")
@@ -131,7 +135,7 @@ object CsvManager {
             row(
                 listOf(
                     "2026-09-18", "08:00", "互转", "账户互转", "", "储蓄卡 → 信用卡", "2000.00", "还信用卡",
-                    "", "", "", "", "还款", "", "是", "是"
+                    "", "", "", "", "还款", "", "是", "是", ""
                 )
             )
         ).append("\r\n")
@@ -279,7 +283,9 @@ object CsvManager {
         // ---- v2.24 新增（老文件没有这些列时映射到 -1，不影响导入）----
         COUNTERPARTY("对方"), FEE("手续费"), DISCOUNT("优惠"), REFUND("退款"),
         TRANSFER_KIND("互转类型"), TAGS("标签"),
-        EXCLUDE_STATS("不计收支"), EXCLUDE_BUDGET("不计预算")
+        EXCLUDE_STATS("不计收支"), EXCLUDE_BUDGET("不计预算"),
+        // ---- v2.37.0 新增（放在最后，老文件没有这列就映射到 -1）----
+        MERCHANT("商家")
     }
 
     /** 单行预览：解析出来的关键字段 + 这一行为什么导不进来 */
@@ -358,7 +364,9 @@ object CsvManager {
             Field.TRANSFER_KIND to pick("互转类型", "转账类型", fallback = 12),
             Field.TAGS to pick("标签", fallback = 13),
             Field.EXCLUDE_STATS to pick("不计收支", "不计入收支", fallback = 14),
-            Field.EXCLUDE_BUDGET to pick("不计预算", "不计入预算", fallback = 15)
+            Field.EXCLUDE_BUDGET to pick("不计预算", "不计入预算", fallback = 15),
+            // v2.37.0：商家。**必须放在最后**，老 16 列文件在无表头时 fallback=16 会越界 → -1
+            Field.MERCHANT to pick("商家", "商户名", fallback = 16)
         )
     }
 
@@ -437,6 +445,8 @@ object CsvManager {
         cellOf(Field.TAGS).takeIf { it.isNotBlank() }?.let { parts += "#" + it.replace(",", " #") }
         if (parseFlag(cellOf(Field.EXCLUDE_STATS))) parts += "不计收支"
         if (parseFlag(cellOf(Field.EXCLUDE_BUDGET))) parts += "不计预算"
+        // v2.37.0：商家（第 17 列，老文件为 -1 → 空串，不会显示）
+        cellOf(Field.MERCHANT).takeIf { it.isNotBlank() }?.let { parts += "商家 " + it }
         return parts.joinToString(" · ")
     }
 

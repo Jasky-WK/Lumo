@@ -62,7 +62,9 @@ object XlsxExporter {
                 XlsxWriter.Cell.Text(if (t.type == TxnType.TRANSFER) t.transferKind else ""),
                 XlsxWriter.Cell.Text(tagNames(t.id).joinToString(",")),
                 XlsxWriter.Cell.Text(if (t.excludeFromStats) "是" else ""),
-                XlsxWriter.Cell.Text(if (t.excludeFromBudget) "是" else "")
+                XlsxWriter.Cell.Text(if (t.excludeFromBudget) "是" else ""),
+                // v2.37.0：商家（与 CsvManager.HEADER 最后一列对齐）
+                XlsxWriter.Cell.Text(t.merchant)
             )
         }
         // 列宽：内容最大宽度 + 2（中文按 2 个字符宽），夹在 8~40 之间

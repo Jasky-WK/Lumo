@@ -485,6 +485,8 @@ fun AppViewModel.confirmCsvImport() {
                                 refundCents = refund,
                                 feeCents = fee,
                                 discountCents = discount,
+                                // v2.37.0：商家（老文件没这列 → 空串）
+                                merchant = cell(CsvManager.Field.MERCHANT).trim(),
                                 transferKind = transferKind
                             )
                         )

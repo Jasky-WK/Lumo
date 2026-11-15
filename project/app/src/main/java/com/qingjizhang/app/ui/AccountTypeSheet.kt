@@ -81,6 +81,9 @@ internal fun AccountTypeManagerSheet(
                 text = "该类型下没有账户，删除后不会影响任何账户与账单。",
                 confirmText = "删除",
                 danger = true,
+                // 这个弹窗写在 ModalBottomSheet **外面**（同一 composable 的兄弟位置），
+                // 组合上仍算「主窗口」，必须显式声明，否则浮层会被面板窗口盖住（v2.37.1）
+                inSheet = true,
                 // 没有账户要迁，随便指一个仍存在的类型即可（只是占位，不会改到任何账户）
                 onConfirm = {
                     vm.deleteAccountType(t, types.firstOrNull { it.id != t.id }?.name ?: t.name)

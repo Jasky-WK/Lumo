@@ -441,6 +441,8 @@ fun DetailScreen(
                     }.joinToString("、")
                     if (statNote.isNotEmpty()) DetailRow("统计口径", statNote)
                     DetailRow("时间", DateFmt.isoDateTime(txn.dateMillis))
+                    // v2.37.0：商家只在填了才显示（没填就不占一行，保持详情紧凑）
+                    if (txn.merchant.isNotBlank()) DetailRow("商家", txn.merchant)
                     DetailRow("备注", txn.note.ifBlank { "—" })
                     // N40：优惠 / 手续费与实际金额（口径与列表、统计完全一致）
                     if (txn.discountCents > 0L) {

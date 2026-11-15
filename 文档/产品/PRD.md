@@ -2,10 +2,11 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.37.0（versionCode 137，数据库 v22）**，产物 `Lumo-v2.37.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.38.0（versionCode 138，数据库 v23）**，产物 `Lumo-v2.38.0.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.38**：**商家字段（§3.3）** —— `Txn.merchant`（DB v23，`ALTER TABLE txn ADD COLUMN merchant TEXT NOT NULL DEFAULT ''`）+ 记一笔属性胶囊「商家」（带历史记忆，`observeMerchantHistory` 与备注同一套聚合）+ 首页列表「时间 · 商家 · 备注」+ 账单详情单独一行 + 搜索按商家命中 + CSV 第 17 列（追加末尾，老文件 fallback 越界 → -1）/ Excel / 备份 / 导入模板。**弹窗再修两处漏网**：补账户页面的「选择账户」写在 `Dialog {}` **外面**（组合上仍算主窗口）→ 被全屏对话框盖住，已挪进对话框内；账户类型 / 标签 / 互转类型管理的 `ConfirmDialog` 写在 `ModalBottomSheet` 外面 → `ConfirmDialog` 加 `inSheet` 参数并显式传 `true`。单测 360 例
 > - **v2.37**：**弹窗宿主改为自动判定（根治「弹窗被主界面盖住」）** —— 卡片液态玻璃打开后，账户类型管理 / 标签管理 / 互转类型管理里的删除确认、小票与报表的确认框、帮助页的提醒排查弹窗全部看不见点不到，原因同 v2.35/2.36：弹窗画在主 Window 的玻璃浮层上，而调用方住在独立窗口（`ModalBottomSheet` / `Dialog` / `Popup`）里，层级低一层被完整盖住。现在 `AppDialog` / `TxnDeleteDialog` / 提醒排查弹窗统一用 `inMainWindow()`（比较 `LocalView.current.rootView` 与 `AppRoot` 下发的 `LocalMainWindowRoot`）自动判定，不在主窗口就落回系统 Dialog，**不再依赖每个调用点手写 `inSheet = true`**。单测 360 例
 > - **v2.36**：**胶囊点不动的真因（v2.35 的修复没生效）** —— 上一版把 `LocalGlassOverlay provides null` 写在面板内容开头，但那层 `CompositionLocalProvider` 的右花括号**提前收在面板主体结束处**，开关没罩住底下的弹窗，口径 / 标签 / 时间 / 备注设置照旧走折射浮层被面板压住。现在收口挪到面板内容最末尾（整块面板含弹窗都在范围内），并且这四个弹窗**显式传 `inSheet = true`**，不再依赖作用域这种看不见的约定。**「时间选不了」（日期能选）同因**：日期走 Material3 `DatePickerDialog`（系统窗口），时间走应用内 `AppDialog`。单测 360 例
 > - **v2.35**：**修复两颗胶囊点不动** —— 「不计收支预算」和「标签」其实弹了，但弹窗走玻璃浮层通道（画在主 Window 上），而记一笔面板是 `ModalBottomSheet`（独立窗口），层级更高，把弹窗完整盖住。现在面板内部关掉浮层通道，里面的弹窗一律走系统 Dialog（独立窗口，层级正确）。同类问题一并修掉三处：账户类型删除的迁移确认、互转类型删除的同款确认、自定义预算的选项列表。**面板高度回退为固定 93% 屏高**（v2.34 的内容自适应会让弹出变慢、高度在入场动画中途跳一下），备注到键盘之间的空隙暂留。单测 360 例
@@ -326,6 +327,7 @@
 - **面板内弹窗必须走系统 Dialog（v2.35.0，v2.36.0 修订）**：记一笔面板是 `ModalBottomSheet` = 独立窗口，玻璃浮层画在主 Window 上会被面板盖住（「点了没反应」）。
   - **v2.35.0 的做法是错的**：在面板内容开头 `LocalGlassOverlay provides null`，但那层 `CompositionLocalProvider` 的右花括号提前收在了面板主体结束处，弹窗全落在作用域外面 —— 等于没修。**判据：弹窗还带真折射 = 仍走浮层 = 没被开关罩住**。
   - **v2.37.0 的规则（当前，自动判定）**：不再靠人记。`AppDialog` / `TxnDeleteDialog` / `ReminderHelpDialog` 挂载时调 `inMainWindow()`（`ui/components/GlassOverlay.kt`）—— 比较 `LocalView.current.rootView` 与 `AppRoot` 下发的 `LocalMainWindowRoot`（Activity 的 DecorView）。**引用不同 = 自己在独立窗口里** → 强制走系统 Dialog。`inSheet = true` 保留为显式兜底；`AddEntrySheet` 里的 `provides null` 也留着做双保险。
+  - **v2.38.0 补丁（重要缺口）**：自动判定只看**组合位置**。弹窗若写成那个独立窗口的**兄弟节点**（例如 `Dialog { ... }` / `ModalBottomSheet { ... }` 之后另起一段 `picking?.let { XxxDialog(...) }`），组合上仍在主窗口 → 判定为「可以走浮层」→ 照旧被窗口盖住。**这类必须显式 `inSheet = true`**。已修：`UnassignedAccountScreen` 的选账户弹窗（挪进 `Dialog` 内）、`AccountTypeSheet` / `TagManagerSheet` / `TransferKindSheet` 的 `ConfirmDialog`（`ConfirmDialog` 新增 `inSheet` 参数）。
   - **判据（诊断用）**：只要「关掉卡片玻璃就正常、打开卡片玻璃就看不见」，就是宿主窗口问题，不是 `clickable` 问题。
   - 对照：日期能用是因为它走 Material3 `DatePickerDialog`（本来就是系统窗口）；时间曾用 `AppDialog`（浮层）故「日期能选、时间不能选」。
 - **「再记」**：先保存当前这笔（校验不通过不保存），成功后清空金额/备注/退款/口径并停留在记一笔状态，日期回到今天、保留账本与当前分类、账户沿用按分类记忆，可连续记多笔
@@ -435,7 +437,7 @@
 
 | 实体 | 关键字段 |
 |------|----------|
-| Transaction | id、ledgerId、accountId、transferToAccountId、categoryId、type（EXPENSE/INCOME/TRANSFER/LEND_BORROW）、direction（LEND/BORROW）、amountCents、counterparty、note、dateMillis、createdAt、**excludeFromStats、excludeFromBudget、refundCents、settledTxnId、deletedAt** |
+| Transaction | id、ledgerId、accountId、transferToAccountId、categoryId、type（EXPENSE/INCOME/TRANSFER/LEND_BORROW）、direction（LEND/BORROW）、amountCents、counterparty、note、**merchant（商家，v23 新增）**、dateMillis、createdAt、**excludeFromStats、excludeFromBudget、refundCents、settledTxnId、deletedAt** |
 | Account | id、ledgerId、name、type、initialBalanceCents、**ledgerIdsCsv（适用账本）、countInNetWorth、hidden、note、deletedAt** |
 | Category | id、ledgerId、name、type、isPreset、sortOrder、parentId（0=一级）、**iconKey（一级分类图标 key，空=自动，none=不显示）** |
 | Ledger | id、name、isDefault、monthlyBudgetCents |

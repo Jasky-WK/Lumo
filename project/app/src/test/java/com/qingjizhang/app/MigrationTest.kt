@@ -214,4 +214,39 @@ class MigrationTest {
             assertEquals(3L, c.getLong(0))
         }
     }
+
+    /**
+     * v22 升到 v23（v2.38.0）：账单加 `merchant`（商家）。
+     *
+     * 这条迁移只有一个 `ALTER TABLE ... ADD COLUMN merchant TEXT NOT NULL DEFAULT ''`，
+     * 但它是**唯一会碰到用户全部账单**的一次结构变更，所以单独钉住：
+     * 老账单字段一个不少，新列默认空串（不是 null，实体是 `String` 非空）。
+     */
+    @Test
+    fun migrate22To23_addsMerchant_keepsOldTxns() {
+        helper.createDatabase(TEST_DB, 22).use { db ->
+            db.execSQL(
+                "INSERT INTO txn (id, ledgerId, accountId, transferToAccountId, categoryId, type, " +
+                    "direction, amountCents, counterparty, note, dateMillis, createdAt, ruleId, " +
+                    "excludeFromStats, excludeFromBudget, refundCents, feeCents, discountCents, " +
+                    "settledTxnId, deletedAt, transferKind) " +
+                    "VALUES (1, 1, 1, 0, 0, 'EXPENSE', 'NONE', 3800, '', '午餐', 1727000000000, " +
+                    "1727000000000, 0, 0, 0, 0, 0, 0, 0, 0, '互转')"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 23, true, *migrations)
+
+        db.query("SELECT amountCents, note, merchant FROM txn WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("老账单金额不能变", 3800L, c.getLong(0))
+            assertEquals("老账单备注不能变", "午餐", c.getString(1))
+            assertEquals("新列在老数据上必须是空串（非 null）", "", c.getString(2))
+        }
+        // 新列可写：商家历史与 CSV 导出都靠它
+        db.execSQL("UPDATE txn SET merchant = '楼下便利店' WHERE id = 1")
+        db.query("SELECT merchant FROM txn WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("楼下便利店", c.getString(0))
+        }
+    }
 }

@@ -89,7 +89,7 @@ data class AddSheetRequest(
 )
 
 /** M5：记一笔里需要文本输入窗口的三个字段，统一走同一个公共组件 */
-private enum class TextFieldKind { NOTE, COUNTERPARTY, REFUND, FEE, DISCOUNT }
+private enum class TextFieldKind { NOTE, COUNTERPARTY, MERCHANT, REFUND, FEE, DISCOUNT }
 
 private val TABS = listOf(TxnType.EXPENSE, TxnType.INCOME, TxnType.TRANSFER, TxnType.LEND_BORROW)
 
@@ -122,6 +122,8 @@ fun AddEntrySheet(
     // 备注记忆（N22）：候选来自当前账本的历史备注，开关默认开启
     val noteMemoryOn by vm.noteMemoryEnabled.collectAsStateWithLifecycle()
     val noteHistory by vm.noteHistory.collectAsStateWithLifecycle()
+    // 商家记忆（v2.37.0）：候选来自当前账本里用过的商家，同一家店不用每次重打店名
+    val merchantHistory by vm.merchantHistory.collectAsStateWithLifecycle()
     // 互转类型胶囊（N26）：与账户类型同构，按账本独立
     val transferKinds by vm.transferKinds.collectAsStateWithLifecycle()
     // v2.15.25：分类选择样式（0 胶囊 / 1 圆形网格）。默认圆形网格，设置里可切回胶囊
@@ -181,6 +183,12 @@ fun AddEntrySheet(
     var counterparty by remember {
         mutableStateOf(request.editing?.counterparty ?: editingArAp?.counterparty ?: "")
     }
+    /**
+     * 商家（v2.37.0，DB v23）：这笔钱花在哪家店。
+     * 与 [counterparty]（借贷 / 应收应付的对方是谁）分开存：一个是地点、一个是人。
+     * 只有收入 / 支出才记 —— 互转、借贷没有「店」这个概念。
+     */
+    var merchant by remember { mutableStateOf(request.editing?.merchant.orEmpty()) }
     var direction by remember { mutableStateOf(request.editing?.direction ?: Direction.LEND) }
     // v2.8.0：一句话记账预填的账户（没识别到就还是 0，由用户选）
     var accountId by remember {
@@ -320,6 +328,21 @@ fun AddEntrySheet(
     fun noteCandidatesOf(query: String): List<String> {
         if (!noteMemoryOn || query.isBlank()) return emptyList()
         return noteHistory.filter { it != query && it.contains(query, ignoreCase = true) }.take(5)
+    }
+
+    /**
+     * 商家候选（v2.37.0）：与备注候选不同，**输入为空时也给**最近用过的几家店。
+     *
+     * 理由：备注是「想写什么写什么」，空输入时给候选没意义；商家是「就那么几家」，
+     * 一打开就看到最近去过的三家，点一下就填好，比打字快得多。
+     */
+    fun merchantCandidatesOf(query: String): List<String> {
+        val q = query.trim()
+        return if (q.isEmpty()) {
+            merchantHistory.take(5)
+        } else {
+            merchantHistory.filter { it != q && it.contains(q, ignoreCase = true) }.take(5)
+        }
     }
 
     // 记一笔面板自己读到的输入法高度，交给文本输入窗口当兜底通道（F12）
@@ -513,6 +536,14 @@ fun AddEntrySheet(
         }
     }
 
+    /**
+     * 商家胶囊文案（v2.37.0）：未填显示「商家」，填了直接显示店名。
+     * 太长就截断 —— 胶囊行是横向滚动单行，一颗胶囊不能把标签挤出去。
+     */
+    val merchantChipText = merchant.trim().ifBlank { "商家" }.let {
+        if (it.length > 8) it.take(8) + "…" else it
+    }
+
     /** 要保存的金额：算式态先按算式求值（与按 `=` 同一套算法） */
     fun amountToSave(): Long =
         if (amountExpr.isNotBlank()) Money.parse(trimNumber(evalExpression(amountExpr))) ?: 0L
@@ -553,6 +584,8 @@ fun AddEntrySheet(
         // 只有收入 / 支出才有收支与预算口径；互转、借贷本来就不计收支
         excludeFromStats = isIncomeType && excludeStats,
         excludeFromBudget = isIncomeType && excludeBudget,
+        // v2.37.0：商家只对收入 / 支出有意义（互转、借贷没有「店」）
+        merchant = if (isIncomeType) merchant.trim() else "",
         refundCents = if (isIncomeType) {
             (Money.parse(refundText.ifBlank { "0" }) ?: 0L).coerceIn(0L, amountCents)
         } else 0L,
@@ -699,6 +732,8 @@ fun AddEntrySheet(
                 excludeBudget = false
                 // N38：标签属于「这一笔的内容」，再记时不带到下一笔
                 tagIds = emptyList()
+                // v2.37.0：商家同理 —— 下一笔多半是另一家店，留着容易记错
+                merchant = ""
                 amountExpr = ""
                 // 下一笔默认回到今天（时间用当前时刻），避免连续记账时日期停留在上一次
                 dateTime = LocalDateTime.now()
@@ -738,6 +773,11 @@ fun AddEntrySheet(
         // provide null 之后，面板里所有 AppDialog（口径 / 标签 / 备注设置…）都退回
         // 系统 Dialog 分支：独立 Window、层级正确、带输入法也算得准。
         // 代价是这些弹窗没有真折射玻璃（窗口隔离，采不到宿主画面），这是物理限制不是取舍。
+        //
+        // ⚠️ v2.37.0：主机制换成了**自动判定**（`AppDialog` 里比较 `rootView`，
+        // 见 `inMainWindow()`）—— 只要弹窗自己发现不在主窗口，就自动落回系统 Dialog，
+        // 不需要每个 sheet、每个弹窗手写开关。这里保留 provide null 只是双保险：
+        // 万一某个 Compose 版本拿不到正确的 rootView，这一层还能顶住。
         CompositionLocalProvider(
             LocalKeyHaptic provides tap,
             LocalKeySound provides ding,
@@ -1230,6 +1270,12 @@ fun AddEntrySheet(
                         if (advTags) AttrChip(tagChipText, highlighted = tagIds.isNotEmpty()) {
                             exitTextInput(); showTagPicker = true
                         }
+                        // 商家（v2.37.0）：紧挨着标签 —— 都是「给这笔账打标记」的东西，
+                        // 也是下一版「按商家排行」的数据来源。只有收入 / 支出才有店
+                        if (isIncomeType) AttrChip(
+                            merchantChipText,
+                            highlighted = merchant.isNotBlank()
+                        ) { openTextField(TextFieldKind.MERCHANT) }
                         if (isIncomeType) {
                             // F51：应收 / 应付三档循环——不选中 / 应收款 / 应付款。
                             // 选应收款 → 收支自动切收入；选应付款 → 自动切支出
@@ -1318,6 +1364,20 @@ fun AddEntrySheet(
                 onActiveChange = { textInputActive = it },
                 onCancel = { textField = null },
                 onConfirm = { counterparty = it; textField = null }
+            )
+
+            // 商家（v2.37.0）：候选来自本账本用过的店名（最近为主），空输入也给，
+            // 常去的那几家点一下就填好 —— 这是商家比备注更需要「候选」的地方
+            TextFieldKind.MERCHANT -> TextInputSheet(
+                title = "商家",
+                initial = merchant,
+                placeholder = "店名，如：全家便利店（选填）",
+                singleLine = true,
+                candidateProvider = { q -> merchantCandidatesOf(q) },
+                hostImeHeight = hostImeHeight,
+                onActiveChange = { textInputActive = it },
+                onCancel = { textField = null },
+                onConfirm = { merchant = it; textField = null }
             )
 
             TextFieldKind.REFUND -> TextInputSheet(

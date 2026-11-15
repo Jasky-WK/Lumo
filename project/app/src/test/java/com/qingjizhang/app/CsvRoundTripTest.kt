@@ -46,7 +46,9 @@ class CsvRoundTripTest {
         discountCents = 500L,
         excludeFromStats = true,
         excludeFromBudget = true,
-        transferKind = TransferKind.REPAY
+        transferKind = TransferKind.REPAY,
+        // v2.37.0：商家（第 17 列）
+        merchant = "京东自营"
     )
 
     private fun csvOf(vararg txns: Txn, tags: Map<Long, List<String>> = emptyMap()): String =
@@ -62,7 +64,9 @@ class CsvRoundTripTest {
     fun `表头前八列顺序保持不变`() {
         val legacy = listOf("日期", "时间", "类型", "大类", "二级分类", "账户", "金额", "备注")
         assertEquals("老列顺序必须原样保留，否则老文件全部错位", legacy, CsvManager.HEADER.take(8))
-        assertEquals(16, CsvManager.HEADER.size)
+        assertEquals(17, CsvManager.HEADER.size)
+        // v2.37.0：商家只能追加在末尾，中断老 16 列文件的列序
+        assertEquals("商家", CsvManager.HEADER.last())
     }
 
     @Test
@@ -70,7 +74,7 @@ class CsvRoundTripTest {
         val lines = csvOf(txn(1), tags = mapOf(1L to listOf("数码", "报销")))
             .lineSequence().filter { it.isNotBlank() }.toList()
         val cells = CsvManager.parseCsv(lines[1]).first()
-        assertEquals(16, cells.size)
+        assertEquals(17, cells.size)
         assertEquals("京东", cells[8])
         assertEquals("3.00", cells[9])
         assertEquals("5.00", cells[10])
@@ -78,6 +82,7 @@ class CsvRoundTripTest {
         assertEquals("数码,报销", cells[13])
         assertEquals("是", cells[14])
         assertEquals("是", cells[15])
+        assertEquals("京东自营", cells[16])
     }
 
     @Test
@@ -119,6 +124,8 @@ class CsvRoundTripTest {
         assertEquals(8, mapping[CsvManager.Field.COUNTERPARTY])
         assertEquals(13, mapping[CsvManager.Field.TAGS])
         assertEquals(15, mapping[CsvManager.Field.EXCLUDE_BUDGET])
+        // v2.37.0：商家在第 17 列（索引 16），老文件没有这一列就是 -1
+        assertEquals(16, mapping[CsvManager.Field.MERCHANT])
 
         val preview = CsvManager.previewRows(all.drop(1), mapping, hasHeader)
         assertEquals(1, preview.size)
@@ -141,6 +148,7 @@ class CsvRoundTripTest {
         assertEquals(-1, mapping[CsvManager.Field.COUNTERPARTY])
         assertEquals(-1, mapping[CsvManager.Field.TAGS])
         assertEquals(-1, mapping[CsvManager.Field.EXCLUDE_STATS])
+        assertEquals(-1, mapping[CsvManager.Field.MERCHANT])
 
         val preview = CsvManager.previewRows(all.drop(1), mapping, true)
         assertEquals(1, preview.size)

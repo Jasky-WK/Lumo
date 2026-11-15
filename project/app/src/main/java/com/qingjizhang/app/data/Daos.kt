@@ -406,6 +406,17 @@ interface TxnDao {
     )
     fun observeNoteHistory(ledgerId: Long, limit: Int): Flow<List<NoteStat>>
 
+    /**
+     * 商家记忆（v2.37.0）：与备注记忆同一套聚合方式，只是列换成 `merchant`。
+     * 记一笔里点「商家」胶囊时按它给候选（最近用过的排前面），不用用户每次重打店名。
+     */
+    @Query(
+        "SELECT merchant, MAX(dateMillis) AS lastAt, COUNT(*) AS useCount " +
+            "FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 AND merchant != '' " +
+            "GROUP BY merchant ORDER BY lastAt DESC, useCount DESC LIMIT :limit"
+    )
+    fun observeMerchantHistory(ledgerId: Long, limit: Int): Flow<List<MerchantStat>>
+
     /** v2.9.0：空库判断（自动备份不该给一笔账都没有的库产生备份） */
     @Query("SELECT COUNT(*) FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0")
     suspend fun countLive(ledgerId: Long): Int

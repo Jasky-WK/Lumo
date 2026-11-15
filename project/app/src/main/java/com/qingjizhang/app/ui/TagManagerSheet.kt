@@ -86,6 +86,8 @@ internal fun TagManagerSheet(
             },
             confirmText = "删除",
             danger = true,
+            // 弹窗写在 ModalBottomSheet 外面，组合上算「主窗口」→ 必须显式关浮层（v2.37.1）
+            inSheet = true,
             onConfirm = { vm.deleteTag(t) },
             onDismiss = { deleting = null }
         )

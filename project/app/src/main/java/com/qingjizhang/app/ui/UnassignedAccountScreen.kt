@@ -153,21 +153,26 @@ fun UnassignedAccountScreen(
                 }
             }
         }
-    }
 
-    picking?.let { t ->
-        AccountPickerDialog(
-            show = true,
-            accounts = accounts,
-            typeList = accountTypes,
-            selectedId = 0L,
-            balanceOf = balanceOf,
-            onDismiss = { picking = null },
-            onPick = { acc ->
-                vm.assignTxnAccount(t, acc.id)
-                picking = null
-            }
-        )
+        // ⚠️ v2.37.1：这个「选账户」弹窗**必须组合在 Dialog 里面**。
+        // 写在 `Dialog { }` 外面时它其实组合在主窗口里，`AppDialog` 会判定
+        // 「我在主窗口」→ 走玻璃浮层 → 浮层画在主 Window 上，被本页这个全屏对话框
+        // 窗口整个盖住：看得见、点不动。放进 Dialog 内容里才会被判定为独立窗口，
+        // 改走系统 Dialog（独立窗口，层级正确）。
+        picking?.let { t ->
+            AccountPickerDialog(
+                show = true,
+                accounts = accounts,
+                typeList = accountTypes,
+                selectedId = 0L,
+                balanceOf = balanceOf,
+                onDismiss = { picking = null },
+                onPick = { acc ->
+                    vm.assignTxnAccount(t, acc.id)
+                    picking = null
+                }
+            )
+        }
     }
 }
 

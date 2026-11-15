@@ -257,6 +257,20 @@ data class NoteStat(
     val useCount: Int
 )
 
+/**
+ * 商家记忆的一行（v2.37.0：SQL 聚合投影，配合 TxnDao.observeMerchantHistory）。
+ *
+ * 与 [NoteStat] 同构，但单独一个类：两者语义不同（一个是备注、一个是店铺），
+ * 混用会让「商家候选」的代码看起来像在读备注历史。
+ */
+data class MerchantStat(
+    val merchant: String,
+    /** 最近一次使用的时间戳，用于排序 */
+    val lastAt: Long,
+    /** 用过几次，同时间戳时按次数排 */
+    val useCount: Int
+)
+
 @Entity(tableName = "category")
 data class Category(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -324,7 +338,15 @@ data class Txn(
     /** 删除时间。0 = 正常；>0 = 已进回收站，30 天后彻底删除 */
     val deletedAt: Long = 0L,
     /** 互转子类型（N26）：互转 / 还款 / 理财买入 / 理财赎回，或用户自定义的名称；非互转类型恒为 [TransferKind.COMMON] */
-    val transferKind: String = TransferKind.COMMON
+    val transferKind: String = TransferKind.COMMON,
+    /**
+     * 商家 / 店铺名（N61，v2.37.0，DB v23）。
+     *
+     * 与 [counterparty] 的区别：counterparty 是「借贷 / 应收应付」的对方是谁（人），
+     * merchant 是「这笔钱花在哪家店」（地点）。两者可以同时有：在张三的店里借了他的钱。
+     * 空串 = 没填。只做维度统计与搜索命中，不参与金额口径。
+     */
+    val merchant: String = ""
 )
 
 @Entity(tableName = "recurring_rule")

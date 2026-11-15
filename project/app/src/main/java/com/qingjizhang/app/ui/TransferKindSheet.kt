@@ -81,6 +81,8 @@ internal fun TransferKindManagerSheet(
                 text = "该类型下没有账单，删除后不会影响任何流水。",
                 confirmText = "删除",
                 danger = true,
+                // 弹窗写在 ModalBottomSheet 外面，组合上算「主窗口」→ 必须显式关浮层（v2.37.1）
+                inSheet = true,
                 onConfirm = {
                     vm.deleteTransferKind(k, kinds.firstOrNull { it.id != k.id }?.name ?: k.name)
                 },

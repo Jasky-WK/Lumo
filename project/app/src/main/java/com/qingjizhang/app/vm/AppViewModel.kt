@@ -530,6 +530,17 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             .map { list -> list.map { it.note } }
             .stateInLazy(emptyList())
 
+    /**
+     * 商家记忆（v2.37.0）：当前账本里用过的商家，去重后按「最近使用 → 使用次数」排序。
+     *
+     * 与 [noteHistory] 完全同构（同一个 SQL 聚合套路，列换成 merchant）：
+     * 记一笔点「商家」胶囊时给候选，同一家店不用每次重打。
+     */
+    val merchantHistory: StateFlow<List<String>> =
+        key.flatMapLatest { (db, id) -> db.txnDao().observeMerchantHistory(id, NOTE_HISTORY_LIMIT) }
+            .map { list -> list.map { it.merchant } }
+            .stateInLazy(emptyList())
+
     val rules: StateFlow<List<RecurringRule>> =
         key.flatMapLatest { (db, id) -> db.ruleDao().observeByLedger(id) }
             .stateInShared(emptyList())

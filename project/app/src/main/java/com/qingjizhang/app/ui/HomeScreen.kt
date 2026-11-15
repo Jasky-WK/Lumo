@@ -676,7 +676,10 @@ internal fun txnSubtitle(
     tags: List<String> = emptyList()
 ): String {
     val time = DateFmt.friendly(t.dateMillis)
-    val base = if (t.note.isNotBlank()) "$time · ${t.note}" else time
+    // v2.37.0：商家紧跟在时间后面 —— 「几点、在哪家店」是同一类上下文，
+    // 备注排在它后面（备注最多、也最不重要）
+    val head = if (t.merchant.isNotBlank()) "$time · ${t.merchant}" else time
+    val base = if (t.note.isNotBlank()) "$head · ${t.note}" else head
     // 有报销 / 退款时，把原价与退款额也写在副标题里（列表金额显示的是实计）
     val withRefund = if (Repository.hasRefund(t)) {
         base + " · 原价 ¥" + Money.text(t.amountCents) + " 退款 ¥" + Money.text(t.refundCents)

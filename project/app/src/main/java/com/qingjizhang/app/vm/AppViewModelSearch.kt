@@ -164,6 +164,8 @@ fun AppViewModel.buildHits(txns: List<Txn>, q: String): List<SearchHit> {
             }
             if (t.note.isNotBlank() && t.note.contains(query)) reasons += "备注"
             if (t.counterparty.isNotBlank() && t.counterparty.contains(query)) reasons += "对方"
+            // v2.37.0：搜索结果也命中商家（为 §5.3 的商家排行铺路，先让「搜店名」能用）
+            if (t.merchant.isNotBlank() && t.merchant.contains(query)) reasons += "商家"
 
             val catName = cats.firstOrNull { it.id == t.categoryId }?.name
             val parentName = cats.firstOrNull { it.id == (cats.firstOrNull { c -> c.id == t.categoryId }?.parentId ?: 0L) }?.name
