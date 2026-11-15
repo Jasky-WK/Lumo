@@ -3,6 +3,8 @@ package com.qingjizhang.app
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import com.qingjizhang.app.vm.resolveGlassBar
+import com.qingjizhang.app.vm.resolveGlassCard
 import com.qingjizhang.app.vm.resolveGlassEnabled
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,5 +67,41 @@ class GlassSwitchTest {
         p.edit().putBoolean("reduce_effects", true).commit()
         p.edit().putBoolean("ui_glass", true).commit()
         assertTrue(resolveGlassEnabled(p))
+    }
+
+    // ---------------- v2.28.0：底栏 / 卡片两格独立 ----------------
+
+    @Test
+    fun 底栏与卡片默认都开() {
+        val p = prefs()
+        assertTrue(resolveGlassBar(p))
+        assertTrue(resolveGlassCard(p))
+    }
+
+    @Test
+    fun 关掉底栏玻璃不影响卡片() {
+        val p = prefs()
+        p.edit().putBoolean("ui_glass_bar", false).commit()
+        assertFalse(resolveGlassBar(p))
+        // 卡片那格没被写过，必须还是 true —— 这正是「两个面分开」的意义
+        assertTrue(resolveGlassCard(p))
+    }
+
+    @Test
+    fun 关掉卡片玻璃不影响底栏() {
+        val p = prefs()
+        p.edit().putBoolean("ui_glass_card", false).commit()
+        assertFalse(resolveGlassCard(p))
+        assertTrue(resolveGlassBar(p))
+    }
+
+    @Test
+    fun 分开关不复述总开关的值() {
+        // 总开关关掉时，两个分开关自己还是各自的勾选状态（设置页要显示这个）
+        val p = prefs()
+        p.edit().putBoolean("ui_glass", false).commit()
+        assertTrue(resolveGlassBar(p))
+        assertTrue(resolveGlassCard(p))
+        // 合成（总开关 && 分开关）在 AppRoot 下发 local 时做，这里不重复
     }
 }

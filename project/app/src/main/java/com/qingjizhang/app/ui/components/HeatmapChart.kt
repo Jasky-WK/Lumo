@@ -98,9 +98,11 @@ fun HeatmapChart(
 
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.Bottom) {
+            // v2.28.0：口径写清楚是「近一年」——格子铺的是今天往前 365 天，
+            // 不是自然年 1 月 1 日到今天。写「全年」会让人对着 1 月的数字莫名其妙。
             Text(
-                if (metric == HeatMetric.AMOUNT) "全年支出 " + Money.withSymbol(model.totalAmountCents)
-                else "全年 " + model.totalCount + " 笔",
+                if (metric == HeatMetric.AMOUNT) "近一年支出 " + Money.withSymbol(model.totalAmountCents)
+                else "近一年 " + model.totalCount + " 笔",
                 fontSize = TypeScale.title,
                 fontWeight = FontWeight.Bold,
                 color = Ink

@@ -99,6 +99,9 @@ fun SettingsScreen(
     val reduceEffects by vm.reduceEffects.collectAsStateWithLifecycle()
     // v2.27.0：液态玻璃总开关（关掉 = 普通界面，全部玻璃退成实心卡片）
     val glassEnabled by vm.glassEnabled.collectAsStateWithLifecycle()
+    // v2.28.0：底栏 / 卡片两个面各自独立一档
+    val glassBar by vm.glassBar.collectAsStateWithLifecycle()
+    val glassCard by vm.glassCard.collectAsStateWithLifecycle()
     // v2.21.0：底栏选中态三档（0 互变 / 1 常驻玻璃珠 / 2 常驻淡阴影）
     val beadMode by vm.bottomBeadMode.collectAsStateWithLifecycle()
     // v2.22.2：玻璃性能档（Full / LensOff / Fake）。只降不升，所以要给一个「重新检测」出口
@@ -588,17 +591,41 @@ fun SettingsScreen(
 
         // v2.27.0：总开关。关掉后底栏 / FAB / 浮层 / 玻璃按钮 / 玻璃滑块全部退成实心卡片，
         // 就是「普通界面」。放在这里而不是「关于」里，因为它是最外观的一件事。
+        //
+        // v2.28.0：总开关下面拆出两格 —— 底栏 / 卡片。
+        // 底栏是**常驻**的（每帧都在采样背景），卡片只在你点开的那几秒存在，
+        // 性能代价完全不同；有人就想要「底栏实心、弹窗有质感」，以前只能全开或全关。
         SettingItem(
             "外观", "液态玻璃",
-            "液态玻璃 玻璃 开关 普通界面 实心 模糊 折射 材质 特效 关闭",
+            "液态玻璃 玻璃 开关 普通界面 实心 模糊 折射 材质 特效 关闭 底栏 卡片 弹窗 按钮 分开 独立",
             sub = "液态玻璃"
         ) {
-            AdvSwitchRow(
-                label = "液态玻璃",
-                desc = "关掉后底栏、弹窗、按钮都变成实心卡片（普通界面）。只影响外观，不碰任何数据",
-                checked = glassEnabled,
-                onChange = { vm.setGlassEnabled(it) }
-            )
+            Column(Modifier.fillMaxWidth()) {
+                AdvSwitchRow(
+                    label = "液态玻璃",
+                    desc = "关掉后底栏、弹窗、按钮都变成实心卡片（普通界面）。只影响外观，不碰任何数据",
+                    checked = glassEnabled,
+                    onChange = { vm.setGlassEnabled(it) }
+                )
+                // 总开关关着时下面两格没有意义，不摆出来（和「玻璃质感」同样的处理）
+                if (glassEnabled) {
+                    RowDivider(Modifier.padding(horizontal = 15.dp))
+                    AdvSwitchRow(
+                        label = "底栏玻璃",
+                        desc = "底栏胶囊、悬浮加号、选中珠。关掉后底栏是实心卡片，选中项显示成主题色胶囊——" +
+                            "常驻的玻璃最费电，只想要弹窗质感就关这一格",
+                        checked = glassBar,
+                        onChange = { vm.setGlassBar(it) }
+                    )
+                    RowDivider(Modifier.padding(horizontal = 15.dp))
+                    AdvSwitchRow(
+                        label = "卡片玻璃",
+                        desc = "弹窗、玻璃按钮、滑块、分段轨道。关掉后这些全变实心卡片，弹窗同时退回系统窗口（更省事、键盘更稳）",
+                        checked = glassCard,
+                        onChange = { vm.setGlassCard(it) }
+                    )
+                }
+            }
         },
         // 玻璃关掉之后「质感」和「底栏选中效果」都没有可调的东西了，整项不出现
         if (glassEnabled) SettingItem(

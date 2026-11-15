@@ -168,6 +168,15 @@ private fun specOf(level: GlassLevel): GlassSpec = when (level) {
 }
 
 /**
+ * 这块玻璃属于哪个「面」（v2.28.0）。
+ *
+ * 两个独立开关 [LocalGlassBar] / [LocalGlassCard] 分别管一组控件，靠这个参数分流：
+ * - [Bar]：底栏胶囊、悬浮加号、底栏选中珠（常驻、每帧采样）
+ * - [Card]：弹窗 / 浮层、玻璃按钮、玻璃滑块、分段轨道（用时才出现）
+ */
+enum class GlassArea { Bar, Card }
+
+/**
  * 统一的液态玻璃修饰符。
  *
  * @param level 材质档位（见 [GlassLevel]）
@@ -211,7 +220,14 @@ fun Modifier.liquidGlass(
      * 覆盖档位的折射带宽度。**必须 <= 控件最小圆角半径**，否则折射带会吃掉整个圆角，
      * 整块面积都在变形。圆角小的控件（次级分段 12dp）必须显式传小值。
      */
-    refractionHeightOverride: Dp? = null
+    refractionHeightOverride: Dp? = null,
+    /**
+     * 这块玻璃归「底栏」还是「卡片」（v2.28.0）。
+     *
+     * 对应设置里的两个独立开关，默认 [GlassArea.Card]——绝大多数调用点都是弹窗 / 按钮。
+     * 底栏那三个调用点（胶囊底、悬浮加号、选中珠）显式传 [GlassArea.Bar]。
+     */
+    area: GlassArea = GlassArea.Card
 ): Modifier {
     val c = LocalAppColors.current
     val dark = c.isDark
@@ -232,13 +248,15 @@ fun Modifier.liquidGlass(
         label = "glassPress"
     )
 
-    // 实心回退，两种情况走同一条路（都「不画任何高光/阴影/折射」）：
+    // 实心回退，三种情况走同一条路（都「不画任何高光/阴影/折射」）：
     // 1. 用户关掉了「液态玻璃」总开关（v2.27.0）——他要普通界面
-    // 2. 性能自动降级到 Fake（v2.22.0）——最后一道兜底，宁可难看也不能卡
+    // 2. 这块玻璃所属的面被单独关掉了（v2.28.0：底栏玻璃 / 卡片玻璃）
+    // 3. 性能自动降级到 Fake（v2.22.0）——最后一道兜底，宁可难看也不能卡
     //
     // 注意这里**不读** LocalReduceEffects：v2.27.0 起那个开关只管动效（全息倾斜），
     // 不再管玻璃。老用户之前开过「减弱视觉效果」的，由 VM 侧的迁移逻辑翻成「液态玻璃 = 关」。
-    if (!LocalGlassEnabled.current || perf == GlassPerf.Fake) {
+    val areaOn = if (area == GlassArea.Bar) LocalGlassBar.current else LocalGlassCard.current
+    if (!LocalGlassEnabled.current || !areaOn || perf == GlassPerf.Fake) {
         return this
             .clip(shape)
             .background(accent ?: c.card)

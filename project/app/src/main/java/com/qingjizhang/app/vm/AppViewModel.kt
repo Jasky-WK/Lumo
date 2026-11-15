@@ -1157,6 +1157,39 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 底栏玻璃（v2.28.0）：底栏胶囊 / 悬浮加号 / 选中珠。
+     *
+     * 底栏是常驻控件，每帧都在采样背景；卡片只在你操作时存在。所以这两件事
+     * 性能代价完全不同，需要能分开关。默认 true（老用户行为不变）。
+     */
+    private val _glassBar = MutableStateFlow(resolveGlassBar(prefs))
+    val glassBar: StateFlow<Boolean> = _glassBar
+
+    fun setGlassBar(on: Boolean) {
+        prefs.edit().putBoolean("ui_glass_bar", on).apply()
+        _glassBar.value = on
+        viewModelScope.launch {
+            _snack.emit(if (on) "底栏已开启玻璃" else "底栏已改为普通样式")
+        }
+    }
+
+    /**
+     * 卡片玻璃（v2.28.0）：弹窗 / 浮层 / 玻璃按钮 / 滑块 / 分段轨道。
+     *
+     * 关掉后这些面全变实心卡片；弹窗同时退回系统 Dialog（没有玻璃就不需要那条浮层通道了）。
+     */
+    private val _glassCard = MutableStateFlow(resolveGlassCard(prefs))
+    val glassCard: StateFlow<Boolean> = _glassCard
+
+    fun setGlassCard(on: Boolean) {
+        prefs.edit().putBoolean("ui_glass_card", on).apply()
+        _glassCard.value = on
+        viewModelScope.launch {
+            _snack.emit(if (on) "弹窗与卡片已开启玻璃" else "弹窗与卡片已改为普通样式")
+        }
+    }
+
     /** 「减少动效」开关（v2.27.0 起只管动效：全息倾斜这类传感器效果，不再管玻璃） */
     private val _reduceEffects = MutableStateFlow(prefs.getBoolean("reduce_effects", false))
     val reduceEffects: StateFlow<Boolean> = _reduceEffects
@@ -1483,6 +1516,22 @@ internal fun resolveGlassEnabled(prefs: android.content.SharedPreferences): Bool
     prefs.edit().putBoolean("ui_glass", v).apply()
     return v
 }
+
+/**
+ * 底栏玻璃 / 卡片玻璃的初值（v2.28.0）。
+ *
+ * 这两个是 v2.27.0 总开关下面的**下一层**，之前根本不存在，所以没有迁移可言：
+ * 没写过就是 true —— 老用户升级后看到的就是他原本的样子，不会突然掉一块玻璃。
+ *
+ * 注意这里**不乘**总开关：设置页要显示这两格自己的勾选状态。
+ * 「总开关 + 分开关」的合成在 `AppRoot` 下发 CompositionLocal 时做
+ * （`LocalGlassBar provides glassEnabled && glassBar`）。
+ */
+internal fun resolveGlassBar(prefs: android.content.SharedPreferences): Boolean =
+    prefs.getBoolean("ui_glass_bar", true)
+
+internal fun resolveGlassCard(prefs: android.content.SharedPreferences): Boolean =
+    prefs.getBoolean("ui_glass_card", true)
 
 /** P2-1：拆分后的命令函数在扩展文件里，通过它拿 viewModelScope */
 internal val AppViewModel.scope: CoroutineScope

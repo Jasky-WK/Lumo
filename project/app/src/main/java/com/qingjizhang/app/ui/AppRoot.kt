@@ -182,6 +182,10 @@ fun AppRoot(
 
     // 液态玻璃总开关（v2.27.0）：关掉后全 App 的玻璃面统一切成实心卡片 = 普通界面
     val glassEnabled by vm.glassEnabled.collectAsStateWithLifecycle()
+    // v2.28.0：底栏与卡片各自独立一格。底栏常驻（每帧采样），卡片只在你操作时存在，
+    // 性能代价差得远，所以分开给开关
+    val glassBar by vm.glassBar.collectAsStateWithLifecycle()
+    val glassCard by vm.glassCard.collectAsStateWithLifecycle()
     // 「减少动效」开关（v2.27.0 起只管动效，不再管玻璃）
     val reduceEffects by vm.reduceEffects.collectAsStateWithLifecycle()
     // v2.21.0：底栏选中态三档（0 互变 / 1 常驻玻璃珠 / 2 常驻淡阴影），设置 → 外观 里切换
@@ -212,6 +216,10 @@ fun AppRoot(
     val glassOverlay = remember { GlassOverlayController() }
     CompositionLocalProvider(
         LocalGlassEnabled provides glassEnabled,
+        // v2.28.0：两个「面」的独立开关。这里下发的是**合成值**（总开关 && 分开关），
+        // 所以 liquidGlass 里只看这一个就行；设置页那两格显示的是分开关自己的原始值。
+        LocalGlassBar provides (glassEnabled && glassBar),
+        LocalGlassCard provides (glassEnabled && glassCard),
         LocalReduceEffects provides reduceEffects,
         LocalChromeCollapsed provides chromeCollapsed,
         // ⚠️ v2.22.1 血泪教训：**绝不能**把 `backdrop` 从这里 provide 出去。
@@ -373,7 +381,9 @@ fun AppRoot(
                                     // v2.17.1：真折射 + 色散，边缘会带一圈极细的彩虹
                                     backdrop = backdrop,
                                     pointer = fabTouch,
-                                    pointerLight = 0.26f
+                                    pointerLight = 0.26f,
+                                    // v2.28.0：加号和底栏一起归「底栏玻璃」那个开关
+                                    area = GlassArea.Bar
                                 )
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = "记一笔", modifier = Modifier.size(26.dp))
@@ -794,9 +804,12 @@ private fun BottomBar(
     // 底栏玻璃自己录成一块图层：珠子的采样源 = 这块图层 + 页面内容。
     // 于是珠子折射的是「已经模糊过的底栏」，两层玻璃之间才有真实的堆叠感。
     val barLayer = rememberLayerBackdrop { drawContent() }
+    // v2.28.0：底栏玻璃可以单独关掉。关掉之后底栏变实心卡片，
+    // 珠子就不该再去采样那块实心底——直接退回「主题色胶囊」（pillBackdrop = null 那条路）。
+    val barGlass = LocalGlassBar.current
     // 珠子只在「能真折射」时才有意义（API 33+ 才有 RuntimeShader 做 lens）：
     // 低版本退回纯色胶囊，跟以前一模一样。
-    val pillBackdrop = if (backdrop != null && Build.VERSION.SDK_INT >= 33) {
+    val pillBackdrop = if (backdrop != null && barGlass && Build.VERSION.SDK_INT >= 33) {
         rememberCombinedBackdrop(barLayer, backdrop)
     } else null
 
@@ -985,7 +998,9 @@ private fun BottomBar(
                             pill,
                             showShadow = false,
                             backdrop = backdrop,
-                            pointer = touch
+                            pointer = touch,
+                            // v2.28.0：底栏玻璃开关
+                            area = GlassArea.Bar
                         )
                 )
             }
@@ -1044,7 +1059,9 @@ private fun BottomBar(
                             // 纯透明：不铺色膜、不描边，只留折射 + 边缘光
                             clear = true,
                             // 22dp 在动画里每帧采样太重会掉帧；12dp 视觉上够「糊」了
-                            blurOverride = 12.dp
+                            blurOverride = 12.dp,
+                            // v2.28.0：珠子跟底栏同一个开关
+                            area = GlassArea.Bar
                         )
                     )
                 }

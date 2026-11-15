@@ -37,6 +37,20 @@ val LocalReduceEffects = staticCompositionLocalOf { false }
  */
 val LocalGlassEnabled = staticCompositionLocalOf { true }
 
+/**
+ * 底栏玻璃（v2.28.0）——「底栏 / 悬浮加号 / 选中珠」这一组要不要玻璃。
+ *
+ * 为什么从总开关里拆出来：底栏是**常驻**的，每帧都要采样一次背景；
+ * 卡片（弹窗、按钮）只在你操作的那几秒存在。嫌底栏费电、嫌弹窗没质感，
+ * 这两件事以前只能一起接受，现在可以分开选。
+ *
+ * 只在 [LocalGlassEnabled] 为 true 时有意义（总开关是爹，见 `Modifier.liquidGlass`）。
+ */
+val LocalGlassBar = staticCompositionLocalOf { true }
+
+/** 卡片玻璃（v2.28.0）——弹窗 / 玻璃按钮 / 滑块 / 分段轨道这一组要不要玻璃 */
+val LocalGlassCard = staticCompositionLocalOf { true }
+
 /** 玻璃面用的组件形状（与 Material3 组件的默认圆角保持一致） */
 object GlassShapes {
     /** 底部面板（日期滚轮、备注面板）：上两角 26dp */

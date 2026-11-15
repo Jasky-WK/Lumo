@@ -100,7 +100,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import com.qingjizhang.app.ui.theme.LocalAppColors
-import com.qingjizhang.app.ui.theme.LocalGlassEnabled
+import com.qingjizhang.app.ui.theme.LocalGlassCard
 import com.qingjizhang.app.ui.theme.GlassLevel
 import com.qingjizhang.app.ui.theme.GlassShapes
 import com.qingjizhang.app.ui.theme.liquidGlass
@@ -948,9 +948,14 @@ fun AppDialog(
     // - `keyboard = true`：有输入框
     // - 用户关掉了「液态玻璃」：他要普通界面，这时候没必要换宿主
     // - 调用方传了自定义底色（不是卡片白）：说明它要一块特殊颜色的实心面板
+    //
+    // v2.28.0：再加一条 —— 用户单独关掉了「卡片玻璃」。玻璃都没有了，
+    // 还费劲把弹窗搬进主 Window 的浮层上画，只会多一份采样开销。
+    // （`LocalGlassCard` 下发的已经是「总开关 && 卡片开关」的合成值，不用再判一次总开关。）
     val overlay = LocalGlassOverlay.current
+    val glassCard = LocalGlassCard.current
     val useOverlay = overlay != null &&
-        LocalGlassEnabled.current &&
+        glassCard &&
         !keyboard &&
         (containerColor == Color.Unspecified || containerColor == CardWhite)
 
@@ -987,15 +992,23 @@ fun AppDialog(
     // 弹窗玻璃化（v2.22.0）：API 31+ 的「窗口背景模糊」把窗口背后的内容糊掉，
     // 再叠一层半透明白，就是标准的 vibrancy 材质。遮罩压到 0.22 —— 遮罩太黑会把
     // 背后的东西全吃掉，糊了也看不出来，玻璃感就没了。
+    //
+    // v2.28.0：卡片玻璃关掉时这里就是**实心卡片**，窗口模糊也不再挂（没有半透明可糊）。
+    val cardGlass = glassCard
     val glassBg = when {
         containerColor != Color.Unspecified -> containerColor
+        !cardGlass -> c.card
         c.isDark -> Color(0xFF1B222B).copy(alpha = 0.84f)
         else -> Color.White.copy(alpha = 0.80f)
     }
-    val glassEdge = if (c.isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.75f)
+    val glassEdge = when {
+        !cardGlass -> c.line
+        c.isDark -> Color.White.copy(alpha = 0.14f)
+        else -> Color.White.copy(alpha = 0.75f)
+    }
 
     Dialog(onDismissRequest = onDismissRequest) {
-        DialogWindowBlur()
+        if (cardGlass) DialogWindowBlur()
         Surface(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
