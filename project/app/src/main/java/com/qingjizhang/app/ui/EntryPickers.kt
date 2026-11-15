@@ -73,6 +73,8 @@ import java.time.LocalTime
 
 /**
  * 统计口径面板：两个独立开关（不做三选一，否则会丢掉「两个都排除」的组合）。
+ *
+ * @param inSheet 宿主是 ModalBottomSheet 时传 true，强制走系统 Dialog（见 AppDialog 注释）。
  */
 @Composable
 internal fun CaliberDialog(
@@ -80,11 +82,13 @@ internal fun CaliberDialog(
     excludeBudget: Boolean,
     onToggleStats: () -> Unit,
     onToggleBudget: () -> Unit,
+    inSheet: Boolean = false,
     onDismiss: () -> Unit
 ) {
     AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
+        inSheet = inSheet,
         title = { Text("统计口径", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column {
@@ -335,7 +339,15 @@ internal fun DateOnlyPickerDialog(
 internal fun TimeOnlyPickerDialog(
     initial: LocalTime,
     onDismiss: () -> Unit,
-    onConfirm: (LocalTime) -> Unit
+    onConfirm: (LocalTime) -> Unit,
+    /**
+     * v2.36.0：宿主是记一笔面板（ModalBottomSheet = 独立 Window）时必须传 true。
+     *
+     * 日期用的是 Material3 `DatePickerDialog`（系统窗口）所以一直能点；
+     * 时间这个走的是 [AppDialog]，默认会走玻璃浮层 → 画在主 Window 上被面板盖住，
+     * 表现就是「日期能选、时间点了没反应」。
+     */
+    inSheet: Boolean = false
 ) {
     val timeState = rememberTimePickerState(
         initialHour = initial.hour,
@@ -345,6 +357,7 @@ internal fun TimeOnlyPickerDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
+        inSheet = inSheet,
         confirmButton = {
             TextButton(onClick = { onConfirm(LocalTime.of(timeState.hour, timeState.minute)) }) {
                 Text("确定", color = Primary, fontWeight = FontWeight.SemiBold)

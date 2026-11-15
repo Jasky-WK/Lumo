@@ -1286,7 +1286,11 @@ fun AddEntrySheet(
                 )
             }
         }
-        }
+        // ⚠️ v2.36.0：这一层花括号（原本在这里）**必须留到 content 最末尾**。
+        // v2.35.0 就是提前关在了这里，上面 provide 的 `LocalGlassOverlay provides null`
+        // 只盖住了面板主体，下面那堆弹窗（口径 / 标签 / 备注设置）全落在 provider 外面，
+        // 照旧走真折射浮层 → 画在主 Window 上、被面板窗口压住 → 用户看到「点了没反应」。
+        // 现在 provider 一直包到 content 结束，面板内所有 AppDialog 一律退回系统 Dialog。
 
         // 文本输入统一走公共组件（M5）：备注 / 借贷对方 / 报销退款 都是同一个独立窗口，
         // 覆盖在记一笔面板之上，自带系统输入法并按键盘高度垫高输入区；
@@ -1373,7 +1377,8 @@ fun AddEntrySheet(
                     tagIds = it
                     showTagPicker = false
                 },
-                onDismiss = { showTagPicker = false }
+                onDismiss = { showTagPicker = false },
+                inSheet = true
             )
         }
 
@@ -1382,6 +1387,7 @@ fun AddEntrySheet(
             AppDialog(
                 onDismissRequest = { showNoteSettings = false },
                 // v2.11.5：回实心（路线 A）
+                inSheet = true,
                 containerColor = CardWhite,
                 title = { Text("备注设置", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
                 text = {
@@ -1419,7 +1425,8 @@ fun AddEntrySheet(
                 onConfirm = { t ->
                     dateTime = dateTime.toLocalDate().atTime(t)
                     showTimePicker = false
-                }
+                },
+                inSheet = true
             )
         }
         if (showCaliber) {
@@ -1428,8 +1435,11 @@ fun AddEntrySheet(
                 excludeBudget = excludeBudget,
                 onToggleStats = { excludeStats = !excludeStats },
                 onToggleBudget = { excludeBudget = !excludeBudget },
+                inSheet = true,
                 onDismiss = { showCaliber = false }
             )
+        }
+        // 这里才是 CompositionLocalProvider 的收口（见上面 v2.36.0 的注释）
         }
     }
 }

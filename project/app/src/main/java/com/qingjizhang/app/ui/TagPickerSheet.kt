@@ -47,7 +47,14 @@ internal fun TagPickerDialog(
     vm: AppViewModel,
     selectedIds: List<Long>,
     onConfirm: (List<Long>) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /**
+     * 宿主是 ModalBottomSheet（记一笔面板）时传 true（v2.36.0）。
+     *
+     * 面板是独立 Window，玻璃浮层画在主 Window 上会被它压住 —— 弹了但看不见。
+     * 这条参数不依赖 CompositionLocal 作用域，比 provide null 更可靠。
+     */
+    inSheet: Boolean = false
 ) {
     val tags by vm.tags.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -76,6 +83,7 @@ internal fun TagPickerDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
+        inSheet = inSheet,
         title = { Text("选择标签", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(
