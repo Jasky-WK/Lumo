@@ -3,10 +3,115 @@ package com.qingjizhang.app.ui
 /**
  * v2.9.2：记账键盘的纯计算逻辑（从 AddEntrySheet 抽出，便于单测）。
  *
- * 四件事：数字 / 小数点 / 退格输入（[applyKey]）、改旧账时的整体替换
- * （[keypadAmount]）、金额文本美化（[trimNumber]）、四则运算求值（[evalExpression]）。
+ * 五件事：数字 / 小数点 / 退格输入（[applyKey]）、改旧账时的整体替换
+ * （[keypadAmount]）、金额文本美化（[trimNumber]）、四则运算求值（[evalExpression]）、
+ * 常驻运算符键盘的状态机（[keypadPress]，v2.33.0）。
  * 不依赖 Compose，可直接 JUnit 测试。
  */
+
+/** 键盘里的运算符键（ASCII 存储，显示时走 [prettyExpr]） */
+internal val KEYPAD_OPS = setOf("+", "-", "*", "/")
+
+/** 算式最长字符数。超过就不再追加 —— 金额行只有一行，再长也只能省略号 */
+internal const val EXPR_MAX_LEN = 24
+
+/** 算式上屏用的符号：`* / -` 换成 `× ÷ −`（用户认得的写法） */
+internal fun prettyExpr(expr: String): String =
+    expr.replace("*", "×").replace("/", "÷").replace("-", "−")
+
+/**
+ * 一次按键之后的完整键盘状态。
+ *
+ * 三份状态必须一起变：金额、算式、以及「编辑旧账时首键整体替换」的标记。
+ * 拆成三个散落的 var 时最容易漏掉其中一份（比如按了运算符却没清替换标记，
+ * 之后按数字会把算式清掉换成单个数字）。
+ */
+internal data class KeypadResult(
+    /** 没有算式时上屏的金额文本 */
+    val amount: String,
+    /** 算式；空 = 不在算式态 */
+    val expr: String,
+    val replacePending: Boolean = false
+)
+
+/**
+ * v2.33.0：常驻运算符键盘的纯状态机。
+ *
+ * 运算符不用再切「计算器模式」——任何时刻按 `+ - × ÷` 都会把当前金额接进算式，
+ * 之后按的数字进算式，按 `=` 或直接保存时才求值写回金额。
+ * 求值仍走 [evalExpression] 的优先级版（`2+3×4 = 14`，不是左到右的 20）。
+ *
+ * 键名：[clear] 清空、[del] 退格、`=` 求值，其余为数字 / 小数点 / 运算符。
+ */
+internal fun keypadPress(
+    amount: String,
+    expr: String,
+    key: String,
+    replacePending: Boolean = false
+): KeypadResult {
+    if (key == "clear") return KeypadResult("", "", false)
+    val inExpr = expr.isNotEmpty()
+    return when (key) {
+        "=" -> if (!inExpr) KeypadResult(amount, "", false)
+        else KeypadResult(trimNumber(evalExpression(expr)), "", false)
+
+        "del" -> {
+            if (!inExpr) {
+                KeypadResult(applyKey(amount, "del"), "", false)
+            } else {
+                val next = expr.dropLast(1)
+                // 退到只剩一个孤零零的运算符（或空）时，整段算式作废，回到金额输入
+                if (next.isEmpty() || next.all { it in "+-*/" }) KeypadResult(amount, "", false)
+                else KeypadResult(amount, next, false)
+            }
+        }
+
+        in KEYPAD_OPS -> {
+            val base = if (inExpr) expr else amount.ifBlank { "0" }
+            KeypadResult(amount, appendOp(base, key), false)
+        }
+
+        // 数字 / 小数点
+        else -> if (inExpr) {
+            KeypadResult(amount, appendDigit(expr, key), false)
+        } else {
+            val (next, pending) = keypadAmount(amount, key, replacePending)
+            KeypadResult(next, "", pending)
+        }
+    }
+}
+
+/** 算式里最后一段数字（`12+3.5` → `3.5`） */
+private fun exprTail(expr: String): String =
+    expr.split(Regex("[+\\-*/]")).lastOrNull() ?: ""
+
+private fun appendDigit(expr: String, d: String): String {
+    if (expr.length >= EXPR_MAX_LEN) return expr
+    // 刚开头或刚按完运算符：这一段从零开始
+    if (expr.isEmpty() || expr.last() in "+-*/") {
+        return if (d == ".") expr + "0." else expr + d
+    }
+    val tail = exprTail(expr)
+    if (d == ".") return if (tail.contains(".")) expr else expr + "."
+    val dot = tail.indexOf('.')
+    if (dot >= 0) {
+        // 小数最多两位，和金额输入一致
+        if (tail.length - dot - 1 >= 2) return expr
+    } else if (tail.length >= 9) {
+        return expr
+    }
+    // 一段里单独的 0 被新数字顶替：按 0 再按 5 应该是 5，不是 05
+    return if (tail == "0") expr.dropLast(1) + d else expr + d
+}
+
+private fun appendOp(expr: String, op: String): String {
+    if (expr.isEmpty()) return "0$op"
+    var e = expr
+    if (e.last() == '.') e += "0"
+    if (e.last() in "+-*/") e = e.dropLast(1)
+    if (e.length >= EXPR_MAX_LEN) return e
+    return e + op
+}
 
 internal fun applyKey(current: String, key: String): String {
     var v = current

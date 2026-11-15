@@ -371,174 +371,90 @@ internal fun TimeOnlyPickerDialog(
 
 
 
-/** 计算器求值：先乘除后加减，支持小数与 ± */
-
-
 /**
- * 记账键盘：左侧数字键区 + 右侧一竖列 ⌫ / 再记 / 保存。
- * 「保存」常驻（品牌色实心、更高），进计算器模式也一直在，保证任何情况下都能保存。
+ * v2.33.0：记账键盘。
+ *
+ * **运算符常驻** —— 不用再切「计算器」整块换布局：任何时刻按 `+ − × ÷` 都会把当前金额
+ * 接进算式，之后按的数字进算式，按 `=` 或直接保存时才求值。求值带优先级（`2+3×4 = 14`，
+ * 不是左到右的 20）。
+ *
+ * 布局 5 列 × 4 行：
+ * ```
+ * C  1  2  3 │ ÷
+ * +  4  5  6 │ ⌫
+ * −  7  8  9 │ 再记
+ * ×  .  0  = │ 保存
+ * ```
+ * 右列是工具列（÷ 位置不够挪过来，⌫ 长按清空，再记 / 保存常驻）。
+ * 键名与状态转移见 [keypadPress]（纯函数，有单测）。
+ *
  * [onBeforeKey] 在每次按键前复位文字输入状态（清焦点 + 收系统输入法），让记账键盘始终可用。
  */
 @Composable
 internal fun Keypad(
-    calcMode: Boolean,
-    calcExpr: String,
-    onDigit: (String) -> Unit,
-    onCalcDigit: (String) -> Unit,
-    onCalcOp: (String) -> Unit,
-    onCalcDel: () -> Unit,
-    onCalcEqual: () -> Unit,
-    onToggleCalc: () -> Unit,
+    onKey: (String) -> Unit,
     onSave: () -> Unit,
     onSaveAndNext: () -> Unit,
-    onBeforeKey: () -> Unit,
-    /** v2.29.0：长按退格 = 清空（金额或算式）。输 8 位数字要点 8 次退格，太难受了 */
-    onClearAll: () -> Unit = {}
+    onBeforeKey: () -> Unit
 ) {
+    // 主网格 4 列 × 4 行。运算符放在最左列，拇指不用往里够
+    val grid = listOf(
+        listOf("clear", "1", "2", "3"),
+        listOf("+", "4", "5", "6"),
+        listOf("-", "7", "8", "9"),
+        listOf("*", ".", "0", "=")
+    )
     Surface(color = FieldBg) {
-        Column {
-            if (calcMode) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        calcExpr.ifBlank { "输入算式，例如 12.5+3×2" }.replace("*", "×").replace("/", "÷"),
-                        fontSize = TypeScale.sub,
-                        color = if (calcExpr.isBlank()) Muted else Sub2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        "= " + Money.text(Math.round(evalExpression(calcExpr) * 100)),
-                        fontSize = TypeScale.title,
-                        fontWeight = FontWeight.Bold,
-                        color = Ink
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    // 切回数字键盘（右列固定给 ⌫ / 再记 / 保存，所以放在这里）
-                    Text(
-                        "键盘",
-                        fontSize = TypeScale.sub,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.md))
-                            .background(CardWhite)
-                            .clickable {
-                                onBeforeKey()
-                                onToggleCalc()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(8.dp).height(200.dp)) {
-                if (calcMode) {
-                    // 计算器键盘：4 列（数字 + 运算符 + =）
-                    Column(Modifier.weight(3f).fillMaxHeight()) {
-                        listOf(
-                            listOf("7", "8", "9", "/"),
-                            listOf("4", "5", "6", "*"),
-                            listOf("1", "2", "3", "-"),
-                            listOf("0", ".", "=", "+")
-                        ).forEach { row ->
-                            Row(Modifier.fillMaxWidth().weight(1f)) {
-                                row.forEach { k ->
-                                    when {
-                                        k == "=" -> KeyButton(
-                                            label = "=",
-                                            opKey = true,
-                                            modifier = Modifier.weight(1f).fillMaxHeight().padding(3.dp),
-                                            onClick = { onBeforeKey(); onCalcEqual() }
-                                        )
-                                        k in listOf("/", "*", "-", "+") -> KeyButton(
-                                            label = when (k) {
-                                                "/" -> "÷"; "*" -> "×"; "-" -> "−"; else -> "+"
-                                            },
-                                            modifier = Modifier.weight(1f).fillMaxHeight().padding(3.dp),
-                                            onClick = { onBeforeKey(); onCalcOp(k) },
-                                            opKey = true
-                                        )
-                                        else -> KeyButton(
-                                            label = k,
-                                            modifier = Modifier.weight(1f).fillMaxHeight().padding(3.dp),
-                                            onClick = { onBeforeKey(); onCalcDigit(k) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    // 数字键盘：3 列 1-9、0、. 与功能键（计算器）
-                    Column(Modifier.weight(3f).fillMaxHeight()) {
-                        listOf(
-                            listOf("1", "2", "3"),
-                            listOf("4", "5", "6"),
-                            listOf("7", "8", "9")
-                        ).forEach { row ->
-                            Row(Modifier.fillMaxWidth().weight(1f)) {
-                                row.forEach { k ->
-                                    KeyButton(
-                                        label = k,
-                                        modifier = Modifier.weight(1f).fillMaxHeight().padding(3.dp),
-                                        onClick = { onBeforeKey(); onDigit(k) }
-                                    )
-                                }
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth().weight(1f)) {
-                            listOf(".", "0").forEach { k ->
-                                KeyButton(
-                                    label = k,
-                                    modifier = Modifier.weight(1f).fillMaxHeight().padding(3.dp),
-                                    onClick = { onBeforeKey(); onDigit(k) }
-                                )
-                            }
+        Row(Modifier.fillMaxWidth().padding(8.dp).height(200.dp)) {
+            Column(Modifier.weight(4f).fillMaxHeight()) {
+                grid.forEach { row ->
+                    Row(Modifier.fillMaxWidth().weight(1f)) {
+                        row.forEach { k ->
                             KeyButton(
-                                label = "计算器",
-                                icon = Icons.Rounded.Calculate,
-                                small = true,
+                                label = when (k) {
+                                    "clear" -> "C"
+                                    "*" -> "×"
+                                    "-" -> "−"
+                                    else -> k
+                                },
+                                opKey = k == "clear" || k == "=" || k in KEYPAD_OPS,
                                 modifier = Modifier.weight(1f).fillMaxHeight().padding(3.dp),
-                                onClick = { onBeforeKey(); onToggleCalc() }
+                                onClick = { onBeforeKey(); onKey(k) }
                             )
                         }
                     }
                 }
-                // 右列：删除 / 再记 / 保存（保存常驻且更高）
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    KeyButton(
-                        label = null,
-                        icon = Icons.Rounded.Backspace,
-                        modifier = Modifier.fillMaxWidth().weight(1f).padding(3.dp),
-                        onClick = {
-                            onBeforeKey()
-                            if (calcMode) onCalcDel() else onDigit("del")
-                        },
-                        // v2.29.0：长按退格清空。金额输错一位要连点好几下退格，
-                        // 清空是高频操作，长按比点「C」还快（计算器模式也一并清空）
-                        onLongClick = {
-                            onBeforeKey()
-                            onClearAll()
-                        }
-                    )
-                    KeyButton(
-                        label = "再记",
-                        opKey = true,
-                        soundScene = KeySound.Scene.SAVE,
-                        modifier = Modifier.fillMaxWidth().weight(1f).padding(3.dp),
-                        onClick = { onBeforeKey(); onSaveAndNext() }
-                    )
-                    KeyButton(
-                        label = "保存",
-                        primary = true,
-                        soundScene = KeySound.Scene.SAVE,
-                        modifier = Modifier.fillMaxWidth().weight(2f).padding(3.dp),
-                        onClick = { onBeforeKey(); onSave() }
-                    )
-                }
+            }
+            // 右列工具列：4 格，与左边 4 行天然对齐
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                KeyButton(
+                    label = "÷",
+                    opKey = true,
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(3.dp),
+                    onClick = { onBeforeKey(); onKey("/") }
+                )
+                KeyButton(
+                    label = null,
+                    icon = Icons.Rounded.Backspace,
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(3.dp),
+                    onClick = { onBeforeKey(); onKey("del") },
+                    // 长按退格 = 清空（左上角 C 键也行，但长按是肌肉记忆）
+                    onLongClick = { onBeforeKey(); onKey("clear") }
+                )
+                KeyButton(
+                    label = "再记",
+                    opKey = true,
+                    soundScene = KeySound.Scene.SAVE,
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(3.dp),
+                    onClick = { onBeforeKey(); onSaveAndNext() }
+                )
+                KeyButton(
+                    label = "保存",
+                    primary = true,
+                    soundScene = KeySound.Scene.SAVE,
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(3.dp),
+                    onClick = { onBeforeKey(); onSave() }
+                )
             }
         }
     }

@@ -45,7 +45,7 @@ private val PAGES = listOf(
     OnboardPage(
         Icons.Rounded.Edit,
         "打开即记，记完即走",
-        "三 Tab 就够用：首页看流水、账户看余额、总览看结构。\n记一笔自带计算器，支持「再记」连续记账，一句话也能记（设置里可开）。"
+        "三 Tab 就够用：首页看流水、账户看余额、总览看结构。\n记一笔自带计算器（运算符常驻）、支持「再记」连续记账，一句话也能记（设置里可开）。"
     ),
     OnboardPage(
         Icons.Rounded.Archive,

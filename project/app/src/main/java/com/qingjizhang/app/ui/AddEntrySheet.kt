@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -164,7 +165,7 @@ fun AddEntrySheet(
     // F18：修改已有账单时，金额框会带出旧金额，用户想直接输新数字却得先手动删干净。
     // 这个标记表示「旧金额待整体替换」：进入编辑态且金额非空时置 true，
     // 首次点记账键盘的数字键（含小数点）就用新数字整体替换旧值并清标记，之后按数字正常追加。
-    // 用户没点数字键（退格、切分类、切类型、开关计算器、保存等）也会把标记清掉，旧金额原样保留。
+    // 用户没点数字键（退格、切分类、切类型、按运算符、保存等）也会把标记清掉，旧金额原样保留。
     var amountReplacePending by remember { mutableStateOf(initAmountText.isNotBlank()) }
     var dateTime by remember {
         mutableStateOf(
@@ -240,9 +241,9 @@ fun AddEntrySheet(
             request.editing?.takeIf { it.discountCents > 0L }?.let { Money.text(it.discountCents) } ?: ""
         )
     }
-    // 计算器：可以帮用户算好再填入金额
-    var calcMode by remember { mutableStateOf(false) }
-    var calcExpr by remember { mutableStateOf("") }
+    // v2.33.0：算式（空 = 不在算式态）。运算符常驻键盘之后不再有「计算器模式」开关，
+    // 按任意运算符就把当前金额接进算式，按 = 或保存时求值写回金额。状态转移见 keypadPress。
+    var amountExpr by remember { mutableStateOf("") }
     // 文本输入统一走公共组件（M5）：这里只记「当前开的是哪个字段」，草稿由组件自己持有
     var textField by remember { mutableStateOf<TextFieldKind?>(null) }
     // 唯一的「文本输入中」状态源：记账键盘的显隐只由它驱动（F13）
@@ -264,6 +265,9 @@ fun AddEntrySheet(
     var tagIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     // v2.8.0：标签开关（关掉后不显示标签行）
     val advTags by vm.advTags.collectAsStateWithLifecycle()
+    // v2.33.0：标签胶囊直接显示标签名（最多两个 + 「+N」），不再只写「标签 · 3」——
+    // 只显示个数的话，用户得点开面板才知道这笔打了哪些标签
+    val allTags by vm.tags.collectAsStateWithLifecycle()
     // F51：应收 / 应付胶囊三档——不选中 / 应收款 / 应付款。
     // 保存走备忘表（receivables），不写账单表 → 不进主页账单流、不计余额
     var arApMode by remember { mutableStateOf(editingArAp?.direction ?: request.initialArAp) }
@@ -406,7 +410,15 @@ fun AddEntrySheet(
     /** 当前选中的分类（二级优先），分类行与图标都取它 */
     val selectedCat =
         if (childId != 0L) level2.firstOrNull { it.id == childId } else level1.firstOrNull { it.id == parentId }
-    val cents = Money.parse(if (amountText.isBlank()) "0" else amountText) ?: 0L
+    /**
+     * 当前金额（分）。算式态下按算式实时求值——退款封顶、余额提示、记账建议
+     * 都跟着用户按出来的中间结果走，不用等按 `=`。
+     */
+    val cents = if (amountExpr.isNotBlank()) {
+        Money.parse(trimNumber(evalExpression(amountExpr))) ?: 0L
+    } else {
+        Money.parse(if (amountText.isBlank()) "0" else amountText) ?: 0L
+    }
     /** 只有收入 / 支出才涉及收支与预算口径 */
     val isIncomeType = type == TxnType.EXPENSE || type == TxnType.INCOME
     /** 报销 / 退款金额（不超过原价） */
@@ -427,7 +439,7 @@ fun AddEntrySheet(
      * P0-1：记账建议。只在「新建 + 收入/支出 + 用户没自己选过分类 + 没采用过建议」时算，
      * 输入变化（备注 / 金额）会重算；建议只提示、不自动改数据。
      */
-    val suggestion = remember(type, note, amountText, catTouched, suggestionUsed, editing, arApMode) {
+    val suggestion = remember(type, note, cents, catTouched, suggestionUsed, editing, arApMode) {
         if (editing != null || request.editingArAp != null || catTouched || suggestionUsed) {
             null
         } else {
@@ -482,12 +494,22 @@ fun AddEntrySheet(
         excludeBudget -> "不计入预算"
         else -> "计入收支和预算"
     }
-    /** 标签胶囊文案（N38）：未选显示「标签」，已选显示个数（具体名称在标签选择界面里看） */
-    val tagChipText = if (tagIds.isEmpty()) "标签" else "标签 · ${tagIds.size}"
+    /**
+     * 标签胶囊文案（N38 / v2.33.0）：未选显示「标签」，已选直接显示名字。
+     * 最多露两个名字，多出来的折成「+N」——胶囊要钉在键盘上方，横向只有一行。
+     */
+    val tagChipText = run {
+        val names = tagIds.mapNotNull { id -> allTags.firstOrNull { it.id == id }?.name }
+        when {
+            names.isEmpty() -> "标签"
+            names.size <= 2 -> names.joinToString("、")
+            else -> names.take(2).joinToString("、") + " +" + (names.size - 2)
+        }
+    }
 
-    /** 要保存的金额：计算器模式下先把算式算成金额（与「填入金额」同一套算法） */
+    /** 要保存的金额：算式态先按算式求值（与按 `=` 同一套算法） */
     fun amountToSave(): Long =
-        if (calcMode && calcExpr.isNotBlank()) Money.parse(trimNumber(evalExpression(calcExpr))) ?: 0L
+        if (amountExpr.isNotBlank()) Money.parse(trimNumber(evalExpression(amountExpr))) ?: 0L
         else cents
 
     /** 校验规则（保存 / 再记共用）：金额大于 0，且账户齐备 */
@@ -642,8 +664,7 @@ fun AddEntrySheet(
                 excludeStats = false
                 excludeBudget = false
                 tagIds = emptyList()
-                calcMode = false
-                calcExpr = ""
+                amountExpr = ""
                 dateTime = LocalDateTime.now()
                 exitTextInput()
                 // v2.29.0：再记后把面板滚回顶部 —— 用户刚才可能为了选分类滚到了底部，
@@ -672,8 +693,7 @@ fun AddEntrySheet(
                 excludeBudget = false
                 // N38：标签属于「这一笔的内容」，再记时不带到下一笔
                 tagIds = emptyList()
-                calcMode = false
-                calcExpr = ""
+                amountExpr = ""
                 // 下一笔默认回到今天（时间用当前时刻），避免连续记账时日期停留在上一次
                 dateTime = LocalDateTime.now()
                 exitTextInput()
@@ -839,33 +859,50 @@ fun AddEntrySheet(
                             )
                         }
                     }
-                    Spacer(Modifier.weight(1f))
                     // 点金额区 = 切回金额输入：先收起系统输入法，记账键盘继续接管
-                    Row(
+                    Column(
                         modifier = Modifier
+                            .weight(1f, fill = false)
                             .clip(RoundedCornerShape(Radius.md))
                             .clickable { exitTextInput() }
                             .padding(vertical = 2.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.Bottom
+                        horizontalAlignment = Alignment.End
                     ) {
-                        Text("¥", fontSize = TypeScale.title, color = amountColor, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.width(2.dp))
-                        // v2.29.0：金额长了按长度降字号。hero(27sp) 下 7 位以上整数
-                        // 会把这一行撑破（分类名被挤成省略号 / 金额自己溢出到屏幕外）。
-                        // 分三档够用：≤9 字 27sp、≤12 字 22sp、再长 16sp + 省略号兜底。
-                        val amountShown = if (amountText.isBlank()) "0.00" else amountText
-                        Text(
-                            amountShown,
-                            fontSize = when {
-                                amountShown.length <= 9 -> TypeScale.hero
-                                amountShown.length <= 12 -> TypeScale.large
-                                else -> TypeScale.title
-                            },
-                            fontWeight = FontWeight.Bold,
-                            color = amountColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text("¥", fontSize = TypeScale.title, color = amountColor, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(2.dp))
+                            // v2.29.0：金额长了按长度降字号。hero(27sp) 下 7 位以上整数
+                            // 会把这一行撑破（分类名被挤成省略号 / 金额自己溢出到屏幕外）。
+                            // 分三档够用：≤9 字 27sp、≤12 字 22sp、再长 16sp + 省略号兜底。
+                            // v2.33.0：算式态直接显示算式（12.5+3×2），比只显示一个数字有用得多
+                            val amountShown = when {
+                                amountExpr.isNotBlank() -> prettyExpr(amountExpr)
+                                amountText.isBlank() -> "0.00"
+                                else -> amountText
+                            }
+                            Text(
+                                amountShown,
+                                fontSize = when {
+                                    amountShown.length <= 9 -> TypeScale.hero
+                                    amountShown.length <= 12 -> TypeScale.large
+                                    else -> TypeScale.title
+                                },
+                                fontWeight = FontWeight.Bold,
+                                color = amountColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        // 算式态下把「按到现在等于多少」摊在算术式下面 ——
+                        // 只显示算式的话，按了保存也不知道存进去的是多少
+                        if (amountExpr.isNotBlank()) {
+                            Text(
+                                "= ¥" + Money.text(cents),
+                                fontSize = TypeScale.caption,
+                                color = Sub,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
                 HorizontalDivider(color = Line)
@@ -963,55 +1000,6 @@ fun AddEntrySheet(
 
                         NoteRow(note, "备注...") { openTextField(TextFieldKind.NOTE) }
 
-                        AttrChipRow {
-                            AttrChip(dateChipText) { exitTextInput(); showDatePicker = true }
-                            AttrChip(timeChipText) { exitTextInput(); showTimePicker = true }
-                            // v2.29.0：三颗附加金额 chip 文案统一成「+名称 / 名称 ¥X」。
-                            // 原来退款是「无退款」、手续费是「手续费」、优惠是「优惠」，
-                            // 同一排里三种写法，看不出前两个是同一类东西。
-                            AttrChip(
-                                text = if (refundCents > 0L) "退款 ¥" + Money.text(refundCents) else "+退款",
-                                highlighted = refundCents > 0L
-                            ) { openTextField(TextFieldKind.REFUND) }
-                            // 手续费 / 优惠（N40）：都能点开金额输入（带常用金额快捷选择）
-                            AttrChip(
-                                text = if (feeCents > 0L) "手续费 ¥" + Money.text(feeCents) else "+手续费",
-                                highlighted = feeCents > 0L
-                            ) { openTextField(TextFieldKind.FEE) }
-                            AttrChip(
-                                text = if (discountCents > 0L) "优惠 ¥" + Money.text(discountCents) else "+优惠",
-                                highlighted = discountCents > 0L
-                            ) { openTextField(TextFieldKind.DISCOUNT) }
-                            AttrChip(caliberLabel, highlighted = excludeStats || excludeBudget) {
-                                exitTextInput(); showCaliber = true
-                            }
-                            // 标签（N38）：可为这笔账单选一个或多个标签
-                            if (advTags) AttrChip(tagChipText, highlighted = tagIds.isNotEmpty()) {
-                                exitTextInput(); showTagPicker = true
-                            }
-                            // F51：应收 / 应付胶囊，三档切换——不选中 / 应收款 / 应付款。
-                            // 选应收款 → 收支自动切收入；选应付款 → 自动切支出；切回不选中由用户自己选收支
-                            AttrChip(
-                                text = when (arApMode) {
-                                    ArApDirection.RECEIVABLE -> "应收款"
-                                    ArApDirection.PAYABLE -> "应付款"
-                                    null -> "应收 / 应付"
-                                },
-                                highlighted = arApMode != null
-                            ) {
-                                exitTextInput()
-                                val next = when (arApMode) {
-                                    null -> ArApDirection.RECEIVABLE
-                                    ArApDirection.RECEIVABLE -> ArApDirection.PAYABLE
-                                    ArApDirection.PAYABLE -> null
-                                }
-                                arApMode = next
-                                if (next != null) {
-                                    type = if (next == ArApDirection.RECEIVABLE) TxnType.INCOME
-                                    else TxnType.EXPENSE
-                                }
-                            }
-                        }
 
                         if (refundCents > 0L || feeCents > 0L || discountCents > 0L) {
                             Text(
@@ -1121,14 +1109,6 @@ fun AddEntrySheet(
                             }
                         }
                         NoteRow(note, "备注...") { openTextField(TextFieldKind.NOTE) }
-                        AttrChipRow {
-                            AttrChip(dateChipText) { exitTextInput(); showDatePicker = true }
-                            AttrChip(timeChipText) { exitTextInput(); showTimePicker = true }
-                            // 标签（N38）：互转 / 借贷账单同样可以打标签
-                            if (advTags) AttrChip(tagChipText, highlighted = tagIds.isNotEmpty()) {
-                                exitTextInput(); showTagPicker = true
-                            }
-                        }
                     }
 
                     TxnType.LEND_BORROW -> {
@@ -1186,65 +1166,87 @@ fun AddEntrySheet(
                             openTextField(TextFieldKind.COUNTERPARTY)
                         }
                         NoteRow(note, "备注...") { openTextField(TextFieldKind.NOTE) }
-                        AttrChipRow {
-                            AttrChip(dateChipText) { exitTextInput(); showDatePicker = true }
-                            AttrChip(timeChipText) { exitTextInput(); showTimePicker = true }
-                            // 标签（N38）：互转 / 借贷账单同样可以打标签
-                            if (advTags) AttrChip(tagChipText, highlighted = tagIds.isNotEmpty()) {
-                                exitTextInput(); showTagPicker = true
-                            }
-                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
             }
 
-            // 3) 记账键盘：显隐只由「文本输入中」这一个状态源驱动（F13）——
-            //    文本输入窗口开着时完全不渲染、不参与布局；关掉后立刻恢复常驻
+            // 3) 钉底区：属性胶囊 + 记账键盘。
+            //    v2.33.0：胶囊从滚动区搬到这里 —— 输金额时日期 / 退款 / 标签永远可见可点，
+            //    不用为了点一颗胶囊把分类网格滚上去。滚动区只留分类 + 账户 + 备注。
+            //    显隐仍只由「文本输入中」这一个状态源驱动（F13）：文本输入窗口开着时整块不渲染。
+            //    胶囊横向滚动单行：8 颗胶囊在 360dp 屏上排不下，宁可滑一下也不占两行高度。
             if (!textInputActive) {
-                Keypad(
-                    calcMode = calcMode,
-                    calcExpr = calcExpr,
-                    // F18：数字键走 keypadAmount —— 编辑态首次按数字 / 小数点整体替换旧金额，
-                    // 退格仍是删最后一位；其余情况完全等同于原来的 applyKey
-                    onDigit = {
-                        val (next, pending) = keypadAmount(amountText, it, amountReplacePending)
-                        amountText = next
-                        amountReplacePending = pending
-                    },
-                    onCalcDigit = { d ->
-                        val tail = calcExpr.split(Regex("[+\\-*/]")).lastOrNull() ?: ""
-                        calcExpr = when {
-                            d == "." && tail.contains(".") -> calcExpr
-                            tail == "0" && d != "." -> calcExpr.dropLast(1) + d
-                            else -> calcExpr + d
+                // 白底（同内容区）+ 键盘的浅灰底，两层之间自然有分界线，不用再画分隔线
+                Surface(color = CardWhite) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AttrChip(dateChipText) { exitTextInput(); showDatePicker = true }
+                        AttrChip(timeChipText) { exitTextInput(); showTimePicker = true }
+                        if (isIncomeType) {
+                            // v2.29.0：三颗附加金额 chip 文案统一成「+名称 / 名称 ¥X」
+                            AttrChip(
+                                text = if (refundCents > 0L) "退款 ¥" + Money.text(refundCents) else "+退款",
+                                highlighted = refundCents > 0L
+                            ) { openTextField(TextFieldKind.REFUND) }
+                            AttrChip(
+                                text = if (feeCents > 0L) "手续费 ¥" + Money.text(feeCents) else "+手续费",
+                                highlighted = feeCents > 0L
+                            ) { openTextField(TextFieldKind.FEE) }
+                            AttrChip(
+                                text = if (discountCents > 0L) "优惠 ¥" + Money.text(discountCents) else "+优惠",
+                                highlighted = discountCents > 0L
+                            ) { openTextField(TextFieldKind.DISCOUNT) }
+                            AttrChip(caliberLabel, highlighted = excludeStats || excludeBudget) {
+                                exitTextInput(); showCaliber = true
+                            }
+                            // F51：应收 / 应付三档循环——不选中 / 应收款 / 应付款。
+                            // 选应收款 → 收支自动切收入；选应付款 → 自动切支出
+                            AttrChip(
+                                text = when (arApMode) {
+                                    ArApDirection.RECEIVABLE -> "应收款"
+                                    ArApDirection.PAYABLE -> "应付款"
+                                    null -> "应收 / 应付"
+                                },
+                                highlighted = arApMode != null
+                            ) {
+                                exitTextInput()
+                                val next = when (arApMode) {
+                                    null -> ArApDirection.RECEIVABLE
+                                    ArApDirection.RECEIVABLE -> ArApDirection.PAYABLE
+                                    ArApDirection.PAYABLE -> null
+                                }
+                                arApMode = next
+                                if (next != null) {
+                                    type = if (next == ArApDirection.RECEIVABLE) TxnType.INCOME
+                                    else TxnType.EXPENSE
+                                }
+                            }
                         }
-                    },
-                    onCalcOp = { op ->
-                        var c = if (calcExpr.isEmpty()) "0" else calcExpr
-                        if (c.last() in "+-*/") c = c.dropLast(1)
-                        calcExpr = c + op
-                    },
-                    onCalcDel = { calcExpr = calcExpr.dropLast(1) },
-                    onCalcEqual = { calcExpr = trimNumber(evalExpression(calcExpr)) },
-                    onToggleCalc = {
-                        // F18：开关计算器不碰金额，也清掉「整体替换」标记，避免之后误替换
-                        amountReplacePending = false
-                        calcMode = !calcMode
-                        if (!calcMode) calcExpr = ""
+                        // 标签（N38）：收支 / 互转 / 借贷都支持；v2.33.0 起直接显示标签名
+                        if (advTags) AttrChip(tagChipText, highlighted = tagIds.isNotEmpty()) {
+                            exitTextInput(); showTagPicker = true
+                        }
+                    }
+                }
+                Keypad(
+                    // v2.33.0：三份状态（金额 / 算式 / 待替换标记）由 keypadPress 一次算清，
+                    // 这里只负责写回 —— 键盘逻辑全在纯函数里，有单测
+                    onKey = { k ->
+                        val r = keypadPress(amountText, amountExpr, k, amountReplacePending)
+                        amountText = r.amount
+                        amountExpr = r.expr
+                        amountReplacePending = r.replacePending
                     },
                     onSave = { doSave() },
                     onSaveAndNext = { doSaveAndNext() },
-                    onBeforeKey = { exitTextInput() },
-                    // v2.29.0：长按退格清空。计算器模式清算式，金额模式清金额
-                    onClearAll = {
-                        if (calcMode) {
-                            calcExpr = ""
-                        } else {
-                            amountText = ""
-                            amountReplacePending = false
-                        }
-                    }
+                    onBeforeKey = { exitTextInput() }
                 )
             }
         }
@@ -1742,20 +1744,6 @@ private fun NoteRow(value: String, placeholder: String, onClick: () -> Unit) {
     }
 }
 
-/** 属性胶囊行：允许换行成两行，日期 / 时间 / 退款 / 口径都收在这里，默认不抢主视线 */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AttrChipRow(content: @Composable FlowRowScope.() -> Unit) {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        content = content
-    )
-}
-
 @Composable
 private fun AttrChip(text: String, highlighted: Boolean = false, onClick: () -> Unit) {
     Surface(
@@ -1772,7 +1760,10 @@ private fun AttrChip(text: String, highlighted: Boolean = false, onClick: () -> 
             fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            // v2.33.0：胶囊钉在键盘上方、横向只有一行，标签名太长时截断而不是把后面的胶囊推走
+            modifier = Modifier
+                .widthIn(max = 190.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }
 }
