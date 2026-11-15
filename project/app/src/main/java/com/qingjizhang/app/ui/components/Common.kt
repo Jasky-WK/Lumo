@@ -55,6 +55,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,6 +100,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import com.qingjizhang.app.ui.theme.LocalAppColors
+import com.qingjizhang.app.ui.theme.LocalGlassEnabled
 import com.qingjizhang.app.ui.theme.GlassLevel
 import com.qingjizhang.app.ui.theme.GlassShapes
 import com.qingjizhang.app.ui.theme.liquidGlass
@@ -852,6 +855,7 @@ fun InputDialog(
 ) {
     var value by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initial) }
     AppDialog(
+        keyboard = true,
         onDismissRequest = onDismiss,
         // v2.11.5 曾把浮层改回实心（「玻璃叠在半透明上，背后文字全透上来读不清」）。
         // v2.22.0 重新开启玻璃：现在有窗口级背景模糊（[DialogWindowBlur]），背后内容
@@ -919,18 +923,70 @@ fun AppDialog(
     icon: (@Composable () -> Unit)? = null,
     /** 指定容器底色。不传时按深浅模式给半透明玻璃色（v2.22.0 起弹窗默认玻璃化） */
     containerColor: Color = Color.Unspecified,
-    shape: Shape = ContShapes.card(Radius.pill)
+    shape: Shape = ContShapes.card(Radius.pill),
+    /**
+     * 内容里**有输入框**就传 true（v2.27.0）。
+     *
+     * 玻璃浮层画在主 Window 里，输入法一弹就会把浮层顶走/盖住；系统 Dialog 是独立 Window，
+     * 有自己的 `adjustResize`，键盘怎么弹都稳。所以这条路由必须留一条给带键盘的弹窗。
+     */
+    keyboard: Boolean = false
 ) {
-    // v2.22.0：弹窗玻璃化。
-    //
-    // 弹窗是独立 Window，`LayerBackdrop` 采不到宿主画面，所以**做不了真折射**
-    // ——这是硬限制，不是没写。改用系统级「窗口背景模糊」补上：
-    // API 31+ 的 `Window.setBackgroundBlurRadius` 会把窗口背后的内容糊掉，
-    // 再叠一层半透明白，就是标准的 vibrancy 材质。
-    //
-    // 顺带把遮罩从默认 0.32 压到 0.22：遮罩太黑会把背后的东西全吃掉，
-    // 糊了也看不出来，玻璃感就没了。
     val c = LocalAppColors.current
+
+    // ---------------- 路径 1：真玻璃浮层（v2.27.0） ----------------
+    //
+    // 以前所有弹窗都是系统 Dialog：**独立 Window 采不到宿主画面**，只能靠
+    // `Window.setBackgroundBlurRadius` 补一层窗口模糊 + 半透明白，看着像 vibrancy，
+    // 但玻璃边缘不会把背景吸进去 —— 折射是没有的。
+    //
+    // 现在如果能拿到 GlassOverlay 通道（AppRoot 里 provide），就改画成主 Window 内的浮层。
+    // 那个浮层画在 NavHost 那块 layer **外面**（和底栏、FAB 同层），所以能安全地做真折射。
+    // 页面里直接画就会「自己采自己」→ RenderThread native 崩（v2.22.0 的切页教训）。
+    //
+    // 三种情况仍然留在系统 Dialog：
+    // - `keyboard = true`：有输入框
+    // - 用户关掉了「液态玻璃」：他要普通界面，这时候没必要换宿主
+    // - 调用方传了自定义底色（不是卡片白）：说明它要一块特殊颜色的实心面板
+    val overlay = LocalGlassOverlay.current
+    val useOverlay = overlay != null &&
+        LocalGlassEnabled.current &&
+        !keyboard &&
+        (containerColor == Color.Unspecified || containerColor == CardWhite)
+
+    if (useOverlay && overlay != null) {
+        val ov = overlay
+        // key 只生成一次：同一个弹窗在重组之间保持同一份组合状态（内容里的 remember 才不会重置）
+        val key = remember { "appdlg-" + System.nanoTime() }
+        val dismiss = rememberUpdatedState(onDismissRequest)
+
+        // 首次挂载注册
+        LaunchedEffect(key) {
+            ov.show(key, onDismiss = { dismiss.value() }) {
+                AppDialogBody(icon, title, text, dismissButton, confirmButton)
+            }
+        }
+        // 之后每次重组把最新内容推上去。**这一步不能省**：title / text 这些是参数，
+        // 父级重组会传进新的 lambda，不推的话浮层上会一直显示第一次那份内容。
+        // （`update` 内部校验 key，被别的弹窗接管时不会回抢，避免两个弹窗互相覆盖抖动。）
+        SideEffect {
+            ov.update(key) {
+                AppDialogBody(icon, title, text, dismissButton, confirmButton)
+            }
+        }
+        DisposableEffect(key) {
+            onDispose {
+                // 只收掉自己那份：被新弹窗接管后不该顺手把它关掉
+                if (ov.isShowingKey(key)) ov.dismiss()
+            }
+        }
+        return
+    }
+
+    // ---------------- 路径 2：系统 Dialog ----------------
+    // 弹窗玻璃化（v2.22.0）：API 31+ 的「窗口背景模糊」把窗口背后的内容糊掉，
+    // 再叠一层半透明白，就是标准的 vibrancy 材质。遮罩压到 0.22 —— 遮罩太黑会把
+    // 背后的东西全吃掉，糊了也看不出来，玻璃感就没了。
     val glassBg = when {
         containerColor != Color.Unspecified -> containerColor
         c.isDark -> Color(0xFF1B222B).copy(alpha = 0.84f)
@@ -952,30 +1008,47 @@ fun AppDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 22.dp, vertical = 20.dp)
             ) {
-                icon?.let {
-                    it()
-                    Spacer(Modifier.height(10.dp))
-                }
-                title?.let {
-                    it()
-                    Spacer(Modifier.height(12.dp))
-                }
-                text?.let {
-                    it()
-                    Spacer(Modifier.height(18.dp))
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    dismissButton?.let {
-                        it()
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    confirmButton()
-                }
+                AppDialogBody(icon, title, text, dismissButton, confirmButton)
             }
         }
+    }
+}
+
+/**
+ * 弹窗正文（两条渲染路径共用，v2.27.0）。
+ *
+ * 浮层那条路的外层 `Column` 由 `GlassOverlay` 提供（自带 22/20 内边距 + 520dp 限高滚动），
+ * Dialog 那条路由 [AppDialog] 自己包一层同样的容器。正文只管内容，不碰容器样式。
+ */
+@Composable
+private fun AppDialogBody(
+    icon: (@Composable () -> Unit)?,
+    title: (@Composable () -> Unit)?,
+    text: (@Composable () -> Unit)?,
+    dismissButton: (@Composable () -> Unit)?,
+    confirmButton: @Composable () -> Unit
+) {
+    icon?.let {
+        it()
+        Spacer(Modifier.height(10.dp))
+    }
+    title?.let {
+        it()
+        Spacer(Modifier.height(12.dp))
+    }
+    text?.let {
+        it()
+        Spacer(Modifier.height(18.dp))
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        dismissButton?.let {
+            it()
+            Spacer(Modifier.width(6.dp))
+        }
+        confirmButton()
     }
 }

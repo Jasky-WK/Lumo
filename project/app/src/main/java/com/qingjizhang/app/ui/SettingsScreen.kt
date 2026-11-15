@@ -97,6 +97,8 @@ fun SettingsScreen(
     val warnPercent by vm.warnPercent.collectAsStateWithLifecycle()
     val suggestOn by vm.suggestEnabled.collectAsStateWithLifecycle()
     val reduceEffects by vm.reduceEffects.collectAsStateWithLifecycle()
+    // v2.27.0：液态玻璃总开关（关掉 = 普通界面，全部玻璃退成实心卡片）
+    val glassEnabled by vm.glassEnabled.collectAsStateWithLifecycle()
     // v2.21.0：底栏选中态三档（0 互变 / 1 常驻玻璃珠 / 2 常驻淡阴影）
     val beadMode by vm.bottomBeadMode.collectAsStateWithLifecycle()
     // v2.22.2：玻璃性能档（Full / LensOff / Fake）。只降不升，所以要给一个「重新检测」出口
@@ -247,7 +249,9 @@ fun SettingsScreen(
     val autoBackupOn by vm.autoBackupOn.collectAsStateWithLifecycle()
     val cardColorInList by vm.cardColorInList.collectAsStateWithLifecycle()
 
-    val settingsItems = listOf(
+    // listOfNotNull：外观页的「玻璃质感」只在液态玻璃开着时才有意义，关掉就整项不出现
+    // （留一个灰着的下拉只会让人更困惑）
+    val settingsItems = listOfNotNull(
         // ---------------- 高级功能（v2.8.0）：傻瓜模式排在最前面 ----------------
         // ⚠️ group 必须等于 SETTINGS_SECTIONS 里的某个 title，否则整项不会渲染
         SettingItem("高级功能", "傻瓜模式", "极简 简易 简化 简单 新手 beta") {
@@ -521,7 +525,13 @@ fun SettingsScreen(
         },
 
         // ---------------- 外观 ----------------
-        SettingItem("外观", "主题色", "主题 颜色 配色 蓝 绿 黄 白 黄色 鲨鱼") {
+        // v2.27.0：按 sub 切成四段。原来 9 项挤在一张卡片里，「主题色 / 卡面颜色 / 深浅模式 /
+        // 分类图样式 / 分类选择样式 / 底栏选中效果 / 减弱视觉效果 / 玻璃效果 / 当前外观」全混着放，
+        // 用户看不懂很正常 —— 更糟的是「减弱视觉效果」和「玻璃效果」语义重叠，
+        // 「当前外观」只是把上面几项复述一遍、不提供任何操作。
+        //
+        // 现在：主题 → 液态玻璃 → 动效 → 界面细节。「当前外观」整项删掉。
+        SettingItem("外观", "主题色", "主题 颜色 配色 蓝 绿 黄 白 黄色 鲨鱼", sub = "主题") {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -551,16 +561,7 @@ fun SettingsScreen(
                 }
             }
         },
-        // v2.15.2：卡面颜色是否映射到列表
-        SettingItem("外观", "卡面颜色同步到列表", "账户颜色 卡面 映射 列表 徽标") {
-            AdvSwitchRow(
-                label = "卡面颜色同步到列表",
-                desc = "开启后，账户列表和记一笔选账户时，徽标与左侧色条用该账户的卡面颜色；关掉则仍按账户类型着色",
-                checked = cardColorInList,
-                onChange = { vm.setAdv("ui_card_color_in_list", it) }
-            )
-        },
-        SettingItem("外观", "深浅模式", "深色 浅色 跟随系统 夜间") {
+        SettingItem("外观", "深浅模式", "深色 浅色 跟随系统 夜间", sub = "主题") {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -584,113 +585,30 @@ fun SettingsScreen(
                 }
             }
         },
-        // v2.16.0（P0-3）：分类图样式。气泡图从「总览页的小按钮」升级成「设置里的显式选择」，
-        // 默认环形——它是纯装饰性图表，却是 2.15.19~2.15.23 五个版本的主要 bug 源
-        SettingItem("外观", "分类图样式", "总览 分类 环形 气泡 图表 样式") {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("分类图样式", fontSize = TypeScale.body, color = Ink)
-                    Text(
-                        "总览页「支出分类」的默认图；环形信息更密，气泡是装饰性动效",
-                        fontSize = TypeScale.caption,
-                        color = Sub
-                    )
-                }
-                listOf(0 to "环形", 1 to "气泡").forEach { (value, label) ->
-                    val on = chartStyle == value
-                    Text(
-                        label,
-                        fontSize = TypeScale.sub,
-                        color = if (on) Primary else Sub,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .clip(RoundedCornerShape(Radius.pill))
-                            .background(if (on) PrimaryBg else FieldBg)
-                            .clickable { vm.setChartStyle(value) }
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        },
-        SettingItem("外观", "分类选择样式", "记一笔 分类 胶囊 圆形 网格 图标 大小") {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("分类选择样式", fontSize = TypeScale.body, color = Ink)
-                    Text(
-                        "圆形网格：图标大、一眼认得出；胶囊：一行能塞更多，省高度",
-                        fontSize = TypeScale.caption,
-                        color = Sub
-                    )
-                }
-                listOf(1 to "圆形", 0 to "胶囊").forEach { (value, label) ->
-                    val on = catPickStyle == value
-                    Text(
-                        label,
-                        fontSize = TypeScale.sub,
-                        color = if (on) Primary else Sub,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .clip(RoundedCornerShape(Radius.pill))
-                            .background(if (on) PrimaryBg else FieldBg)
-                            .clickable { vm.setCatPickStyle(value) }
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        },
-        // v2.21.0：有人不喜欢「阴影变成珠子」那套动画，给三档可选
-        SettingItem("外观", "底栏选中效果", "底栏 选中 玻璃 珠子 阴影 动画 动效 导航 特效") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp)) {
-                Text("底栏选中效果", fontSize = TypeScale.body, color = Ink)
-                Text(
-                    "互变：点一下浮起玻璃珠、到站落回阴影；常驻：选中块始终保持同一种样子",
-                    fontSize = TypeScale.caption,
-                    color = Sub,
-                    lineHeight = 16.sp
-                )
-                Row(Modifier.padding(top = 10.dp)) {
-                    listOf(0 to "互变", 1 to "玻璃珠", 2 to "淡阴影").forEach { (value, label) ->
-                        val on = beadMode == value
-                        Text(
-                            label,
-                            fontSize = TypeScale.sub,
-                            color = if (on) Primary else Sub,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .clip(RoundedCornerShape(Radius.pill))
-                                .background(if (on) PrimaryBg else FieldBg)
-                                .clickable { vm.setBottomBeadMode(value) }
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-        },
-        SettingItem("外观", "减弱视觉效果", "毛玻璃 玻璃 动效 性能 卡顿 减弱") {            SettingRow(
-                label = "减弱视觉效果",
-                value = if (reduceEffects) "已开启 · 毛玻璃换成纯色卡片" else "未开启 · 玻璃质感",
-                icon = Icons.Rounded.BlurOn,
-                iconTint = Sky,
-                onClick = { vm.setReduceEffects(!reduceEffects) }
+
+        // v2.27.0：总开关。关掉后底栏 / FAB / 浮层 / 玻璃按钮 / 玻璃滑块全部退成实心卡片，
+        // 就是「普通界面」。放在这里而不是「关于」里，因为它是最外观的一件事。
+        SettingItem(
+            "外观", "液态玻璃",
+            "液态玻璃 玻璃 开关 普通界面 实心 模糊 折射 材质 特效 关闭",
+            sub = "液态玻璃"
+        ) {
+            AdvSwitchRow(
+                label = "液态玻璃",
+                desc = "关掉后底栏、弹窗、按钮都变成实心卡片（普通界面）。只影响外观，不碰任何数据",
+                checked = glassEnabled,
+                onChange = { vm.setGlassEnabled(it) }
             )
         },
-        // v2.25.0：改成「用户可选 + 自动兜底」。
-        // v2.24 之前只有自动，而且一窗掉帧就永久降档写盘 —— 旗舰机滑两下就被降成
-        // 「仅模糊」，次旗舰直接「纯色」，重启也回不来。现在手动档完全锁死，
-        // 自动档只在连续 24 秒持续掉帧时才降一档，且不写盘。
-        SettingItem("外观", "玻璃效果", "玻璃 性能 卡顿 掉帧 降级 流畅 折射 模糊 纯色 玻璃效果") {
+        // 玻璃关掉之后「质感」和「底栏选中效果」都没有可调的东西了，整项不出现
+        if (glassEnabled) SettingItem(
+            "外观", "玻璃质感",
+            "玻璃 质感 性能 卡顿 掉帧 降级 流畅 折射 模糊 纯色 自动",
+            sub = "液态玻璃"
+        ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("玻璃效果", fontSize = TypeScale.body, color = Ink)
+                    Text("玻璃质感", fontSize = TypeScale.body, color = Ink)
                     Spacer(Modifier.weight(1f))
                     Text(
                         "当前 · " + glassPerf.level.shortLabel,
@@ -699,7 +617,7 @@ fun SettingsScreen(
                     )
                 }
                 Text(
-                    "手感不够顺就往下调一档，不会影响记账数据。手动选了就不再自动判断。",
+                    "自动：卡了就自己降一档，不卡就保持完整。手动选了就一直按你选的来。",
                     fontSize = TypeScale.caption,
                     color = Sub,
                     lineHeight = 16.sp
@@ -733,7 +651,7 @@ fun SettingsScreen(
                 }
                 if (glassPerf.isAuto && glassPerf.level != GlassPerf.Full) {
                     Text(
-                        "自动判定已降档。真机本来就是流畅的话，点这里强制恢复完整效果",
+                        "自动判定降过档。真机本来就流畅的话，点这里强制回到完整效果",
                         fontSize = TypeScale.caption,
                         color = Primary,
                         lineHeight = 16.sp,
@@ -746,15 +664,121 @@ fun SettingsScreen(
                     )
                 }
             }
-        },
-        SettingItem("外观", "当前外观", "外观 主题 汇总") {
-            SettingRow(
-                label = "当前外观",
-                value = themeColor.label + "色 · " + themeMode.label +
-                    (if (reduceEffects) " · 减弱效果" else ""),
-                icon = Icons.Rounded.Palette,
-                iconTint = Primary
+        } else null,
+        if (glassEnabled) SettingItem(
+            "外观", "底栏选中效果",
+            "底栏 选中 玻璃 珠子 阴影 动画 动效 导航 特效",
+            sub = "液态玻璃"
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp)) {
+                Text("底栏选中效果", fontSize = TypeScale.body, color = Ink)
+                Text(
+                    "互变：点一下浮起玻璃珠、到站落回阴影；常驻：选中块始终保持同一种样子",
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    lineHeight = 16.sp
+                )
+                Row(Modifier.padding(top = 10.dp)) {
+                    listOf(0 to "互变", 1 to "玻璃珠", 2 to "淡阴影").forEach { (value, label) ->
+                        val on = beadMode == value
+                        Text(
+                            label,
+                            fontSize = TypeScale.sub,
+                            color = if (on) Primary else Sub,
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(if (on) PrimaryBg else FieldBg)
+                                .clickable { vm.setBottomBeadMode(value) }
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        } else null,
+
+        // v2.27.0：原来叫「减弱视觉效果」，它当时同时管玻璃和动效，和「玻璃效果」重叠。
+        // 现在玻璃归上面的总开关，这里只管动效（全息卡倾斜这类传感器效果）。
+        SettingItem("外观", "减少动效", "减少动效 全息 倾斜 晃动 传感器 动效 卡顿", sub = "动效") {
+            AdvSwitchRow(
+                label = "减少动效",
+                desc = "关掉全息卡的随手机倾斜晃动。和玻璃无关，想关玻璃请看上面「液态玻璃」",
+                checked = reduceEffects,
+                onChange = { vm.setReduceEffects(it) }
             )
+        },
+
+        // v2.15.2：卡面颜色是否映射到列表
+        SettingItem("外观", "卡面颜色同步到列表", "账户颜色 卡面 映射 列表 徽标", sub = "界面细节") {
+            AdvSwitchRow(
+                label = "卡面颜色同步到列表",
+                desc = "开启后，账户列表和记一笔选账户时，徽标与左侧色条用该账户的卡面颜色；关掉则仍按账户类型着色",
+                checked = cardColorInList,
+                onChange = { vm.setAdv("ui_card_color_in_list", it) }
+            )
+        },
+        // v2.16.0（P0-3）：分类图样式。气泡图从「总览页的小按钮」升级成「设置里的显式选择」，
+        // 默认环形——它是纯装饰性图表，却是 2.15.19~2.15.23 五个版本的主要 bug 源
+        SettingItem("外观", "分类图样式", "总览 分类 环形 气泡 图表 样式", sub = "界面细节") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("分类图样式", fontSize = TypeScale.body, color = Ink)
+                    Text(
+                        "总览页「支出分类」的默认图；环形信息更密，气泡是装饰性动效",
+                        fontSize = TypeScale.caption,
+                        color = Sub
+                    )
+                }
+                listOf(0 to "环形", 1 to "气泡").forEach { (value, label) ->
+                    val on = chartStyle == value
+                    Text(
+                        label,
+                        fontSize = TypeScale.sub,
+                        color = if (on) Primary else Sub,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(if (on) PrimaryBg else FieldBg)
+                            .clickable { vm.setChartStyle(value) }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        },
+        SettingItem("外观", "分类选择样式", "记一笔 分类 胶囊 圆形 网格 图标 大小", sub = "界面细节") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("分类选择样式", fontSize = TypeScale.body, color = Ink)
+                    Text(
+                        "圆形网格：图标大、一眼认得出；胶囊：一行能塞更多，省高度",
+                        fontSize = TypeScale.caption,
+                        color = Sub
+                    )
+                }
+                listOf(1 to "圆形", 0 to "胶囊").forEach { (value, label) ->
+                    val on = catPickStyle == value
+                    Text(
+                        label,
+                        fontSize = TypeScale.sub,
+                        color = if (on) Primary else Sub,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(if (on) PrimaryBg else FieldBg)
+                            .clickable { vm.setCatPickStyle(value) }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                    )
+                }
+            }
         },
 
         // ---------------- 关于 ----------------
@@ -932,13 +956,24 @@ fun SettingsScreen(
                 }
             }
             // 同一组的行装进同一张卡片，行与行之间加分隔线（与改造前视觉一致）
+            // v2.27.0：组内再按 `sub` 切段 —— 段变了就换一张卡片并加一行小标题
             shown.groupBy { it.group }.forEach { (group, list) ->
-                SettingsGroupTitle(group)
-                SettingsGroup {
-                    list.forEachIndexed { index, item ->
-                        if (index > 0) RowDivider()
-                        item.render()
+                // 没设 sub 的页面（记账偏好 / 数据 / 关于）保持原样：一个组标题 + 一张卡片
+                if (list.none { it.sub != null }) SettingsGroupTitle(group)
+                var i = 0
+                while (i < list.size) {
+                    val sub = list[i].sub
+                    var j = i
+                    while (j < list.size && list[j].sub == sub) j++
+                    val chunk = list.subList(i, j)
+                    if (sub != null) SettingsGroupTitle(sub)
+                    SettingsGroup {
+                        chunk.forEachIndexed { index, item ->
+                            if (index > 0) RowDivider()
+                            item.render()
+                        }
                     }
+                    i = j
                 }
                 // 自定义预算属于「记账偏好」的一部分，跟在它后面；
                 // 搜索时不显示（它不是一条设置行，混在筛选结果里会让人困惑）
@@ -1110,6 +1145,14 @@ private data class SettingItem(
     val group: String,
     val label: String,
     val keywords: String,
+    /**
+     * 组内子标题（v2.27.0）。
+     *
+     * 一个二级页里的项超过七八条就该分段了 —— 「外观」页原来 9 项挤在一张卡片里，
+     * 主题、玻璃、图表样式混着放，用户根本看不出哪些是一类。
+     * `sub` 相同的连续项装进同一张卡片，前面加一行小标题；null 表示沿用上一块。
+     */
+    val sub: String? = null,
     val render: @Composable () -> Unit
 )
 
@@ -1126,7 +1169,7 @@ private val SETTINGS_SECTIONS = listOf(
     SettingsSection("prefs", "记账偏好", "预算、提醒、记账建议、输入手感", Icons.Rounded.Tune, Teal),
     SettingsSection("books", "账本与分类", "账本、分类、标签、周期记账", Icons.Rounded.LibraryBooks, Purple),
     SettingsSection("data", "数据", "备份恢复、导入导出、回收站", Icons.Rounded.Restore, BrandBlue),
-    SettingsSection("look", "外观", "主题色、深浅模式、减弱视觉效果", Icons.Rounded.Palette, Sky),
+    SettingsSection("look", "外观", "主题色、液态玻璃开关、动效、图表样式", Icons.Rounded.Palette, Sky),
     SettingsSection("about", "关于", "帮助、隐私、更新日志、版本", Icons.Rounded.Info, NeutralGray),
     SettingsSection("adv", "高级功能", "把不常用的功能收起来", Icons.Rounded.Tune, Teal)
 )

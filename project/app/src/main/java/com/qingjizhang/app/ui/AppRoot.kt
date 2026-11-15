@@ -180,7 +180,9 @@ fun AppRoot(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // P1 液态玻璃：「减弱视觉效果」开关由设置页控制，注入后全 App 的玻璃面统一切换为不透明卡片
+    // 液态玻璃总开关（v2.27.0）：关掉后全 App 的玻璃面统一切成实心卡片 = 普通界面
+    val glassEnabled by vm.glassEnabled.collectAsStateWithLifecycle()
+    // 「减少动效」开关（v2.27.0 起只管动效，不再管玻璃）
     val reduceEffects by vm.reduceEffects.collectAsStateWithLifecycle()
     // v2.21.0：底栏选中态三档（0 互变 / 1 常驻玻璃珠 / 2 常驻淡阴影），设置 → 外观 里切换
     val beadMode by vm.bottomBeadMode.collectAsStateWithLifecycle()
@@ -209,6 +211,7 @@ fun AppRoot(
     // 原因见 GlassOverlay.kt 顶部：画在 NavHost 那块 layer 内部 = 自己采自己 = native 崩。
     val glassOverlay = remember { GlassOverlayController() }
     CompositionLocalProvider(
+        LocalGlassEnabled provides glassEnabled,
         LocalReduceEffects provides reduceEffects,
         LocalChromeCollapsed provides chromeCollapsed,
         // ⚠️ v2.22.1 血泪教训：**绝不能**把 `backdrop` 从这里 provide 出去。

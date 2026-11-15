@@ -232,9 +232,13 @@ fun Modifier.liquidGlass(
         label = "glassPress"
     )
 
-    // 「减弱视觉效果」= 降低透明度：实心回退，不留任何高光与阴影。
-    // v2.22.0：性能降级到 Fake 时也走这条路——这是最后一道兜底，宁可难看也不能卡。
-    if (LocalReduceEffects.current || perf == GlassPerf.Fake) {
+    // 实心回退，两种情况走同一条路（都「不画任何高光/阴影/折射」）：
+    // 1. 用户关掉了「液态玻璃」总开关（v2.27.0）——他要普通界面
+    // 2. 性能自动降级到 Fake（v2.22.0）——最后一道兜底，宁可难看也不能卡
+    //
+    // 注意这里**不读** LocalReduceEffects：v2.27.0 起那个开关只管动效（全息倾斜），
+    // 不再管玻璃。老用户之前开过「减弱视觉效果」的，由 VM 侧的迁移逻辑翻成「液态玻璃 = 关」。
+    if (!LocalGlassEnabled.current || perf == GlassPerf.Fake) {
         return this
             .clip(shape)
             .background(accent ?: c.card)

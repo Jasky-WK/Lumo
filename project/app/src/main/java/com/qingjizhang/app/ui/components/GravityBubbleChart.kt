@@ -389,15 +389,32 @@ private fun tryPack(radii: List<Float>, width: Float, height: Float): List<Packe
 }
 
 /**
- * 在 textWidth 里放下最多 3 个字：字号按「宽度 ÷ 字数」自适应，封顶 maxSp；
+ * 在 [textWidth] 里放下分类名：字号按「宽度 ÷ 字数」自适应，封顶 [maxSp]；
  * 连最小字号都放不下就减字，一个字也放不下返回 null。
  * 中文字宽 ≈ 字号，所以直接用 dp 宽度除以字数（留 6% 余量防顶边）。
+ *
+ * ### 候选顺序（v2.27.0 改）
+ *
+ * **完整名 → 前两字 → 首字**，刻意**跳过「前三字」**。
+ *
+ * 原来是从 `take(3)` 开始逐字递减，于是 4 字分类名必然被切成 3 字：
+ * 「餐饮美食 → 餐饮美」「交通出行 → 交通出」「人情往来 → 人情往」。
+ * 这个长度正好断在词中间，读起来像错字，比缩字号或退成 2 字难看得多。
+ *
+ * 中文分类名以 2 字和 4 字为主，前两字几乎总是完整的词（餐饮 / 交通 / 购物 / 人情），
+ * 所以退字时直接跳到 2 字。3 字名（其他 / 通讯费）本身就在「完整名」这一步处理掉了。
  */
 private fun fitLabel(label: String, textWidth: Dp, maxSp: Float, minSp: Float): Pair<String, TextUnit>? {
-    val t = label.take(3)
-    for (n in t.length downTo 1) {
-        val size = (textWidth.value * 0.94f / n).coerceAtMost(maxSp)
-        if (size >= minSp) return t.take(n) to TextUnit(size, TextUnitType.Sp)
+    // 自定义分类名可能很长，先封到 4 字：再长缩下去字号会小到看不清
+    val full = if (label.length > 4) label.take(4) else label
+    val candidates = buildList {
+        add(full)
+        if (full.length > 2) add(full.take(2))
+        if (full.length > 1) add(full.take(1))
+    }
+    for (c in candidates) {
+        val size = (textWidth.value * 0.94f / c.length).coerceAtMost(maxSp)
+        if (size >= minSp) return c to TextUnit(size, TextUnitType.Sp)
     }
     return null
 }

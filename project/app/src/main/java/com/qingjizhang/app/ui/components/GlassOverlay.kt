@@ -84,6 +84,9 @@ class GlassOverlayController {
 
     val isShowing: Boolean get() = content != null
 
+    /** 当前浮层是不是 [key] 那份。用于「离开组合时只收掉自己，别误关别的弹窗」 */
+    fun isShowingKey(key: String): Boolean = content?.key == key
+
     /**
      * 弹出浮层。[key] 相同则复用同一份组合状态；换 key 会重建。
      * **不可以在组合期间调用**。
@@ -102,6 +105,25 @@ class GlassOverlayController {
 
     fun dismiss() {
         content = null
+    }
+
+    /**
+     * 仅当当前浮层就是这个 [key] 时，替换它的内容（v2.27.0）。
+     *
+     * 给 [AppDialog] 这类「声明式挂载」的调用方用：它们的参数（比如一段文字、一个列表）
+     * 每次父级重组都可能变，必须把新的 render 推上来，否则浮层上会一直显示第一次那份内容
+     * —— 因为 render 是 lambda，捕获的是旧的值。
+     *
+     * **带 key 检查是必须的**：同一页面里若有两个 `if (x) AppDialog(...)` 同时挂载，
+     * 它们会互相覆盖。没有这道检查就是「A 写 → 重组 → B 写 → 重组 → A 写 …」的无限抖动。
+     * 加上之后后挂的那个拥有浮层，前一个的更新被忽略（也符合「同时只显示一个」的预期）。
+     *
+     * 注意：**不要在组合期间直接调**，用 `SideEffect` 包一层。
+     */
+    fun update(key: String, render: @Composable ColumnScope.() -> Unit) {
+        val cur = content ?: return
+        if (cur.key != key) return
+        content = GlassOverlayContent(key, cur.onDismiss, render)
     }
 }
 

@@ -348,6 +348,7 @@ fun BatchRefundDialog(
     var text by remember { mutableStateOf("") }
 
     AppDialog(
+        keyboard = true,
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         confirmButton = {

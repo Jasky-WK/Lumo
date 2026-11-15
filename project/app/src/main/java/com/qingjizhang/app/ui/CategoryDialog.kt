@@ -52,6 +52,7 @@ internal fun CategoryDialog(
     val canSave = name.isNotBlank() && !submitted
 
     AppDialog(
+        keyboard = true,
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         confirmButton = {

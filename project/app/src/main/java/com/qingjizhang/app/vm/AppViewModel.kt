@@ -1145,7 +1145,19 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     // ---------------- 记账建议（P0-1） / 减弱视觉效果（P1） / 异常检测（P1-3） ----------------
     // 这三个都直接读 prefs，所以声明放在 prefs 之后（Kotlin 属性按声明顺序初始化）
 
-    /** 「减小动效 / 玻璃效果」开关（P1 液态玻璃试点） */
+    /** 液态玻璃总开关（v2.27.0）：关掉后全 App 的玻璃退成实心卡片，即「普通界面」 */
+    private val _glassEnabled = MutableStateFlow(resolveGlassEnabled(prefs))
+    val glassEnabled: StateFlow<Boolean> = _glassEnabled
+
+    fun setGlassEnabled(on: Boolean) {
+        prefs.edit().putBoolean("ui_glass", on).apply()
+        _glassEnabled.value = on
+        viewModelScope.launch {
+            _snack.emit(if (on) "已开启液态玻璃" else "已关闭液态玻璃，改为普通界面")
+        }
+    }
+
+    /** 「减少动效」开关（v2.27.0 起只管动效：全息倾斜这类传感器效果，不再管玻璃） */
     private val _reduceEffects = MutableStateFlow(prefs.getBoolean("reduce_effects", false))
     val reduceEffects: StateFlow<Boolean> = _reduceEffects
 
@@ -1153,7 +1165,7 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean("reduce_effects", on).apply()
         _reduceEffects.value = on
         viewModelScope.launch {
-            _snack.emit(if (on) "已减弱视觉效果（毛玻璃换成纯色卡片）" else "已恢复完整视觉效果")
+            _snack.emit(if (on) "已减少动效（关闭全息倾斜）" else "已恢复完整动效")
         }
     }
 
@@ -1452,6 +1464,25 @@ internal const val SEARCH_LIMIT = 400
 
 /** 备注候选最多留多少条。备注面板是横向滚动的胶囊，用不到更多 */
 internal const val NOTE_HISTORY_LIMIT = 200
+
+/**
+ * 「液态玻璃」总开关的初值（v2.27.0）。
+ *
+ * 为什么需要这层迁移：v2.27.0 之前**只有一个** `reduce_effects`，它同时管玻璃和动效，
+ * 设置页上还叫「减弱视觉效果」。现在拆成两个开关（玻璃归 `ui_glass`、动效归 `reduce_effects`），
+ * 老用户当初开过它的意思是「我不想看玻璃」，升级后不该突然变回玻璃。
+ *
+ * 所以：没写过 `ui_glass` 就按 `reduce_effects` 反推一次，**并立刻落盘** ——
+ * 之后这个人的玻璃开关就独立了，再怎么改动效都不会影响玻璃。
+ *
+ * internal 是为了单测能直接喂一个 prefs 验证这几条规则。
+ */
+internal fun resolveGlassEnabled(prefs: android.content.SharedPreferences): Boolean {
+    if (prefs.contains("ui_glass")) return prefs.getBoolean("ui_glass", true)
+    val v = !prefs.getBoolean("reduce_effects", false)
+    prefs.edit().putBoolean("ui_glass", v).apply()
+    return v
+}
 
 /** P2-1：拆分后的命令函数在扩展文件里，通过它拿 viewModelScope */
 internal val AppViewModel.scope: CoroutineScope

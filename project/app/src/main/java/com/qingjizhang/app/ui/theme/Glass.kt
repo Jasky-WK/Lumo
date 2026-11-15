@@ -8,8 +8,12 @@ import androidx.compose.ui.unit.dp
  * 液态玻璃的开关与形状（v2.17.0）。
  *
  * 材质的绘制全部在 `LiquidGlass.kt`（三档 + `Modifier.liquidGlass`）。
- * 这里只保留两样还在用的东西：
- * - [LocalReduceEffects]：「减弱视觉效果」开关（true 时所有玻璃变实心卡片）
+ * 这里只保留还在用的几样东西：
+ * - [LocalGlassEnabled]：**液态玻璃总开关**（v2.27.0）。false 时全 App 的玻璃都退成实心卡片，
+ *   等于「普通界面」形态 —— 给不喜欢玻璃的人用。
+ * - [LocalReduceEffects]：「减少动效」开关（true 时关掉全息倾斜这类传感器动效）。
+ *   **它不再影响玻璃**：v2.27.0 之前它同时管玻璃和动效，导致外观页里
+ *   「减弱视觉效果」和「玻璃效果」两项语义重叠，用户看不懂。
  * - [GlassShapes]：统一的圆角形状
  *
  * v2.17.0：形状从 `RoundedCornerShape`（一段固定半径圆弧）换成 `ContShapes`
@@ -17,6 +21,21 @@ import androidx.compose.ui.unit.dp
  * 差别只在「圆角接直边」那一段的曲率过渡。
  */
 val LocalReduceEffects = staticCompositionLocalOf { false }
+
+/**
+ * 液态玻璃总开关（v2.27.0）。
+ *
+ * true  = 底栏 / FAB / 浮层 / 玻璃按钮 / 玻璃滑块 全部走玻璃材质；
+ * false = 全部退成「实心卡片 + 描边」，也就是普通界面。
+ *
+ * 和 [LocalReduceEffects] 的分工（v2.27.0 拆开的）：
+ * - 这个管**材质**（有没有玻璃）
+ * - 那个管**动效**（有没有全息倾斜这类传感器动效）
+ *
+ * 以前两者是一个开关，玻璃关掉就顺手把动效也关了，语义搅在一起；
+ * 现在分开，用户想「要玻璃但不要晃动」也能表达。
+ */
+val LocalGlassEnabled = staticCompositionLocalOf { true }
 
 /** 玻璃面用的组件形状（与 Material3 组件的默认圆角保持一致） */
 object GlassShapes {
