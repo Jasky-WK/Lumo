@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -479,20 +480,25 @@ fun AddEntrySheet(
 
     val today = LocalDate.now()
     val pickedDate = dateTime.toLocalDate()
-    val weekText = "周" + "一二三四五六日"[pickedDate.dayOfWeek.value - 1]
+    // v2.34.0：胶囊要挤在一行里、且高频的几颗必须一进来就能看见，文案一律压到最短。
+    // 星期几去掉（点开日期选择器就能看到，常驻在胶囊上只是白占 20dp 宽）
     val dateChipText = when {
-        pickedDate == today -> "今天 $weekText"
-        pickedDate == today.minusDays(1) -> "昨天 $weekText"
-        pickedDate.year == today.year -> "${pickedDate.monthValue}月${pickedDate.dayOfMonth}日 $weekText"
+        pickedDate == today -> "今天"
+        pickedDate == today.minusDays(1) -> "昨天"
+        pickedDate.year == today.year -> "${pickedDate.monthValue}月${pickedDate.dayOfMonth}日"
         else -> "${pickedDate.year}年${pickedDate.monthValue}月${pickedDate.dayOfMonth}日"
     }
     val timeChipText = DateFmt.time(DateFmt.toMillis(dateTime))
-    /** 口径胶囊文案：两个开关两两组合，保留「两个都排除」 */
+    /**
+     * 口径胶囊文案：默认态只写「计入」（两个开关都开着时就是计入），
+     * 排除态才写清楚排除了什么 —— 上一版默认态写「计入收支和预算」有 7 个字，
+     * 一颗胶囊就把标签、应收应付挤到屏幕外，用户以为它们点不了。
+     */
     val caliberLabel = when {
-        excludeStats && excludeBudget -> "不计收支和预算"
-        excludeStats -> "不计入收支"
-        excludeBudget -> "不计入预算"
-        else -> "计入收支和预算"
+        excludeStats && excludeBudget -> "都不计"
+        excludeStats -> "不计收支"
+        excludeBudget -> "不计预算"
+        else -> "计入"
     }
     /**
      * 标签胶囊文案（N38 / v2.33.0）：未选显示「标签」，已选直接显示名字。
@@ -727,7 +733,19 @@ fun AddEntrySheet(
         ) {
         // 这块面板自己不再处理输入法 inset（F13）：文本输入全部走独立窗口（M5），
         // 记账键盘不会因为系统键盘出现而被顶起或重建，也就没有随之而来的卡顿
-        Column(Modifier.fillMaxHeight(0.93f)) {
+        //
+        // v2.34.0：高度改「按内容自适应、最多 93% 屏高」。
+        // 上一版是写死的 fillMaxHeight(0.93f)，内容区又 weight(1f) 吃掉全部剩余高度 ——
+        // 胶囊搬到键盘上方以后，备注下面那段空白就没人填了，看起来「备注和键盘之间空一大块」。
+        // 现在内容区用 weight(1f, fill = false)：够高时照旧滚动，不够高时面板整体收短，
+        // 键盘仍然贴着屏幕底（ModalBottomSheet 本来就是底部对齐的）。
+        // 上限再压一档（0.93 → 0.90）：内容不多时照着内容收，内容多时也不顶满屏，
+        // 顶部能露出一点背后的列表，视觉上才知道这是一个可以下拉的面板
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.90f)
+        ) {
             // 1) 类型 Tab 固定在面板顶部
             Row(Modifier.fillMaxWidth()) {
                 visibleTabs.forEach { t ->
@@ -762,10 +780,10 @@ fun AddEntrySheet(
             }
             HorizontalDivider(color = Line)
 
-            // 2) 内容区：等分剩余高度并滚动，键盘永远在它下面
+            // 2) 内容区：先按内容取高，超过上限才滚动（fill = false 见上面高度的注释）
             Column(
                 Modifier
-                    .weight(1f)
+                    .weight(1f, fill = false)
                     .verticalScroll(scrollState)
                     .padding(horizontal = 16.dp)
             ) {
@@ -860,9 +878,11 @@ fun AddEntrySheet(
                         }
                     }
                     // 点金额区 = 切回金额输入：先收起系统输入法，记账键盘继续接管
+                    // v2.34.0：这里必须是 weight(1f) 撑满剩余宽度 —— 上一版写成
+                    // weight(1f, fill = false)，Column 只取内容宽，金额就贴到分类名右边去了
                     Column(
                         modifier = Modifier
-                            .weight(1f, fill = false)
+                            .weight(1f)
                             .clip(RoundedCornerShape(Radius.md))
                             .clickable { exitTextInput() }
                             .padding(vertical = 2.dp, horizontal = 4.dp),
@@ -1168,14 +1188,16 @@ fun AddEntrySheet(
                         NoteRow(note, "备注...") { openTextField(TextFieldKind.NOTE) }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
             }
 
             // 3) 钉底区：属性胶囊 + 记账键盘。
             //    v2.33.0：胶囊从滚动区搬到这里 —— 输金额时日期 / 退款 / 标签永远可见可点，
             //    不用为了点一颗胶囊把分类网格滚上去。滚动区只留分类 + 账户 + 备注。
             //    显隐仍只由「文本输入中」这一个状态源驱动（F13）：文本输入窗口开着时整块不渲染。
-            //    胶囊横向滚动单行：8 颗胶囊在 360dp 屏上排不下，宁可滑一下也不占两行高度。
+            //    v2.34.0：**按使用频率从左往右排**。上一版把退款 / 手续费 / 优惠排在口径和标签
+            //    前面，一屏只放得下四颗，标签和口径就被推到屏幕外 —— 用户以为它们坏了点不动。
+            //    现在低频的三颗一律垫底，日常几颗（日期 / 时间 / 口径 / 标签 / 应收应付）一进来就在视野内。
             if (!textInputActive) {
                 // 白底（同内容区）+ 键盘的浅灰底，两层之间自然有分界线，不用再画分隔线
                 Surface(color = CardWhite) {
@@ -1184,35 +1206,28 @@ fun AddEntrySheet(
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AttrChip(dateChipText) { exitTextInput(); showDatePicker = true }
                         AttrChip(timeChipText) { exitTextInput(); showTimePicker = true }
                         if (isIncomeType) {
-                            // v2.29.0：三颗附加金额 chip 文案统一成「+名称 / 名称 ¥X」
-                            AttrChip(
-                                text = if (refundCents > 0L) "退款 ¥" + Money.text(refundCents) else "+退款",
-                                highlighted = refundCents > 0L
-                            ) { openTextField(TextFieldKind.REFUND) }
-                            AttrChip(
-                                text = if (feeCents > 0L) "手续费 ¥" + Money.text(feeCents) else "+手续费",
-                                highlighted = feeCents > 0L
-                            ) { openTextField(TextFieldKind.FEE) }
-                            AttrChip(
-                                text = if (discountCents > 0L) "优惠 ¥" + Money.text(discountCents) else "+优惠",
-                                highlighted = discountCents > 0L
-                            ) { openTextField(TextFieldKind.DISCOUNT) }
                             AttrChip(caliberLabel, highlighted = excludeStats || excludeBudget) {
                                 exitTextInput(); showCaliber = true
                             }
+                        }
+                        // 标签（N38）：收支 / 互转 / 借贷都支持；v2.33.0 起直接显示标签名
+                        if (advTags) AttrChip(tagChipText, highlighted = tagIds.isNotEmpty()) {
+                            exitTextInput(); showTagPicker = true
+                        }
+                        if (isIncomeType) {
                             // F51：应收 / 应付三档循环——不选中 / 应收款 / 应付款。
                             // 选应收款 → 收支自动切收入；选应付款 → 自动切支出
                             AttrChip(
                                 text = when (arApMode) {
                                     ArApDirection.RECEIVABLE -> "应收款"
                                     ArApDirection.PAYABLE -> "应付款"
-                                    null -> "应收 / 应付"
+                                    null -> "应收应付"
                                 },
                                 highlighted = arApMode != null
                             ) {
@@ -1228,10 +1243,21 @@ fun AddEntrySheet(
                                     else TxnType.EXPENSE
                                 }
                             }
-                        }
-                        // 标签（N38）：收支 / 互转 / 借贷都支持；v2.33.0 起直接显示标签名
-                        if (advTags) AttrChip(tagChipText, highlighted = tagIds.isNotEmpty()) {
-                            exitTextInput(); showTagPicker = true
+                            // 以下三颗是低频（报销 / 手续费 / 优惠），排在最后：
+                            // 日常记账不碰它们，需要时往右滑一下
+                            // v2.29.0：文案统一成「+名称 / 名称 ¥X」
+                            AttrChip(
+                                text = if (refundCents > 0L) "退款 ¥" + Money.text(refundCents) else "+退款",
+                                highlighted = refundCents > 0L
+                            ) { openTextField(TextFieldKind.REFUND) }
+                            AttrChip(
+                                text = if (feeCents > 0L) "手续费 ¥" + Money.text(feeCents) else "+手续费",
+                                highlighted = feeCents > 0L
+                            ) { openTextField(TextFieldKind.FEE) }
+                            AttrChip(
+                                text = if (discountCents > 0L) "优惠 ¥" + Money.text(discountCents) else "+优惠",
+                                highlighted = discountCents > 0L
+                            ) { openTextField(TextFieldKind.DISCOUNT) }
                         }
                     }
                 }

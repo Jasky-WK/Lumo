@@ -10,7 +10,11 @@ package com.qingjizhang.app.ui
  */
 
 /** 键盘里的运算符键（ASCII 存储，显示时走 [prettyExpr]） */
-internal val KEYPAD_OPS = setOf("+", "-", "*", "/")
+/**
+ * 四则运算符的内部键名。**顺序即键盘左列的竖排顺序**（+ − × ÷），
+ * 用 List 而不是 Set 就是为了让键盘能直接 `forEach` 排版。
+ */
+internal val KEYPAD_OPS = listOf("+", "-", "*", "/")
 
 /** 算式最长字符数。超过就不再追加 —— 金额行只有一行，再长也只能省略号 */
 internal const val EXPR_MAX_LEN = 24

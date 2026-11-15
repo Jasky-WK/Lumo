@@ -378,14 +378,18 @@ internal fun TimeOnlyPickerDialog(
  * 接进算式，之后按的数字进算式，按 `=` 或直接保存时才求值。求值带优先级（`2+3×4 = 14`，
  * 不是左到右的 20）。
  *
- * 布局 5 列 × 4 行：
+ * 布局 4 列 × 4 行，运算符收在最左**窄列**：
  * ```
- * C  1  2  3 │ ÷
- * +  4  5  6 │ ⌫
- * −  7  8  9 │ 再记
- * ×  .  0  = │ 保存
+ * +  1  2  3 │ C
+ * −  4  5  6 │ ⌫
+ * ×  7  8  9 │ 再记
+ * ÷  .  0  = │ 保存
  * ```
- * 右列是工具列（÷ 位置不够挪过来，⌫ 长按清空，再记 / 保存常驻）。
+ * v2.34.0：上一版把 ÷ 单拎到右列、C 留在左上，拇指够不到还把每列挤到 62dp
+ * （数字和「保存」都显小）。现在四个运算符一竖列、只给 0.62 份宽度，
+ * 数字三列各给 1 份、工具列 1 份 —— 数字键与「保存」都比上一版宽 15%。
+ * 运算符不是每笔都用，窄一档不影响按，却把宽度让给了天天按的键。
+ *
  * 键名与状态转移见 [keypadPress]（纯函数，有单测）。
  *
  * [onBeforeKey] 在每次按键前复位文字输入状态（清焦点 + 收系统输入法），让记账键盘始终可用。
@@ -397,67 +401,83 @@ internal fun Keypad(
     onSaveAndNext: () -> Unit,
     onBeforeKey: () -> Unit
 ) {
-    // 主网格 4 列 × 4 行。运算符放在最左列，拇指不用往里够
-    val grid = listOf(
-        listOf("clear", "1", "2", "3"),
-        listOf("+", "4", "5", "6"),
-        listOf("-", "7", "8", "9"),
-        listOf("*", ".", "0", "=")
+    // 数字区 3 列 × 4 行（运算符拆到左边窄列去了，这里就是纯数字 + 小数点 + 等号）
+    val digits = listOf(
+        listOf("1", "2", "3"),
+        listOf("4", "5", "6"),
+        listOf("7", "8", "9"),
+        listOf(".", "0", "=")
     )
     Surface(color = FieldBg) {
-        Row(Modifier.fillMaxWidth().padding(8.dp).height(200.dp)) {
-            Column(Modifier.weight(4f).fillMaxHeight()) {
-                grid.forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(6.dp).height(200.dp)) {
+            // 左：运算符竖列。只占 0.62 份 —— 四则运算不是每笔都用，
+            // 之前四颗运算符和数字一样宽，直接把数字和「保存」挤成了小键
+            Column(Modifier.weight(0.62f).fillMaxHeight()) {
+                KEYPAD_OPS.forEach { k ->
+                    KeyButton(
+                        label = opLabel(k),
+                        opKey = true,
+                        modifier = Modifier.fillMaxWidth().weight(1f).padding(2.dp),
+                        onClick = { onBeforeKey(); onKey(k) }
+                    )
+                }
+            }
+            Column(Modifier.weight(3f).fillMaxHeight()) {
+                digits.forEach { row ->
                     Row(Modifier.fillMaxWidth().weight(1f)) {
                         row.forEach { k ->
                             KeyButton(
-                                label = when (k) {
-                                    "clear" -> "C"
-                                    "*" -> "×"
-                                    "-" -> "−"
-                                    else -> k
-                                },
-                                opKey = k == "clear" || k == "=" || k in KEYPAD_OPS,
-                                modifier = Modifier.weight(1f).fillMaxHeight().padding(3.dp),
+                                label = k,
+                                opKey = k == "=",
+                                modifier = Modifier.weight(1f).fillMaxHeight().padding(2.dp),
                                 onClick = { onBeforeKey(); onKey(k) }
                             )
                         }
                     }
                 }
             }
-            // 右列工具列：4 格，与左边 4 行天然对齐
+            // 右：工具列。C 收到这里（清空是低频，不配占着一个好位置），
+            // 下面三格是 ⌫ / 再记 / 保存 ——「保存」实心且比上一版宽 15%
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 KeyButton(
-                    label = "÷",
+                    label = "C",
                     opKey = true,
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(3.dp),
-                    onClick = { onBeforeKey(); onKey("/") }
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(2.dp),
+                    onClick = { onBeforeKey(); onKey("clear") }
                 )
                 KeyButton(
                     label = null,
                     icon = Icons.Rounded.Backspace,
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(3.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(2.dp),
                     onClick = { onBeforeKey(); onKey("del") },
-                    // 长按退格 = 清空（左上角 C 键也行，但长按是肌肉记忆）
+                    // 长按退格 = 清空（右上角 C 也能清，但长按是肌肉记忆）
                     onLongClick = { onBeforeKey(); onKey("clear") }
                 )
                 KeyButton(
                     label = "再记",
                     opKey = true,
                     soundScene = KeySound.Scene.SAVE,
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(3.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(2.dp),
                     onClick = { onBeforeKey(); onSaveAndNext() }
                 )
                 KeyButton(
                     label = "保存",
                     primary = true,
                     soundScene = KeySound.Scene.SAVE,
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(3.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(2.dp),
                     onClick = { onBeforeKey(); onSave() }
                 )
             }
         }
     }
+}
+
+/** 运算符的显示字形（内部键名保持 + - * / 不变，求值逻辑一行不用改） */
+private fun opLabel(key: String): String = when (key) {
+    "*" -> "×"
+    "-" -> "−"
+    "/" -> "÷"
+    else -> key
 }
 
 @Composable
