@@ -324,6 +324,8 @@ private fun BudgetOptionDialog(
     onDismiss: () -> Unit
 ) {
     AppDialog(
+        // 宿主是 ModalBottomSheet（独立 Window），浮层会被面板盖住
+        inSheet = true,
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("关闭", color = Primary) } },
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },

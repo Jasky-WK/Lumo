@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.data.*
 import com.qingjizhang.app.data.Direction
 import com.qingjizhang.app.ui.components.IconBadge
+import com.qingjizhang.app.ui.components.LocalGlassOverlay
 import com.qingjizhang.app.ui.components.LocalKeyHaptic
 import com.qingjizhang.app.ui.components.LocalKeySound
 import com.qingjizhang.app.ui.components.SwitchRow
@@ -727,24 +727,34 @@ fun AddEntrySheet(
     ) {
         // N37：记账键盘按键、切换分类 / 账户的轻振反馈统一从这里往下发；
         // 设置里关掉后 tap 就是空实现，等于全关
+        //
+        // ⚠️ v2.35.0 关键修复：面板内的弹窗必须**关掉玻璃浮层通道**（provide null）。
+        //
+        // 面板是 ModalBottomSheet = 独立 Window。AppDialog 如果走玻璃浮层路径，
+        // 画的是主 Window 里那层 GlassOverlayHost —— 它比面板 Window 低一层，
+        // 于是「弹了但看不见」，用户感觉点了没反应。日期 / 时间没这个毛病，
+        // 因为它们本来就是系统 Dialog（独立 Window，天然在面板之上）。
+        //
+        // provide null 之后，面板里所有 AppDialog（口径 / 标签 / 备注设置…）都退回
+        // 系统 Dialog 分支：独立 Window、层级正确、带输入法也算得准。
+        // 代价是这些弹窗没有真折射玻璃（窗口隔离，采不到宿主画面），这是物理限制不是取舍。
         CompositionLocalProvider(
             LocalKeyHaptic provides tap,
-            LocalKeySound provides ding
+            LocalKeySound provides ding,
+            LocalGlassOverlay provides null
         ) {
         // 这块面板自己不再处理输入法 inset（F13）：文本输入全部走独立窗口（M5），
         // 记账键盘不会因为系统键盘出现而被顶起或重建，也就没有随之而来的卡顿
         //
-        // v2.34.0：高度改「按内容自适应、最多 93% 屏高」。
-        // 上一版是写死的 fillMaxHeight(0.93f)，内容区又 weight(1f) 吃掉全部剩余高度 ——
-        // 胶囊搬到键盘上方以后，备注下面那段空白就没人填了，看起来「备注和键盘之间空一大块」。
-        // 现在内容区用 weight(1f, fill = false)：够高时照旧滚动，不够高时面板整体收短，
-        // 键盘仍然贴着屏幕底（ModalBottomSheet 本来就是底部对齐的）。
-        // 上限再压一档（0.93 → 0.90）：内容不多时照着内容收，内容多时也不顶满屏，
-        // 顶部能露出一点背后的列表，视觉上才知道这是一个可以下拉的面板
+        // v2.35.0：高度回到写死的 fillMaxHeight(0.93f)。
+        // v2.34.0 试过「按内容自适应」（heightIn(max) + weight(1f, fill = false)），
+        // 真机上换来两个坏处：① 面板弹出明显变慢 —— 自适应要先量一遍内容再定高，
+        // ModalBottomSheet 的入场动画得等这一趟；② 内容不满时高度在动画中途还会跳一次。
+        // 「备注和键盘之间有空隙」这个观感问题先放着，用固定高度换回干脆的弹出。
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.90f)
+                .fillMaxHeight(0.93f)
         ) {
             // 1) 类型 Tab 固定在面板顶部
             Row(Modifier.fillMaxWidth()) {
@@ -783,7 +793,7 @@ fun AddEntrySheet(
             // 2) 内容区：先按内容取高，超过上限才滚动（fill = false 见上面高度的注释）
             Column(
                 Modifier
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .verticalScroll(scrollState)
                     .padding(horizontal = 16.dp)
             ) {

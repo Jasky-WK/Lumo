@@ -204,6 +204,8 @@ private fun MigrateTransferKindDialog(
     onDismiss: () -> Unit
 ) {
     AppDialog(
+        // 宿主是 ModalBottomSheet（独立 Window），浮层会被面板盖住
+        inSheet = true,
         onDismissRequest = onDismiss,
         title = { Text("删除「${kind.name}」？", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {

@@ -950,7 +950,15 @@ fun AppDialog(
      * 玻璃浮层画在主 Window 里，输入法一弹就会把浮层顶走/盖住；系统 Dialog 是独立 Window，
      * 有自己的 `adjustResize`，键盘怎么弹都稳。所以这条路由必须留一条给带键盘的弹窗。
      */
-    keyboard: Boolean = false
+    keyboard: Boolean = false,
+    /**
+     * 宿主是 `ModalBottomSheet` 这类**独立窗口**时传 true（v2.35.0）。
+     *
+     * 玻璃浮层画在主 Window 的 `GlassOverlayHost` 上，层级比 ModalBottomSheet 那个
+     * 窗口低一层 —— 弹了但被面板盖住，用户看到的就是「点了没反应」。
+     * 传 true 强制走系统 Dialog（独立窗口，天然在面板之上），代价是没有真折射。
+     */
+    inSheet: Boolean = false
 ) {
     val c = LocalAppColors.current
 
@@ -977,6 +985,7 @@ fun AppDialog(
     val useOverlay = overlay != null &&
         glassCard &&
         !keyboard &&
+        !inSheet &&
         (containerColor == Color.Unspecified || containerColor == CardWhite)
 
     if (useOverlay && overlay != null) {
