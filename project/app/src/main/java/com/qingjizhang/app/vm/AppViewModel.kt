@@ -175,19 +175,6 @@ data class TxnListSpec(
     val monthEnd: Long = Long.MAX_VALUE
 )
 
-private data class StatsInput(
-    val txns: List<Txn>,
-    val cats: List<Category>,
-    val accs: List<Account>,
-    val kind: Int,
-    val anchor: LocalDate,
-    val mode: Int,
-    val rangeStart: LocalDate = LocalDate.now().withDayOfMonth(1),
-    val rangeEnd: LocalDate = LocalDate.now(),
-    /** 图表口径（F15）：0 = 支出，1 = 收入 */
-    val flow: Int = 0
-)
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
 
@@ -570,40 +557,33 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             .stateInShared(emptySet())
 
     /**
-     * N60：统计页的取数窗口。
-     * 趋势图最多回看 5 年（逐年）/ 6 个月（逐月）/ 7 天（逐日），所以窗口 =
-     * 「趋势需要的最早一天」到「当前周期的结束（不含）」；窗口外的账单统计页用不到，
-     * 不必每次变动都全量重算。区间与 [buildStats] 里各周期用的 dayRange /
-     * monthRange / yearRange 严格对齐。
+     * v2.31.0：**统计区间的唯一真相**。
+     *
+     * 总览、报表、日历、下钻明细全部由它派生（见 [StatsPeriod]）。
+     * 以前「这段时间算哪几天」在五处各写一遍，其中三处算错：
+     * 报表的环比去查上一期时账单不在取数窗口里（自定义区间恒为 0）、
+     * 分类逐月趋势要回看 12 个月但窗口只给了 6 个月、日历拿全表且没过「不计入净资产」口径。
      */
-    private val statsWindow: Flow<Pair<Long, Long>> =
+    val statsPeriod: StateFlow<StatsPeriod> =
         combine(_periodKind, _anchor, _rangeStart, _rangeEnd) { kind, anchor, rs, re ->
-            val start: LocalDate = when (kind) {
-                0 -> anchor.minusDays(6)
-                1 -> anchor.minusMonths(5).withDayOfMonth(1)
-                2 -> LocalDate.of(anchor.year - 4, 1, 1)
-                else -> rs
-            }
-            val endExclusive: LocalDate = when (kind) {
-                0 -> anchor.plusDays(1)
-                1 -> anchor.withDayOfMonth(1).plusMonths(1)
-                2 -> LocalDate.of(anchor.year + 1, 1, 1)
-                else -> re.plusDays(1)
-            }
-            DateFmt.toMillis(start) to DateFmt.toMillis(endExclusive)
-        }
+            StatsPeriod.of(kind, anchor, rs, re)
+        }.stateInShared(StatsPeriod.month(LocalDate.now()))
 
     /**
-     * N20 + N60：统计页用的账单——按窗口从库里取（不再全量读内存），
-     * 再按「不计入净资产」账户过滤（口径定义见 [statsExcludedAccountIds] 的注释）。
+     * N20 + N60：统计页用的账单——按 [StatsPeriod.fetchRange] 从库里取
+     * （不再全量读内存），再按「不计入净资产」账户过滤（口径见 [statsExcludedAccountIds]）。
+     *
+     * v2.31.0：窗口从「只看趋势」扩到「趋势 + 上一期 + 12 个月分类趋势」。
+     * 以前窗口只按趋势开，环比和分类趋势就去查根本不存在的账单，结果恒为 0。
      * 账户余额（balances）、账单列表、编辑删除等仍用完整的 [txns]，不受影响。
      */
     private val statsTxns: StateFlow<List<Txn>> =
-        combine(statsWindow, _currentLedgerId, statsExcludedAccountIds) { window, id, excluded ->
-            Triple(window.first, window.second, id) to excluded
-        }.flatMapLatest { (window, excluded) ->
+        combine(statsPeriod, _currentLedgerId, statsExcludedAccountIds) { period, id, excluded ->
+            Triple(period, id, excluded)
+        }.flatMapLatest { (period, id, excluded) ->
+            val (windowStart, windowEnd) = period.fetchRange
             dbReady.flatMapLatest { db ->
-                db.txnDao().observeByLedgerBetween(window.third, window.first, window.second)
+                db.txnDao().observeByLedgerBetween(id, windowStart, windowEnd)
                     .map { list ->
                         if (excluded.isEmpty()) list
                         else list.filter { Repository.inStatsAccountScope(it, excluded) }
@@ -670,172 +650,35 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         }.stateInShared(emptyList())
 
 
-    private val statsInput =
+
+    /**
+     * v2.31.0：**一次扫描算出全部聚合**（见 [StatsBundle]）。
+     *
+     * 总览页和报表页以前各扫一遍同一批账单、各自算一套数字，日历页扫第三遍，
+     * 所以同一段时间能给出三种结果。现在三个页面读的是同一个 bundle 的不同投影。
+     */
+    internal val statsBundle: StateFlow<StatsBundle> =
         combine(
             combine(statsTxns, categories, accounts) { t, c, a -> Triple(t, c, a) },
-            combine(_periodKind, _anchor, _catMode) { k, a, m -> Triple(k, a, m) },
-            combine(_rangeStart, _rangeEnd, _flowMode) { s, e, f -> Triple(s, e, f) }
-        ) { (t, c, a), (k, an, m), (rs, re, fl) -> StatsInput(t, c, a, k, an, m, rs, re, fl) }
-
-    val periodStats: StateFlow<PeriodStats> =
-        statsInput.map { i ->
-            buildStats(i.txns, i.cats, i.accs, i.kind, i.anchor, i.mode, i.rangeStart, i.rangeEnd, i.flow)
-        }.stateInLazy(PeriodStats())
-
-    private fun buildStats(
-        list: List<Txn>,
-        cats: List<Category>,
-        accs: List<Account>,
-        kind: Int,
-        anchor: LocalDate,
-        catMode: Int,
-        rangeStart: LocalDate,
-        rangeEnd: LocalDate,
-        flow: Int
-    ): PeriodStats {
-        // F15：分类饼图与趋势折线都按当前口径（支出 / 收入）取数，其它口径（结余卡、日均）不受影响
-        val flowType = if (flow == 1) TxnType.INCOME else TxnType.EXPENSE
-        val flowLabel = if (flow == 1) "收入" else "支出"
-        val range: Pair<Long, Long> = when (kind) {
-            0 -> DateFmt.dayRange(anchor)
-            1 -> DateFmt.monthRange(anchor)
-            3 -> DateFmt.toMillis(rangeStart) to DateFmt.toMillis(rangeEnd.plusDays(1))
-            else -> DateFmt.yearRange(anchor)
-        }
-        val inRange = list.filter { it.dateMillis in range.first until range.second }
-        // 会计口径：互转 / 借贷本来不计，「不计入收支」的账单也排除
-        val stats = inRange.filter { Repository.countsInStats(it) }
-        val income = stats.filter { it.type == TxnType.INCOME }.sumOf { Repository.effectiveCents(it) }
-        val expense = stats.filter { it.type == TxnType.EXPENSE }.sumOf { Repository.effectiveCents(it) }
-        val count = stats.size
-
-        // 分类维度
-        val parentOf = { id: Long -> cats.firstOrNull { it.id == id }?.parentId ?: 0L }
-        val nameOf = { id: Long -> cats.firstOrNull { it.id == id }?.name ?: "未分类" }
-        val grouped = mutableMapOf<String, Long>()
-        // 每个桶记住它的真实 id（分类 id 或账户 id），供图例下钻精确过滤（F17）
-        val idOfBucket = mutableMapOf<String, Long>()
-        stats.filter { it.type == flowType }.forEach { t ->
-            val key = when (catMode) {
-                0 -> parentOf(t.categoryId).takeIf { it != 0L }?.let { p -> nameOf(p) } ?: "未分类"
-                1 -> if (t.categoryId != 0L) nameOf(t.categoryId) else "未分类"
-                else -> accs.firstOrNull { it.id == t.accountId }?.name ?: "未知账户"
-            }
-            val bucketId = when (catMode) {
-                0 -> parentOf(t.categoryId)
-                1 -> t.categoryId
-                else -> t.accountId
-            }
-            // 同一名称只记第一个 id（「未分类」这类 id = 0 的桶本来就不可下钻）
-            if (bucketId != 0L && !idOfBucket.containsKey(key)) idOfBucket[key] = bucketId
-            grouped[key] = (grouped[key] ?: 0L) + Repository.effectiveCents(t)
-        }
-        val entries = grouped.entries.sortedByDescending { it.value }
-        val shown: List<Pair<String, Long>> = if (entries.size <= 6) {
-            entries.map { it.key to it.value }
-        } else {
-            entries.take(5).map { it.key to it.value } +
-                ("其他（${entries.size - 5} 类）" to entries.drop(5).sumOf { it.value })
-        }
-        val slices = shown.mapIndexed { i, p ->
-            DonutSlice(
-                label = p.first,
-                valueCents = p.second,
-                color = Palette[i % Palette.size],
-                id = idOfBucket[p.first] ?: 0L,
-                isAccount = catMode == 2
+            combine(statsPeriod, _flowMode, _catMode) { p, f, m -> Triple(p, f, m) },
+            currentLedger
+        ) { (txns, cats, accs), (period, flow, catMode), ledger ->
+            buildStatsBundle(
+                list = txns,
+                cats = cats,
+                accs = accs,
+                period = period,
+                flow = flow,
+                catMode = catMode,
+                nowMs = System.currentTimeMillis(),
+                monthlyBudgetCents = ledger?.monthlyBudgetCents ?: 0L,
+                ledgerName = ledger?.name ?: "账本"
             )
-        }
+        }.stateInLazy(StatsBundle.empty())
 
-        // 趋势
-        val trendValues: List<Long>
-        val trendLabels: List<String>
-        val trendTitle: String
-        when (kind) {
-            0 -> {
-                trendTitle = "近 7 日$flowLabel"
-                val days = (6 downTo 0).map { anchor.minusDays(it.toLong()) }
-                trendLabels = days.map { it.dayOfMonth.toString() }
-                trendValues = days.map { d ->
-                    val r = DateFmt.dayRange(d)
-                    list.filter { Repository.countsInStats(it) && it.type == flowType && it.dateMillis in r.first until r.second }
-                        .sumOf { Repository.effectiveCents(it) }
-                }
-            }
-            1 -> {
-                trendTitle = "逐月$flowLabel"
-                val months = (5 downTo 0).map { anchor.minusMonths(it.toLong()) }
-                trendLabels = months.map { "${it.monthValue}月" }
-                trendValues = months.map { m ->
-                    val r = DateFmt.monthRange(m)
-                    list.filter { Repository.countsInStats(it) && it.type == flowType && it.dateMillis in r.first until r.second }
-                        .sumOf { Repository.effectiveCents(it) }
-                }
-            }
-            2 -> {
-                trendTitle = "逐年$flowLabel"
-                val years = (4 downTo 0).map { anchor.year - it }
-                trendLabels = years.map { it.toString() }
-                trendValues = years.map { y ->
-                    val r = DateFmt.yearRange(LocalDate.of(y, 1, 1))
-                    list.filter { Repository.countsInStats(it) && it.type == flowType && it.dateMillis in r.first until r.second }
-                        .sumOf { Repository.effectiveCents(it) }
-                }
-            }
-            else -> {
-                // 自定义区间：同一个月内按天看，跨月按当月逐月看
-                val sameMonth = rangeStart.year == rangeEnd.year && rangeStart.monthValue == rangeEnd.monthValue
-                if (sameMonth) {
-                    trendTitle = "逐日$flowLabel"
-                    val days = (0..java.time.temporal.ChronoUnit.DAYS.between(rangeStart, rangeEnd).toInt())
-                        .map { rangeStart.plusDays(it.toLong()) }
-                    trendLabels = days.map { it.dayOfMonth.toString() }
-                    trendValues = days.map { d ->
-                        val r = DateFmt.dayRange(d)
-                        list.filter { Repository.countsInStats(it) && it.type == flowType && it.dateMillis in r.first until r.second }
-                            .sumOf { Repository.effectiveCents(it) }
-                    }
-                } else {
-                    trendTitle = "逐月$flowLabel"
-                    val firstMonth = rangeStart.withDayOfMonth(1)
-                    val lastMonth = rangeEnd.withDayOfMonth(1)
-                    val months = (0..java.time.temporal.ChronoUnit.MONTHS.between(firstMonth, lastMonth).toInt())
-                        .map { firstMonth.plusMonths(it.toLong()) }
-                        .takeLast(12)
-                    trendLabels = months.map { "${it.monthValue}月" }
-                    trendValues = months.map { m ->
-                        val r = DateFmt.monthRange(m)
-                        list.filter { Repository.countsInStats(it) && it.type == flowType && it.dateMillis in r.first until r.second }
-                            .sumOf { Repository.effectiveCents(it) }
-                    }
-                }
-            }
-        }
-        val daysInPeriod = when (kind) {
-            0 -> 1
-            1 -> anchor.lengthOfMonth()
-            3 -> (java.time.temporal.ChronoUnit.DAYS.between(rangeStart, rangeEnd).toInt() + 1).coerceAtLeast(1)
-            else -> anchor.lengthOfYear()
-        }
-        val avg = if (count == 0) 0L else (expense.toDouble() / daysInPeriod).roundToLong()
-        // 图表口径对应的金额（F15）：饼图与图例都看它，与上面恒定的收支字段区分开
-        val flowCents = if (flow == 1) income else expense
-        val flowCount = stats.count { it.type == flowType }
-
-        return PeriodStats(
-            incomeCents = income,
-            expenseCents = expense,
-            balanceCents = income - expense,
-            txnCount = count,
-            slices = slices,
-            trendValues = trendValues,
-            trendLabels = trendLabels,
-            trendTitle = trendTitle,
-            legend = "$flowLabel ${Money.text(flowCents)}，日均 ${Money.text(avg)}，共计 $flowCount 笔",
-            flowLabel = flowLabel,
-            flowCents = flowCents
-        )
-    }
+    /** 总览页要的形状（数字 / 环形图 / 趋势） */
+    val periodStats: StateFlow<PeriodStats> =
+        statsBundle.map { it.toPeriodStats() }.stateInLazy(PeriodStats())
 
     // ---------------- 收支日历 ----------------
 
@@ -847,39 +690,29 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     /**
      * 当月每天的收支（按日序排列，索引 0 = 1 号）。
      *
-     * v2.15.3 修复：这里必须用全量 [txns]，不能用 [statsTxns]——
-     * 后者只包含「当前统计窗口」内的账单，切到更早的月份时一条都取不到，
-     * 日历就变成全零（用户看到的「2026-05 之前不显示」就是这个）。
+     * v2.15.3：不能用 [statsTxns]——后者的取数窗口跟着「按日 / 按月 / 按年」变，
+     * 切到更早的月份时一条都取不到，日历就变成全零。
+     * v2.31.0：改成查「日历自己那一月」的窗口，再走统一的 [buildDayStats]。
+     * 老实现是拿**全表**扫一遍，而且没过「不计入净资产」账户的口径 ——
+     * 同一个月的「本月合计」能和总览差出几千块（这正是三页对不上账的来源之一）。
      */
-    val calDays: StateFlow<List<DayStat>> =
-        combine(txns, _calAnchor) { list, anchor ->
-            val (start, end) = DateFmt.monthRange(anchor)
-            val arr = MutableList(anchor.lengthOfMonth()) { i ->
-                DayStat(day = i + 1)
-            }
-            list.forEach { t ->
-                if (t.dateMillis in start until end) {
-                    val idx = DateFmt.dateTimeOf(t.dateMillis).dayOfMonth - 1
-                    if (idx in arr.indices) {
-                        val cur = arr[idx]
-                        val counts = Repository.countsInStats(t)
-                        arr[idx] = when {
-                            counts && t.type == TxnType.INCOME -> cur.copy(
-                                incomeCents = cur.incomeCents + Repository.effectiveCents(t),
-                                count = cur.count + 1
-                            )
-                            counts && t.type == TxnType.EXPENSE -> cur.copy(
-                                expenseCents = cur.expenseCents + Repository.effectiveCents(t),
-                                count = cur.count + 1
-                            )
-                            // 互转 / 借贷 / 不计入收支的账单：只算「几笔」，不进收入支出
-                            else -> cur.copy(otherCount = cur.otherCount + 1, count = cur.count + 1)
-                        }
+    private val calTxns: StateFlow<List<Txn>> =
+        combine(_calAnchor, _currentLedgerId, statsExcludedAccountIds) { anchor, id, excluded ->
+            Triple(anchor, id, excluded)
+        }.flatMapLatest { (anchor, id, excluded) ->
+            val period = StatsPeriod.month(anchor)
+            dbReady.flatMapLatest { db ->
+                db.txnDao().observeByLedgerBetween(id, period.startMs, period.endMs)
+                    .map { list ->
+                        if (excluded.isEmpty()) list
+                        else list.filter { Repository.inStatsAccountScope(it, excluded) }
                     }
-                }
             }
-            arr
-        }.stateInShared(emptyList())
+        }.stateInLazy(emptyList())
+
+    val calDays: StateFlow<List<DayStat>> =
+        combine(calTxns, _calAnchor) { list, anchor -> buildDayStats(list, StatsPeriod.month(anchor)) }
+            .stateInLazy(emptyList())
 
 
     /**
@@ -904,18 +737,12 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     /**
      * v2.7.1：报表与总览**共用同一份时间范围**（periodKind / anchor / rangeStart / rangeEnd），
      * 所以两页切期是同步的，导出的图片也跟随这个范围。
+     *
+     * v2.31.0：不再自己扫一遍账单，直接投影 [statsBundle] —— 两个页面的数字从此不可能不一致。
      */
     val reportStats: StateFlow<ReportStats> =
-        combine(
-            statsTxns,
-            categories,
-            combine(_periodKind, _anchor, _rangeStart, _rangeEnd) { kind, a, rs, re ->
-                PeriodKey(kind, a, rs, re)
-            },
-            currentLedger
-        ) { list, cats, period, ledger ->
-            buildReport(list, cats, period, ledger)
-        }.stateInLazy(ReportStats("", "", emptyList(), 0, 0, 0, emptyList(), emptyList()))
+        statsBundle.map { it.toReportStats() }
+            .stateInLazy(ReportStats("", "", emptyList(), 0, 0, 0, emptyList(), emptyList()))
 
     /**
      * v2.24：一年记账热力图。
@@ -943,135 +770,6 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
                 }
             }
             .stateInLazy(HeatmapModel())
-
-    /** 报表用的周期快照（避免 combine 参数过多） */
-    internal data class PeriodKey(
-        val kind: Int,
-        val anchor: java.time.LocalDate,
-        val rangeStart: java.time.LocalDate,
-        val rangeEnd: java.time.LocalDate
-    )
-
-    private fun buildReport(
-        list: List<Txn>,
-        cats: List<Category>,
-        period: PeriodKey,
-        ledger: Ledger?
-    ): ReportStats {
-        val (startMs, endMs) = when (period.kind) {
-            0 -> DateFmt.dayRange(period.anchor)
-            1 -> DateFmt.monthRange(period.anchor)
-            3 -> DateFmt.toMillis(period.rangeStart) to DateFmt.toMillis(period.rangeEnd.plusDays(1))
-            else -> DateFmt.yearRange(period.anchor)
-        }
-        val inRange = list.filter { it.dateMillis in startMs until endMs }
-        val counted = inRange.filter { Repository.countsInStats(it) }
-        val expenseOf = { ts: List<Txn> -> ts.filter { it.type == TxnType.EXPENSE }.sumOf { Repository.effectiveCents(it) } }
-        val incomeOf = { ts: List<Txn> -> ts.filter { it.type == TxnType.INCOME }.sumOf { Repository.effectiveCents(it) } }
-
-        // 逐月桶：只有「按年」需要 12 个月；其余范围合成一个桶（报表页已改为表格，这里只为兼容旧导出图）
-        val months: List<ReportMonth> = if (period.kind == 2) {
-            (1..12).map { m ->
-                val s = DateFmt.toMillis(java.time.LocalDate.of(period.anchor.year, m, 1))
-                val e = DateFmt.toMillis(java.time.LocalDate.of(period.anchor.year, m, 1).plusMonths(1))
-                val sub = counted.filter { it.dateMillis in s until e }
-                ReportMonth("${m}月", incomeOf(sub), expenseOf(sub), sub.size)
-            }
-        } else {
-            listOf(ReportMonth(DateFmt.periodLabel(period.kind, period.anchor), incomeOf(counted), expenseOf(counted), counted.size))
-        }
-
-        val parentName = { id: Long ->
-            val c = cats.firstOrNull { it.id == id }
-            val pid = c?.parentId ?: 0L
-            if (pid != 0L) cats.firstOrNull { it.id == pid }?.name ?: "未分类" else c?.name ?: "未分类"
-        }
-        val parentIdOf = { id: Long ->
-            val c = cats.firstOrNull { it.id == id }
-            val pid = c?.parentId ?: 0L
-            if (pid != 0L) pid else c?.id ?: 0L
-        }
-        fun rank(type: TxnType): List<ReportCat> =
-            counted.filter { it.type == type }
-                .groupBy { parentName(it.categoryId) }
-                .map { (name, ts) ->
-                    ReportCat(
-                        name = name,
-                        cents = ts.sumOf { Repository.effectiveCents(it) },
-                        count = ts.size,
-                        id = ts.firstOrNull()?.let { parentIdOf(it.categoryId) } ?: 0L
-                    )
-                }
-                .sortedByDescending { it.cents }
-
-        // 等长的上一期（用于环比）
-        val span = endMs - startMs
-        val prevCounted = list.filter { it.dateMillis in (startMs - span) until startMs }
-            .filter { Repository.countsInStats(it) }
-
-        val maxExpense = counted.filter { it.type == TxnType.EXPENSE }
-            .maxByOrNull { Repository.effectiveCents(it) }
-        val activeDays = counted.map { DateFmt.dateOf(it.dateMillis) }.distinct().size
-
-        // 预算只在「单个自然月」范围内有意义
-        val oneMonth = period.kind == 1
-        val budgetCents = if (oneMonth) (ledger?.monthlyBudgetCents ?: 0L) else 0L
-        val budgetUsed = if (oneMonth) {
-            counted.filter { it.type == TxnType.EXPENSE && Repository.countsInBudget(it) }
-                .sumOf { Repository.effectiveCents(it) }
-        } else 0L
-
-        val title = if (period.kind == 3) {
-            DateFmt.isoRange(period.rangeStart, period.rangeEnd)
-        } else {
-            DateFmt.periodLabel(period.kind, period.anchor)
-        }
-
-        // v2.9.0 报表三图：月内累计（只画到今天）、上月同期、分类逐月趋势
-        val cum = if (period.kind == 1) {
-            buildCumulativeSeries(list, startMs, endMs, System.currentTimeMillis())
-        } else {
-            CumulativeSeries(emptyList(), emptyList(), 0)
-        }
-        val prevSame: Pair<Long, Long> = if (period.kind == 1 && cum.dayCount > 0) {
-            val prevFirst = period.anchor.withDayOfMonth(1).minusMonths(1)
-            val prevStart = DateFmt.toMillis(prevFirst)
-            val days = minOf(cum.dayCount, prevFirst.lengthOfMonth())
-            val prevEnd = DateFmt.toMillis(prevFirst.withDayOfMonth(days).plusDays(1))
-            val sub = counted.filter { it.dateMillis in prevStart until prevEnd }
-            incomeOf(sub) to expenseOf(sub)
-        } else {
-            0L to 0L
-        }
-        val (trendLabels, trendMap) = buildCatTrend(list, cats, endMs)
-
-        return ReportStats(
-            ledgerName = ledger?.name ?: "账本",
-            title = title,
-            months = months,
-            incomeCents = incomeOf(counted),
-            expenseCents = expenseOf(counted),
-            count = counted.size,
-            expenseCats = rank(TxnType.EXPENSE),
-            incomeCats = rank(TxnType.INCOME),
-            startMs = startMs,
-            endMs = endMs,
-            prevIncomeCents = incomeOf(prevCounted),
-            prevExpenseCents = expenseOf(prevCounted),
-            maxExpenseCents = maxExpense?.let { Repository.effectiveCents(it) } ?: 0L,
-            maxExpenseNote = maxExpense?.note.orEmpty(),
-            activeDays = activeDays,
-            budgetCents = budgetCents,
-            budgetUsedCents = budgetUsed,
-            cumIncome = cum.income,
-            cumExpense = cum.expense,
-            cumDayCount = cum.dayCount,
-            prevSameIncomeCents = prevSame.first,
-            prevSameExpenseCents = prevSame.second,
-            trendMonths = trendLabels,
-            catTrend = trendMap
-        )
-    }
 
     // ---------------- 本地设置（主题、账户记忆） ----------------
 

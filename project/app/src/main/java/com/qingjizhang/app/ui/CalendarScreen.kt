@@ -47,7 +47,10 @@ fun CalendarScreen(
 
     val income = days.sumOf { it.incomeCents }
     val expense = days.sumOf { it.expenseCents }
-    val count = days.sumOf { it.count }
+    // v2.31.0：笔数只算「计入收支」的（总笔数 - 互转 / 借贷 / 不计收支），
+    // 与总览页那条数字带、报表页右上角的「共 N 笔」是同一个口径；
+    // 格子里的圆点仍然只要有账单就亮（那是「这天有没有记账」，不是统计）。
+    val count = days.sumOf { it.count - it.otherCount }
     val balance = income - expense
 
     val total = anchor.lengthOfMonth()

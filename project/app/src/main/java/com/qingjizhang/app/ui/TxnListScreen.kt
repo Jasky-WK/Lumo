@@ -391,18 +391,34 @@ object TxnListSpecs {
         )
     }
 
+    /**
+     * v2.31.0：下钻区间统一走 [StatsPeriod]。
+     * 这里是「这段时间」的第四份实现——以前 kind == 3 时 rs / re 传 null 会静默落到「整年」，
+     * 总览的自定义区间点进去就是一年，和页面上的数字对不上。
+     */
+    private fun periodOf(
+        kind: Int,
+        anchor: java.time.LocalDate,
+        rs: java.time.LocalDate? = null,
+        re: java.time.LocalDate? = null
+    ): com.qingjizhang.app.data.StatsPeriod = com.qingjizhang.app.data.StatsPeriod.of(
+        kind = kind,
+        anchor = anchor,
+        rangeStart = rs ?: anchor,
+        rangeEnd = re ?: anchor
+    )
+
     /** 总览当前选中的 日 / 月 / 年 / 自定义区间 对应的时间范围 */
     private fun rangeOf(
         kind: Int,
         anchor: java.time.LocalDate,
         rs: java.time.LocalDate? = null,
         re: java.time.LocalDate? = null
-    ): Pair<Long, Long> = when {
-        kind == 3 && rs != null && re != null ->
-            DateFmt.toMillis(rs) to DateFmt.toMillis(re.plusDays(1))
-        kind == 0 -> DateFmt.dayRange(anchor)
-        kind == 1 -> DateFmt.monthRange(anchor)
-        else -> DateFmt.yearRange(anchor)
+    ): Pair<Long, Long> = if (kind == 3 && (rs == null || re == null)) {
+        // 自定义区间缺参数时按「当月」处理，绝不退化成整年
+        DateFmt.monthRange(anchor)
+    } else {
+        periodOf(kind, anchor, rs, re).millisRange
     }
 
     private fun rangeLabel(
@@ -411,10 +427,8 @@ object TxnListSpecs {
         rs: java.time.LocalDate? = null,
         re: java.time.LocalDate? = null
     ): String {
-        if (kind == 3 && rs != null && re != null) return DateFmt.isoRange(rs, re)
-        val (s, e) = rangeOf(kind, anchor)
-        val lastDay = DateFmt.isoDate(e - 1)
-        return DateFmt.isoDate(s) + " ~ " + lastDay
+        val (s, e) = rangeOf(kind, anchor, rs, re)
+        return DateFmt.isoDate(s) + " ~ " + DateFmt.isoDate(e - 1)
     }
 
     /** 区间标题：自定义区间显示 "2026-01-01 ~ 2026-03-31"，其余沿用 日/月/年 文案 */
@@ -423,8 +437,8 @@ object TxnListSpecs {
         anchor: java.time.LocalDate,
         rs: java.time.LocalDate? = null,
         re: java.time.LocalDate? = null
-    ): String = if (kind == 3 && rs != null && re != null) DateFmt.isoRange(rs, re)
-    else DateFmt.periodLabel(kind, anchor)
+    ): String = if (kind == 3 && (rs == null || re == null)) DateFmt.periodLabel(1, anchor)
+    else periodOf(kind, anchor, rs, re).label
 
     /**
      * 总览下钻：跟随总览当前选中的 日 / 月 / 年（或自定义区间），不再固定成"系统当前月"。

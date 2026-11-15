@@ -122,18 +122,11 @@ fun AppViewModel.setCustomRange(start: LocalDate, end: LocalDate) {
     }
 
 fun AppViewModel.shiftPeriod(delta: Int) {
-        when (_periodKind.value) {
-            0 -> _anchor.value = _anchor.value.plusDays(delta.toLong())
-            1 -> _anchor.value = _anchor.value.plusMonths(delta.toLong())
-            2 -> _anchor.value = _anchor.value.plusYears(delta.toLong())
-            else -> {
-                // 自定义区间：整段前后平移（长度不变）
-                val days = java.time.temporal.ChronoUnit.DAYS.between(_rangeStart.value, _rangeEnd.value) + 1
-                val shift = days * delta
-                _rangeStart.value = _rangeStart.value.plusDays(shift)
-                _rangeEnd.value = _rangeEnd.value.plusDays(shift)
-            }
-        }
+        // v2.31.0：翻页交给 StatsPeriod（自定义区间整段平移、按月按年不会越界漂移）
+        val p = statsPeriod.value.shift(delta)
+        _anchor.value = p.anchor
+        _rangeStart.value = p.rangeStart
+        _rangeEnd.value = p.rangeEnd
     }
 
 fun AppViewModel.resetPeriod() {
