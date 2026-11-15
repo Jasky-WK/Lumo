@@ -33,7 +33,11 @@ data class StatsPeriod(
     /** 区间第一天 */
     val start: LocalDate
         get() = when (kind) {
-            DAY -> anchor
+            // v2.32.0：**按日 = 最近 7 天**（决策 D3）。
+            // v2.31 抽区间时误写成 1 天：趋势图按 anchor 往前数 7 天有 7 个点，
+            // 而 inRange 只圈住当天，于是「支出 ¥120」下面挂着一张七天都有数的折线图，
+            // 两个数字互相矛盾。区间条的「按日」从这一次起就是 7 天窗口。
+            DAY -> anchor.minusDays(DAYS_PER_DAY_VIEW.toLong())
             WEEK -> mondayOf(anchor)
             MONTH -> anchor.withDayOfMonth(1)
             YEAR -> anchor.withDayOfYear(1)
@@ -62,11 +66,13 @@ data class StatsPeriod(
     /** 给 SQL 用的 [startMs, endMs) */
     val millisRange: Pair<Long, Long> get() = startMs to endMs
 
-    /** 区间条文案。刻意与旧的 `DateFmt.periodLabel(kind, anchor)` 输出一字不差，界面不用改 */
+    /** 区间条文案。按月 / 按年与旧的 `DateFmt.periodLabel(kind, anchor)` 一字不差 */
     val label: String
         get() = when (kind) {
             CUSTOM -> DateFmt.isoRange(start, lastDay)
             WEEK -> mondayOf(anchor).let { "${it.monthValue}月${it.dayOfMonth}日 那周" }
+            // 按日是 7 天窗口，写「11月15日」会误导（那是锚点，不是区间）
+            DAY -> "${start.monthValue}月${start.dayOfMonth}日 ~ ${lastDay.monthValue}月${lastDay.dayOfMonth}日"
             else -> DateFmt.periodLabel(kind, anchor)
         }
 
@@ -104,7 +110,7 @@ data class StatsPeriod(
      */
     val trendStart: LocalDate
         get() = when (kind) {
-            DAY -> start.minusDays(6)
+            DAY -> anchor.minusDays(DAYS_PER_DAY_VIEW.toLong())
             WEEK -> start.minusWeeks(3)
             MONTH -> start.minusMonths(5)
             YEAR -> LocalDate.of(anchor.year - 4, 1, 1)
@@ -139,6 +145,12 @@ data class StatsPeriod(
         const val YEAR = 2
         const val CUSTOM = 3
         const val WEEK = 4
+
+        /**
+         * 「按日」视图往前回看几天（含锚点当天，共 [DAYS_PER_DAY_VIEW] + 1 天）。
+         * 决策 D3：按日 = 最近 7 天，趋势图、排行、趋势三个视图共用同一个窗口。
+         */
+        const val DAYS_PER_DAY_VIEW = 6
 
         fun day(anchor: LocalDate): StatsPeriod = StatsPeriod(DAY, anchor)
 

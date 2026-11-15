@@ -145,12 +145,20 @@ fun AppViewModel.setFlowMode(mode: Int) {
         _flowMode.value = mode
     }
 
-fun AppViewModel.shiftCalMonth(delta: Int) {
-        _calAnchor.value = _calAnchor.value.plusMonths(delta.toLong())
+    /** v2.32.0：总览视图段（0 概览 / 1 日历 / 2 排行 / 3 趋势） */
+fun AppViewModel.setOverviewView(view: Int) {
+        _overviewView.value = view.coerceIn(0, 3)
     }
 
-fun AppViewModel.resetCalMonth() {
-        _calAnchor.value = LocalDate.now().withDayOfMonth(1)
+    /**
+     * v2.32.0：**只挪锚点月份**，不改区间种类。
+     *
+     * 日历视图显示的是「锚点所在那个月」的月历，但按日模式的 ‹ › 一次只挪 7 天，
+     * 在日历上几乎看不出变化。所以日历视图的箭头走这个方法：一次挪一个月，
+     * 7 天窗口跟着挪到目标月的同一日期段 —— 区间条、概览、排行看到的是同一段，不会各说一套。
+     */
+fun AppViewModel.shiftAnchorMonths(delta: Int) {
+        _anchor.value = _anchor.value.plusMonths(delta.toLong())
     }
 
 

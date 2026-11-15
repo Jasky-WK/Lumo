@@ -221,6 +221,15 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     internal val _flowMode = MutableStateFlow(0)
     val flowMode: StateFlow<Int> = _flowMode
 
+    /**
+     * v2.32.0：总览页的视图段 —— 0 概览 / 1 日历 / 2 排行 / 3 趋势。
+     *
+     * 只放内存不落盘：冷启动回到「概览」是正确默认（用户第一眼要看全貌）。
+     * 切底栏 Tab 时 AppViewModel 不重建，所以来回切页仍记得上次停在哪个视图。
+     */
+    internal val _overviewView = MutableStateFlow(0)
+    val overviewView: StateFlow<Int> = _overviewView
+
     internal val _backups = MutableStateFlow<List<BackupUi>>(emptyList())
     val backups: StateFlow<List<BackupUi>> = _backups
 
@@ -680,12 +689,7 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     val periodStats: StateFlow<PeriodStats> =
         statsBundle.map { it.toPeriodStats() }.stateInLazy(PeriodStats())
 
-    // ---------------- 收支日历 ----------------
-
-    internal val _calAnchor = MutableStateFlow(LocalDate.now().withDayOfMonth(1))
-
-    /** 日历当前显示的月份（每月 1 号） */
-    val calAnchor: StateFlow<LocalDate> = _calAnchor
+    // ---------------- 收支日历（v2.32.0：并入总览页「日历」视图段） ----------------
 
     /**
      * 当月每天的收支（按日序排列，索引 0 = 1 号）。
@@ -695,9 +699,11 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      * v2.31.0：改成查「日历自己那一月」的窗口，再走统一的 [buildDayStats]。
      * 老实现是拿**全表**扫一遍，而且没过「不计入净资产」账户的口径 ——
      * 同一个月的「本月合计」能和总览差出几千块（这正是三页对不上账的来源之一）。
+     * v2.32.0：月份跟着统一锚点 [_anchor] 走，**不再有自己的 `_calAnchor`**——
+     * 四个视图共用一条区间条，翻月就是翻区间（按日模式翻 7 天、按月翻月、按年翻年）。
      */
     private val calTxns: StateFlow<List<Txn>> =
-        combine(_calAnchor, _currentLedgerId, statsExcludedAccountIds) { anchor, id, excluded ->
+        combine(_anchor, _currentLedgerId, statsExcludedAccountIds) { anchor, id, excluded ->
             Triple(anchor, id, excluded)
         }.flatMapLatest { (anchor, id, excluded) ->
             val period = StatsPeriod.month(anchor)
@@ -711,7 +717,7 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         }.stateInLazy(emptyList())
 
     val calDays: StateFlow<List<DayStat>> =
-        combine(calTxns, _calAnchor) { list, anchor -> buildDayStats(list, StatsPeriod.month(anchor)) }
+        combine(calTxns, _anchor) { list, anchor -> buildDayStats(list, StatsPeriod.month(anchor)) }
             .stateInLazy(emptyList())
 
 

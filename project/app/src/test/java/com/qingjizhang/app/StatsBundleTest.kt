@@ -185,6 +185,21 @@ class StatsBundleTest {
         assertEquals(4000L, b.trendValues.last()) // 今天那笔实计 4000
     }
 
+    /**
+     * v2.32.0 回归：v2.31 抽区间时把「按日」写成了 1 天，
+     * 趋势图 7 个点、上面的合计只算当天，两个数字互相矛盾。
+     * 决策 D3：按日 = 最近 7 天，合计要圈住 11-09 ~ 11-15。
+     */
+    @Test
+    fun `按日 合计是最近七天而不是当天`() {
+        val b = bundle(StatsPeriod.day(today))
+        assertEquals(20000L, b.incomeCents)  // 11-10 工资
+        assertEquals(4000L, b.expenseCents)  // 11-15 餐饮（5000 - 退款 1000）
+        assertEquals(2, b.txnCount)
+        // 日均按 7 天摊，不是按 1 天
+        assertEquals(4000L / 7, b.avgPerDayCents)
+    }
+
     @Test
     fun `图表口径切成收入时 切片与图例跟着走`() {
         val b = bundle(StatsPeriod.month(today), flow = 1)

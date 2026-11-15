@@ -116,10 +116,8 @@ object Routes {
     const val DETAIL = "detail"
     const val SEARCH = "search"
     const val TXN_LIST = "txn_list"
-    const val CALENDAR = "calendar"
     const val RECYCLE = "recycle"
     const val CSV_IMPORT = "csv_import"
-    const val REPORTS = "reports"
     const val HELP = "help"
     const val ACCOUNT_MONTHLY = "account_monthly"
     const val ACCOUNT_EDIT = "account_edit"
@@ -459,15 +457,6 @@ fun AppRoot(
                             // N54：搜索命中标签 → 该标签的账单列表
                         )
                     }
-                    composable(Routes.CALENDAR) {
-                        CalendarScreen(
-                            vm = vm,
-                            onBack = { safeBack() },
-                            onOpenDay = { date ->
-                                vm.openTxnList(TxnListSpecs.day(date))
-                            }
-                        )
-                    }
                     composable(Routes.TXN_LIST) {
                         TxnListScreen(
                             vm = vm,
@@ -522,16 +511,11 @@ fun AppRoot(
                         OverviewScreen(
                             vm = vm,
                             onMenu = { scope.launch { drawerState.open() } },
-                            onOpenCalendar = { nav.navigate(Routes.CALENDAR) },
-                            onOpenReports = { nav.navigate(Routes.REPORTS) { launchSingleTop = true } },
                             // 应收应付汇总表格点进去看明细
                             onOpenArAp = { nav.navigate(Routes.AR_AP) },
                             onDrillDown = { spec -> vm.openTxnList(spec) },
                             onOpenRecurring = { nav.navigate(Routes.RECURRING) { launchSingleTop = true } }
                         )
-                    }
-                    composable(Routes.REPORTS) {
-                        ReportsScreen(vm = vm, onBack = { safeBack() })
                     }
                     composable(Routes.HELP) {
                         HelpScreen(vm = vm, onBack = { safeBack() })
@@ -1212,8 +1196,6 @@ private fun DrawerContent(
             // 全部收进「设置」，抽屉从 12 项精简到 7 项
             DrawerSection("常用")
             DrawerItem(Icons.Rounded.Search, "搜索", null, { onNavigate(Routes.SEARCH) })
-            DrawerItem(Icons.Rounded.CalendarMonth, "收支日历", null, { onNavigate(Routes.CALENDAR) })
-            DrawerItem(Icons.Rounded.BarChart, "报表", null, { onNavigate(Routes.REPORTS) })
             if (advArApOn) {
                 DrawerItem(
                     Icons.Rounded.MenuBook, "应收应付",

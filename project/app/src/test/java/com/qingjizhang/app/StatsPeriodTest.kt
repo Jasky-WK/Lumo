@@ -20,12 +20,19 @@ class StatsPeriodTest {
 
     // ---------------------------------------------------------------- 区间边界
 
+    /**
+     * 决策 D3：按日 = **最近 7 天**（锚点是区间的最后一天）。
+     * v2.31 曾误写成 1 天，结果趋势图 7 个点、上面的合计只算当天。
+     */
     @Test
-    fun `按日 就是当天一天`() {
+    fun `按日 是最近七天`() {
         val p = StatsPeriod.day(today)
-        assertEquals(today, p.start)
+        assertEquals(LocalDate.of(2026, 11, 9), p.start)
+        assertEquals(today, p.lastDay)
         assertEquals(today.plusDays(1), p.endExclusive)
-        assertEquals(1, p.dayCount)
+        assertEquals(7, p.dayCount)
+        // 趋势窗口和统计区间是同一段，否则「图里有数、合计没有」
+        assertEquals(p.start, p.trendStart)
     }
 
     @Test
@@ -144,9 +151,7 @@ class StatsPeriodTest {
     // ---------------------------------------------------------------- 文案与索引
 
     @Test
-    fun `区间文案 与旧实现逐字一致`() {
-        // 界面在 Step 1 里一行都不改，文案必须和 DateFmt.periodLabel 完全一样
-        assertEquals(DateFmt.periodLabel(0, today), StatsPeriod.day(today).label)
+    fun `区间文案 按月按年与旧实现逐字一致`() {
         assertEquals(DateFmt.periodLabel(1, today), StatsPeriod.month(today).label)
         assertEquals(DateFmt.periodLabel(2, today), StatsPeriod.year(today).label)
         assertEquals(
@@ -154,6 +159,12 @@ class StatsPeriodTest {
             StatsPeriod.custom(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 20)).label
         )
         assertEquals("11月9日 那周", StatsPeriod.week(today).label)
+    }
+
+    @Test
+    fun `按日文案 写首尾日期而不是锚点`() {
+        // 7 天窗口写「11月15日」会让人以为只统计当天
+        assertEquals("11月9日 ~ 11月15日", StatsPeriod.day(today).label)
     }
 
     @Test
