@@ -90,17 +90,17 @@ fun AccountsScreen(
             onTitleLongPress = { scope.launch { scrollState.animateScrollTo(0) } },
             actions = {
                 IconAction(Icons.Rounded.Add, onAddAccount)
-                IconAction(Icons.Rounded.History, {})
                 // 管理账户类型（N19）：新建 / 重命名 / 删除当前账本的类型
                 IconAction(Icons.Rounded.Category, { showTypes = true })
                 // 排序入口：打开独立的全屏排序页（F21，避免与本页手势互斥）
                 IconAction(Icons.Rounded.FilterList, onSortAccounts)
-                // v2.15.3：卡面颜色是否映射到列表（也放在设置→外观里）
-                IconAction(
-                    if (cardColorInList) Icons.Rounded.Palette else Icons.Rounded.InvertColorsOff,
-                    { vm.setAdv("ui_card_color_in_list", !cardColorInList) },
-                    tint = if (cardColorInList) Primary else Sub2
-                )
+                // v2.29.0：删掉两个图标 ——
+                // ① History：传的是空 lambda，点了什么都不发生，是个死按钮。
+                //    账户没有独立的「历史」概念（逐月流水在账户详情里，回收站在设置里），
+                //    与其硬塞一个语义不如去掉。
+                // ② 调色板：它切的是「卡面颜色是否同步到列表」这个偏好（ui_card_color_in_list），
+                //    设置 → 外观里已经有同一项，顶栏这份纯属重复，而且图标完全看不出这层意思。
+                // 顶栏从 5 个降到 3 个，每个都名副其实。
             }
         )
 

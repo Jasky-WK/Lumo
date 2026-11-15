@@ -4,6 +4,7 @@ import com.qingjizhang.app.ui.components.AppDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.rememberScrollState
@@ -389,7 +390,9 @@ internal fun Keypad(
     onToggleCalc: () -> Unit,
     onSave: () -> Unit,
     onSaveAndNext: () -> Unit,
-    onBeforeKey: () -> Unit
+    onBeforeKey: () -> Unit,
+    /** v2.29.0：长按退格 = 清空（金额或算式）。输 8 位数字要点 8 次退格，太难受了 */
+    onClearAll: () -> Unit = {}
 ) {
     Surface(color = FieldBg) {
         Column {
@@ -512,6 +515,12 @@ internal fun Keypad(
                         onClick = {
                             onBeforeKey()
                             if (calcMode) onCalcDel() else onDigit("del")
+                        },
+                        // v2.29.0：长按退格清空。金额输错一位要连点好几下退格，
+                        // 清空是高频操作，长按比点「C」还快（计算器模式也一并清空）
+                        onLongClick = {
+                            onBeforeKey()
+                            onClearAll()
                         }
                     )
                     KeyButton(
@@ -544,7 +553,9 @@ internal fun KeyButton(
     opKey: Boolean = false,
     /** N39：这个按键用哪段按键音，默认是「输入金额」 */
     soundScene: KeySound.Scene = KeySound.Scene.AMOUNT,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    /** v2.29.0：长按回调（退回清空用）。null 时不注册长按，行为与以前完全一致 */
+    onLongClick: (() -> Unit)? = null
 ) {
     val bg = when {
         primary -> Primary
@@ -555,14 +566,30 @@ internal fun KeyButton(
     val haptic = LocalKeyHaptic.current
     // N39：每个按键都轻响一下
     val sound = LocalKeySound.current
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(Radius.md))
-            .clickable {
+    val gesture = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            onLongClick = {
+                haptic()
+                sound(soundScene)
+                onLongClick()
+            },
+            onClick = {
                 haptic()
                 sound(soundScene)
                 onClick()
-            },
+            }
+        )
+    } else {
+        Modifier.clickable {
+            haptic()
+            sound(soundScene)
+            onClick()
+        }
+    }
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(Radius.md))
+            .then(gesture),
         shape = RoundedCornerShape(Radius.md),
         color = bg
     ) {

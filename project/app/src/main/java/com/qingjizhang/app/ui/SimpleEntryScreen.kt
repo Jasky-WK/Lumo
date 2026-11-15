@@ -42,7 +42,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,7 +87,7 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
-import com.qingjizhang.app.vm.saveTxn
+import com.qingjizhang.app.vm.saveTxnAwait
 import com.qingjizhang.app.vm.toast
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -121,6 +123,8 @@ fun SimpleEntryScreen(
     val soundOn by vm.keySound.collectAsStateWithLifecycle()
     val haptic = rememberKeyHaptics(vibrateOn)
     val ding = rememberKeySound(soundOn)
+    // v2.29.0：保存要等写库结果再关页面（写库失败就别退出去）
+    val scope = rememberCoroutineScope()
     val hostImeHeight = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
 
     var type by remember { mutableStateOf(TxnType.EXPENSE) }
@@ -178,19 +182,22 @@ fun SimpleEntryScreen(
         // 选了细类就用它；没选就落到「无」——分类路径始终完整（报表 / 下钻都按二级 id 走）
         val child = categories.firstOrNull { it.id == childId && it.parentId == cat.id }
             ?: categories.firstOrNull { it.parentId == cat.id && it.name == Repository.PLACEHOLDER_CHILD }
-        vm.saveTxn(
-            Txn(
-                ledgerId = ledgerId,
-                accountId = 0L,
-                categoryId = child?.id ?: cat.id,
-                type = type,
-                amountCents = amount,
-                note = note.trim(),
-                dateMillis = DateFmt.toMillis(dateTime)
-            ),
-            isNew = true
-        )
-        onDismiss()
+        // v2.29.0：等写库结果再关页面。原来 saveTxn 是 fire-and-forget，
+        // 页面先退、写库后失败，用户以为记上了其实没有
+        scope.launch {
+            vm.saveTxnAwait(
+                Txn(
+                    ledgerId = ledgerId,
+                    accountId = 0L,
+                    categoryId = child?.id ?: cat.id,
+                    type = type,
+                    amountCents = amount,
+                    note = note.trim(),
+                    dateMillis = DateFmt.toMillis(dateTime)
+                ),
+                isNew = true
+            ).also { if (it) onDismiss() }
+        }
     }
 
     fun clearAmount() {

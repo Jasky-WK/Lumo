@@ -51,6 +51,7 @@ import com.qingjizhang.app.vm.ensureLoanAccount
 import com.qingjizhang.app.vm.rememberAccountFor
 import com.qingjizhang.app.vm.saveArAp
 import com.qingjizhang.app.vm.saveTxn
+import com.qingjizhang.app.vm.saveTxnAwait
 import com.qingjizhang.app.vm.saveTxnAndContinue
 import com.qingjizhang.app.vm.setNoteMemoryEnabled
 import com.qingjizhang.app.vm.suggestionFor
@@ -127,6 +128,9 @@ fun AddEntrySheet(
     val soundOn by vm.keySound.collectAsStateWithLifecycle()
     val ding = rememberKeySound(soundOn)
     val scope = rememberCoroutineScope()
+    // v2.29.0：滚动位置要能被「再记」控制（记完一笔把面板滚回顶部），
+    // 所以必须提到修饰符外面存成变量，不能直接写 rememberScrollState()
+    val scrollState = rememberScrollState()
 
     // 编辑已有账单时是「改」，点「再记」保存完这一笔后切成连续新增，所以用可变状态
     var editing by remember { mutableStateOf(request.editing) }
@@ -167,7 +171,9 @@ fun AddEntrySheet(
     var note by remember {
         mutableStateOf(request.editing?.note ?: editingArAp?.note ?: request.initNote)
     }
-    var counterparty by remember { mutableStateOf(request.editing?.counterparty ?: "") }
+    var counterparty by remember {
+        mutableStateOf(request.editing?.counterparty ?: editingArAp?.counterparty ?: "")
+    }
     var direction by remember { mutableStateOf(request.editing?.direction ?: Direction.LEND) }
     // v2.8.0：一句话记账预填的账户（没识别到就还是 0，由用户选）
     var accountId by remember {
@@ -474,9 +480,16 @@ fun AddEntrySheet(
         else cents
 
     /** 校验规则（保存 / 再记共用）：金额大于 0，且账户齐备 */
-    fun valid(amountCents: Long): Boolean = amountCents > 0L && accountId != 0L &&
-        (type != TxnType.TRANSFER || (toAccountId != 0L && toAccountId != accountId)) &&
-        (type != TxnType.LEND_BORROW || (loanAccountId != 0L && loanAccountId != accountId))
+    /**
+     * v2.29.0：把「为什么存不了」说清楚（判定逻辑在 `data/EntryValidation.kt`，有单测）。
+     *
+     * 原来只有一个布尔 + 一句「请先填写金额并选择账户」，
+     * 用户只差账户的时候会跑去反复检查金额，改半天才发现是账户没选。
+     */
+    fun validationError(amountCents: Long): String? =
+        EntryValidation.error(type, amountCents, accountId, toAccountId, loanAccountId)
+
+    fun valid(amountCents: Long): Boolean = validationError(amountCents) == null
 
     /** 组装要落库的账单（保存 / 再记共用同一套字段规则） */
     fun buildTxn(amountCents: Long): Txn = Txn(
@@ -534,7 +547,10 @@ fun AddEntrySheet(
             amountCents = amountCents,
             categoryId = if (childId != 0L) childId else parentId,
             accountId = accountId,
-            counterparty = src?.counterparty ?: "",
+            // v2.29.0：应收 / 应付的「对方」用面板上的输入值。
+            // 之前这里写死 src?.counterparty ?: ""，而对方输入行只存在于借贷分支，
+            // 于是新建的应收应付永远没有对方 —— ArApDetailScreen 的「对方」一栏永远是空的。
+            counterparty = counterparty,
             note = note,
             dateMillis = DateFmt.toMillis(dateTime),
             settledAt = src?.settledAt ?: 0L,
@@ -570,14 +586,17 @@ fun AddEntrySheet(
             }
             return
         }
-        if (!valid(amount)) {
-            vm.toast("请先填写金额并选择账户")
+        validationError(amount)?.let {
+            vm.toast(it)
             return
         }
         // F18：保存即结束这次编辑，清掉「整体替换」标记
         amountReplacePending = false
-        vm.saveTxn(buildTxn(amount), editing == null, tagIds)
-        onDismiss()
+        // v2.29.0：等写库结果再关面板。原来 saveTxn 是 fire-and-forget，
+        // 面板先关、写库后失败，用户只看到一闪而过的提示，以为「按了没反应」。
+        scope.launch {
+            if (vm.saveTxnAwait(buildTxn(amount), editing == null, tagIds)) onDismiss()
+        }
     }
 
     /**
@@ -616,11 +635,14 @@ fun AddEntrySheet(
                 calcExpr = ""
                 dateTime = LocalDateTime.now()
                 exitTextInput()
+                // v2.29.0：再记后把面板滚回顶部 —— 用户刚才可能为了选分类滚到了底部，
+                // 下一笔的金额 / 分类区在顶上却还停在原来的位置，看不到自己刚清空的金额
+                scrollState.animateScrollTo(0)
             }
             return
         }
-        if (!valid(amount)) {
-            vm.toast("请先填写金额并选择账户")
+        validationError(amount)?.let {
+            vm.toast(it)
             return
         }
         scope.launch {
@@ -644,6 +666,8 @@ fun AddEntrySheet(
                 // 下一笔默认回到今天（时间用当前时刻），避免连续记账时日期停留在上一次
                 dateTime = LocalDateTime.now()
                 exitTextInput()
+                // v2.29.0：同 arAp 分支，再记后滚回顶部
+                scrollState.animateScrollTo(0)
             }
         }
     }
@@ -711,7 +735,7 @@ fun AddEntrySheet(
             Column(
                 Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .padding(horizontal = 16.dp)
             ) {
                 // P0-1：记账建议——按「备注关键词 / 时段 / 金额档」从本账本历史里挑分类 + 账户，
@@ -814,12 +838,21 @@ fun AddEntrySheet(
                     ) {
                         Text("¥", fontSize = TypeScale.title, color = amountColor, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.width(2.dp))
+                        // v2.29.0：金额长了按长度降字号。hero(27sp) 下 7 位以上整数
+                        // 会把这一行撑破（分类名被挤成省略号 / 金额自己溢出到屏幕外）。
+                        // 分三档够用：≤9 字 27sp、≤12 字 22sp、再长 16sp + 省略号兜底。
+                        val amountShown = if (amountText.isBlank()) "0.00" else amountText
                         Text(
-                            if (amountText.isBlank()) "0.00" else amountText,
-                            fontSize = TypeScale.hero,
+                            amountShown,
+                            fontSize = when {
+                                amountShown.length <= 9 -> TypeScale.hero
+                                amountShown.length <= 12 -> TypeScale.large
+                                else -> TypeScale.title
+                            },
                             fontWeight = FontWeight.Bold,
                             color = amountColor,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -899,22 +932,34 @@ fun AddEntrySheet(
                             )
                         }
 
+                        // v2.29.0：应收 / 应付的对方（谁欠我 / 我欠谁）是最核心的信息，
+                        // 之前只有借贷分支有这一行，导致新建的应收应付填不了对方。
+                        // 跟随 arApMode 动态出现：没选「应收 / 应付」胶囊时保持面板简洁。
+                        if (arApMode != null) {
+                            NoteRow(counterparty, "对方（选填），如：张三") {
+                                openTextField(TextFieldKind.COUNTERPARTY)
+                            }
+                        }
+
                         NoteRow(note, "备注...") { openTextField(TextFieldKind.NOTE) }
 
                         AttrChipRow {
                             AttrChip(dateChipText) { exitTextInput(); showDatePicker = true }
                             AttrChip(timeChipText) { exitTextInput(); showTimePicker = true }
+                            // v2.29.0：三颗附加金额 chip 文案统一成「+名称 / 名称 ¥X」。
+                            // 原来退款是「无退款」、手续费是「手续费」、优惠是「优惠」，
+                            // 同一排里三种写法，看不出前两个是同一类东西。
                             AttrChip(
-                                text = if (refundCents > 0L) "退款 ¥" + Money.text(refundCents) else "无退款",
+                                text = if (refundCents > 0L) "退款 ¥" + Money.text(refundCents) else "+退款",
                                 highlighted = refundCents > 0L
                             ) { openTextField(TextFieldKind.REFUND) }
                             // 手续费 / 优惠（N40）：都能点开金额输入（带常用金额快捷选择）
                             AttrChip(
-                                text = if (feeCents > 0L) "手续费 ¥" + Money.text(feeCents) else "手续费",
+                                text = if (feeCents > 0L) "手续费 ¥" + Money.text(feeCents) else "+手续费",
                                 highlighted = feeCents > 0L
                             ) { openTextField(TextFieldKind.FEE) }
                             AttrChip(
-                                text = if (discountCents > 0L) "优惠 ¥" + Money.text(discountCents) else "优惠",
+                                text = if (discountCents > 0L) "优惠 ¥" + Money.text(discountCents) else "+优惠",
                                 highlighted = discountCents > 0L
                             ) { openTextField(TextFieldKind.DISCOUNT) }
                             AttrChip(caliberLabel, highlighted = excludeStats || excludeBudget) {
@@ -1170,7 +1215,16 @@ fun AddEntrySheet(
                     },
                     onSave = { doSave() },
                     onSaveAndNext = { doSaveAndNext() },
-                    onBeforeKey = { exitTextInput() }
+                    onBeforeKey = { exitTextInput() },
+                    // v2.29.0：长按退格清空。计算器模式清算式，金额模式清金额
+                    onClearAll = {
+                        if (calcMode) {
+                            calcExpr = ""
+                        } else {
+                            amountText = ""
+                            amountReplacePending = false
+                        }
+                    }
                 )
             }
         }

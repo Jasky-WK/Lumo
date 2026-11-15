@@ -31,6 +31,24 @@ fun AppViewModel.saveTxn(txn: Txn, isNew: Boolean, tagIds: List<Long> = emptyLis
     }
 
     /**
+     * v2.29.0：**等写库结果**的保存，成功返回 true。
+     *
+     * [saveTxn] 是 fire-and-forget（内部自己 launch），记一笔面板调用完就 `onDismiss()` 了。
+     * 写库失败时面板已经关掉，用户只看到一个一闪而过的 snackbar，
+     * 心理上是「我按了保存，面板关了，但账没记上，也没人告诉我」。
+     * 凡是「成功才该关面板」的场景都用这个，失败时面板留在原地、提示还在。
+     */
+internal suspend fun AppViewModel.saveTxnAwait(
+        txn: Txn,
+        isNew: Boolean,
+        tagIds: List<Long> = emptyList()
+    ): Boolean {
+        val ok = writeTxn(txn, isNew, tagIds)
+        if (ok) _snack.emit(if (isNew) "已记一笔" else "已保存修改")
+        return ok
+    }
+
+    /**
      * 真正落库（保存 / 再记共用）：写入账单与它的标签，并记住「分类 → 账户」的搭配。
      * N38：新增账单要等拿到自增 id 之后才能写关联表，所以先取 id 再 setTxnTags。
      * 失败时给出原因并返回 false，调用方据此决定要不要清空面板。
