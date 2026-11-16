@@ -371,11 +371,15 @@ fun RowDivider(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(Line))
 }
 
-/** 顶栏：左侧抽屉按钮 + 标题 */
+/**
+ * 顶栏：左侧留白 + 标题 + 右侧动作。
+ *
+ * v2.44.0 起不再有抽屉按钮（[onMenu] 已删）—— 左侧那个位置改由 `caret` 的 ∨ 表达
+ * 「这个标题可以点」，而全局入口全部收在顶栏右侧动作区里。
+ */
 @Composable
 fun TopBar(
     title: String,
-    onMenu: (() -> Unit)? = null,
     caret: Boolean = false,
     /** 长按标题：主页面用来回到顶部 */
     onTitleLongPress: (() -> Unit)? = null,
@@ -425,11 +429,7 @@ fun TopBar(
             .height(barHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (onMenu != null) {
-            IconAction(Icons.Rounded.Menu, onMenu)
-        } else {
-            Spacer(Modifier.width(6.dp))
-        }
+        Spacer(Modifier.width(6.dp))
         Row(
             modifier = Modifier
                 .then(if (onTitleClick != null) Modifier.padding(horizontal = 6.dp) else Modifier)
@@ -558,10 +558,12 @@ fun IconAction(
     onClick: () -> Unit,
     tint: Color = Ink,
     size: Dp = 22.dp,
-    contentDescription: String = iconLabelOf(icon)
+    contentDescription: String = iconLabelOf(icon),
+    /** v2.44.0：给调用方一个挂 onGloballyPositioned 的口子（锚点菜单要拿图标矩形） */
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(38.dp)
             .clip(CircleShape)
             // 只加 onClickLabel，不要 clearAndSetSemantics：

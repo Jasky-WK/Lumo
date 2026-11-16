@@ -3,6 +3,7 @@ package com.qingjizhang.app.ui
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -25,6 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,14 +57,23 @@ private const val HOME_RECENT_LIMIT = 5
 @Composable
 fun HomeScreen(
     vm: AppViewModel,
-    onMenu: () -> Unit,
     onAddEntry: () -> Unit,
     onOpenTxn: (Long) -> Unit,
     onOpenMonthTxns: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenRecurring: () -> Unit,
-    /** N43 / 修正 1：右上角记账本图案 → 应收应付 */
-    onOpenArAp: () -> Unit,
+    /**
+     * v2.44.0 · IA：右上角第三个图标改成「设置」。
+     *
+     * 原来是「应收应付」（N43），但它一个月也用不上几次，却和铃铛、搜索平起平坐占着顶栏；
+     * 而且抽屉里、总览概览里各还有一份 —— 同一个功能三个入口。
+     * 现在应收应付并到账户页的「往来款」卡，这个位置让给设置：
+     * 抽屉删掉之后，设置成为唯一的「总目录」，必须给它一个常驻入口。
+     */
+    onOpenSettings: () -> Unit,
+    /** v2.44.0：设置锚点菜单里的二级入口 */
+    onOpenBackup: () -> Unit = {},
+    onOpenHelp: () -> Unit = {},
     /** F56：多选模式变化上报，宿主据此隐藏悬浮加号，避免遮住底部「完成」 */
     onMultiActive: (Boolean) -> Unit = {},
     /** v2.16.2：傻瓜模式记的账没指定账户时，点提醒进来补 */
@@ -84,6 +98,8 @@ fun HomeScreen(
     val notices by vm.notices.collectAsStateWithLifecycle()
     val noticeBadge by vm.noticeBadge.collectAsStateWithLifecycle()
     val keyDing = rememberKeySound(soundOn)
+    // v2.44.0：切账本过渡的动效档位（关闭档直接跳变，不做淡入）
+    val motion = LocalAppMotion.current
 
     val catById = remember(categories) { categories.associateBy { it.id } }
     val accById = remember(accounts) { accounts.associateBy { it.id } }
@@ -94,6 +110,12 @@ fun HomeScreen(
     var showLedgerSwitch by remember { mutableStateOf(false) }
     // v2.39.0 · §9：通知面板
     var showNotices by remember { mutableStateOf(false) }
+
+    // v2.44.0 · 锚点菜单：齿轮图标的窗口矩形与根 Box 的矩形，
+    // 两者相减得到「相对根 Box」的锚点 —— AnchorMenu 只认这个坐标系
+    var iconRect by remember { mutableStateOf(Rect.Zero) }
+    var rootRect by remember { mutableStateOf(Rect.Zero) }
+    var showSettingsMenu by remember { mutableStateOf(false) }
 
     // 浮层内容只在第一次创建，必须用 rememberUpdatedState 拿最新的列表与角标，
     // 否则面板开着的时候补完账户，里面还挂着旧数字
@@ -185,14 +207,18 @@ fun HomeScreen(
     // F20：左滑展开项由列表统一托管，滚动列表时自动收起，且同一时间只展开一行
     val swipe = rememberSwipeOpenState(listState.isScrollInProgress)
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { rootRect = it.boundsInRoot() }
+    ) {
     Column(Modifier.fillMaxSize()) {
     TopBar(
         title = ledger?.name ?: "账本",
-        onMenu = onMenu,
+        // v2.44.0 · IA：抽屉删除后左侧不再有 ≡，标题就是账本名 + ∨（唯一切换入口）
         caret = true,
         onTitleLongPress = { homeScope.launch { listState.animateScrollToItem(0) } },
-        // 点左上角账本名 / ∨ 直接切换账本（抽屉里也能切）
+        // 点左上角账本名 / ∨ 直接切换账本
         onTitleClick = { showLedgerSwitch = true },
         actions = {
             // v2.39.0 · §9：铃铛 + 角标。角标只算「待办 + 提醒」，「发现」不计，
@@ -220,8 +246,15 @@ fun HomeScreen(
                 }
             }
             IconAction(Icons.Rounded.Search, onOpenSearch)
-            // N43 / 修正 1：右上角记账本图案 → 应收应付
-            IconAction(Icons.Rounded.MenuBook, onOpenArAp)
+            // v2.44.0 · IA：这个位置原来是应收应付（书架图标），现改为设置入口 ——
+            // 抽屉删掉后，设置是唯一的总目录，必须在顶栏常驻。
+            // 点它不是直接跳设置页，而是让图标「长成」一张三项目录（AnchorMenu）：
+            // 设置 / 备份与恢复 / 帮助与反馈 —— 正好补回删掉抽屉后丢的那三条捷径。
+            IconAction(
+                Icons.Rounded.Settings,
+                { showSettingsMenu = true },
+                modifier = Modifier.onGloballyPositioned { iconRect = it.boundsInRoot() }
+            )
         }
     )
     // v2.15.19：列表首屏逐条淡入的触发。只在这里（Composable 作用域）能声明状态，
@@ -233,10 +266,37 @@ fun HomeScreen(
         listIntro = true
     }
 
+    // v2.44.0：切账本过渡。账本一切，首页从金额到最近 5 笔全换掉，
+    // 直接跳变像「点错了」；这里整块内容做一次 340ms 的「浮上来」：
+    // 透明度 0.35 → 1、缩放 0.985 → 1。
+    //
+    // ⚠️ 必须跳过首次进入：`currentLedgerId` 初始化（0 → 真实 id）也会触发这个 Effect，
+    // 那会让冷启动多一次莫名其妙的淡入，和 listIntro 的逐条淡入叠在一起像卡了两下。
+    val swapIn = remember { Animatable(1f) }
+    val ledgerKey = ledger?.id ?: 0L
+    var lastLedgerKey by remember { mutableStateOf(ledgerKey) }
+    LaunchedEffect(ledgerKey) {
+        if (ledgerKey == lastLedgerKey) return@LaunchedEffect
+        lastLedgerKey = ledgerKey
+        if (!motion.enabled) {
+            swapIn.snapTo(1f)
+            return@LaunchedEffect
+        }
+        swapIn.snapTo(0f)
+        swapIn.animateTo(1f, tween(durationMillis = 340, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+
     LazyColumn(
         state = listState,
         // v2.11.0：滚动驱动底栏收缩与顶栏玻璃浮现
-        modifier = Modifier.fillMaxSize().chromeCollapseOnScroll(),
+        modifier = Modifier
+            .fillMaxSize()
+            .chromeCollapseOnScroll()
+            .graphicsLayer {
+                alpha = 0.35f + 0.65f * swapIn.value
+                scaleX = 0.985f + 0.015f * swapIn.value
+                scaleY = scaleX
+            },
         contentPadding = PaddingValues(bottom = if (multi.active) 200.dp else 140.dp)
     ) {
         // v2.39.0 · §9：原来这里堆着三块全宽卡片（周期补记 / 未选账户 / 异常账单），
@@ -254,11 +314,16 @@ fun HomeScreen(
                     shape = RoundedCornerShape(Radius.pill),
                     color = Color.Transparent
                 ) {
-                    Box(
-                        Modifier
+                    // v2.44.0：按下时以触点为圆心长出一圈透镜（PressLens）。
+                    // onClick 传 null —— 这张卡本身是「长按看小票」，不能吃点击，
+                    // 只借它的按压位置画光斑。深色渐变底上的白色透镜效果最明显。
+                    PressLens(
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.pill))
-                            .background(HeroGradient)
+                            .background(HeroGradient, RoundedCornerShape(Radius.pill)),
+                        shape = RoundedCornerShape(Radius.pill),
+                        onClick = null,
+                        visualOnly = true
                     ) {
                         // 装饰圆
                         Box(
@@ -469,6 +534,38 @@ fun HomeScreen(
             state = multi,
             allTxns = txns,
             modifier = Modifier.align(Alignment.BottomCenter)
+        )
+
+        // v2.44.0 · 锚点菜单：画在页面最上层（根 Box 内、所有内容之后）。
+        // 锚点矩形由「图标 boundsInRoot − 根 Box boundsInRoot」得到，
+        // 因为 AnchorMenu 用的是相对父容器的坐标。
+        val anchorRect = remember(iconRect, rootRect) {
+            if (iconRect == Rect.Zero || rootRect == Rect.Zero) Rect.Zero
+            else Rect(
+                iconRect.left - rootRect.left,
+                iconRect.top - rootRect.top,
+                iconRect.right - rootRect.left,
+                iconRect.bottom - rootRect.top
+            )
+        }
+        AnchorMenu(
+            expanded = showSettingsMenu,
+            anchor = anchorRect,
+            items = listOf(
+                AnchorMenuItem(Icons.Rounded.Settings, "设置") {
+                    showSettingsMenu = false
+                    onOpenSettings()
+                },
+                AnchorMenuItem(Icons.Rounded.Restore, "数据备份与恢复") {
+                    showSettingsMenu = false
+                    onOpenBackup()
+                },
+                AnchorMenuItem(Icons.Rounded.HelpOutline, "帮助与反馈") {
+                    showSettingsMenu = false
+                    onOpenHelp()
+                }
+            ),
+            onDismiss = { showSettingsMenu = false }
         )
     }
 }

@@ -58,7 +58,6 @@ import java.time.ZoneId
 internal fun OverviewPane(
     vm: AppViewModel,
     onDrillDown: (TxnListSpec) -> Unit,
-    onOpenArAp: () -> Unit,
     onOpenRecurring: () -> Unit,
     onOpenInsight: () -> Unit = {}
 ) {
@@ -73,18 +72,9 @@ internal fun OverviewPane(
     // 图表口径（F15）：0 支出 / 1 收入。下钻的 filter 也要跟着它走（F17），所以提到最外层
     val flowMode by vm.flowMode.collectAsStateWithLifecycle()
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
-    val lend by vm.lendSummary.collectAsStateWithLifecycle()
     val budgetUsed by vm.budgetUsedCents.collectAsStateWithLifecycle()
-    val advLend by vm.advLend.collectAsStateWithLifecycle()
-    val advArAp by vm.advArAp.collectAsStateWithLifecycle()
     val advCustomBudget by vm.advCustomBudget.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
-    val arAps by vm.arAps.collectAsStateWithLifecycle()
-    val arPending = arAps.filter { it.direction == ArApDirection.RECEIVABLE }
-    val apPending = arAps.filter { it.direction == ArApDirection.PAYABLE }
-    val remainingOf: (List<com.qingjizhang.app.data.ArAp>) -> Long = { list ->
-        list.sumOf { (it.amountCents - it.settledCents).coerceAtLeast(0L) }
-    }
     val catChart by vm.chartStyle.collectAsStateWithLifecycle()
     // v2.39.0 · §5.1：口径明细弹窗
     var showCaliber by remember { mutableStateOf(false) }
@@ -328,11 +318,13 @@ internal fun OverviewPane(
         }
     }
 
-    // v2.39.0 · §10 洞察 2.0：摘要 3 条 + 「生成完整洞察」。
+    // v2.39.0 · §10 洞察 2.0。
     //
-    // 和老版的区别：不再固定算「本月」，而是跟着页面上选的区间；
-    // 不再「算不出就整块消失」—— 空区间也会给一句「这段时间还没有记账」，
-    // 用户至少知道这个功能在，而不是以为坏了。
+    // v2.44.0 · IA：**从 3 张卡压成 1 条**。
+    // 原来这里铺开三条摘要 + 分隔线 + 「生成完整洞察」，占掉近半屏 ——
+    // 和本页「看数」的主线（收支 → 构成）抢位置。现在只留最相关的一条，
+    // 想看全部点右侧进全文页（同一个 [InsightScreen]，内容一样，只是不再占首页版面）。
+    // 空区间也要保留一句「这段时间还没有记账」，否则用户以为功能坏了。
     val report by vm.insightReport.collectAsStateWithLifecycle()
     SectionTitle(
         "本期洞察",
@@ -340,36 +332,35 @@ internal fun OverviewPane(
     )
     CardBox {
         Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp)) {
-            report.summary.forEachIndexed { index, item ->
-                if (index > 0) Spacer(Modifier.height(12.dp))
-                InsightBriefRow(item, onDrill = { ev -> drillEvidence(ev) })
-            }
-            if (!report.empty) {
-                Spacer(Modifier.height(13.dp))
+            val first = report.summary.firstOrNull()
+            if (first == null) {
+                Text("这段时间还没有可分析的数据", fontSize = TypeScale.body, color = Sub)
+            } else {
+                InsightBriefRow(first, onDrill = { ev -> drillEvidence(ev) })
                 Box(
                     Modifier
                         .fillMaxWidth()
+                        .padding(top = 11.dp)
                         .height(1.dp)
                         .background(Line)
                 )
-                Spacer(Modifier.height(11.dp))
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(Radius.sm))
                         .clickable { onOpenInsight() }
-                        .padding(vertical = 2.dp),
+                        .padding(top = 11.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "生成完整洞察",
+                        "查看全部洞察",
                         fontSize = TypeScale.sub,
                         fontWeight = FontWeight.SemiBold,
                         color = Primary
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        "共 ${report.items.size} 条 · 五段式",
+                        "${report.items.size} 条 · 共四组",
                         fontSize = TypeScale.caption,
                         color = Muted2
                     )
@@ -448,57 +439,14 @@ internal fun OverviewPane(
     // v2.39.0 · §5.1：数字带的「怎么算的」弹窗
     if (showCaliber) CaliberDetailDialog(bundle) { showCaliber = false }
 
-    // 借贷汇总（点任意一格看明细）
-    if (advLend) {
-        SectionTitle("资产与借贷", trailing = "点任意一格看明细 ›")
-        CardBox {
-            Row(Modifier.padding(14.dp)) {
-                LendCell("待收回", lend.first, Expense, Modifier.weight(1f)) {
-                    onDrillDown(TxnListSpecs.lend(kind, anchor, rangeStart, rangeEnd))
-                }
-                Spacer(Modifier.width(10.dp))
-                LendCell("待归还", lend.second, Income, Modifier.weight(1f)) {
-                    onDrillDown(TxnListSpecs.lend(kind, anchor, rangeStart, rangeEnd))
-                }
-                Spacer(Modifier.width(10.dp))
-                LendCell("净额", lend.first - lend.second, Primary, Modifier.weight(1f)) {
-                    onDrillDown(TxnListSpecs.lend(kind, anchor, rangeStart, rangeEnd))
-                }
-            }
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "待收回 = 借出未收回，待归还 = 借入未还；都不计入收支与预算",
-            fontSize = TypeScale.caption,
-            color = Muted2,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-    }
-
-    // 应收应付总款表格（N44）：点表格进应收应付明细，结算后的账单才计入余额
-    if (advArAp) {
-        Spacer(Modifier.height(2.dp))
-        CardBox(Modifier.clickable { onOpenArAp() }) {
-            ArApTableRow("应收款（待收）", arPending.size, remainingOf(arPending), Income)
-            RowDivider()
-            ArApTableRow("应付款（待付）", apPending.size, remainingOf(apPending), Expense)
-            RowDivider()
-            ArApTableRow(
-                "净额",
-                null,
-                remainingOf(arPending) - remainingOf(apPending),
-                Ink
-            )
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "应收应付只是备忘：不计入余额，收付后才生成账单",
-            fontSize = TypeScale.caption,
-            color = Muted2,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-    }
+    // ⚠️ v2.44.0 · IA：「资产与借贷」与「应收应付」两块已整体搬到账户页（AccountsScreen 的往来款卡）。
+    //
+    // 原因是**时点数据不能挂在区间页里**：这两块展示的是「此刻」的挂账余额，
+    // 而本页顶部有区间条 —— 用户切到「上个月」，上面所有数字都跟着变，唯独这两块不变。
+    // 那不是排版问题，是让人误以为这两块也是「上个月的数据」。
+    // 账户页本来就是「此刻有多少钱」，往来款跟着它才讲得通。
 }
+
 
 /**
  * v2.32.0：总览页「排行」视图段 —— 原来的报表页分类表格。
@@ -928,63 +876,6 @@ internal fun TrendPane(
     }
 }
 
-// ---------------- 共用小组件 ----------------
-
-/** 应收应付总款表格的一行：项目 + 笔数 + 金额（金额按待收 / 待付口径） */
-@Composable
-private fun ArApTableRow(
-    label: String,
-    count: Int?,
-    cents: Long,
-    color: Color
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 15.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, fontSize = TypeScale.body, color = Ink)
-        Spacer(Modifier.weight(1f))
-        if (count != null) {
-            Text("$count 笔", fontSize = TypeScale.sub, color = Sub2)
-            Spacer(Modifier.width(12.dp))
-        }
-        Text(
-            "¥" + Money.text(cents),
-            fontSize = TypeScale.body,
-            fontWeight = FontWeight.Bold,
-            color = color
-        )
-    }
-}
-
-@Composable
-private fun LendCell(
-    label: String,
-    cents: Long,
-    color: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit = {}
-) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(Radius.md))
-            .background(FieldBgAlt)
-            .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 12.dp)
-    ) {
-        Text(label, fontSize = TypeScale.caption, color = Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(5.dp))
-        Text(
-            "¥" + Money.text(cents),
-            fontSize = TypeScale.title,
-            fontWeight = FontWeight.Bold,
-            color = color,
-            maxLines = 1
-        )
-    }
-}
 
 /**
  * v2.9.0 环比一行：本期金额 + 「较上月 ±x%」。

@@ -8,6 +8,41 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.44 · 2026-11-16
+
+**信息架构重整**（§2.3）+ 十项交互打磨。**数据库不动**，覆盖安装数据零变化。
+
+### 信息架构（这一版的重点）
+
+- **删掉了左侧抽屉**：抽屉 6 项里 5 项在别处都有入口（点标题切账本、顶栏 🔍 搜索、设置里的备份与帮助），只剩「设置」独有 —— 而设置正是抽屉的出口。新层级为：**底栏 3 Tab → 顶栏 3 按钮（🔔 / 🔍 / ⚙）→ 设置页（唯一总目录）**。`AppRoot.kt` 一次性删掉 `ModalNavigationDrawer` / `DrawerContent` / `DrawerSection` / `DrawerItem` / `drawerState` / `go()` 共 157 行；`TopBar` 的 `onMenu` 入参一并移除（死代码）。
+- **齿轮锚点菜单**：点顶栏齿轮不直接跳设置，先 morph 成一张三项目录（设置 / 数据备份与恢复 / 帮助与反馈），补上抽屉删掉后最常用的两条捷径。
+- **往来款并入账户页**：借贷（待收回 / 待归还）与应收应付（应收款 / 应付款）原先挂在总览页，但它们是**时点数据** —— 总览切区间时不会变。搬到账户页净资产卡正下方的「往来款」卡，四格可点。总览页从此**只放随区间变的数据**。
+- **「概览」改名「构成」**：与页面名「总览」同义反复。四视图现在是 `构成 · 日历 · 排行 · 趋势`。
+- **洞察收成一行**：`OverviewPanes.kt` 从「3 条摘要 + 分隔线 + 生成完整洞察」压成「1 条 + 查看全部洞察（N 条 · 共四组）」。总览上半屏终于还给图表。
+- **顺带清死代码**：`OverviewPanes.kt` 删掉 `ArApTableRow` / `LendCell`（57 行，随往来款搬走后无人调用）。
+- **IA 两条硬规矩**（写进 `OverviewScreen.kt` 顶部注释）：① 总览页只放会随区间变的数据，时点数据一律去账户页；② 第一个视图叫「构成」不叫「概览」。
+
+### 交互与视觉
+
+- **环形图最小角挤出**（`ui/components/Charts.kt`）：新增 `donutSweepAngles(values, totalDeg, minDeg = 6f)`。约束型比例分配 —— 不足 6° 的片钉死在 6°，剩余角度在未钉死的片里按比例重分，循环到没有新的片被钉死；浮点尾差补到最大片，保证总和精确 360°。0.5% 的分类从 1.8°（118dp 环上约 1.5px）变成可见的 6°，大项几乎不受影响。`LegendList` 每行同时包上 `PressLens`。
+- **点按涟漪透镜**（`ui/components/PressLens.kt`，新建）：中心径向渐变三层（0.34 / 0.16 / 透明）+ 双环高光（0.28 @ 0.94r、0.12 @ r），按下 120ms 展开、松手 220ms 收回。**KDoc 里写明这不是真折射**：页面内 `LocalGlassBackdrop` 恒为 null（v2.22.1 递归采样会崩 RenderThread），只能走仿制路径。`AppMotionLevel.Off` 或 `LocalReduceEffects` → 整段跳动画；`Lite` → 不画双环。
+- **手势必须手写**：`PressLens` **不能**用 `detectTapGestures` —— 它按下即 `down.consume()`，会把同区域上层「长按结余卡看小票」的 `pointerInput` 吃掉，外观正常但长按悄悄失效。改为 `awaitEachGesture` + `awaitFirstDown(requireUnconsumed = false)`，全程不消费，自己按 `viewConfiguration.touchSlop` 判断是否算点击。需要的 `positionChange()` 是 `androidx.compose.ui.input.pointer` 的扩展函数，**必须显式 import**（漏了报「Expression 'positionChange' of type 'Boolean' cannot be invoked as a function」）。
+- **账本切换过渡**（`ui/HomeScreen.kt`）：`Animatable` 从 0 → 1，`tween(340, FastOutSlowInEasing)`，作用在 `alpha = 0.35 + 0.65t` 与 `scale = 0.985 + 0.015t`。用 `lastLedgerKey` 闸门跳过首启的 `0 → 真实 id`，否则每次冷启都白播一次。
+- **底栏惯性拉伸**（`ui/AppRoot.kt` 的 `BottomBar`）：拖动时算 `vel = vel*0.7 + (dx/dt)*0.3`（0.3 低通），`stretchRaw = (vel * 0.055).coerceIn(-0.07, 0.07)`，通过 `animateFloatAsState` + `spring(dampingRatio = 0.72)` 松手归零。视觉是 `scaleX = 1 + s` / `scaleY = 1 - s*0.7` + `TransformOrigin(0.5f, 1f)` —— 底边不动，只往上长。**先算速度再更新 lastX**，顺序反了永远是 0。
+- **全息卡箔光**（`ui/components/CardFace.kt`）：`drawHoloPointer` 之后调 `drawHoloFoil(tx, ty)`。四色（紫 / 青 / 金 / 粉）五段 `linearGradient` 主虹彩 + 一道镜面亮带，`mag < 0.03` 时直接 return。用 `hypot(tx, ty)` 而不是 `cos⁴` —— 箔光在**倾斜时最明显**，`cos⁴` 会反过来把正面做成高亮。
+- **热力图立体柱**（`ui/components/HeatmapChart.kt`）：Canvas 高度 `+ HeatLiftDp(4dp)`；格子画成「柱身（`face.copy(alpha = 0.55f)`，宽 `cell*0.64`，圆角 `cell*0.16`）→ 顶面 → 顶面高光（`cell*0.68 × cell*0.16`）→ 今天描边」，`lift = liftPx * (level / 4f)`。柱身用 `face` 降透明而不是 lerp 到黑 —— 后者在深色主题下会变成一排黑柱。分档仍是 P95 阈值，不受柱高影响。
+- **锚点菜单 morph**（`ui/components/AnchorMenu.kt`，新建）：`AnchorMenu(expanded, anchor: Rect, items, onDismiss, panelWidthDp = 200)`。起点是图标矩形（圆），终点右对齐屏幕、在图标下方 6dp。`moveT = prog/0.65`、`sizeT = (prog-0.15)/0.85`，宽用 `sizeT`、高用 smoothstep，圆角从 `startW/2` 插值到 18dp；内容 alpha 走自己的弹簧。遮罩 `0.10 * prog`，点外面 dismiss。**KDoc 诚实标注**：厘米记账是真 AGSL morph，这里是矩形 + 圆角插值，中间 30% 是直边。
+- **菜单物理**（`ui/components/MenuMotion.kt`，新建）：两体模型 = 两套不同刚度的 spring（背板 `420f/0.78`、内容 `240f/0.92`）。**不手写积分器** —— 掉帧会发散，而 Compose `Animatable` 被取消时会保留当前值与速度，打断后能免费续上。
+- **图标扩到 179 个**（`ui/CategoryIcons.kt`）：居家生活 +6（租 / 房贷 / 物业 / 停车 / 维修 / 快递）、理财收入 +4（利息 / 报销 / 税费 / 会员）、人情往来 +1（红包）。
+- **`IconAction` 加 `modifier` 参数**（`ui/components/Common.kt`）：锚点菜单要挂 `onGloballyPositioned` 拿图标矩形。
+
+### 测试
+
+- `DonutAngleTest.kt`（9 例）：比例分配、单片保底、多碎片、**连锁抬升**（刻意构造 `97694 + 1806 + 5×100`，5 片抬到 6° 后中块掉到 5.99°，必须再迭代一轮）、零金额、100 片退化平分、单片 360°、空列表、全零不 NaN。
+- `MenuMotionTest.kt`（3 例）：背板刚度 > 内容刚度且比值落在 0.4~0.8、阻尼 0.5~1.0、内容阻尼 ≥ 背板（内容要更「黏」，先到后停）。
+
+---
+
 ## v2.43 · 2026-11-16
 
 **标签颜色**（§3.3）+ **优惠双模式**（§3.3）+ **互转实际到账**（§3.3）+ **月末结账提醒**（§8.10）+ 无障碍 / 大字号。数据库升到 **v26**。

@@ -37,15 +37,21 @@ import kotlinx.coroutines.launch
  * 现在合成一页，**一个入口 + 一条区间 + 四个视角**：
  *
  * ```
- * 总览（底栏 Tab3）
+ * 总览（底栏 Tab3）—— **只放「一段时间里的收支」**
  * ├─ 区间条   ‹ 2026 年 11 月 ›      （四个视图共用，切视图不重置）
- * ├─ 视图段   概览 · 日历 · 排行 · 趋势
- * ├─ 范围    按日（最近 7 天）/ 按月 / 按年 / 自定义
- * ├─ 概览     金额 + 预算 · 分类图 · 洞察 · 资产借贷 · 应收应付
+ * ├─ 视图段   构成 · 日历 · 排行 · 趋势
+ * ├─ 范围    按日（最近 7 天）/ 按周 / 按月 / 按年 / 自定义
+ * ├─ 构成     金额 + 预算 · 分类图（环图 / 气泡）· 洞察一条
  * ├─ 日历     月历格子；按年时变成近一年热力图（同一种东西的两种密度）
- * ├─ 排行     分类表格（笔数 / 金额 / 占比），点行进明细
+ * ├─ 排行     分类 / 标签 / 账户 / 商家表格，点行进明细
  * └─ 趋势     区间折线 · 本月累计 · 环比 · 月度柱 · 分类逐月
  * ```
+ *
+ * v2.44.0 · IA 两条硬规矩（以后加东西先看这两条）：
+ * 1. **本页只放会随区间变的数据。** 「资产与借贷」「应收应付」是时点数据，
+ *    已搬到账户页的「往来款」卡 —— 挂在带区间条的页面上会让人以为它们也跟着变。
+ * 2. **第一个视图叫「构成」不叫「概览」。** 页面本来就叫「总览」，
+ *    「总览 → 概览」两个词几乎同义，用户每次都得想「我在哪个概览」。
  *
  * 这个文件只负责**容器**：顶栏、区间条、两个切换器、以及导出弹窗。
  * 三个内容视图在 [OverviewPanes]，日历视图在 [OverviewCalendarPane]，导出在 [OverviewExport]。
@@ -53,9 +59,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun OverviewScreen(
     vm: AppViewModel,
-    onMenu: () -> Unit,
-    /** 应收应付汇总表格：点进去看应收应付明细 */
-    onOpenArAp: () -> Unit,
     onDrillDown: (TxnListSpec) -> Unit,
     /** v2.40.0：下钻浮层里点某一笔 → 账单详情 */
     onOpenTxn: (Long) -> Unit = {},
@@ -178,7 +181,7 @@ fun OverviewScreen(
     Column(Modifier.fillMaxSize()) {
         TopBar(
             title = "总览",
-            onMenu = onMenu,
+            // v2.44.0 · IA：抽屉删除，左侧不再有 ≡
             onTitleLongPress = { scope.launch { scrollState.animateScrollTo(0) } },
             actions = {
                 // 导出跟随当前区间，不属于任何一个视图段，所以常驻顶栏
@@ -230,8 +233,10 @@ fun OverviewScreen(
                 }
                 Spacer(Modifier.height(12.dp))
 
-                // 视角（主切换）：概览 / 日历 / 排行 / 趋势
-                SegTabs(listOf("概览", "日历", "排行", "趋势"), view) { vm.setOverviewView(it) }
+                // 视角（主切换）：构成 / 日历 / 排行 / 趋势
+                // v2.44.0：原「概览」改名「构成」——页面叫「总览」，
+                // 再来一个「概览」是同义反复，用户每次都要想「我在哪个概览」
+                SegTabs(listOf("构成", "日历", "排行", "趋势"), view) { vm.setOverviewView(it) }
                 Spacer(Modifier.height(8.dp))
 
                 // 范围（次切换）：按日 = 最近 7 天，文案要在段上写清楚而不是只写「按日」。
@@ -264,7 +269,6 @@ fun OverviewScreen(
                     else -> OverviewPane(
                         vm = vm,
                         onDrillDown = ::drill,
-                        onOpenArAp = onOpenArAp,
                         onOpenRecurring = onOpenRecurring,
                         onOpenInsight = onOpenInsight
                     )

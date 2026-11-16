@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +66,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.applySavedSearch
 import com.qingjizhang.app.vm.createDemoLedger
 import com.qingjizhang.app.vm.dismissImportReport
@@ -171,7 +173,8 @@ fun AppRoot(
         }
     }
 
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    // v2.44.0 · IA 重整：抽屉已删除（见下方 ModalNavigationDrawer 处的说明）。
+    // 原来这里的 drawerState 一并去掉，账本切换改由「点标题 → LedgerSwitchSheet」承担。
     // v2.17.1：底栏 / FAB 的液态玻璃采样源。挂在 NavHost 上（内容层），
     // 玻璃面用 drawBackdrop 从这块图层取景，做真正的折射（lens）。
     //
@@ -326,25 +329,25 @@ fun AppRoot(
     LightStatusBar(light = !IsDarkTheme)
 
 
-    fun go(routeName: String) {
-        scope.launch { drawerState.close() }
-        nav.navigate(routeName) { launchSingleTop = true }
-    }
-
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            DrawerContent(
-                vm = vm,
-                onNavigate = { go(it) }
-            )
-        }
-    ) {
+    /**
+     * v2.44.0 · IA 重整（PRD §2.3）：**删掉侧边抽屉**。
+     *
+     * 理由（当时抽屉 6 项）：
+     * - 账本切换 → 点首页标题就弹 [LedgerSwitchSheet]，抽屉里那份是重复的；
+     * - 搜索 → 首页顶栏 🔍；
+     * - 应收应付 → 首页顶栏那本「书」图标，后来挪到账户页「往来款」卡；
+     * - 数据备份与恢复 → 设置 → 数据；
+     * - 帮助与反馈 → 设置 → 关于。
+     *
+     * 也就是说抽屉里只有「设置」是独有的，而设置正是抽屉本身的出口 ——
+     * 它是一层不新增任何东西的中间层。现在改成：底栏 3 Tab → 顶栏 3 按钮 → 设置页（唯一总目录）。
+     * 「智能账单」（已存筛选）也跟着搬进搜索页，那里才是它语义上的家。
+     */
+    Box(Modifier.fillMaxSize()) {
         // P1 液态玻璃：底栏改成「悬浮胶囊 + 真实背景模糊」（对齐参考视频）。
         // 关键：底栏不再是 Scaffold 的 bottomBar —— 内容区延伸到屏幕最底部，
         // 列表滚动时内容会从胶囊底下穿过，毛玻璃才有东西可模糊；
         // 末尾留白交给各页面自己的 contentPadding / 底部 Spacer。
-        Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Bg,
             // 全 App 统一的自定义提示条：容器/文字都取主题语义色，深浅两套主题下都不会再出现系统默认的黑底。
@@ -446,7 +449,6 @@ fun AppRoot(
                     composable(Routes.HOME) {
                         HomeScreen(
                             vm = vm,
-                            onMenu = { scope.launch { drawerState.open() } },
                             onAddEntry = { openEntry(lastType) },
                             onOpenUnassigned = { showUnassigned = true },
                             onOpenTxn = { nav.navigate(Routes.DETAIL + "/" + it) },
@@ -455,8 +457,11 @@ fun AppRoot(
                             },
                             onOpenSearch = { nav.navigate(Routes.SEARCH) },
                             onOpenRecurring = { nav.navigate(Routes.RECURRING) },
-                            // N43 / 修正 1：右上角记账本图案 → 应收应付
-                            onOpenArAp = { nav.navigate(Routes.AR_AP) },
+                            // v2.44.0 · IA：设为主页顶栏第三个图标，替代原来的「应收应付」（那个挪去账户页了）
+                            onOpenSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } },
+                            // 锚点菜单里的两条二级捷径（抽屉删掉后由它们补上）
+                            onOpenBackup = { nav.navigate(Routes.BACKUP) { launchSingleTop = true } },
+                            onOpenHelp = { nav.navigate(Routes.HELP) { launchSingleTop = true } },
                             // F56：多选时收起悬浮加号
                             onMultiActive = { homeMultiActive = it },
                             // v2.39.0 · §10：通知面板里的「看洞察」
@@ -529,19 +534,19 @@ fun AppRoot(
                     composable(Routes.ACCOUNTS) {
                         AccountsScreen(
                             vm = vm,
-                            onMenu = { scope.launch { drawerState.open() } },
                             onOpenAccount = { nav.navigate(Routes.ACCOUNT_MONTHLY + "/" + it) },
                             onEditAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/" + it) },
                             onAddAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/0") },
-                            onSortAccounts = { nav.navigate(Routes.ACCOUNT_SORT) }
+                            onSortAccounts = { nav.navigate(Routes.ACCOUNT_SORT) },
+                            // v2.44.0 · IA：往来款（借贷 + 应收应付）并入账户页 ——
+                            // 它和账户一样是「此刻钱在哪」的时点数据，不该留在带区间条的总览里
+                            onOpenArAp = { nav.navigate(Routes.AR_AP) },
+                            onOpenLend = { spec -> vm.openTxnList(spec) }
                         )
                     }
                     composable(Routes.OVERVIEW) {
                         OverviewScreen(
                             vm = vm,
-                            onMenu = { scope.launch { drawerState.open() } },
-                            // 应收应付汇总表格点进去看明细
-                            onOpenArAp = { nav.navigate(Routes.AR_AP) },
                             onDrillDown = { spec -> vm.openTxnList(spec) },
                             // v2.40.0 · §5.4：下钻浮层里点某一笔 → 账单详情
                             onOpenTxn = { nav.navigate(Routes.DETAIL + "/" + it) },
@@ -660,7 +665,6 @@ fun AppRoot(
             // 浮层要盖住底栏，所以放在这条语句之后。
             GlassOverlayHost(backdrop = backdrop, controller = glassOverlay)
         }   // Box：底栏容器（内容 + 悬浮底栏）
-    }
 
     if (simpleSheet) {
         SimpleEntryScreen(vm = vm, onDismiss = { simpleSheet = false })
@@ -830,6 +834,24 @@ private fun BottomBar(
     // 换页过程中（珠子正在滑向目标栏）：这段时间珠子不能落回阴影
     var sliding by remember { mutableStateOf(false) }
 
+    // v2.44.0：底栏惯性拉伸。
+    //
+    // 横向拖动时整条胶囊按速度「拉长 + 压扁」，松手弹回。这是厘米记账底栏最容易被
+    // 感知到的细节 —— 没有它，拖动看起来只是「珠子在滑」，底栏本身是死的。
+    //
+    // 三条约束：
+    // 1. **只在拖动中生效**（点击、滚动收缩一律不拉伸），否则静止时底栏会抖；
+    // 2. 幅度上限 ±7%：胶囊宽度已经是内容宽度，再大就顶到屏幕边缘；
+    // 3. 速度用 0.3 低通平滑。逐帧位移的噪声很大，直接映射会一帧一个样，看起来像抽搐。
+    val stretchRaw = remember { mutableFloatStateOf(0f) }
+    // 动效「关闭」档下不做拉伸：那是用户明确要求「别动」的场景
+    val barMotionEnabled = LocalAppMotion.current.enabled
+    val stretch = animateFloatAsState(
+        targetValue = if (dragging.value && barMotionEnabled) stretchRaw.floatValue else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "barStretch"
+    )
+
     // v2.19.0：选中块是常驻的，变的是它的「材质」。
     //   lift = 0 → 一条淡阴影，像玻璃上凹下去的一小块（这是静止态）
     //   lift = 1 → 一颗玻璃珠，凸出来
@@ -984,6 +1006,14 @@ private fun BottomBar(
         Box(
             Modifier
                 .fillMaxSize()
+                // v2.44.0：惯性拉伸。原点放**底部中心** —— 胶囊贴着屏幕下沿，
+                // 以中心为原点缩放会在上下各留一条缝，看起来整条飘起来了
+                .graphicsLayer {
+                    val s = stretch.value
+                    scaleX = 1f + s
+                    scaleY = 1f - s * 0.7f
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
                 // 只负责「横向拖动换页」；点击仍交给每格的 clickable（那条路最稳，
                 // 之前把点击也塞进这里，出现过「珠子动了页面没动」）
                 .pointerInput(items.size, slotPx) {
@@ -993,24 +1023,36 @@ private fun BottomBar(
                         touch.down(down.position)
                         var moved = false
                         var lastX = down.position.x
+                        var lastT = down.uptimeMillis
+                        // v2.44.0：低通后的横向速度（px/ms），驱动惯性拉伸
+                        var vel = 0f
                         while (true) {
                             val ev = awaitPointerEvent()
                             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            lastX = ch.position.x
+                            val x = ch.position.x
                             if (!ch.pressed) break
-                            if (!moved && abs(ch.position.x - down.position.x) > viewConfiguration.touchSlop) {
+                            if (!moved && abs(x - down.position.x) > viewConfiguration.touchSlop) {
                                 moved = true
                                 draggingState.value = true
                             }
                             if (moved) {
+                                // 先算速度再更新 lastX —— 顺序反了 dx 恒为 0，拉伸永远不会出现
+                                val dx = x - lastX
+                                val dt = (ch.uptimeMillis - lastT).coerceAtLeast(1L)
+                                vel = vel * 0.7f + (dx / dt) * 0.3f
+                                stretchRaw.floatValue = (vel * 0.055f).coerceIn(-0.07f, 0.07f)
                                 touch.move(ch.position)
                                 // 零延迟贴住手指：拖动路径不走动画，直接写实时位置
-                                dragXPx.value = (ch.position.x - insetPx - slotPx / 2f)
+                                dragXPx.value = (x - insetPx - slotPx / 2f)
                                     .coerceIn(0f, slotPx * (items.size - 1))
                                 ch.consume()
                             }
+                            lastX = x
+                            lastT = ch.uptimeMillis
                         }
                         touch.release()
+                        // 松手先把拉伸目标清零：下一次拖动从 0 开始，不会带着上一次的残余
+                        stretchRaw.floatValue = 0f
                         if (moved) {
                             val picked = ((lastX - insetPx) / slotPx).roundToInt()
                                 .coerceIn(0, items.size - 1)
@@ -1164,161 +1206,6 @@ private fun BottomBar(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun DrawerContent(
-    vm: AppViewModel,
-    onNavigate: (String) -> Unit
-) {
-    val ledgers by vm.ledgers.collectAsStateWithLifecycle()
-    // v2.8.0：高级功能开关（应收应付关掉后抽屉里不显示）
-    val advArApOn by vm.advArAp.collectAsStateWithLifecycle()
-    val currentId by vm.currentLedgerId.collectAsStateWithLifecycle()
-    val rules by vm.rules.collectAsStateWithLifecycle()
-    val backups by vm.backups.collectAsStateWithLifecycle()
-    // v2.40.0 · §8.1：保存下来的智能账单（筛选组合）
-    val savedSearches by vm.savedSearches.collectAsStateWithLifecycle()
-
-    ModalDrawerSheet(
-        drawerContainerColor = CardWhite,
-        drawerShape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
-        modifier = Modifier.width(300.dp)
-    ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
-        ) {
-            // 品牌
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(Radius.md))
-                        .background(Brush.linearGradient(listOf(PrimaryLight, Primary))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("记", color = OnPrimary, fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(11.dp))
-                Column {
-                    Text("Lumo", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
-                    Spacer(Modifier.height(3.dp))
-                    Text("Light up your wealth", fontSize = TypeScale.caption, color = Sub)
-                }
-            }
-            Spacer(Modifier.height(20.dp))
-
-            DrawerSection("账本")
-            // M13：侧栏只做账本切换，「创建账本」移到「设置 → 账本管理」
-            ledgers.forEach { l ->
-                val on = l.id == currentId
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.md))
-                        .background(if (on) PrimaryBg else Color.Transparent)
-                        .clickable { vm.switchLedger(l.id); onNavigate(Routes.HOME) }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        l.name,
-                        fontSize = TypeScale.body,
-                        color = if (on) Primary else Sub2,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (on) Icon(Icons.Rounded.Check, null, tint = Primary, modifier = Modifier.size(18.dp))
-                }
-            }
-
-            // P1 IA 重组：抽屉只留「去哪」的入口，且按使用频率分两层。
-            // 一次性任务（导入 / 导出 / 下载模板）、设置型页面（分类 / 周期 / 回收站 / 隐私）
-            // 全部收进「设置」，抽屉从 12 项精简到 7 项
-            DrawerSection("常用")
-            DrawerItem(Icons.Rounded.Search, "搜索", null, { onNavigate(Routes.SEARCH) })
-            if (advArApOn) {
-                DrawerItem(
-                    Icons.Rounded.MenuBook, "应收应付",
-                    null, { onNavigate(Routes.AR_AP) }
-                )
-            }
-            DrawerItem(
-                Icons.Rounded.Restore, "数据备份与恢复",
-                if (backups.isEmpty()) "尚未备份" else backups.first().timeText,
-                { onNavigate(Routes.BACKUP) }
-            )
-
-            DrawerSection("更多")
-            // v2.40.0 · §8.1：智能账单直达。存的是筛选组合，点一下直接把条件装回搜索页
-            if (savedSearches.isNotEmpty()) {
-                savedSearches.forEach { s ->
-                    DrawerItem(Icons.Rounded.BookmarkBorder, s.name, null, {
-                        vm.applySavedSearch(s)
-                        onNavigate(Routes.SEARCH)
-                    })
-                }
-            }
-            DrawerItem(Icons.Rounded.Settings, "设置", null, { onNavigate(Routes.SETTINGS) })
-            DrawerItem(Icons.Rounded.HelpOutline, "帮助与反馈", null, { onNavigate(Routes.HELP) })
-
-            Spacer(Modifier.height(22.dp))
-            Text(
-                "版本 v" + com.qingjizhang.app.BuildConfig.VERSION_NAME,
-                fontSize = TypeScale.caption,
-                color = Muted2,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun DrawerSection(text: String) {
-    Text(
-        text,
-        fontSize = TypeScale.caption,
-        fontWeight = FontWeight.Bold,
-        color = Muted2,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp)
-    )
-}
-
-@Composable
-private fun DrawerItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    value: String?,
-    onClick: () -> Unit
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, null, tint = Sub2, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(11.dp))
-        Text(label, fontSize = TypeScale.body, color = Sub2)
-        Spacer(Modifier.weight(1f))
-        if (value != null) {
-            Text(value, fontSize = TypeScale.sub, color = Sub)
-        } else {
-            Icon(
-                Icons.Rounded.KeyboardArrowRight,
-                null,
-                tint = Chevron,
-                modifier = Modifier.size(16.dp)
-            )
         }
     }
 }

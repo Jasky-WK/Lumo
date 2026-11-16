@@ -576,8 +576,23 @@ object TxnListSpecs {
         )
     }
 
-    /** 某一天的全部账单（收支日历点日期进来） */
-    fun day(date: java.time.LocalDate): TxnListSpec {
+    /**
+     * v2.44.0 · IA：**不限区间的借贷明细**。
+     *
+     * 借贷从账户页的「往来款」卡进来。那张卡显示的是「此刻还有多少钱在外面」——
+     * 一个跨年的存量概念，没有「本月/今年」可言。所以这里把区间放开到全量，
+     * 不能用 [lend]（它绑死了总览当前选中的区间，切到「本月」就只剩本月借出的）。
+     */
+    fun lendAll(): TxnListSpec = TxnListSpec(
+        title = "借贷明细",
+        subtitle = "全部时间 · 待收回 = 借出未收回、待归还 = 借入未还；点某笔可记收回 / 还款",
+        filter = 0,
+        lendOnly = true,
+        monthStart = 0L,
+        monthEnd = Long.MAX_VALUE
+    )
+
+    /** 某一天的全部账单（收支日历点日期进来） */    fun day(date: java.time.LocalDate): TxnListSpec {
         val week = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")[date.dayOfWeek.value - 1]
         return TxnListSpec(
             title = DateFmt.isoDate(DateFmt.toMillis(date)) + " 账单",

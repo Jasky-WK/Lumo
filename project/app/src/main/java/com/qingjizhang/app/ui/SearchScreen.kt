@@ -476,7 +476,9 @@ private fun FlowRowChips(items: List<String>, onPick: (String) -> Unit) {
  * - 金额区间 + **排除关键词**。
  *
  * 分类选一级会连它的二级一起命中（口径在 [com.qingjizhang.app.vm.filterBySearch]）。
- * 面板底部可以把这个组合存成「智能账单」，抽屉里能直接调出来。
+ * 面板底部可以把这个组合存成「智能账单」，本页顶部就有已存列表，点一下直接套用。
+ * （v2.44.0 之前抽屉里还有一份快捷入口，抽屉删除后本页是唯一入口 —— 本来也该是这样：
+ * 它存的就是筛选条件，家就在搜索页。）
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

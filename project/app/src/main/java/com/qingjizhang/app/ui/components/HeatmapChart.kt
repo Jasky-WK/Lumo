@@ -53,6 +53,14 @@ private val HeatGapDp = 3.dp
 private val HeatGutterDp = 18.dp
 private val HeatMonthBandDp = 15.dp
 
+/**
+ * v2.44.0：格子向下长出的「柱身」高度。
+ *
+ * 为什么只有 4dp：格子本身才 13dp，柱身再高就会盖住下一行（行距只有 16dp）。
+ * 4dp 刚好吃掉 3dp 的缝隙并在视觉上「托出一块厚度」，又不会糊到邻居。
+ */
+private val HeatLiftDp = 4.dp
+
 /** 四档渐变的插值权重：0 档单独用底色，1~4 档由底色往品牌色走 */
 private val HeatSteps = floatArrayOf(0f, 0.30f, 0.54f, 0.78f, 1f)
 
@@ -134,7 +142,8 @@ fun HeatmapChart(
                     // 关键：在 horizontalScroll 里必须给**确定宽度**，
                     // 用 fillMaxWidth 只会拿到视口宽度，超出部分直接被裁掉、滚不动
                     .width(contentWidth)
-                    .height(HeatMonthBandDp + HeatCellDp * 7 + HeatGapDp * 6)
+                    // v2.44.0：高度多留 HeatLiftDp，给格子下面的「柱身」腾地方
+                    .height(HeatMonthBandDp + HeatCellDp * 7 + HeatGapDp * 6 + HeatLiftDp)
                     .pointerInput(model) {
                         // PointerInputScope 本身就是 Density，直接在这里换算，
                         // 别把密度写死成 1f —— 那样在所有真机上都点不准
@@ -176,22 +185,53 @@ fun HeatmapChart(
                 drawText(textLayoutResult = layout, topLeft = Offset(gutter + mark.week * pitch, 0f))
             }
 
-            // 格子
+            // 格子（v2.44.0：立体柱 —— 顶面 + 柱身 + 顶部高光，像一排天际线）
+            val liftPx = HeatLiftDp.toPx()
             model.cells.forEach { heat ->
                 val x = gutter + heat.week * pitch
                 val y = band + heat.day * pitch
-                val amountColor = colorOf(model.levelOf(heat, HeatMetric.AMOUNT))
-                val countColor = colorOf(model.levelOf(heat, HeatMetric.COUNT))
+                val lvAmount = model.levelOf(heat, HeatMetric.AMOUNT)
+                val lvCount = model.levelOf(heat, HeatMetric.COUNT)
+                val amountColor = colorOf(lvAmount)
+                val countColor = colorOf(lvCount)
+                val face = when {
+                    mix <= 0f -> amountColor
+                    mix >= 1f -> countColor
+                    else -> lerp(amountColor, countColor, mix)
+                }
+                // 档位也要跟着 mix 插值，柱子高度才不会在切换指标时跳一下
+                val level = lvAmount + (lvCount - lvAmount) * mix
+                // 0 档（当天没记账）不长柱子：空日子应该是一片平地面，不是一排矮墩
+                val lift = if (level <= 0.01f) 0f else liftPx * (level / 4f)
+
+                if (lift > 0.05f) {
+                    // 柱身：顶面同色的半透明版。用 alpha 而不是 lerp 到黑 ——
+                    // 深色主题下 lerp 到黑会变成一块看不清的黑柱
+                    val sideW = cell * 0.64f
+                    drawRoundRect(
+                        color = face.copy(alpha = 0.55f),
+                        topLeft = Offset(x + (cell - sideW) / 2f, y + cell * 0.72f),
+                        size = Size(sideW, lift + cell * 0.28f),
+                        cornerRadius = CornerRadius(cell * 0.16f, cell * 0.16f)
+                    )
+                }
+
                 drawRoundRect(
-                    color = when {
-                        mix <= 0f -> amountColor
-                        mix >= 1f -> countColor
-                        else -> lerp(amountColor, countColor, mix)
-                    },
+                    color = face,
                     topLeft = Offset(x, y),
                     size = Size(cell, cell),
                     cornerRadius = radius
                 )
+                // 顶面高光：一条贴着上沿的亮线。没有它，柱身看起来像「拖影」；
+                // 有了才读成「一块有厚度的方柱被光打到上面」
+                if (level > 0.01f) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.16f + 0.10f * (level / 4f)),
+                        topLeft = Offset(x + cell * 0.16f, y + cell * 0.12f),
+                        size = Size(cell * 0.68f, cell * 0.16f),
+                        cornerRadius = CornerRadius(cell * 0.08f, cell * 0.08f)
+                    )
+                }
                 // 今天描一圈品牌色，不填色（填色会盖掉档位信息）
                 if (heat.date == today) {
                     drawRoundRect(

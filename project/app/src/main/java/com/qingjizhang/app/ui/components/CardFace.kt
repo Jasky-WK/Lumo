@@ -280,10 +280,15 @@ fun AccountCardFace(
             )
         }
 
-        // ③ 光泽：进场扫一道 + 常态跟手的全息高光（v2.23.0）
+        // ③ 光泽：进场扫一道 + 常态跟手的全息高光（v2.23.0）+ 箔光（v2.44.0）
         Canvas(Modifier.matchParentSize()) {
             drawShine(shine.value)
-            if (tilt != null && tilt.available) drawHoloPointer(tilt.x, tilt.y)
+            if (tilt != null && tilt.available) {
+                drawHoloPointer(tilt.x, tilt.y)
+                // v2.44.0：虹彩箔光。必须画在白色高光之后 —— 箔是「金属表面的彩膜」，
+                // 逻辑上盖在漫反射之上；反过来会让卡片看起来像蒙了层塑料纸
+                drawHoloFoil(tilt.x, tilt.y)
+            }
         }
 
         // ④ 内容：账户名与卡号尾号同行，余额做主角，类型收在底部
@@ -456,8 +461,84 @@ private fun DrawScope.drawHoloPointer(tx: Float, ty: Float) {
     )
 }
 
-/** 卡号分组显示：每 4 位一个空格 */
-private fun formatCardNumber(raw: String): String =
+// ---- v2.44.0：全息箔光（iridescent foil）----
+
+/** 箔光的四段色：紫 / 青 / 金 / 粉。真实箔膜是薄膜干涉，色相随角度连续变，四段够用 */
+private val FoilPurple = Color(0xFFB18CFF)
+private val FoilCyan = Color(0xFF7FE3E0)
+private val FoilGold = Color(0xFFFFD98E)
+private val FoilPink = Color(0xFFFF9EB5)
+
+/**
+ * 卡面虹彩箔光：一道斜向的彩虹带，跟着倾斜方向移动、倾斜越大越明显。
+ *
+ * 和上面的 [drawHoloPointer] 是两个东西：
+ * - 白色高光是**漫反射**（球面感，永远在朝向你的那一侧更亮）；
+ * - 箔光是**薄膜干涉**（只在斜看时出现，颜色随角度扫过紫→青→金）。
+ *
+ * 实现上就是一条 [Brush.linearGradient]：方向和中心都由 (tx, ty) 决定，
+ * 中部色 stops 用四段虹彩、两端透明，所以看不出「一条带子」的边界。
+ *
+ * 强度用 `hypot(tx,ty)` 而不是 cos⁴：箔光恰恰在**倾斜时**最明显，
+ * 正对（0 倾斜）时几乎不可见 —— 用 cos⁴ 会反过来，平放时满屏彩虹，像贴纸。
+ */
+private fun DrawScope.drawHoloFoil(tx: Float, ty: Float) {
+    val mag = kotlin.math.sqrt(tx * tx + ty * ty).coerceIn(0f, 1f)
+    // 死区：手没动时 mag 可能停在 0.01 上下，一直被重组重绘没意义
+    if (mag < 0.03f) return
+
+    // 倾斜方向 → 扫光方向。dx/dy 至少留一点分量，免得只剩水平/垂直两种死板方向
+    val dirX = (if (tx >= 0f) 1f else -1f) * (0.55f + 0.45f * kotlin.math.abs(tx))
+    val dirY = (if (ty >= 0f) 1f else -1f) * (0.55f + 0.45f * kotlin.math.abs(ty))
+    val hw = size.width * 0.62f
+    val hh = size.height * 0.82f
+    // 光带跟着倾斜平移，但只走半张卡的距离，太多会像图层错位
+    val shiftX = tx * size.width * 0.12f
+    val shiftY = ty * size.height * 0.12f
+    val from = Offset(size.width * 0.5f - dirX * hw + shiftX, size.height * 0.5f - dirY * hh + shiftY)
+    val to = Offset(size.width * 0.5f + dirX * hw + shiftX, size.height * 0.5f + dirY * hh + shiftY)
+
+    drawRect(
+        brush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.Transparent,
+                0.26f to FoilPurple.copy(alpha = 0.10f * mag),
+                0.44f to FoilCyan.copy(alpha = 0.16f * mag),
+                0.58f to FoilGold.copy(alpha = 0.14f * mag),
+                0.74f to FoilPink.copy(alpha = 0.09f * mag),
+                1.00f to Color.Transparent
+            ),
+            start = from,
+            end = to
+        )
+    )
+
+    // 镜面亮带：一条更窄更亮的白线，压在虹彩中间。
+    // 少了它，虹彩看着像「彩色雾气」；有了它才像金属箔被光扫过的那道亮边。
+    val bandFrom = Offset(
+        size.width * 0.5f - dirX * hw * 0.34f + shiftX,
+        size.height * 0.5f - dirY * hh * 0.34f + shiftY
+    )
+    val bandTo = Offset(
+        size.width * 0.5f + dirX * hw * 0.34f + shiftX,
+        size.height * 0.5f + dirY * hh * 0.34f + shiftY
+    )
+    drawRect(
+        brush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.Transparent,
+                0.42f to Color.White.copy(alpha = 0.05f * mag),
+                0.52f to Color.White.copy(alpha = 0.16f * mag),
+                0.62f to Color.White.copy(alpha = 0.05f * mag),
+                1.00f to Color.Transparent
+            ),
+            start = bandFrom,
+            end = bandTo
+        )
+    )
+}
+
+/** 卡号分组显示：每 4 位一个空格 */private fun formatCardNumber(raw: String): String =
     if (raw.isBlank()) "" else raw.chunked(4).joinToString(" ")
 
 @Composable

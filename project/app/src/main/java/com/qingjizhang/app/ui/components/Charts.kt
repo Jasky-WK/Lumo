@@ -62,6 +62,92 @@ data class DonutSlice(
     val isAccount: Boolean = false
 )
 
+/**
+ * 环形图每片的最小可见角度（度）。
+ *
+ * 6° 在 118dp 的环上约 5dp 弧长，肉眼能看出「有这么一块」，又不会把大块挤变形。
+ * 太小（2~3°）仍然像噪点；太大（12°）会让「其他」那种碎片撑得比它还大。
+ */
+internal const val DONUT_MIN_DEG = 6f
+
+/**
+ * v2.44.0：把各片金额换算成**角度**，保证每片能吃到的都至少 [minDeg] 度。
+ *
+ * 为什么需要：以前是 `value/total*360` 直接算。一个占比 0.5% 的「话费」只有 1.8°，
+ * 在 118dp 的环上约等于 1.5 个像素 —— 视觉上就是**消失了**，可图例里明明列着它，
+ * 用户点进去也有数据，于是怀疑是不是环图画错了。
+ *
+ * 做法（约束型比例分配，收敛式）：
+ * 1. 先按金额比例分；
+ * 2. 把不足 [minDeg] 的片**钉死**在 [minDeg]，它们的角度从剩余额度里让出来；
+ * 3. 剩下的片按原比例**重新分**剩余角度，再检查有没有新掉到 [minDeg] 以下的；
+ * 4. 重复到没有新片被钉死为止（每轮至少钉死一片，最多 n 轮）。
+ *
+ * 守恒：所有片加起来恒等于 [totalDeg]（浮点尾差补到最大的那一片）。
+ * 0 或负金额的片恒为 0°——它们本来就不该画。
+ *
+ * @param values 各片金额（分）。顺序即绘制顺序。
+ * @param minDeg 每片保底角度。片数太多（n * minDeg > 360）时自动缩到 360/n，
+ *               否则会「保底角度加起来就超一圈」，画出重叠。
+ */
+internal fun donutSweepAngles(
+    values: List<Long>,
+    totalDeg: Float = 360f,
+    minDeg: Float = DONUT_MIN_DEG
+): List<Float> {
+    val n = values.size
+    if (n == 0) return emptyList()
+    val alive = values.indices.filter { values[it] > 0L }
+    // 全是 0：平分（调用方通常不会走到，但不留 NaN）
+    if (alive.isEmpty()) return List(n) { totalDeg / n }
+
+    // 片多到放不下保底角度时，保底角度退化为「平分」
+    val floorDeg = minDeg.coerceAtMost(totalDeg / alive.size)
+    val pinned = BooleanArray(n)
+    val out = FloatArray(n)
+
+    while (true) {
+        var fixedSum = 0f
+        var freeValue = 0.0
+        for (i in 0 until n) {
+            when {
+                values[i] <= 0L -> Unit                       // 恒 0°，不占额度
+                pinned[i] -> fixedSum += floorDeg              // 已钉死
+                else -> freeValue += values[i].toDouble()
+            }
+        }
+        val remain = (totalDeg - fixedSum).coerceAtLeast(0f)
+        var newlyPinned = false
+        for (i in 0 until n) {
+            if (values[i] <= 0L) {
+                out[i] = 0f
+            } else if (pinned[i]) {
+                out[i] = floorDeg
+            } else {
+                val raw = if (freeValue <= 0.0) remain / alive.size
+                else (values[i] / freeValue * remain).toFloat()
+                if (raw < floorDeg - 0.01f) {
+                    pinned[i] = true
+                    out[i] = floorDeg
+                    newlyPinned = true
+                } else {
+                    out[i] = raw
+                }
+            }
+        }
+        if (!newlyPinned) break
+    }
+
+    // 浮点尾差补到最大片，保证「角度和恒等于一圈」
+    val sum = out.sum()
+    val gap = totalDeg - sum
+    if (kotlin.math.abs(gap) > 0.001f) {
+        val big = out.indices.maxByOrNull { out[it] } ?: 0
+        out[big] = (out[big] + gap).coerceAtLeast(0f)
+    }
+    return out.toList()
+}
+
 @Composable
 fun DonutChart(
     slices: List<DonutSlice>,
@@ -93,22 +179,27 @@ fun DonutChart(
         )
     }
 
+    // v2.44.0：角度不再「比例直接乘 360」——小占比片保底 [DONUT_MIN_DEG] 度，
+    // 否则 0.5% 的分类只有 1.8°，在环上就是看不见（图例里却列着，很像画错了）
+    val angles = remember(slices) { donutSweepAngles(slices.map { it.valueCents }) }
+
     Canvas(Modifier.fillMaxSize()) {
             val stroke = ring.toPx()
             val inset = stroke / 2f
-            val total = slices.sumOf { it.valueCents }.toFloat().coerceAtLeast(1f)
             var start = -90f
-            slices.forEach { s ->
-                val sweep = s.valueCents / total * 360f * donutProgress.value
-                drawArc(
-                    color = s.color,
-                    startAngle = start,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = Size(size.toPx() - stroke, size.toPx() - stroke),
-                    style = Stroke(width = stroke, cap = StrokeCap.Butt)
-                )
+            slices.forEachIndexed { index, s ->
+                val sweep = angles.getOrElse(index) { 0f } * donutProgress.value
+                if (sweep > 0f) {
+                    drawArc(
+                        color = s.color,
+                        startAngle = start,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.toPx() - stroke, size.toPx() - stroke),
+                        style = Stroke(width = stroke, cap = StrokeCap.Butt)
+                    )
+                }
                 start += sweep
             }
         }
@@ -135,18 +226,19 @@ fun LegendList(
 ) {
     Column(modifier) {
         slices.forEach { s ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (onSliceClick != null) Modifier
-                            .clip(RoundedCornerShape(Radius.sm))
-                            .clickable { onSliceClick(s) }
-                        else Modifier
-                    )
-                    .padding(vertical = 3.5.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // v2.44.0：图例行换成 PressLens（原来只有 ripple）。可点的行才装手势，
+            // 不可点的行传 null 且不开 visualOnly —— 绝不会出现「看起来能点却没反应」
+            PressLens(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(Radius.sm),
+                onClick = onSliceClick?.let { cb -> { cb(s) } }
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(s.color))
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -172,6 +264,7 @@ fun LegendList(
                         tint = Chevron,
                         modifier = Modifier.size(12.dp)
                     )
+                }
                 }
             }
         }

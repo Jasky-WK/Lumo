@@ -31,6 +31,7 @@ import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.deleteAccount
 import com.qingjizhang.app.vm.toggleHiddenAccounts
 import com.qingjizhang.app.vm.txnCountOfAccount
@@ -39,11 +40,14 @@ import kotlinx.coroutines.launch
 @Composable
 fun AccountsScreen(
     vm: AppViewModel,
-    onMenu: () -> Unit,
     onOpenAccount: (Long) -> Unit,
     onEditAccount: (Long) -> Unit,
     onAddAccount: () -> Unit,
-    onSortAccounts: () -> Unit
+    onSortAccounts: () -> Unit,
+    /** v2.44.0 · IA：应收应付（备忘型往来） */
+    onOpenArAp: () -> Unit = {},
+    /** v2.44.0 · IA：借贷明细（真实账单型往来），传的 spec 是全量区间 */
+    onOpenLend: (TxnListSpec) -> Unit = {}
 ) {
     val balances by vm.balances.collectAsStateWithLifecycle()
     val visible by vm.visibleAccounts.collectAsStateWithLifecycle()
@@ -53,6 +57,28 @@ fun AccountsScreen(
     val totalAccounts = vm.accounts.collectAsStateWithLifecycle().value
     // 账户类型（N19）：分组顺序、分组名都跟着当前账本的类型列表走
     val typeList by vm.accountTypes.collectAsStateWithLifecycle()
+
+    // ---- v2.44.0 · IA：往来款 ----
+    // 借贷（真实账单，LEND/BORROW）与应收应付（备忘，结算时才生成账单）本质上都是
+    // 「此刻还有多少钱在别人手里 / 我还欠别人多少」—— 和账户一样是**时点**数据。
+    // 以前它们放在总览页，可总览顶部挂着区间条：切到「上个月」，这两块还是今天的数字，
+    // 是逻辑错不是审美问题。现在统一收到账户页。
+    val lend by vm.lendSummary.collectAsStateWithLifecycle()
+    val arAps by vm.arAps.collectAsStateWithLifecycle()
+    val advLend by vm.advLend.collectAsStateWithLifecycle()
+    val advArAp by vm.advArAp.collectAsStateWithLifecycle()
+    val arPendingCents = arAps
+        .filter { it.direction == ArApDirection.RECEIVABLE }
+        .sumOf { (it.amountCents - it.settledCents).coerceAtLeast(0L) }
+    val apPendingCents = arAps
+        .filter { it.direction == ArApDirection.PAYABLE }
+        .sumOf { (it.amountCents - it.settledCents).coerceAtLeast(0L) }
+    val lendIn = if (advLend) lend.first else 0L
+    val lendOut = if (advLend) lend.second else 0L
+    // ⚠️ 只要开了这两个功能就一直显示这张卡 —— 即使四格全是 0。
+    // 一开始写的是「有数据才显示」，结果新用户永远看不到入口：
+    // 应收应付的第一条就是在这张卡上点进去记的，卡不显示 → 永远没有数据 → 卡永远不显示。
+    val showLendCard = advLend || advArAp
 
     // v2.30.0：分组折叠 / 箭头旋转的时长从这里取（跟随「动效」档位）
     val motion = LocalAppMotion.current
@@ -90,8 +116,9 @@ fun AccountsScreen(
     Column(Modifier.fillMaxSize()) {
         TopBar(
             title = "账户",
-            onMenu = onMenu,
-            caret = true,
+            // v2.44.0 · IA：抽屉删除，左侧不再有 ≡。
+            // caret 也一起去掉 —— 那枚 ∨ 原本是「点开抽屉」的暗示，
+            // 现在标题不可点，留着会让人以为按下去有下拉。
             onTitleLongPress = { scope.launch { scrollState.animateScrollTo(0) } },
             actions = {
                 IconAction(Icons.Rounded.Add, onAddAccount)
@@ -214,6 +241,20 @@ fun AccountsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
+
+            // ---- v2.44.0 · IA：往来款（借贷 + 应收应付）----
+            // 没有任何往来时不占位：新用户不该看到一张全是 0 的卡。
+            if (showLendCard) {
+                LendCard(
+                    lendIn = lendIn,
+                    lendOut = lendOut,
+                    arPending = arPendingCents,
+                    apPending = apPendingCents,
+                    showArAp = advArAp,
+                    onOpenLend = { onOpenLend(TxnListSpecs.lendAll()) },
+                    onOpenArAp = onOpenArAp
+                )
+            }
 
             // 分组顺序按本账本的类型列表；类型列表之外的（例如跨账本共用的账户在别的账本被改名）
             // 追加在后面，保证不会有账户因为类型对不上而从账户页消失
@@ -378,3 +419,82 @@ internal fun TagChip(text: String) {
         )
     }
 }
+
+/**
+ * v2.44.0 · IA：账户页的「往来款」卡。
+ *
+ * 四格对应四种「钱在别人手里 / 我欠着别人」：
+ * - **待收回 / 待归还** —— 借贷（`TxnType.LEND_BORROW`），是真的账单，已经影响过账户余额；
+ * - **应收款 / 应付款** —— 只是备忘，结算那一刻才生成账单。
+ *
+ * 两组点进去是两个不同页面：借贷走账单明细（按借贷类型挑出来），
+ * 应收应付走 [ArApScreen]（有自己的一套结算流程）。
+ *
+ * 为什么不合并成一个「往来」概念：借贷有明确账户变动，应收应付没有，
+ * 硬合并会让用户以为「应收款」已经算进余额了。
+ */
+@Composable
+private fun LendCard(
+    lendIn: Long,
+    lendOut: Long,
+    arPending: Long,
+    apPending: Long,
+    showArAp: Boolean,
+    onOpenLend: () -> Unit,
+    onOpenArAp: () -> Unit
+) {
+    Spacer(Modifier.height(14.dp))
+    SectionTitle("往来款", trailing = "点任意一格看明细 ›")
+    CardBox {
+        Row(Modifier.padding(14.dp)) {
+            LendCell("待收回", lendIn, Income, { onOpenLend() }, Modifier.weight(1f))
+            Spacer(Modifier.width(10.dp))
+            LendCell("待归还", lendOut, Expense, { onOpenLend() }, Modifier.weight(1f))
+        }
+        if (showArAp) {
+            RowDivider()
+            Row(Modifier.padding(14.dp)) {
+                LendCell("应收款", arPending, Income, onOpenArAp, Modifier.weight(1f))
+                Spacer(Modifier.width(10.dp))
+                LendCell("应付款", apPending, Expense, onOpenArAp, Modifier.weight(1f))
+            }
+        }
+    }
+    Spacer(Modifier.height(2.dp))
+    Text(
+        if (lendIn + lendOut + arPending + apPending == 0L) {
+            "还没有往来款。点「应收款 / 应付款」记一笔备忘；借出 / 借入在记一笔里选类型"
+        } else {
+            "借贷是已发生的账单，应收应付收付后才生成账单；两者都不计入收支与预算"
+        },
+        fontSize = TypeScale.caption,
+        color = Muted2,
+        modifier = Modifier.padding(horizontal = 4.dp)
+    )
+}
+
+@Composable
+private fun LendCell(
+    label: String,
+    cents: Long,
+    color: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(Radius.md))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp)
+    ) {
+        Text(label, fontSize = TypeScale.caption, color = Sub)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            Money.text(cents),
+            fontSize = TypeScale.body,
+            fontWeight = FontWeight.Bold,
+            color = if (cents == 0L) Muted2 else color
+        )
+    }
+}
+
