@@ -127,6 +127,8 @@ object Routes {
     const val AR_AP = "ar_ap"
     /** v2.39.0 · §10：洞察全文页 */
     const val INSIGHT = "insight"
+    /** v2.42.0 · §8.6：记账模板管理 */
+    const val TEMPLATES = "templates"
 }
 
 private val mainRoutes = setOf(Routes.HOME, Routes.ACCOUNTS, Routes.OVERVIEW)
@@ -138,6 +140,8 @@ fun AppRoot(
     action: String? = null,
     /** 模板记账小组件带进来的分类 id（N34）：action = quick_add 时用它预选分类 */
     actionCategoryId: Long = 0L,
+    /** v2.42.0：模板记账小组件带来的模板 id */
+    actionTemplateId: Long = 0L,
     onActionHandled: () -> Unit = {}
 ) {
 
@@ -308,9 +312,10 @@ fun AppRoot(
     WidgetActionsEffect(
         action = action,
         actionCategoryId = actionCategoryId,
+        actionTemplateId = actionTemplateId,
         nav = nav,
         vm = vm,
-        onQuickAdd = { cid -> addSheet = AddSheetRequest(initialCategoryId = cid) },
+        onQuickAdd = { cid, tid -> addSheet = AddSheetRequest(initialCategoryId = cid, initialTemplateId = tid) },
         onActionHandled = onActionHandled
     )
 
@@ -565,6 +570,7 @@ fun AppRoot(
                             onOpenCategories = { nav.navigate(Routes.CATEGORIES) },
                             onOpenBackup = { nav.navigate(Routes.BACKUP) },
                             onOpenRecurring = { nav.navigate(Routes.RECURRING) },
+                            onOpenTemplates = { nav.navigate(Routes.TEMPLATES) },
                             onOpenLedgers = { nav.navigate(Routes.LEDGERS) },
                             onOpenRecycle = { nav.navigate(Routes.RECYCLE) },
                             onOpenImportPreview = {
@@ -573,6 +579,9 @@ fun AppRoot(
                             onOpenHelp = { nav.navigate(Routes.HELP) { launchSingleTop = true } },
                             // N54：标签管理里点标签 → 该标签的账单列表
                         )
+                    }
+                    composable(Routes.TEMPLATES) {
+                        TemplateScreen(vm = vm, onBack = { safeBack() })
                     }
                     composable(Routes.RECYCLE) {
                         RecycleBinScreen(vm = vm, onBack = { safeBack() })
@@ -589,6 +598,7 @@ fun AppRoot(
                             onOpenCategories = { nav.navigate(Routes.CATEGORIES) { launchSingleTop = true } },
                             onOpenBackup = { nav.navigate(Routes.BACKUP) { launchSingleTop = true } },
                             onOpenRecurring = { nav.navigate(Routes.RECURRING) { launchSingleTop = true } },
+                            onOpenTemplates = { nav.navigate(Routes.TEMPLATES) { launchSingleTop = true } },
                             onOpenLedgers = { nav.navigate(Routes.LEDGERS) { launchSingleTop = true } },
                             onOpenRecycle = { nav.navigate(Routes.RECYCLE) { launchSingleTop = true } },
                             onOpenImportPreview = { nav.navigate(Routes.CSV_IMPORT) { launchSingleTop = true } },

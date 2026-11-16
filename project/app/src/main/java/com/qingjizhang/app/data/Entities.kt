@@ -244,6 +244,41 @@ data class TransferKindEntity(
  * 标签（N38）：每个账本一份自定义标签列表。
  * 与账户类型 / 互转类型同构，按账本隔离；账单与标签是多对多关系，关联表见 [TxnTagEntity]。
  */
+/**
+ * 记账模板（v2.42.0 · 总清单 §8.6）。
+ *
+ * 解决的问题很具体：每月固定那几笔（房租、话费、通勤卡充值、给家里的钱）每次都要
+ * 重选分类、账户、再敲一遍备注。模板把这些字段存下来，面板顶部点一下就填好，只剩金额要确认。
+ *
+ * **只做收入 / 支出两类**：互转与借贷要两个账户（转出 + 转入），「填一半」反而比重新记更慢，
+ * 而且模板里存两个账户很容易填错方向 —— 这是有意不做，不是漏了。
+ *
+ * 字段刻意与 [Txn] 同名同义，套用模板时是**逐字段拷贝**，不在这里算任何口径：
+ * 模板只是「上一次怎么记」，不参与统计、不影响余额、不进回收站，删了也不影响历史账单。
+ */
+@Entity(tableName = "bill_template", indices = [Index("ledgerId")])
+data class BillTemplate(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val ledgerId: Long,
+    /** 模板名（面板横条上显示的字，如「房租」） */
+    val name: String,
+    /** 收入 / 支出；见类注释，不做互转与借贷 */
+    val type: TxnType = TxnType.EXPENSE,
+    /** 默认金额（分），0 = 不预填金额 */
+    val amountCents: Long = 0L,
+    val categoryId: Long = 0L,
+    val accountId: Long = 0L,
+    val note: String = "",
+    val merchant: String = "",
+    /** 标签 id，逗号分隔；标签被删了也不会出错（套用时按现存标签过滤） */
+    val tagIdsCsv: String = "",
+    /** 置顶：横条里永远排在最前，不受使用次数影响 */
+    val pinned: Boolean = false,
+    /** 用过几次。横条排序的次要键，用得多的更靠前 */
+    val useCount: Int = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "tags")
 data class TagEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,

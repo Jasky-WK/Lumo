@@ -432,7 +432,11 @@ object BackupManager {
         RefRule("receivables", "ledgerId", "ledger", false, "应收应付的账本"),
         RefRule("receivables", "categoryId", "category", false, "应收应付的分类"),
         RefRule("receivables", "accountId", "account", false, "应收应付的账户"),
-        RefRule("receivables", "settledTxnId", "txn", false, "应收应付的结算账单")
+        RefRule("receivables", "settledTxnId", "txn", false, "应收应付的结算账单"),
+        // v2.42.0：记账模板引用的账本 / 分类 / 账户；三者被删时不阻断恢复（模板会清成未选）
+        RefRule("bill_template", "ledgerId", "ledger", false, "记账模板的账本"),
+        RefRule("bill_template", "categoryId", "category", false, "记账模板的分类"),
+        RefRule("bill_template", "accountId", "account", false, "记账模板的账户")
     )
 
     // ---------------------------------------------------------------- 导出
@@ -499,7 +503,8 @@ object BackupManager {
         // 缺表 = 恢复后那张表会是空的，必须提前说清楚，不能等用户发现标签没了
         val laterTables = listOf(
             "tags" to "标签", "txn_tags" to "账单标签关联", "budgets" to "自定义预算",
-            "receivables" to "应收应付", "transfer_kinds" to "互转类型"
+            "receivables" to "应收应付", "transfer_kinds" to "互转类型",
+            "bill_template" to "记账模板"
         )
         val missing = laterTables.filter { tables[it.first] == null }.map { it.second }
         if (missing.isNotEmpty()) {

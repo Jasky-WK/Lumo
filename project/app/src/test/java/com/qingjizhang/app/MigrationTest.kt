@@ -309,4 +309,63 @@ class MigrationTest {
             assertEquals(5, c.getInt(1))
         }
     }
+
+    /**
+     * v25（v2.42.0）：新增记账模板表。
+     *
+     * 纯新增表，风险主要在「建表语句和 Room 期望的 schema 不一致」——
+     * `runMigrationsAndValidate` 会逐列比对类型与 NOT NULL，对不上就让测试红，
+     * 而不是等用户升级后打开账单页闪退。
+     */
+    @Test
+    fun migrate24To25_createsBillTemplateTable() {
+        helper.createDatabase(TEST_DB, 24).use { db ->
+            db.execSQL(
+                "INSERT INTO txn (id, ledgerId, accountId, transferToAccountId, categoryId, type, " +
+                    "direction, amountCents, counterparty, note, merchant, dateMillis, createdAt, ruleId, " +
+                    "excludeFromStats, excludeFromBudget, refundCents, feeCents, discountCents, " +
+                    "settledTxnId, deletedAt, transferKind) " +
+                    "VALUES (1, 1, 1, 0, 0, 'EXPENSE', 'NONE', 3800, '', '午餐', '', 1727000000000, " +
+                    "1727000000000, 0, 0, 0, 0, 0, 0, 0, 0, '互转')"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 25, true, *migrations)
+
+        // 1) 老账单不受影响
+        db.query("SELECT amountCents, note FROM txn WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(3800L, c.getLong(0))
+            assertEquals("午餐", c.getString(1))
+        }
+
+        // 2) 新表可用：插一条模板再读回来（含 bool / 枚举列的往返）
+        db.execSQL(
+            "INSERT INTO bill_template (id, ledgerId, name, type, amountCents, categoryId, accountId, " +
+                "note, merchant, tagIdsCsv, pinned, useCount, createdAt) " +
+                "VALUES (1, 1, '房租', 'EXPENSE', 250000, 7, 3, '每月房租', '房东', '11,12', 1, 4, " +
+                "1727000000000)"
+        )
+        db.query(
+            "SELECT name, type, amountCents, merchant, tagIdsCsv, pinned, useCount " +
+                "FROM bill_template WHERE id = 1"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("房租", c.getString(0))
+            assertEquals("EXPENSE", c.getString(1))
+            assertEquals(250000L, c.getLong(2))
+            assertEquals("房东", c.getString(3))
+            assertEquals("11,12", c.getString(4))
+            assertEquals(1, c.getInt(5))
+            assertEquals(4, c.getInt(6))
+        }
+
+        // 3) ledgerId 索引在（面板按账本查模板，没索引会全表扫）
+        db.query("PRAGMA index_list(`bill_template`)").use { c ->
+            var found = false
+            while (c.moveToNext()) {
+                if (c.getString(1) == "index_bill_template_ledgerId") found = true
+            }
+            assertTrue("bill_template.ledgerId 必须有索引", found)
+        }
+    }
 }

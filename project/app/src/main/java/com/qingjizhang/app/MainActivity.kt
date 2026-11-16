@@ -28,6 +28,9 @@ class MainActivity : ComponentActivity() {
     /** 桌面「模板记账」小组件带进来的分类 id（N34）：仅 action = quick_add 时有意义 */
     private val pendingCategoryId = mutableStateOf(0L)
 
+    /** v2.42.0：桌面「模板记账」小组件带进来的模板 id（0 = 走纯分类预选的老路径） */
+    private val pendingTemplateId = mutableStateOf(0L)
+
     /** P0-2：首帧是否已经画出来（和数据库就绪一起决定「首屏可交互」的时间点） */
     private val firstFrameDrawn = mutableStateOf(false)
 
@@ -48,6 +51,7 @@ class MainActivity : ComponentActivity() {
         BootLog.log(this, "enableEdgeToEdge 完成")
         pendingAction.value = extractAction(intent)
         pendingCategoryId.value = extractCategoryId(intent)
+        pendingTemplateId.value = extractTemplateId(intent)
         BootLog.log(this, "intent 动作：" + (pendingAction.value ?: "无"))
         setContent {
             BootLog.log(this, "setContent 开始组合")
@@ -70,9 +74,11 @@ class MainActivity : ComponentActivity() {
                     vm = vm,
                     action = pendingAction.value,
                     actionCategoryId = pendingCategoryId.value,
+                    actionTemplateId = pendingTemplateId.value,
                     onActionHandled = {
                         pendingAction.value = null
                         pendingCategoryId.value = 0L
+                        pendingTemplateId.value = 0L
                     }
                 )
             }
@@ -96,6 +102,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         pendingAction.value = extractAction(intent)
         pendingCategoryId.value = extractCategoryId(intent)
+        pendingTemplateId.value = extractTemplateId(intent)
     }
 
     /**
@@ -159,6 +166,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         return null
+    }
+
+    /** v2.42.0：模板记账小组件带来的模板 id；没有就是 0 */
+    private fun extractTemplateId(intent: Intent?): Long {
+        if (intent == null) return 0L
+        val id = intent.getLongExtra("extra_template_id", 0L)
+        intent.removeExtra("extra_template_id")
+        return id
     }
 
     /** 模板记账小组件带来的分类 id（N34）；没有就是 0 */

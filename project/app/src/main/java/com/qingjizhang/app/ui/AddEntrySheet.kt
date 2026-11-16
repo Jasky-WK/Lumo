@@ -52,14 +52,17 @@ import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.util.Money
+import com.qingjizhang.app.vm.bumpTemplateUse
 import com.qingjizhang.app.vm.ensureLoanAccount
 import com.qingjizhang.app.vm.rememberAccountFor
 import com.qingjizhang.app.vm.saveArAp
+import com.qingjizhang.app.vm.saveCurrentAsTemplate
 import com.qingjizhang.app.vm.saveTxn
 import com.qingjizhang.app.vm.saveTxnAwait
 import com.qingjizhang.app.vm.saveTxnAndContinue
 import com.qingjizhang.app.vm.setNoteMemoryEnabled
 import com.qingjizhang.app.vm.suggestionFor
+import com.qingjizhang.app.vm.switchLedger
 import com.qingjizhang.app.vm.tagIdsOfTxn
 import com.qingjizhang.app.vm.toast
 import com.qingjizhang.app.vm.updateArAp
@@ -85,7 +88,15 @@ data class AddSheetRequest(
     val initAccountId: Long = 0L,
     val initDateMillis: Long = 0L,
     /** F53：编辑一条已有的应收 / 应付记录（复用记一笔界面，保存走更新而不是新增） */
-    val editingArAp: ArAp? = null
+    val editingArAp: ArAp? = null,
+    /**
+     * v2.42.0：桌面「模板记账」小组件点某个模板带进来的模板 id（0 = 没有）。
+     *
+     * 与 [initialCategoryId] 的区别：那个只是预选分类，这个会把整条模板填进面板
+     * （金额 / 分类 / 账户 / 备注 / 商家 / 标签）。两个都给时模板优先 ——
+     * 模板本身就是「完整的这一笔」，分类只是它的一部分。
+     */
+    val initialTemplateId: Long = 0L
 )
 
 /** M5：记一笔里需要文本输入窗口的三个字段，统一走同一个公共组件 */
@@ -294,6 +305,31 @@ fun AddEntrySheet(
         }
     }
     var showTagPicker by remember { mutableStateOf(false) }
+    // v2.42.0 · §8.6：记账模板——面板顶部横条，点一下把字段填好；
+    // 末尾「＋存为模板」把当前这笔存下来。互转 / 借贷不出横条（见 BillTemplate 类注释）
+    val templates by vm.templates.collectAsStateWithLifecycle()
+    var showSaveTemplate by remember { mutableStateOf(false) }
+    // v2.42.0：面板内账本切换（多账本时才有意义）。切账本会重算分类 / 账户 / 余额，
+    // 但用户已经敲的金额、备注、日期都保留 —— 典型场景就是「刚才记到生活账了，改记公司账」
+    val ledgers by vm.ledgers.collectAsStateWithLifecycle()
+    var showLedgerPicker by remember { mutableStateOf(false) }
+
+    // v2.8.0：一句话记账预填的分类（initCategoryId 可能是父分类也可能是子分类）
+    LaunchedEffect(request) {
+        if (request.editing == null && request.editingArAp == null && request.initCategoryId > 0L) {
+            val c = categories.firstOrNull { it.id == request.initCategoryId }
+            if (c != null) {
+                if (c.parentId == 0L) {
+                    parentId = c.id
+                    childId = noChildOf(c.id)
+                } else {
+                    parentId = c.parentId
+                    childId = c.id
+                }
+            }
+        }
+    }
+
     // 日期 / 时间 / 口径三个小弹窗（退款改成走公共文本输入窗口了）
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
@@ -303,6 +339,7 @@ fun AddEntrySheet(
     var catTouched by remember { mutableStateOf(false) }
     var suggestionUsed by remember { mutableStateOf(false) }
 
+
     val focusManager = LocalFocusManager.current
     val softwareKeyboard = LocalSoftwareKeyboardController.current
 
@@ -310,6 +347,63 @@ fun AddEntrySheet(
     fun exitTextInput() {
         focusManager.clearFocus()
         softwareKeyboard?.hide()
+    }
+
+    /**
+     * 套用模板（v2.42.0 · §8.6）：把模板的字段填进面板，**不动日期**。
+     *
+     * 模板是「上一次怎么记」，套用永远是记在今天；要改日期就点日期胶囊。
+     * 分类 / 账户 / 标签被删过的，[draftOf] 已经把它们清成 0，这里不会再带悬空 id 进去。
+     * 金额为空时保留用户已经敲的数字 —— 用户通常「先按模板，再改金额」，
+     * 模板里没存金额就把用户打的字清掉是帮倒忙。
+     */
+    fun applyTemplate(t: com.qingjizhang.app.data.BillTemplate) {
+        tap()
+        val draft = t.draftOf(
+            validCategoryIds = categories.mapTo(mutableSetOf()) { it.id },
+            validAccountIds = accounts.mapTo(mutableSetOf()) { it.id },
+            validTagIds = allTags.mapTo(mutableSetOf()) { it.id }
+        )
+        type = draft.type
+        if (draft.amountCents > 0L) {
+            amountText = Money.text(draft.amountCents)
+            amountExpr = ""
+            amountReplacePending = false
+        }
+        val cat = categories.firstOrNull { it.id == draft.categoryId }
+        if (cat != null) {
+            if (cat.parentId == 0L) {
+                parentId = cat.id
+                childId = noChildOf(cat.id)
+            } else {
+                parentId = cat.parentId
+                childId = cat.id
+            }
+        }
+        if (draft.accountId > 0L) accountId = draft.accountId
+        if (draft.note.isNotBlank()) note = draft.note
+        if (draft.merchant.isNotBlank()) merchant = draft.merchant
+        if (draft.tagIds.isNotEmpty()) tagIds = draft.tagIds
+        // 模板已经把分类定好了，记账建议不用再跳出来改它
+        catTouched = true
+        suggestionUsed = true
+        vm.bumpTemplateUse(t.id)
+    }
+
+    /**
+     * v2.42.0：小组件带模板 id 进来时，把模板填进面板。
+     *
+     * 用 [appliedInitialTemplate] 做闸门：`templates` 是异步流，第一帧大概率还是空列表，
+     * 不加闸门就会在数据到齐之前反复尝试（尤其用户随后又手动改了字段，会被模板再盖回去一次）。
+     * 闸门只在**真正应用成功之后**才置 true —— 否则模板还没加载出来就把机会用掉了。
+     */
+    var appliedInitialTemplate by remember { mutableStateOf(false) }
+    LaunchedEffect(request.initialTemplateId, templates) {
+        val id = request.initialTemplateId
+        if (id <= 0L || appliedInitialTemplate) return@LaunchedEffect
+        val t = templates.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        appliedInitialTemplate = true
+        applyTemplate(t)
     }
 
     /**
@@ -830,7 +924,46 @@ fun AddEntrySheet(
             }
             HorizontalDivider(color = Line)
 
-            // 2) 内容区：先按内容取高，超过上限才滚动（fill = false 见上面高度的注释）
+            // 2) 顶部横条（v2.42.0）：账本切换 + 记账模板。
+            //    固定在类型 Tab 下面而不是放进滚动区——模板的意义是「少点几下」，
+            //    滚到下面才看见就白做了；账本切换同理，它要是藏在滚动区，
+            //    用户会发现「记账记到别的账本去了」时才想起去找它。
+            val myTemplates = remember(templates, type) {
+                visibleTemplates(templates.filter { it.type == type })
+            }
+            val canUseTemplate = type == TxnType.EXPENSE || type == TxnType.INCOME
+            if (ledgers.size > 1 || canUseTemplate) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // 只有一个账本时不显示：单账本的用户看到「账本 · 日常账」只会疑惑
+                    if (ledgers.size > 1) {
+                        val cur = ledgers.firstOrNull { it.id == ledgerId }?.name ?: "账本"
+                        TemplateChip(name = cur, pinned = false, ledger = true) {
+                            exitTextInput()
+                            showLedgerPicker = true
+                        }
+                    }
+                    if (canUseTemplate) {
+                        myTemplates.forEach { t ->
+                            TemplateChip(name = t.name, pinned = t.pinned) { applyTemplate(t) }
+                        }
+                        // 新建入口放在横条末尾：先看到「我有哪几个模板」，再决定要不要再加一个
+                        TemplateChip(name = "存为模板", pinned = false, add = true) {
+                            exitTextInput()
+                            showSaveTemplate = true
+                        }
+                    }
+                }
+                HorizontalDivider(color = Line)
+            }
+
+            // 3) 内容区：先按内容取高，超过上限才滚动（fill = false 见上面高度的注释）
             Column(
                 Modifier
                     .weight(1f)
@@ -1499,6 +1632,97 @@ fun AddEntrySheet(
                 onDismiss = { showCaliber = false }
             )
         }
+        // 面板内切账本（v2.42.0）：只切「当前账本」，不搬已经记好的账
+        if (showLedgerPicker) {
+            AppDialog(
+                onDismissRequest = { showLedgerPicker = false },
+                inSheet = true,
+                containerColor = CardWhite,
+                title = { Text("记进哪个账本", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                        Text(
+                            "各账本的账单、账户、分类完全隔离。切换后当前分类与账户需要重选，" +
+                                "已经敲好的金额、备注、日期会保留。",
+                            fontSize = TypeScale.caption,
+                            color = Sub,
+                            lineHeight = 17.sp
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        ledgers.forEach { l ->
+                            val on = l.id == ledgerId
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(Radius.md))
+                                    .background(if (on) PrimaryBg else Color.Transparent)
+                                    .clickable {
+                                        if (!on) {
+                                            vm.switchLedger(l.id)
+                                            // 分类 / 账户属于别的账本，必须清掉，否则保存时写到悬空 id
+                                            parentId = 0L
+                                            childId = 0L
+                                            accountId = 0L
+                                            toAccountId = 0L
+                                            loanAccountId = 0L
+                                            tagIds = emptyList()
+                                        }
+                                        showLedgerPicker = false
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    l.name,
+                                    fontSize = TypeScale.body,
+                                    color = if (on) Primary else Ink,
+                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (on) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        null,
+                                        tint = Primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showLedgerPicker = false }) {
+                        Text("取消", color = Sub)
+                    }
+                }
+            )
+        }
+
+        // 存为模板（v2.42.0 · §8.6）：名字默认取备注，空的话给「支出模板」
+        if (showSaveTemplate) {
+            com.qingjizhang.app.ui.components.InputDialog(
+                title = "存为记账模板",
+                initial = note.trim(),
+                label = "起个名字（如「房租」「通勤卡充值」）。" +
+                    "会记住金额、分类、账户、备注、商家与标签；日期不存，套用永远是今天。",
+                inSheet = true,
+                onConfirm = {
+                    vm.saveCurrentAsTemplate(
+                        name = it,
+                        type = type,
+                        amountCents = Money.parse(amountText) ?: 0L,
+                        categoryId = if (childId > 0L) childId else parentId,
+                        accountId = accountId,
+                        note = note,
+                        merchant = merchant,
+                        tagIds = tagIds
+                    )
+                    showSaveTemplate = false
+                },
+                onDismiss = { showSaveTemplate = false }
+            )
+        }
         // 这里才是 CompositionLocalProvider 的收口（见上面 v2.36.0 的注释）
         }
     }
@@ -1871,5 +2095,62 @@ private fun AttrChip(text: String, highlighted: Boolean = false, onClick: () -> 
                 .widthIn(max = 190.dp)
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         )
+    }
+}
+
+/**
+ * 模板横条上的一颗胶囊（v2.42.0 · §8.6）。
+ *
+ * 比属性胶囊更重一点（实心底 + 书签图标）：它是「一键填一整笔」，不是「改一个字段」，
+ * 视觉上要能一眼看出和右边那排属性胶囊不是一类东西。
+ * [add] = true 时画成虚线感（浅底 + 主色文字），表示「新建」而不是「套用」。
+ */
+@Composable
+private fun TemplateChip(
+    name: String,
+    pinned: Boolean,
+    add: Boolean = false,
+    /** 第一颗是账本切换，换图标 + 换个底色，避免和模板混成同一类 */
+    ledger: Boolean = false,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(Radius.pill))
+            .background(if (add || ledger) PrimaryBg else FieldBg)
+            .clickable { onClick() }
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            when {
+                add -> Icons.Rounded.Add
+                ledger -> Icons.Rounded.MenuBook
+                else -> Icons.Rounded.Bookmark
+            },
+            null,
+            tint = if (add || ledger) Primary else Sub2,
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            name,
+            fontSize = TypeScale.caption,
+            fontWeight = if (add) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (add || ledger) Primary else Ink,
+            maxLines = 1
+        )
+        if (ledger) {
+            Spacer(Modifier.width(2.dp))
+            Icon(
+                Icons.Rounded.KeyboardArrowDown,
+                null,
+                tint = Primary,
+                modifier = Modifier.size(13.dp)
+            )
+        } else if (pinned) {
+            Spacer(Modifier.width(3.dp))
+            Text("·", fontSize = TypeScale.caption, color = Muted2)
+        }
     }
 }

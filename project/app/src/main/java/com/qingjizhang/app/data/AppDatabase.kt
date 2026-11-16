@@ -12,9 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Ledger::class, Account::class, Category::class, Txn::class, RecurringRule::class,
         AccountTypeEntity::class, TransferKindEntity::class, Budget::class,
         TagEntity::class, TxnTagEntity::class, ArAp::class, ReceiptPhoto::class,
-        AccountLedger::class
+        AccountLedger::class, BillTemplate::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,6 +29,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun tagDao(): TagDao
     abstract fun arApDao(): ArApDao
     abstract fun receiptPhotoDao(): ReceiptPhotoDao
+    abstract fun templateDao(): TemplateDao
     companion object {
         const val DB_NAME = "bookkeeping.db"
 
@@ -415,6 +416,29 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v24 -> v25：新增记账模板表（纯新增，不动任何既有表） */
+        private val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bill_template` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`ledgerId` INTEGER NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`type` TEXT NOT NULL, " +
+                        "`amountCents` INTEGER NOT NULL, " +
+                        "`categoryId` INTEGER NOT NULL, " +
+                        "`accountId` INTEGER NOT NULL, " +
+                        "`note` TEXT NOT NULL, " +
+                        "`merchant` TEXT NOT NULL, " +
+                        "`tagIdsCsv` TEXT NOT NULL, " +
+                        "`pinned` INTEGER NOT NULL, " +
+                        "`useCount` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bill_template_ledgerId` ON `bill_template` (`ledgerId`)")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -434,7 +458,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
-            MIGRATION_22_23, MIGRATION_23_24
+            MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25
         )
 
         fun get(context: Context): AppDatabase =
@@ -454,7 +478,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_20_21,
                     MIGRATION_21_22,
                     MIGRATION_22_23,
-                    MIGRATION_23_24
+                    MIGRATION_23_24,
+                    MIGRATION_24_25
                 ).build()
                     .also { instance = it }
             }

@@ -594,6 +594,8 @@ class Repository(private val db: AppDatabase) {
         db.tagDao().deleteLinksByLedger(ledger.id)
         db.tagDao().deleteByLedger(ledger.id)
         db.arApDao().deleteByLedger(ledger.id)
+        // v2.42.0：记账模板也是账本私有数据，彻底删除账本时一起清
+        db.templateDao().deleteByLedger(ledger.id)
         // N56：小票照片记录跟着账本一起清（文件由调用方按目录清理）
         db.receiptPhotoDao().deleteByLedger(ledger.id)
         db.ledgerDao().purgeById(ledger.id)
@@ -602,6 +604,24 @@ class Repository(private val db: AppDatabase) {
     }
 
     suspend fun clearTransactions(ledgerId: Long) = db.txnDao().deleteByLedger(ledgerId)
+
+    // ---------------- 记账模板（v2.42.0 · §8.6） ----------------
+
+    fun observeTemplates(ledgerId: Long): Flow<List<BillTemplate>> = db.templateDao().observeByLedger(ledgerId)
+
+    suspend fun templates(ledgerId: Long): List<BillTemplate> = db.templateDao().byLedger(ledgerId)
+
+    suspend fun addTemplate(template: BillTemplate): Long = db.templateDao().insert(template)
+
+    suspend fun updateTemplate(template: BillTemplate) = db.templateDao().update(template)
+
+    suspend fun deleteTemplate(template: BillTemplate) = db.templateDao().delete(template)
+
+    /**
+     * 套用一次：使用次数 +1（横条排序用）。**故意不在这里写账单** ——
+     * 模板只是把字段填进面板，用户还要确认金额、可能改分类，落库仍然走正常保存路径。
+     */
+    suspend fun bumpTemplateUse(id: Long) = db.templateDao().bumpUseCount(id)
 
     // ---------- 批量账单操作（N28） ----------
 

@@ -878,12 +878,15 @@ fun InputDialog(
     initial: String,
     label: String = "",
     numberOnly: Boolean = false,
+    /** 在底部面板里调用时传 true（面板是独立 Window，浮层画不到它上面） */
+    inSheet: Boolean = false,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var value by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initial) }
     AppDialog(
         keyboard = true,
+        inSheet = inSheet,
         onDismissRequest = onDismiss,
         // v2.11.5 曾把浮层改回实心（「玻璃叠在半透明上，背后文字全透上来读不清」）。
         // v2.22.0 重新开启玻璃：现在有窗口级背景模糊（[DialogWindowBlur]），背后内容

@@ -545,6 +545,17 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             .stateInLazy(emptyList())
 
     /**
+     * 当前账本的记账模板（v2.42.0 · §8.6）。
+     *
+     * 排序在 SQL 里做完（置顶 → 用得多的 → 新建的），这里不再排一遍 ——
+     * 面板横条和模板管理页用的是同一份顺序，避免两处各排一套导致「管理页里第一，
+     * 面板里第三」这种对不上的情况。
+     */
+    val templates: StateFlow<List<BillTemplate>> =
+        key.flatMapLatest { (db, id) -> db.templateDao().observeByLedger(id) }
+            .stateInLazy(emptyList())
+
+    /**
      * 当前账本的应收应付（N44）：**不计入余额、不进主页账单流**（余额只统计 txn 表），
      * 只在上方「记账本」入口内的应收应付模块里展示。
      */

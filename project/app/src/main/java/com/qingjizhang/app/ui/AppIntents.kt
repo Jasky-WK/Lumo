@@ -20,10 +20,12 @@ import kotlinx.coroutines.flow.first
 internal fun WidgetActionsEffect(
     action: String?,
     actionCategoryId: Long,
+    /** v2.42.0：模板记账小组件带来的模板 id（0 = 没有） */
+    actionTemplateId: Long = 0L,
     nav: NavHostController,
     vm: AppViewModel,
-    /** 打开记一笔（带分类 id） */
-    onQuickAdd: (Long) -> Unit,
+    /** 打开记一笔（分类 id, 模板 id；两个都可能是 0） */
+    onQuickAdd: (Long, Long) -> Unit,
     onActionHandled: () -> Unit
 ) {
     // 桌面小组件「记一笔」「模板记账」「剩余预算」/ 周期提醒通知 / 桌面快捷方式点进来时，直接落到对应界面。
@@ -32,14 +34,14 @@ internal fun WidgetActionsEffect(
     // 直接进 App）的头几帧只显示启动画面、上面的 `return` 让 NavHost 还没参与组合，
     // 此时直接 navigate 会抛 IllegalArgumentException「Navigation graph has not been set for NavController」。
     // 等到有回退栈条目（= NavHost 已组合并挂图）时再执行，动作本身不会丢。
-    LaunchedEffect(action, actionCategoryId) {
+    LaunchedEffect(action, actionCategoryId, actionTemplateId) {
         val pending = action ?: return@LaunchedEffect
         if (nav.currentDestination == null) {
             nav.currentBackStackEntryFlow.first()
         }
         when (pending) {
             "quick_add" -> {
-                onQuickAdd(actionCategoryId)
+                onQuickAdd(actionCategoryId, actionTemplateId)
                 onActionHandled()
             }
             "recurring" -> {

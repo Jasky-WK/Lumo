@@ -136,6 +136,9 @@ object WidgetExtras {
     /** 分类 id，类型 Long。0 表示不带分类 */
     const val CATEGORY_ID = "extra_category_id"
 
+    /** v2.42.0：记账模板 id，类型 Long。0 表示只预选分类（没有模板） */
+    const val TEMPLATE_ID = "extra_template_id"
+
     /** 是否直接打开记一笔面板，类型 Boolean */
     const val OPEN_ADD_ENTRY = "extra_open_add_entry"
 }
@@ -204,13 +207,15 @@ internal object WidgetIntents {
      * 模板记账小组件：点第 slot 个模板 → 打开 App 并带入该分类。
      * 每个槽位用不同 requestCode，避免 4 个模板共用同一个 PendingIntent。
      */
-    fun template(context: Context, categoryId: Long, slot: Int) =
+    fun template(context: Context, categoryId: Long, templateId: Long, slot: Int) =
         android.app.PendingIntent.getActivity(
             context,
             REQ_TEMPLATE + slot,
             Intent(context, com.qingjizhang.app.MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(WidgetExtras.CATEGORY_ID, categoryId)
+                // v2.42.0：有模板就带上模板 id，进面板后整条模板被填好
+                if (templateId > 0L) putExtra(WidgetExtras.TEMPLATE_ID, templateId)
                 putExtra(WidgetExtras.OPEN_ADD_ENTRY, true)
             },
             flags()

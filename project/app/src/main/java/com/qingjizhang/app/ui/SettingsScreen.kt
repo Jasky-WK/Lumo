@@ -67,6 +67,8 @@ fun SettingsScreen(
     onOpenCategories: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenRecurring: () -> Unit,
+    /** v2.42.0 · §8.6：记账模板管理 */
+    onOpenTemplates: () -> Unit,
     onOpenLedgers: () -> Unit,
     onOpenRecycle: () -> Unit,
     onOpenImportPreview: () -> Unit,
@@ -80,6 +82,7 @@ fun SettingsScreen(
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
     val ledgers by vm.ledgers.collectAsStateWithLifecycle()
     val rules by vm.rules.collectAsStateWithLifecycle()
+    val templates by vm.templates.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val themeColor by vm.themeColor.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
@@ -453,6 +456,15 @@ fun SettingsScreen(
                 value = "${rules.size} 条规则",
                 icon = Icons.Rounded.Autorenew,
                 onClick = onOpenRecurring
+            )
+        },
+        SettingItem("账本与分类", "记账模板", "模板 template 常用 一键") {
+            SettingRow(
+                label = "记账模板",
+                value = if (templates.isEmpty()) "未设置" else "${templates.size} 个",
+                icon = Icons.Rounded.Bookmark,
+                iconTint = Teal,
+                onClick = onOpenTemplates
             )
         },
 

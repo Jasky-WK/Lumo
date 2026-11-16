@@ -685,3 +685,39 @@ interface ReceiptPhotoDao {
     @Query("DELETE FROM receipt_photos WHERE txnId IN (SELECT id FROM txn WHERE ledgerId = :ledgerId)")
     suspend fun deleteByLedger(ledgerId: Long)
 }
+
+@Dao
+interface TemplateDao {
+    /**
+     * 面板横条的排序：**置顶 → 用得多的 → 新建的**。
+     * 不用 `sortOrder` 手工排序：模板数量本来就少，用户更在意「我常用的」自己浮上来，
+     * 手动拖拽在这么小的列表上没有收益。
+     */
+    @Query(
+        "SELECT * FROM bill_template WHERE ledgerId = :ledgerId " +
+            "ORDER BY pinned DESC, useCount DESC, createdAt DESC, id DESC"
+    )
+    fun observeByLedger(ledgerId: Long): Flow<List<BillTemplate>>
+
+    @Query("SELECT * FROM bill_template WHERE ledgerId = :ledgerId ORDER BY pinned DESC, useCount DESC")
+    suspend fun byLedger(ledgerId: Long): List<BillTemplate>
+
+    @Query("SELECT * FROM bill_template WHERE id = :id")
+    suspend fun byId(id: Long): BillTemplate?
+
+    @Insert
+    suspend fun insert(template: BillTemplate): Long
+
+    @Update
+    suspend fun update(template: BillTemplate)
+
+    @Delete
+    suspend fun delete(template: BillTemplate)
+
+    /** 套用一次就 +1，用于横条排序；不做事务外的读改写，直接 SQL 自增最稳 */
+    @Query("UPDATE bill_template SET useCount = useCount + 1 WHERE id = :id")
+    suspend fun bumpUseCount(id: Long)
+
+    @Query("DELETE FROM bill_template WHERE ledgerId = :ledgerId")
+    suspend fun deleteByLedger(ledgerId: Long)
+}

@@ -16,14 +16,21 @@ import com.qingjizhang.app.ui.categoryIcon
 import com.qingjizhang.app.ui.categoryIconOptions
 import kotlinx.coroutines.runBlocking
 
-/** 一个模板槽位：一级分类 id + 名称 + 图标资源 + 分类主题色（N34） */
+/**
+ * 一个模板槽位：一级分类 id + 名称 + 图标资源 + 分类主题色（N34）。
+ *
+ * v2.42.0：多带一个 [templateId]。有真模板时点它会把整条模板填进面板（金额 / 分类 /
+ * 账户 / 备注 / 商家 / 标签全带上），[templateId] = 0 表示还是老行为（只预选分类）。
+ */
 data class TemplateSlot(
     /** 一级分类 id：点击时按它打开记一笔 */
     val categoryId: Long,
     val name: String,
     /** drawable 资源 id；0 = 该分类选择了不显示图标 */
     val iconRes: Int,
-    val colorArgb: Int
+    val colorArgb: Int,
+    /** v2.42.0：对应记账模板 id；0 = 没有模板，只预选分类 */
+    val templateId: Long = 0L
 )
 
 data class TemplateSnapshot(val slots: List<TemplateSlot>)
@@ -50,6 +57,24 @@ object TemplateData {
         val tops = expenseCats.filter { it.parentId == 0L && !it.hidden }
         if (tops.isEmpty()) return TemplateSnapshot(emptyList())
 
+        // v2.42.0：有真模板就优先用真模板——它才是「一键记一整笔」，
+        // 按分类猜出来的只能叫「常用分类」。模板不够 4 个再用分类补齐（下面同一套逻辑）。
+        val realTemplates = db.templateDao().byLedger(ledger.id).take(MAX_SLOTS)
+        val fromTemplates = realTemplates.mapNotNull { t ->
+            val cat = tops.firstOrNull { it.id == t.categoryId }
+                // 没绑分类 / 分类被隐藏的模板仍然可用：图标与颜色退回分类主题色
+                ?: tops.firstOrNull()
+                ?: return@mapNotNull null
+            TemplateSlot(
+                categoryId = cat.id,
+                name = t.name,
+                iconRes = iconResOf(cat),
+                colorArgb = categoryColor(cat).toArgb(),
+                templateId = t.id
+            )
+        }
+        if (fromTemplates.size >= MAX_SLOTS) return TemplateSnapshot(fromTemplates)
+
         val topById = tops.associateBy { it.id }
         val parentIdOf = expenseCats.associate { it.id to it.parentId }
         // 1) 支出账单按「一级分类」分组计数：二级分类归到它的一级；未分类（0）/ 找不到的跳过
@@ -71,7 +96,17 @@ object TemplateData {
         tops.sortedWith(compareBy({ it.sortOrder }, { it.id }))
             .forEach { if (picked.size < MAX_SLOTS) picked.putIfAbsent(it.id, it) }
 
-        return TemplateSnapshot(picked.values.map { slotOf(it) })
+        // 4) 真模板排在前面（最多 4 个），剩余位用分类补齐
+        val out = fromTemplates.toMutableList()
+        val usedNames = out.mapTo(mutableSetOf()) { it.name }
+        picked.values.forEach { c ->
+            if (out.size >= MAX_SLOTS) return@forEach
+            val slot = slotOf(c)
+            // 同名会让人分不清点哪个，直接跳过（模板名和分类名撞车的概率不低）
+            if (slot.name in usedNames) return@forEach
+            out += slot
+        }
+        return TemplateSnapshot(out)
     }
 
     /** 广播接收器里同步取一次数据（已经在子线程调用） */
@@ -158,7 +193,7 @@ object TemplateViews {
                     }
                     setOnClickPendingIntent(
                         slotId,
-                        WidgetIntents.template(context, slot.categoryId, i)
+                        WidgetIntents.template(context, slot.categoryId, slot.templateId, i)
                     )
                 }
             }
