@@ -1,7 +1,12 @@
 package com.qingjizhang.app.vm
 
 import com.qingjizhang.app.data.AnomalyDetector
+import com.qingjizhang.app.data.ArAp
+import com.qingjizhang.app.data.ArApDirection
 import com.qingjizhang.app.data.MonthCloseInfo
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * 通知中心（v2.39.0 · 总清单 §9）。
@@ -57,7 +62,17 @@ internal object NoticeAction {
     const val INSIGHT = "insight"
     /** v2.43.0：月末结账 —— 去本月账单里补空档的那几天 */
     const val MONTH_CLOSE = "month_close"
+
+    /** v2.49.0：往来款挂太久 —— 去应收应付列表 */
+    const val ARAP_DUE = "arap_due"
+
+    /** v2.49.0：还没设月度预算 / 数据体检有异常 —— 都去设置页 */
+    const val SETUP = "setup"
+    const val INTEGRITY = "integrity"
 }
+
+/** 往来款「挂太久」的门槛：记了整整一个月还没结清 */
+internal const val AR_AP_STALE_DAYS = 30L
 
 /**
  * 通知的输入快照（v2.43.0）。
@@ -65,6 +80,19 @@ internal object NoticeAction {
  * 加月末结账时 combine 的输入变成 5 路，四层的 `Triple` 嵌套读起来没人看得懂，
  * 换成一个小 data class：字段名就是语义，加一路只加一个字段。
  */
+/**
+ * 通知的「附加输入」（v2.49.0）。
+ *
+ * 加往来款 / 体检 / 首次配置之后，combine 的输入到了 8 路，再嵌 Triple 就没人看得懂了。
+ * 这里把后加的四路收成一个对象，主流程只多 combine 一次。
+ */
+internal data class NoticeExtras(
+    val monthClose: MonthCloseInfo? = null,
+    val arAp: List<ArAp> = emptyList(),
+    val integrityHealthy: Boolean = true,
+    val setupNeeded: Boolean = false
+)
+
 internal data class NoticeInputs(
     val catchUp: Int,
     val unassigned: Int,
@@ -90,7 +118,16 @@ internal fun buildNotices(
     insights: List<InsightItem>,
     acked: Set<String> = emptySet(),
     /** v2.43.0：月末结账提醒（判定在 [com.qingjizhang.app.data.MonthClose]，这里只负责文案与分级） */
-    monthClose: MonthCloseInfo? = null
+    monthClose: MonthCloseInfo? = null,
+    /** v2.49.0：未结清的往来款（判定「超过 [AR_AP_STALE_DAYS] 天」在这里做，纯函数便于单测） */
+    arAp: List<ArAp> = emptyList(),
+    /** v2.49.0：数据体检是否正常（false 才出一条待办） */
+    integrityHealthy: Boolean = true,
+    /** v2.49.0：新用户还没设任何预算 */
+    setupNeeded: Boolean = false,
+    /** 判断账龄用，单测可注入 */
+    today: LocalDate = LocalDate.now(),
+    zone: ZoneId = ZoneId.systemDefault()
 ): List<AppNotice> {
     val out = mutableListOf<AppNotice>()
 
@@ -118,6 +155,31 @@ internal fun buildNotices(
         )
     }
 
+    // v2.49.0：数据体检（待办）。正常时不出现 —— 这条只在真的查出悬空引用时才有意义，
+    // 平时挂在面板里只会让人以为「是不是坏了」。
+    if (!integrityHealthy) {
+        out += AppNotice(
+            key = "integrity",
+            level = NoticeLevel.TODO,
+            title = "数据体检有异常",
+            detail = "可能有个别账单 / 预算指向了已删除的记录，去设置页跑一次体检看看",
+            action = "去设置",
+            actionCode = NoticeAction.INTEGRITY
+        )
+    }
+    // v2.49.0：还没配预算（待办）。只提醒一次「没设预算」，
+    // 不催别的 —— 新用户最容易被一堆引导劝退。
+    if (setupNeeded) {
+        out += AppNotice(
+            key = "setup:budget",
+            level = NoticeLevel.TODO,
+            title = "还没设月度预算",
+            detail = "设一个上限，首页会按天算「今天还能花多少」",
+            action = "去设置",
+            actionCode = NoticeAction.SETUP
+        )
+    }
+
     // ---- 提醒 ----
     // v2.43.0：月末结账。放在提醒级（不是待办）—— 空档那几天可能真的没花钱，
     // 不应该像「3 笔没选账户」那样硬性计入要做的清单。
@@ -129,6 +191,34 @@ internal fun buildNotices(
             detail = "月末了。如果只是忘了记，点开本月账单补上；那几天本来就没花钱就忽略这条",
             action = "看本月账单",
             actionCode = NoticeAction.MONTH_CLOSE
+        )
+    }
+    // v2.49.0：往来款挂太久。应收应付是「还没真正发生的钱」，不计余额也不进账单流，
+    // 一旦忘了就永远想不起来 —— 这正是最该由通知接管的一类。
+    // 门槛 30 天而不是「到期日」：表里没有约定期限字段（见 ArAp 的注释），
+    // 记了整整一个月还没结清，就可以问一句了。
+    val stale = arAp.filter { it.status == com.qingjizhang.app.data.ArApStatus.PENDING }
+        .filter { it.amountCents - it.settledCents > 0L }
+        .filter {
+            val day = Instant.ofEpochMilli(it.dateMillis).atZone(zone).toLocalDate()
+            java.time.temporal.ChronoUnit.DAYS.between(day, today) >= AR_AP_STALE_DAYS
+        }
+    if (stale.isNotEmpty()) {
+        val recv = stale.filter { it.direction == ArApDirection.RECEIVABLE }
+            .sumOf { it.amountCents - it.settledCents }
+        val pay = stale.filter { it.direction == ArApDirection.PAYABLE }
+            .sumOf { it.amountCents - it.settledCents }
+        val parts = buildList {
+            if (recv > 0L) add("待收 ¥" + com.qingjizhang.app.util.Money.text(recv))
+            if (pay > 0L) add("待还 ¥" + com.qingjizhang.app.util.Money.text(pay))
+        }
+        out += AppNotice(
+            key = "arap:${stale.size}",
+            level = NoticeLevel.REMIND,
+            title = "有 ${stale.size} 笔往来款挂了一个多月",
+            detail = parts.joinToString(" · ") + "，还没结清",
+            action = "看往来款",
+            actionCode = NoticeAction.ARAP_DUE
         )
     }
     anomalies.take(3).forEach { f ->

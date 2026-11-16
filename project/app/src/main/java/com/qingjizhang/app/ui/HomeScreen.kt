@@ -82,10 +82,14 @@ fun HomeScreen(
     /** v2.16.2：傻瓜模式记的账没指定账户时，点提醒进来补 */
     onOpenUnassigned: () -> Unit = {},
     /** v2.39.0 · §10：通知面板里的「看洞察」 */
-    onOpenInsight: () -> Unit = {}
+    onOpenInsight: () -> Unit = {},
+    /** v2.49.0：通知里「往来款挂太久」→ 应收应付列表 */
+    onOpenArAp: () -> Unit = {}
 ) {
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
-    val txns by vm.txns.collectAsStateWithLifecycle()
+    // v2.49.0：首页只订阅最近 8 笔（以前订阅全量），见 AppViewModel.homeRecentTxns
+    val txns by vm.homeRecentTxns.collectAsStateWithLifecycle()
+    val txnCount by vm.txnCount.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val monthStats by vm.monthStats.collectAsStateWithLifecycle()
@@ -120,6 +124,18 @@ fun HomeScreen(
     var iconRect by remember { mutableStateOf(Rect.Zero) }
     var bellRect by remember { mutableStateOf(Rect.Zero) }
     var showSettingsMenu by remember { mutableStateOf(false) }
+    // 面板展开时胶囊淡出（见 actions 里的说明）
+    val panelOpen = showNotices || showSettingsMenu
+    val pillAlpha by animateFloatAsState(
+        targetValue = if (panelOpen) 0f else 1f,
+        animationSpec = tween(durationMillis = 130),
+        label = "homePillAlpha"
+    )
+    val pillScale by animateFloatAsState(
+        targetValue = if (panelOpen) 0.9f else 1f,
+        animationSpec = tween(durationMillis = 130),
+        label = "homePillScale"
+    )
 
     // v2.45.0：通知面板也从铃铛长出来（与设置菜单同一套 morph），
     // 所以需要一块「屏幕范围」来算面板尺寸：宽不超过 360dp，高不超过屏高 58% ——
@@ -190,7 +206,17 @@ fun HomeScreen(
         // 三颗并排的圆钮在顶上会占掉 130dp 宽、还各带一圈边界，看着碎；
         // 一颗胶囊是一块连续的材料，视线是整的。
         actions = {
-            GlassPillGroup {
+            // v2.49.0 · bug 1：面板长出来的时候，触发它的那三颗必须**消失**。
+            // 厘米记账是这么做的：菜单一旦展开，右上角就只剩菜单本身，
+            // 原来的图标被「吸进」面板里。我们之前三颗一直在原地露着，
+            // 面板还正好压在它们上面 —— 看着像菜单浮在按钮上方，而不是按钮长成了菜单。
+            GlassPillGroup(
+                modifier = Modifier.graphicsLayer {
+                    alpha = pillAlpha
+                    scaleX = pillScale
+                    scaleY = pillScale
+                }
+            ) {
                 // 设置在最左：它点开的是一张目录，不是「跳走」，放边上不挡高频入口。
                 // 点它不跳页，先让图标「长成」三项目录（设置 / 备份与恢复 / 帮助与反馈）。
                 GlassPillItem(
@@ -475,7 +501,7 @@ fun HomeScreen(
                         Modifier.clickable { onOpenMonthTxns() },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("更多明细（共 ${txns.size} 笔）", fontSize = TypeScale.body, color = Sub)
+                        Text("更多明细（共 $txnCount 笔）", fontSize = TypeScale.body, color = Sub)
                         Icon(
                             Icons.Rounded.KeyboardArrowRight,
                             null,
@@ -560,6 +586,13 @@ fun HomeScreen(
                             NoticeAction.MONTH_CLOSE -> {
                                 showNotices = false
                                 vm.openTxnList(TxnListSpecs.month(0, "本月 1 号以来"))
+                            }
+                            // v2.49.0：往来款挂太久 → 账户页的应收应付
+                            NoticeAction.ARAP_DUE -> { showNotices = false; onOpenArAp() }
+                            // 体检异常 / 还没配预算 → 设置页（诊断项与预算项都在那里）
+                            NoticeAction.SETUP, NoticeAction.INTEGRITY -> {
+                                showNotices = false
+                                onOpenSettings()
                             }
                         }
                     },

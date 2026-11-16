@@ -405,6 +405,23 @@ interface TxnDao {
     @Query("SELECT * FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 ORDER BY dateMillis DESC, id DESC")
     fun observeByLedger(ledgerId: Long): Flow<List<Txn>>
 
+    /**
+     * 首页「最近几笔」（v2.49.0 · 性能）。
+     *
+     * 首页只摆 5 笔，却一直订阅着 [observeByLedger] 那条全量 Flow —— 每记一笔都要把
+     * 整本账（几千行）读进内存、再 `take(5)` 丢掉剩下的。改成 SQL `LIMIT` 之后，
+     * 冷启首帧与每次保存的重读都只碰 8 行（多取 3 行留给「同一天分组」的边界）。
+     */
+    @Query(
+        "SELECT * FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 " +
+            "ORDER BY dateMillis DESC, id DESC LIMIT :limit"
+    )
+    fun observeRecent(ledgerId: Long, limit: Int): Flow<List<Txn>>
+
+    /** 「更多明细（共 N 笔）」只要一个数字，不必把行读出来 */
+    @Query("SELECT COUNT(*) FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0")
+    fun observeCount(ledgerId: Long): Flow<Int>
+
     @Query("SELECT * FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 ORDER BY dateMillis DESC, id DESC")
     suspend fun byLedger(ledgerId: Long): List<Txn>
 

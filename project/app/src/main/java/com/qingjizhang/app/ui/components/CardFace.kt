@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -236,12 +237,40 @@ fun AccountCardFace(
         shine.animateTo(1.2f, tween(durationMillis = 1500, easing = LinearEasing))
     }
 
+    // v2.49.0 · A1 金属厚边：卡片不再是「一张贴纸」，而是有 ~3mm 的侧边。
+    //
+    // 做法是自己画一层**错位的暗色卡片**垫在卡面底下（档案 04 §6.1 的 `z = ±0.8` 思路）：
+    // 层层递进叠 6 片，越远的越暗越透明，露出来的那条边就是「厚度」。
+    // 厚度方向跟着倾斜走 —— 手机往右倾，边就从左边露出来，和真卡在手里的观感一致。
+    // ⚠️ `drawBehind` 必须写在 `clip` **之前**：写在后面前就被裁进卡片里，边永远看不到。
+    val tiltX = if (tilt != null && tilt.available) tilt.x else 0f
+    val tiltY = if (tilt != null && tilt.available) tilt.y else 0f
+
     Box(
         modifier
             .fillMaxWidth()
             // v2.15.16：按真实银行卡比例。之前写死 178dp，在 360dp 宽的屏幕上
             // 比例是 2.02:1（明显偏扁），现在用 aspectRatio 保证任何屏幕都是 1.586:1
             .aspectRatio(1.586f)
+            .drawBehind {
+                val edgeColor = lerp(paint.end, Color.Black, 0.55f)
+                val far = 6
+                for (k in far downTo 1) {
+                    val f = k / far.toFloat()
+                    drawRoundRect(
+                        color = edgeColor.copy(alpha = 0.85f * f * f),
+                        topLeft = Offset(
+                            x = tiltX * 7.dp.toPx() * f,
+                            y = tiltY * 7.dp.toPx() * f + 1.6.dp.toPx() * f
+                        ),
+                        size = size,
+                        cornerRadius = CornerRadius(
+                            Radius.pill.toPx() * 0.92f,
+                            Radius.pill.toPx() * 0.92f
+                        )
+                    )
+                }
+            }
             .clip(shape)
             .background(Brush.linearGradient(listOf(paint.start, paint.end)))
     ) {
@@ -298,9 +327,18 @@ fun AccountCardFace(
                 .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // v2.49.0 · A3：长名字等比缩字号。
+                // 以前 12.5sp 定死 + 省略号，「招商银行信用卡（尾号8842）」会变成
+                // 「招商银行信用卡（尾…」—— 卡面上最重要的身份信息被裁掉一半。
+                // 按字数分档降字号，比省略号体面：字小一点但读得全。
                 Text(
                     account.name,
-                    fontSize = 12.5.sp,
+                    fontSize = when (account.name.length) {
+                        in 0..9 -> 12.5f
+                        in 10..13 -> 11.5f
+                        in 14..18 -> 10f
+                        else -> 9f
+                    }.sp,
                     letterSpacing = 0.6.sp,
                     fontWeight = FontWeight.Medium,
                     color = Color.White.copy(alpha = 0.85f),
@@ -602,14 +640,19 @@ fun AccountCardBack(
             )
             Spacer(Modifier.weight(1f))
             Column(Modifier.padding(horizontal = 18.dp)) {
-                Text(
-                    if (account.cardNumber.isBlank()) "未填写卡号" else formatCardNumber(account.cardNumber),
-                    fontSize = if (account.cardNumber.isBlank()) TypeScale.sub else 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (account.cardNumber.isBlank()) Color.White.copy(alpha = 0.55f) else Color.White,
-                    fontFamily = if (account.cardNumber.isBlank()) null else FontFamily.Monospace,
-                    letterSpacing = if (account.cardNumber.isBlank()) 0.sp else 1.5.sp
-                )
+                if (account.cardNumber.isBlank()) {
+                    Text(
+                        "未填写卡号",
+                        fontSize = TypeScale.sub,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.55f)
+                    )
+                } else {
+                    // v2.49.0 · A2：翻到背面时卡号「解锁」—— 分块错峰，逐字符从乱码落定。
+                    // 档案 04 §6.2 的做法（((t/32) + i*7 + c*3) % 10）。纯装饰，但它是
+                    // 「这是一张真卡」的最后一个暗示；末四位永远明文，和正面一致。
+                    CardNumberUnlock(account.cardNumber)
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "卡号只存在这台手机上",
@@ -624,6 +667,47 @@ fun AccountCardBack(
                 color = Color.White.copy(alpha = 0.45f),
                 modifier = Modifier.padding(horizontal = 18.dp)
             )
+        }
+    }
+}
+
+/**
+ * 背面卡号解锁动画（v2.49.0 · A2）。
+ *
+ * 每 4 位一块，块与块之间错峰 90ms，块内逐字符再错一点；末 4 位永远明文（与正面一致，
+ * 也让用户在动画结束前就能核对尾号）。乱码用 `((t*34) + i*7 + c*3) % 10` 生成 ——
+ * 和档案 04 里的公式同一个思路：确定性、不引 Random，重进页面看到的动画每次一样。
+ */
+@Composable
+private fun CardNumberUnlock(raw: String) {
+    val formatted = remember(raw) { formatCardNumber(raw) }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(formatted) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(durationMillis = 820, easing = LinearEasing))
+    }
+    val p = progress.value
+    val chars = remember(formatted) { formatted.toList() }
+    val seed = (p * 34f).toInt()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        chars.forEachIndexed { i, ch ->
+            if (ch == ' ') {
+                Spacer(Modifier.width(7.dp))
+            } else {
+                val block = i / 5
+                val settle = 0.24f + block * 0.12f + (i % 5) * 0.02f
+                val isTail = i >= chars.size - 4
+                val shown = if (isTail || p >= settle) ch
+                else '0' + ((seed + i * 7 + ch.code * 3) % 10)
+                Text(
+                    shown.toString(),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isTail || p >= settle) Color.White else Color.White.copy(alpha = 0.72f),
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 0.sp
+                )
+            }
         }
     }
 }

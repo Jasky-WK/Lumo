@@ -80,6 +80,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -408,6 +410,14 @@ fun TopBar(
     onTitleClick: (() -> Unit)? = null,
     /** 左侧按钮位（v2.45.0：首页放设置齿轮）。为空时留白 */
     leading: (@Composable () -> Unit)? = null,
+    /**
+     * 标题右侧的插槽（v2.49.0：总览把「‹ 2026-11 ›」放在这里）。
+     *
+     * 为什么不做成第二个标题：范围切换是**随时会用**的动作，而它以前长在滚动区里，
+     * 往下看排行 / 账户的时候就滑没了 —— 想换个月得先滑回去。顶栏是唯一不随内容滚动的行，
+     * 放在标题旁边既能随时点，又不用再多占一条 38dp 的横条。
+     */
+    titleTrailing: (@Composable RowScope.() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     // 用 rememberUpdatedState 拿最新的回调：让 pointerInput 的 key 保持稳定，
@@ -445,6 +455,22 @@ fun TopBar(
                                 Color.Transparent
                             )
                         )
+                    )
+                    // v2.49.0 · 渐进遮罩（总清单 §7.4）：再往**栏外**多画 18dp 渐隐。
+                    //
+                    // 顶栏自己那条渐变只覆盖栏高，栏底就是一条硬边界：内容滚到那里会「被切一刀」，
+                    // 看着像页面上盖了块板。往下多铺一段同色渐隐之后，内容是被渐渐吃掉而不是被拦住。
+                    // drawBehind 不会自动裁剪到布局边界，所以画到 size.height 以外是允许的。
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                veil.copy(alpha = 0.55f * glassAlpha),
+                                veil.copy(alpha = 0.22f * glassAlpha),
+                                Color.Transparent
+                            )
+                        ),
+                        topLeft = Offset(0f, size.height),
+                        size = Size(size.width, 18.dp.toPx())
                     )
                 }
             }
@@ -489,6 +515,10 @@ fun TopBar(
                 )
             }
         }
+        if (titleTrailing != null) {
+            Spacer(Modifier.width(8.dp))
+            titleTrailing()
+        }
         Spacer(Modifier.weight(1f))
         actions()
         Spacer(Modifier.width(4.dp))
@@ -500,11 +530,37 @@ fun TopBar(
 fun BackTopBar(
     title: String,
     onBack: () -> Unit,
+    /**
+     * v2.49.0：把返回栏钉在滚动区之外时置 true。
+     *
+     * 之前账户详情页把这一行当成 LazyColumn 的第一个 item —— 手指一滑标题就没了，
+     * 滑到「7 月 / 8 月」那一段时完全看不出自己在哪个账户里（用户反馈 bug 3）。
+     * 钉住之后它必须自带一层与页底同色的渐隐，否则下面的账单会从栏上穿过去。
+     */
+    scrim: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
+    // Bg 是 @Composable getter，不能在 drawBehind 的 lambda 里读，先取出来
+    val veilColor = Bg
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (scrim) {
+                    Modifier.drawBehind {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    veilColor,
+                                    veilColor,
+                                    veilColor.copy(alpha = 0.72f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                    }
+                } else Modifier
+            )
             .padding(horizontal = 6.dp, vertical = 6.dp)
             .heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically

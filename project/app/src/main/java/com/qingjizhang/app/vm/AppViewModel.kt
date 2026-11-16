@@ -280,6 +280,22 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         _refundAsIncome.value = on
     }
 
+    /**
+     * v2.49.0 · 色弱友好配色（总清单 §8.11）。
+     *
+     * 开关本身只是一个布尔，真正干活的是 `ui/theme/Theme.kt` 里的 [ColorAccessibility]：
+     * 它让 [com.qingjizhang.app.ui.theme.Expense] / `Income` 在取值时切换成
+     * 「朱橙 / 深蓝」这对色盲安全色。这里存 prefs 并在启动时回灌。
+     */
+    private val _colorBlind = MutableStateFlow(false)
+    val colorBlind: StateFlow<Boolean> = _colorBlind
+
+    fun setColorBlind(on: Boolean) {
+        prefs.edit().putBoolean("color_blind", on).apply()
+        _colorBlind.value = on
+        com.qingjizhang.app.ui.theme.ColorAccessibility.restore(on)
+    }
+
     internal val _backups = MutableStateFlow<List<BackupUi>>(emptyList())
     val backups: StateFlow<List<BackupUi>> = _backups
 
@@ -490,6 +506,21 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             .stateInShared(emptyList())
 
     private val key = combine(dbReady, _currentLedgerId) { db, id -> db to id }
+
+    /**
+     * 首页专用：**只读最近几笔**（v2.49.0 · 性能）。
+     *
+     * 首页的账单区只显示 5 笔，之前却订阅全量 [txns]。账本越大，
+     * 冷启动与每次保存的重读越慢，而 99% 的行根本没上屏。
+     */
+    internal val homeRecentTxns: StateFlow<List<Txn>> =
+        key.flatMapLatest { (db, id) -> db.txnDao().observeRecent(id, 8) }
+            .stateInLazy(emptyList())
+
+    /** 当前账本账单总数（首页「更多明细（共 N 笔）」用，只查 COUNT） */
+    val txnCount: StateFlow<Int> =
+        key.flatMapLatest { (db, id) -> db.txnDao().observeCount(id) }
+            .stateInLazy(0)
 
     /** 当前账本能用到的账户（账户可跨账本共用，P2-2 起走 account_ledgers 关系表） */
     val accounts: StateFlow<List<Account>> =
@@ -891,6 +922,10 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     // v2.39.0：口径开关的真实值只能在这里读（prefs 刚初始化完），见 _refundAsIncome 的注释
     init {
         _refundAsIncome.value = prefs.getBoolean("refund_as_income", false)
+        // v2.49.0：色弱配色要在第一帧之前生效，否则冷启动会先闪一下红绿再变蓝橙
+        val cb = prefs.getBoolean("color_blind", false)
+        _colorBlind.value = cb
+        com.qingjizhang.app.ui.theme.ColorAccessibility.restore(cb)
     }
 
     /**
@@ -1212,6 +1247,33 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             )
         }.stateInLazy(null)
 
+    /**
+     * v2.49.0：当前账本里未结清的往来款。
+     *
+     * 应收应付是「还没真正发生的钱」——不计余额、不进账单流，
+     * 所以一旦忘了就永远不会被别的地方提醒到。通知里那条「挂了一个多月」就靠这条流。
+     */
+    internal val arApPending: StateFlow<List<com.qingjizhang.app.data.ArAp>> =
+        key.flatMapLatest { (db, id) -> db.arApDao().observeByLedger(id) }
+            .stateInLazy(emptyList())
+
+    /**
+     * v2.49.0：数据体检结果（启动后跑一次）。
+     *
+     * 只做几条 `COUNT(*)`（悬空引用），不扫全表，跑在 Default 线程上。
+     * 正常时值恒为 true —— 通知面板里**不出现**这一条，免得平时就挂着一个「可能是坏了」。
+     */
+    internal val integrityHealthy: StateFlow<Boolean> =
+        dbReady.map { runCatching { com.qingjizhang.app.data.DataIntegrity.check(it).healthy }
+            .getOrDefault(true) }
+            .stateInLazy(true)
+
+    /** v2.49.0：新用户还没设任何预算（月度预算与自定义预算都为空） */
+    internal val setupNeeded: StateFlow<Boolean> =
+        combine(budgets, currentLedger) { list, l ->
+            list.isEmpty() && (l?.monthlyBudgetCents ?: 0L) == 0L
+        }.stateInLazy(false)
+
     /** 通知面板的条目（全部派生，不落库） */
     internal val notices: StateFlow<List<AppNotice>> =
         combine(
@@ -1226,14 +1288,26 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
                 anomalies = anomalyList,
                 insights = report.items
             )
-        }.combine(monthCloseNotice) { inputs, monthClose ->
+        }.combine(
+            combine(
+                monthCloseNotice,
+                arApPending,
+                integrityHealthy,
+                setupNeeded
+            ) { monthClose, arAp, healthy, setup ->
+                NoticeExtras(monthClose, arAp, healthy, setup)
+            }
+        ) { inputs, extras ->
             buildNotices(
                 catchUpCount = inputs.catchUp,
                 unassignedCount = inputs.unassigned,
                 anomalies = inputs.anomalies,
                 insights = inputs.insights,
                 acked = _ackedNotices.value,
-                monthClose = monthClose
+                monthClose = extras.monthClose,
+                arAp = extras.arAp,
+                integrityHealthy = extras.integrityHealthy,
+                setupNeeded = extras.setupNeeded
             )
         }.stateInLazy(emptyList())
 

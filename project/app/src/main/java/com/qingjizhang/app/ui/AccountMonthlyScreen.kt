@@ -13,6 +13,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +61,7 @@ private val COLLAPSED_CARD_H = 48.dp
  * 账户详情：先逐月流水总览，点某个月才展开该月的每一笔。
  * 不再展示「初始余额」——余额由「设置账户余额」维护并留痕在「漏记款」账单里。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AccountMonthlyScreen(
     vm: AppViewModel,
@@ -166,328 +169,359 @@ fun AccountMonthlyScreen(
     val totalCount = months.sumOf { it.txns.size }
     val balance = vm.balanceOfAccount(account)
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        state = listState,
-        contentPadding = PaddingValues(bottom = 32.dp)
-    ) {
-        item {
-            BackTopBar(
-                title = account.name,
-                onBack = onBack,
-                actions = {
-                    IconAction(Icons.Rounded.Edit, onEdit, tint = Primary)
-                }
-            )
-        }
-        item {
-            Column(Modifier.padding(horizontal = 14.dp)) {
-                // v2.15.1：账户卡面（样式由 account.cardStyle 决定，0 表示按类型自动分配）
-                // 全息卡：跟手倾斜（v2.23.0）。翻到侧面（90°）时权重 cos⁴ 趋近 0，
-                // 避免翻转动画和倾斜叠在一起抖动——这是档案 04 §6.5 的做法。
-                val holo = rememberHoloTilt()
-                val holoWeight = remember(cardRotation) {
-                    cos(Math.toRadians(cardRotation.toDouble())).toFloat().pow(4)
-                }
-                // 抽屉：高度在 48dp 与整卡高之间走厘米那条 `spring(1.0, 340)`。
-                // 卡面本身始终按整卡高布局，只是被外面这层容器裁掉下半截 ——
-                // 所以抽出来的时候是「同一张卡被抽出来」，不是「换了一张卡」。
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val fullH = maxWidth / 1.586f
-                    // ⚠️ 卡与「抽出/收起」那行必须放在 Column 里。
-                    // BoxWithConstraints 的内容是 Box 叠放 —— 直接并排两个子节点，
-                    // 提示行会被画在卡片左上角上（z 序叠加），不是排在下面。
-                    Column {
-                        val drawerH by animateDpAsState(
-                            targetValue = if (cardExpanded) fullH else COLLAPSED_CARD_H,
-                            animationSpec = motion.drawer(),
-                            label = "accountCardDrawer"
-                        )
-                        // 只在收起 / 动画途中裁剪。整卡时不能裁：
-                        // 跟手倾斜会把卡片四角转出边界，被容器一裁就成了缺角。
-                        val clipping = drawerH < fullH - 0.5.dp
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(drawerH)
-                                .then(
-                                    if (clipping) Modifier.clip(RoundedCornerShape(Radius.pill))
-                                    else Modifier
-                                )
-                        ) {
+    // v2.49.0 · bug 3：返回栏从列表第一个 item 挪到**滚动区之外**。
+    // 之前一滑标题就没了 —— 翻到「7 月 / 8 月」那一段（整屏都是数字）时
+    // 完全看不出自己在哪个账户里。`scrim = true` 给它一层与页底同色的渐隐，
+    // 下面的账单滑上来是被渐渐吃掉，不会从标题上穿过去。
+    Column(Modifier.fillMaxSize()) {
+        BackTopBar(
+            title = account.name,
+            onBack = onBack,
+            scrim = true,
+            actions = { IconAction(Icons.Rounded.Edit, onEdit, tint = Primary) }
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(bottom = 32.dp)
+        ) {
+            item {
+                Column(Modifier.padding(horizontal = 14.dp)) {
+                    // v2.15.1：账户卡面（样式由 account.cardStyle 决定，0 表示按类型自动分配）
+                    // 全息卡：跟手倾斜（v2.23.0）。翻到侧面（90°）时权重 cos⁴ 趋近 0，
+                    // 避免翻转动画和倾斜叠在一起抖动——这是档案 04 §6.5 的做法。
+                    val holo = rememberHoloTilt()
+                    val holoWeight = remember(cardRotation) {
+                        cos(Math.toRadians(cardRotation.toDouble())).toFloat().pow(4)
+                    }
+                    // 抽屉：高度在 48dp 与整卡高之间走厘米那条 `spring(1.0, 340)`。
+                    // 卡面本身始终按整卡高布局，只是被外面这层容器裁掉下半截 ——
+                    // 所以抽出来的时候是「同一张卡被抽出来」，不是「换了一张卡」。
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val fullH = maxWidth / 1.586f
+                        // ⚠️ 卡与「抽出/收起」那行必须放在 Column 里。
+                        // BoxWithConstraints 的内容是 Box 叠放 —— 直接并排两个子节点，
+                        // 提示行会被画在卡片左上角上（z 序叠加），不是排在下面。
+                        Column {
+                            val drawerH by animateDpAsState(
+                                targetValue = if (cardExpanded) fullH else COLLAPSED_CARD_H,
+                                animationSpec = motion.drawer(),
+                                label = "accountCardDrawer"
+                            )
+                            // 只在收起 / 动画途中裁剪。整卡时不能裁：
+                            // 跟手倾斜会把卡片四角转出边界，被容器一裁就成了缺角。
+                            val clipping = drawerH < fullH - 0.5.dp
+                            // 抽屉展开进度 0~1：卡面与「卡槽摘要」按它交叉淡入淡出。
+                            // 不能只靠裁剪 —— 收起来时露出的那 48dp 是卡的最上沿（只有账户名和芯片），
+                            // 用户看不到余额，而余额恰恰是这张卡唯一必须外露的信息（bug 2）。
+                            val expand = ((drawerH - COLLAPSED_CARD_H) / (fullH - COLLAPSED_CARD_H))
+                                .coerceIn(0f, 1f)
+                            val paint = cardPaintOf(account)
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(fullH)
-                                    .graphicsLayer {
-                                        scaleX = cardPressScale
-                                        scaleY = cardPressScale
-                                        translationX = pressOffX
-                                        translationY = pressOffY
-                                        // 上下倾 → rotationX；左右倾 → rotationY，各自 ±14°
-                                        rotationX = pressTiltX - holo.y * HOLO_MAX_DEG * holoWeight
-                                        rotationY = cardRotation + pressTiltY +
-                                            holo.x * HOLO_MAX_DEG * holoWeight
-                                        cameraDistance = 18f * density
-                                    }
-                                    // 自己处理手势：按下缩 + 跟手偏移，抬起判断是点击还是拖动
-                                    .pointerInput(Unit) {
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            cardPressed = true
-                                            var moved = 0f
-                                            var released = false
-
-                                            while (true) {
-                                                val event = awaitPointerEvent()
-                                                val ch = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                if (ch.changedToUp()) { released = true; break }
-
-                                                val w = size.width.toFloat()
-                                                val h = size.height.toFloat()
-                                                if (w > 0f && h > 0f) {
-                                                    val nx = (ch.position.x / w - 0.5f) * 2f
-                                                    val ny = (ch.position.y / h - 0.5f) * 2f
-                                                    val p = with(density) { 4.dp.toPx() }
-                                                    pressOffX = nx * p
-                                                    pressOffY = ny * p
-                                                    pressTiltY = nx * 3.5f
-                                                    pressTiltX = -ny * 2.5f
-                                                }
-                                                moved += ch.positionChange().getDistance()
-                                            }
-
-                                            // 松手：位移立刻归零，缩放交给 spring 弹回
-                                            pressOffX = 0f
-                                            pressOffY = 0f
-                                            pressTiltX = 0f
-                                            pressTiltY = 0f
-                                            cardPressed = false
-                                            // 收在卡槽里时，点一下是「抽出来」而不是翻面 ——
-                                            // 否则用户点一下只看到卡还在原地（翻面被裁掉看不见）
-                                            if (released && moved < 14f) {
-                                                if (cardExpanded) cardFlipped = !cardFlipped
-                                                else cardExpanded = true
-                                            }
-                                        }
-                                    }
-                            ) {
-                                // 0~90° 显示正面，过了 90° 就是背面
-                                if (cardRotation <= 90f) {
-                                    AccountCardFace(
-                                        account = account,
-                                        balanceCents = balance,
-                                        tilt = holo
+                                    .height(drawerH)
+                                    .then(
+                                        if (clipping) Modifier.clip(RoundedCornerShape(Radius.pill))
+                                        else Modifier
                                     )
-                                } else {
-                                    // 背面自身再转 180°，否则文字是镜像的
-                                    Box(Modifier.graphicsLayer { rotationY = 180f }) {
-                                        AccountCardBack(
-                                            account = account,
-                                            tilt = holo,
-                                            mirrorTiltX = true
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 收起时压一层薄墨 + 一句提示：卡槽里露出的那半截渐变本身
-                            // 没有任何「可以点」的暗示，不写字用户不知道这里能抽出来。
-                            val hintA = ((1f - drawerH / fullH - 0.7f) / 0.3f).coerceIn(0f, 1f)
-                            if (hintA > 0.01f) {
+                                    // 卡槽底色：收起后卡面淡出，露出的必须是这张卡自己的颜色，
+                                    // 否则会闪一下页面底色
+                                    .background(
+                                        Brush.linearGradient(listOf(paint.start, paint.end)),
+                                        RoundedCornerShape(Radius.pill)
+                                    )
+                            ) {
                                 Box(
                                     Modifier
-                                        .matchParentSize()
-                                        .graphicsLayer { alpha = hintA }
-                                        .background(Color.Black.copy(alpha = 0.30f)),
-                                    contentAlignment = Alignment.Center
+                                        .fillMaxWidth()
+                                        .height(fullH)
+                                        .graphicsLayer {
+                                            // 收起时卡面整体淡出，由卡槽摘要接手（见下方 strip）
+                                            alpha = expand
+                                            scaleX = cardPressScale
+                                            scaleY = cardPressScale
+                                            translationX = pressOffX
+                                            translationY = pressOffY
+                                            // 上下倾 → rotationX；左右倾 → rotationY，各自 ±14°
+                                            rotationX = pressTiltX - holo.y * HOLO_MAX_DEG * holoWeight
+                                            rotationY = cardRotation + pressTiltY +
+                                                holo.x * HOLO_MAX_DEG * holoWeight
+                                            cameraDistance = 18f * density
+                                        }
+                                        // 自己处理手势：按下缩 + 跟手偏移，抬起判断是点击还是拖动
+                                        .pointerInput(Unit) {
+                                            awaitEachGesture {
+                                                val down = awaitFirstDown(requireUnconsumed = false)
+                                                cardPressed = true
+                                                var moved = 0f
+                                                var released = false
+
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (ch.changedToUp()) { released = true; break }
+
+                                                    val w = size.width.toFloat()
+                                                    val h = size.height.toFloat()
+                                                    if (w > 0f && h > 0f) {
+                                                        val nx = (ch.position.x / w - 0.5f) * 2f
+                                                        val ny = (ch.position.y / h - 0.5f) * 2f
+                                                        val p = with(density) { 4.dp.toPx() }
+                                                        pressOffX = nx * p
+                                                        pressOffY = ny * p
+                                                        pressTiltY = nx * 3.5f
+                                                        pressTiltX = -ny * 2.5f
+                                                    }
+                                                    moved += ch.positionChange().getDistance()
+                                                }
+
+                                                // 松手：位移立刻归零，缩放交给 spring 弹回
+                                                pressOffX = 0f
+                                                pressOffY = 0f
+                                                pressTiltX = 0f
+                                                pressTiltY = 0f
+                                                cardPressed = false
+                                                // 收在卡槽里时，点一下是「抽出来」而不是翻面 ——
+                                                // 否则用户点一下只看到卡还在原地（翻面被裁掉看不见）
+                                                if (released && moved < 14f) {
+                                                    if (cardExpanded) cardFlipped = !cardFlipped
+                                                    else cardExpanded = true
+                                                }
+                                            }
+                                        }
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            "抽出银行卡",
-                                            fontSize = TypeScale.sub,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White
+                                    // 0~90° 显示正面，过了 90° 就是背面
+                                    if (cardRotation <= 90f) {
+                                        AccountCardFace(
+                                            account = account,
+                                            balanceCents = balance,
+                                            tilt = holo
                                         )
+                                    } else {
+                                        // 背面自身再转 180°，否则文字是镜像的
+                                        Box(Modifier.graphicsLayer { rotationY = 180f }) {
+                                            AccountCardBack(
+                                                account = account,
+                                                tilt = holo,
+                                                mirrorTiltX = true
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // 卡槽摘要（v2.49.0 · bug 2）：收起时露出的 48dp 里必须能看到**余额**。
+                                // 以前这里只写「抽出银行卡」，那行字把卡面最上面的账户名也盖住了 ——
+                                // 收起之后这一块既不告诉你哪个账户，也不告诉你还剩多少钱，
+                                // 等于白占 48dp。现在：左账户名、右余额，箭头表示可以抽出；
+                                // 「抽出银行卡」这句提示下面的开关行已经有了，不用在卡上再写一遍。
+                                if (expand < 0.99f) {
+                                    Row(
+                                        Modifier
+                                            .matchParentSize()
+                                            .graphicsLayer { alpha = 1f - expand }
+                                            .padding(horizontal = 18.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            account.name,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            letterSpacing = 0.4.sp,
+                                            color = Color.White.copy(alpha = 0.88f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            (if (balance < 0) "-¥" else "¥") + Money.text(kotlin.math.abs(balance)),
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            letterSpacing = (-0.3).sp,
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                        Spacer(Modifier.width(4.dp))
                                         Icon(
                                             Icons.Rounded.KeyboardArrowDown,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = Color.White.copy(alpha = 0.75f),
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }
                             }
-                        }
 
-                        // 抽屉开关：收起 → 抽出，展开 → 收起。
-                        // 收起来之后卡片上点一下也能抽，但**收起必须有个明确入口**，
-                        // 否则用户只能靠猜（厘米是在卡下面放一个同名按钮）。
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(Radius.sm))
-                                .clickable { cardExpanded = !cardExpanded }
-                                .padding(vertical = 7.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                if (cardExpanded) "收起银行卡" else "抽出银行卡",
-                                fontSize = TypeScale.caption,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Sub
-                            )
-                            val arrow by animateFloatAsState(
-                                targetValue = if (cardExpanded) 180f else 0f,
-                                animationSpec = motion.rotate(),
-                                label = "cardDrawerArrow"
-                            )
-                            Icon(
-                                Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = Sub,
-                                modifier = Modifier
-                                    .size(15.dp)
-                                    .graphicsLayer { rotationZ = arrow }
-                            )
-                        }
-                        }
-                }
+                            // 抽屉开关：收起 → 抽出，展开 → 收起。
+                            // 收起来之后卡片上点一下也能抽，但**收起必须有个明确入口**，
+                            // 否则用户只能靠猜（厘米是在卡下面放一个同名按钮）。
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(Radius.sm))
+                                    .clickable { cardExpanded = !cardExpanded }
+                                    .padding(vertical = 7.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    if (cardExpanded) "收起银行卡" else "抽出银行卡",
+                                    fontSize = TypeScale.caption,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Sub
+                                )
+                                val arrow by animateFloatAsState(
+                                    targetValue = if (cardExpanded) 180f else 0f,
+                                    animationSpec = motion.rotate(),
+                                    label = "cardDrawerArrow"
+                                )
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = Sub,
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .graphicsLayer { rotationZ = arrow }
+                                )
+                            }
+                            }
+                    }
 
-                Spacer(Modifier.height(10.dp))
-                // 三按钮筛选：只筛下面的流水，不承担记账入口
-                AccountFilterBar(current = filter, onSelect = { filter = it })
+                    Spacer(Modifier.height(10.dp))
+                    // 三按钮筛选：只筛下面的流水，不承担记账入口
+                    AccountFilterBar(current = filter, onSelect = { filter = it })
 
-                Spacer(Modifier.height(12.dp))
-                CardBox {
-                    Column(Modifier.padding(14.dp)) {
-                        // 三个数字跟着筛选走——选「支出」时不该还显示收入
-                        Row {
-                            when (filter) {
-                                0 -> {
-                                    HeadCell("累计收入", "+" + Money.text(totalIncome), Income, Modifier.weight(1f))
-                                    HeadCell("累计支出", "-" + Money.text(totalExpense), Expense, Modifier.weight(1f))
-                                    HeadCell("账单笔数", "$totalCount 笔", Ink, Modifier.weight(1f))
-                                }
-                                1 -> {
-                                    HeadCell("支出合计", "-" + Money.text(totalExpense), Expense, Modifier.weight(1f))
-                                    HeadCell("支出笔数", "$totalExpenseCount 笔", Ink, Modifier.weight(1f))
-                                    HeadCell("平均每笔", Money.text(totalExpenseAvg), Sub2, Modifier.weight(1f))
-                                }
-                                2 -> {
-                                    HeadCell("收入合计", "+" + Money.text(totalIncome), Income, Modifier.weight(1f))
-                                    HeadCell("收入笔数", "$totalIncomeCount 笔", Ink, Modifier.weight(1f))
-                                    HeadCell("平均每笔", Money.text(totalIncomeAvg), Sub2, Modifier.weight(1f))
-                                }
-                                else -> {
-                                    HeadCell("转出", "-" + Money.text(totalTransferOut), Expense, Modifier.weight(1f))
-                                    HeadCell("转入", "+" + Money.text(totalTransferIn), Income, Modifier.weight(1f))
-                                    HeadCell("转账笔数", "$totalTransferCount 笔", Ink, Modifier.weight(1f))
+                    Spacer(Modifier.height(12.dp))
+                    CardBox {
+                        Column(Modifier.padding(14.dp)) {
+                            // 三个数字跟着筛选走——选「支出」时不该还显示收入
+                            Row {
+                                when (filter) {
+                                    0 -> {
+                                        HeadCell("累计收入", "+" + Money.text(totalIncome), Income, Modifier.weight(1f))
+                                        HeadCell("累计支出", "-" + Money.text(totalExpense), Expense, Modifier.weight(1f))
+                                        HeadCell("账单笔数", "$totalCount 笔", Ink, Modifier.weight(1f))
+                                    }
+                                    1 -> {
+                                        HeadCell("支出合计", "-" + Money.text(totalExpense), Expense, Modifier.weight(1f))
+                                        HeadCell("支出笔数", "$totalExpenseCount 笔", Ink, Modifier.weight(1f))
+                                        HeadCell("平均每笔", Money.text(totalExpenseAvg), Sub2, Modifier.weight(1f))
+                                    }
+                                    2 -> {
+                                        HeadCell("收入合计", "+" + Money.text(totalIncome), Income, Modifier.weight(1f))
+                                        HeadCell("收入笔数", "$totalIncomeCount 笔", Ink, Modifier.weight(1f))
+                                        HeadCell("平均每笔", Money.text(totalIncomeAvg), Sub2, Modifier.weight(1f))
+                                    }
+                                    else -> {
+                                        HeadCell("转出", "-" + Money.text(totalTransferOut), Expense, Modifier.weight(1f))
+                                        HeadCell("转入", "+" + Money.text(totalTransferIn), Income, Modifier.weight(1f))
+                                        HeadCell("转账笔数", "$totalTransferCount 笔", Ink, Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
                     }
+
+                    // v2.41.0 · §4.2：信用卡摘要 + 花钱节奏 + 余额趋势
+                    Spacer(Modifier.height(12.dp))
+                    AccountStatsCard(
+                        account = account,
+                        txns = accountTxns,
+                        balanceCents = balance
+                    )
                 }
+            }
 
-                // v2.41.0 · §4.2：信用卡摘要 + 花钱节奏 + 余额趋势
-                Spacer(Modifier.height(12.dp))
-                AccountStatsCard(
-                    account = account,
-                    txns = accountTxns,
-                    balanceCents = balance
-                )
-            }
-        }
-
-        if (months.isEmpty()) {
-            item {
-                EmptyState(
-                    icon = Icons.Rounded.ReceiptLong,
-                    title = "这个账户还没有账单",
-                    hint = "记一笔时选中这个账户就会出现在这里"
-                )
-            }
-        } else {
-            item {
-                SectionTitle("逐月流水", trailing = "点月份展开每一笔 ›")
-            }
-            items(months, key = { it.monthKey }) { m ->
-                Column(Modifier.padding(horizontal = 14.dp)) {
-                    CardBox(radius = 16.dp) {
-                        Column {
-                            MonthRow(
-                                monthKey = m.monthKey,
-                                income = m.incomeCents,
-                                expense = m.expenseCents,
-                                net = m.netCents,
-                                endBalance = m.endBalanceCents,
-                                opened = expanded == m.monthKey,
-                                onClick = {
-                                    expanded = if (expanded == m.monthKey) "" else m.monthKey
-                                }
-                            )
-                            if (expanded == m.monthKey) {
-                                // v2.15.1：按顶部筛选过滤该月账单
-                                val monthTxns = remember(m.monthKey, filter) {
-                                    m.txns.filter { t ->
-                                        when (filter) {
-                                            1 -> t.type == TxnType.EXPENSE
-                                            2 -> t.type == TxnType.INCOME
-                                            3 -> t.type == TxnType.TRANSFER || t.type == TxnType.LEND_BORROW
-                                            else -> true
-                                        }
+            if (months.isEmpty()) {
+                item {
+                    EmptyState(
+                        icon = Icons.Rounded.ReceiptLong,
+                        title = "这个账户还没有账单",
+                        hint = "记一笔时选中这个账户就会出现在这里"
+                    )
+                }
+            } else {
+                item {
+                    SectionTitle("逐月流水", trailing = "点月份展开每一笔 ›")
+                }
+                items(months, key = { it.monthKey }) { m ->
+                    Column(Modifier.padding(horizontal = 14.dp)) {
+                        CardBox(radius = 16.dp) {
+                            Column {
+                                MonthRow(
+                                    monthKey = m.monthKey,
+                                    income = m.incomeCents,
+                                    expense = m.expenseCents,
+                                    net = m.netCents,
+                                    endBalance = m.endBalanceCents,
+                                    opened = expanded == m.monthKey,
+                                    onClick = {
+                                        expanded = if (expanded == m.monthKey) "" else m.monthKey
                                     }
-                                }
-                                // 展开哪个月就只为那个月分组排序，并缓存住（N16）
-                                val byDay = remember(m.monthKey, filter) {
-                                    monthTxns.groupBy { DateFmt.dateOf(it.dateMillis) }
-                                        .toList()
-                                        .sortedByDescending { it.first }
-                                }
-                                if (byDay.isEmpty()) {
-                                    Text(
-                                        "这个月没有" + when (filter) {
-                                            1 -> "支出"
-                                            2 -> "收入"
-                                            else -> "转账"
-                                        } + "记录",
-                                        fontSize = TypeScale.sub,
-                                        color = Sub,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                                    )
-                                }
-                                byDay.forEach { (day, list) ->
-                                    DayHeader(day, list)
-                                    list.forEach { t ->
-                                        Box(Modifier.padding(bottom = 6.dp)) {
-                                            SwipeRow(
-                                                onEdit = { editing = t },
-                                                onDelete = { pendingDelete = t },
-                                                onTap = { onOpenTxn(t.id) },
-                                                expanded = swipe.isOpen(t.id),
-                                                anyExpanded = swipe.id != null,
-                                                onExpand = { swipe.setOpen(t.id, true) },
-                                                onCollapse = { swipe.close() }
-                                            ) {
-                                                TxnRowContent(
-                                                    title = txnTitle(t, catById),
-                                                    subtitle = txnSubtitle(t, accById, tagMap[t.id].orEmpty()),
-                                                    amountCents = displayAmount(t),
-                                                    amountColor = amountColor(t),
-                                                    bottomRight = txnBottomRight(t, accById),
-                                                    tag = txnTag(t),
-                                                    badge = { TxnBadge(t, catById) }
-                                                )
+                                )
+                                if (expanded == m.monthKey) {
+                                    // v2.15.1：按顶部筛选过滤该月账单
+                                    val monthTxns = remember(m.monthKey, filter) {
+                                        m.txns.filter { t ->
+                                            when (filter) {
+                                                1 -> t.type == TxnType.EXPENSE
+                                                2 -> t.type == TxnType.INCOME
+                                                3 -> t.type == TxnType.TRANSFER || t.type == TxnType.LEND_BORROW
+                                                else -> true
                                             }
                                         }
                                     }
+                                    // 展开哪个月就只为那个月分组排序，并缓存住（N16）
+                                    val byDay = remember(m.monthKey, filter) {
+                                        monthTxns.groupBy { DateFmt.dateOf(it.dateMillis) }
+                                            .toList()
+                                            .sortedByDescending { it.first }
+                                    }
+                                    if (byDay.isEmpty()) {
+                                        Text(
+                                            "这个月没有" + when (filter) {
+                                                1 -> "支出"
+                                                2 -> "收入"
+                                                else -> "转账"
+                                            } + "记录",
+                                            fontSize = TypeScale.sub,
+                                            color = Sub,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                        )
+                                    }
+                                    byDay.forEach { (day, list) ->
+                                        DayHeader(day, list)
+                                        list.forEach { t ->
+                                            Box(Modifier.padding(bottom = 6.dp)) {
+                                                SwipeRow(
+                                                    onEdit = { editing = t },
+                                                    onDelete = { pendingDelete = t },
+                                                    onTap = { onOpenTxn(t.id) },
+                                                    expanded = swipe.isOpen(t.id),
+                                                    anyExpanded = swipe.id != null,
+                                                    onExpand = { swipe.setOpen(t.id, true) },
+                                                    onCollapse = { swipe.close() }
+                                                ) {
+                                                    TxnRowContent(
+                                                        title = txnTitle(t, catById),
+                                                        subtitle = txnSubtitle(t, accById, tagMap[t.id].orEmpty()),
+                                                        amountCents = displayAmount(t),
+                                                        amountColor = amountColor(t),
+                                                        bottomRight = txnBottomRight(t, accById),
+                                                        tag = txnTag(t),
+                                                        badge = { TxnBadge(t, catById) }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
                                 }
-                                Spacer(Modifier.height(8.dp))
                             }
                         }
+                        Spacer(Modifier.height(10.dp))
                     }
-                    Spacer(Modifier.height(10.dp))
                 }
             }
         }

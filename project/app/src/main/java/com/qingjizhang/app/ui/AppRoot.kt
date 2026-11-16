@@ -465,7 +465,9 @@ fun AppRoot(
                             // F56：多选时收起悬浮加号
                             onMultiActive = { homeMultiActive = it },
                             // v2.39.0 · §10：通知面板里的「看洞察」
-                            onOpenInsight = { nav.navigate(Routes.INSIGHT) { launchSingleTop = true } }
+                            onOpenInsight = { nav.navigate(Routes.INSIGHT) { launchSingleTop = true } },
+                            // v2.49.0：通知里「往来款挂太久」直接进应收应付
+                            onOpenArAp = { nav.navigate(Routes.AR_AP) { launchSingleTop = true } }
                         )
                     }
                     composable(Routes.AR_AP) {

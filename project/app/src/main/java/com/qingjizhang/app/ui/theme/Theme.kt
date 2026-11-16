@@ -10,6 +10,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
@@ -50,8 +53,36 @@ enum class ThemeMode(val label: String) {
 
 // ---------------- 不随主题变化的强调色（图表 / 分类 / 账户徽标共用） ----------------
 
-val Expense = Color(0xFFE87461)
-val Income = Color(0xFF2E9E6B)
+/**
+ * 色弱友好开关（v2.49.0 · 总清单 §8.11）。
+ *
+ * 为什么做成全局开关而不是在每处判断：收支色贯穿全站 140 多处，
+ * 逐个传参既改不完也守不住（新增一处忘了传就回来一个红绿小坑）。
+ * 这里用一个读即生效的全局标记，[Expense] / [Income] 在**取值那一刻**决定颜色，
+ * 因此切开关时所有正在显示的地方会跟着重组。
+ *
+ * 只在 App 主线程写（设置页开关 → `AppViewModel.setColorBlind`），读发生在组合阶段。
+ */
+object ColorAccessibility {
+    var colorBlind by mutableStateOf(false)
+
+    /** 从 prefs 恢复（AppViewModel 初始化时调一次） */
+    fun restore(enabled: Boolean) { colorBlind = enabled }
+}
+
+/** 默认：珊瑚红 / 松绿。好看，但红绿色盲（约 8% 男性）会把两者看成同一个灰黄 */
+private val ExpenseDefault = Color(0xFFE87461)
+private val IncomeDefault = Color(0xFF2E9E6B)
+
+/** 色弱备用对：Okabe-Ito 调的「朱橙 / 深蓝」，红绿型、蓝黄型色盲都能分开 */
+private val ExpenseCvd = Color(0xFFD55E00)
+private val IncomeCvd = Color(0xFF0072B2)
+
+val Expense: Color
+    get() = if (ColorAccessibility.colorBlind) ExpenseCvd else ExpenseDefault
+
+val Income: Color
+    get() = if (ColorAccessibility.colorBlind) IncomeCvd else IncomeDefault
 
 val Amber = Color(0xFFFFB547)
 val Teal = Color(0xFF3EC5A8)

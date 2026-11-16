@@ -257,6 +257,8 @@ fun SettingsScreen(
     val cardColorInList by vm.cardColorInList.collectAsStateWithLifecycle()
     // v2.39.0 · §5.1：退款口径（只影响统计，不影响余额）
     val refundAsIncome by vm.refundAsIncome.collectAsStateWithLifecycle()
+    // v2.49.0 · §8.11：色弱友好配色
+    val colorBlindOn by vm.colorBlind.collectAsStateWithLifecycle()
 
     // listOfNotNull：外观页的「玻璃质感」只在液态玻璃开着时才有意义，关掉就整项不出现
     // （留一个灰着的下拉只会让人更困惑）
@@ -294,6 +296,14 @@ fun SettingsScreen(
                     "两种口径的结余完全一样，只影响收入 / 支出的分法，也不影响账户余额。",
                 refundAsIncome
             ) { vm.setRefundAsIncome(it) }
+        },
+        SettingItem("记账偏好", "色弱模式", "色弱 色盲 红绿 配色 无障碍") {
+            AdvSwitchRow(
+                "色弱友好配色",
+                "开：支出用朱橙、收入用深蓝（Okabe-Ito 色盲安全配色），红绿色盲、蓝黄色盲都能分开；" +
+                    "关：默认的珊瑚红 / 松绿。只改颜色，不改任何数字与口径。",
+                colorBlindOn
+            ) { vm.setColorBlind(it) }
         },
         SettingItem("记账偏好", "月度预算", "预算 金额 上限 flag") {
             SettingRow(

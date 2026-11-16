@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -18,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qingjizhang.app.data.StatsPeriod
 import com.qingjizhang.app.ui.components.*
@@ -185,6 +187,74 @@ fun OverviewScreen(
             title = "总览",
             // v2.44.0 · IA：抽屉删除，左侧不再有 ≡
             onTitleLongPress = { scope.launch { scrollState.animateScrollTo(0) } },
+            // v2.49.0：区间条从滚动区搬到**标题右边**。
+            // 以前它长在内容第一行，往下看排行 / 账户 / 日历的时候就滑没了，
+            // 想换个月得先滑回顶部 —— 而「换时间」是这个页面最高频的动作。
+            // 顶栏是唯一不随内容滚动的一行，放在这里随时可点，还省掉 38dp 一条横条。
+            titleTrailing = {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .background(CardWhite)
+                        .height(30.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable { shift(-1) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.ChevronLeft,
+                            contentDescription = "上一个区间",
+                            tint = Sub2,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Text(
+                        periodLabel,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Ink,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.widthIn(max = 132.dp)
+                    )
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable { shift(1) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = "下一个区间",
+                            tint = Sub2,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+                // 翻到过去时给一条「回到现在」的回头路（文案随模式变：今天 / 本周 / 本月 / 今年）。
+                // 以前它在区间条右侧，现在跟着区间条一起上来了。
+                if (!atNow) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        backLabel,
+                        fontSize = TypeScale.caption,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Primary,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Radius.sm))
+                            .clickable { vm.resetPeriod() }
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                    )
+                }
+            },
             actions = {
                 // 导出跟随当前区间，不属于任何一个视图段，所以常驻顶栏。
                 // v2.45.0：与首页 / 账户页统一换成玻璃圆钮
@@ -207,38 +277,8 @@ fun OverviewScreen(
                 .padding(bottom = 96.dp)
         ) {
             Column(Modifier.padding(horizontal = 14.dp)) {
-                // 区间条：四个视图共用这一条
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = RoundedCornerShape(Radius.lg),
-                        color = CardWhite,
-                        modifier = Modifier.heightIn(min = 38.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconAction(Icons.Rounded.ChevronLeft, { shift(-1) }, tint = Sub2, size = 18.dp)
-                            Text(
-                                periodLabel,
-                                fontSize = TypeScale.body,
-                                fontWeight = FontWeight.Bold,
-                                color = Ink
-                            )
-                            IconAction(Icons.Rounded.ChevronRight, { shift(1) }, tint = Sub2, size = 18.dp)
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (!atNow) {
-                        Text(
-                            backLabel,
-                            fontSize = TypeScale.sub,
-                            color = Primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(Radius.md))
-                                .clickable { vm.resetPeriod() }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
+                // v2.49.0：区间条已经搬到顶栏（见 TopBar 的 titleTrailing），
+                // 这里只剩「范围」这一段。少了一条 38dp 的横条，首屏多出半张卡的位置。
 
                 // 范围（次切换）：按日 = 最近 7 天，文案要在段上写清楚而不是只写「按日」。
                 // v2.40.0：加「按周」——StatsPeriod 早就能表达周区间（趋势图会画近 4 周），
