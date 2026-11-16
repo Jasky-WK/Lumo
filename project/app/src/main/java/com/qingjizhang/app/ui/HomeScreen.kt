@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -139,9 +140,20 @@ fun HomeScreen(
     // ② 胶囊只做 90ms 快淡让位：面板画在浮层上、正好盖在胶囊正上方，这 90ms 里
     //    两者几何完全重合，读起来是「材料换了一层」而不是两个东西交接。
     //    **不做缩放/下沉** —— 那是第二种退场动作，会把「一个变形」重新拆回「一个消失」。
+    //
+    // v2.51.1 · 收回是展开的镜像：面板缩回胶囊的**尾段**（onClosing）就把胶囊
+    // 提前亮回来（90ms 淡入压在最后一程收缩上，胶囊在玻璃底下渐渐显形），
+    // 面板摘掉那刻胶囊已经是亮的。之前要等 onDismiss 之后才开始淡入 ——
+    // 面板先没了、胶囊还透明，中间空一帧，就是用户说的「收回去卡顿一帧」。
+    var earlyPillReturn by remember { mutableStateOf(false) }
+    val pillTucked = panelOpen && !earlyPillReturn
     val pillAlpha by animateFloatAsState(
-        targetValue = if (panelOpen) 0f else 1f,
-        animationSpec = tween(durationMillis = 90),
+        targetValue = if (pillTucked) 0f else 1f,
+        // 展开淡出让位 90ms；收起分两种：
+        // · 尾段提前回（earlyPillReturn）—— 同样 90ms 淡入，压在交接上；
+        // · 状态直接翻（菜单项点了就走、瞬时 dismiss）—— **snap 立即亮回**，
+        //   绝不淡入：淡入会让面板摘掉那帧胶囊还是 0，又回到「卡一帧」。
+        animationSpec = if (panelOpen) tween(durationMillis = 90) else snap(),
         label = "homePillAlpha"
     )
 
@@ -227,14 +239,20 @@ fun HomeScreen(
                 // 点它不跳页，先让图标「长成」三项目录（设置 / 备份与恢复 / 帮助与反馈）。
                 GlassPillItem(
                     icon = Icons.Rounded.Settings,
-                    onClick = { showSettingsMenu = true },
+                    onClick = {
+                        earlyPillReturn = false // 新一轮展开，清掉上一轮收起尾段的标记
+                        showSettingsMenu = true
+                    },
                     contentDescription = "设置"
                 )
                 // 铃铛 + 角标。角标只算「待办 + 提醒」，「发现」不计，
                 // 否则角标常年红着，用户就学会无视它了。
                 GlassPillItem(
                     icon = Icons.Rounded.NotificationsNone,
-                    onClick = { showNotices = true },
+                    onClick = {
+                        earlyPillReturn = false
+                        showNotices = true
+                    },
                     contentDescription = "通知"
                 ) {
                     CountBadge(noticeBadge)
@@ -618,7 +636,12 @@ fun HomeScreen(
         LaunchedEffect(showNotices, noticeSpec) {
             if (paneOv == null) return@LaunchedEffect
             if (showNotices) {
-                paneOv.showPanel(noticeKey, noticeSpec, onDismiss = { showNotices = false }, render = noticeBody)
+                paneOv.showPanel(
+                    noticeKey, noticeSpec,
+                    onDismiss = { showNotices = false },
+                    onClosing = { earlyPillReturn = true },
+                    render = noticeBody
+                )
             } else if (paneOv.isShowingKey(noticeKey)) {
                 paneOv.dismiss()
             }
@@ -626,7 +649,11 @@ fun HomeScreen(
         LaunchedEffect(showSettingsMenu, menuSpec) {
             if (paneOv == null) return@LaunchedEffect
             if (showSettingsMenu) {
-                paneOv.showPanel(menuKey, menuSpec, onDismiss = { showSettingsMenu = false }) {
+                paneOv.showPanel(
+                    menuKey, menuSpec,
+                    onDismiss = { showSettingsMenu = false },
+                    onClosing = { earlyPillReturn = true }
+                ) {
                     AnchorMenuItems(settingsItems)
                 }
             } else if (paneOv.isShowingKey(menuKey)) {

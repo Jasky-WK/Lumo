@@ -19,6 +19,13 @@ object Changelog {
     /** 按版本从新到旧 */
     val entries: List<Entry> = listOf(
         Entry(
+            version = "2.51.1",
+            status = "修复面板收起卡顿 · 已打包 APK（R8）",
+            items = listOf(
+                "面板收回时不再卡一帧：现在是面板一路缩回胶囊里交接，不再是「面板先没了、胶囊再慢慢淡回来」"
+            )
+        ),
+        Entry(
             version = "2.51.0",
             status = "胶囊变形 + 卡面收边 · 已打包 APK（R8）",
             items = listOf(

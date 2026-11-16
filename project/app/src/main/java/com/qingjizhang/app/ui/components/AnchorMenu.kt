@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -48,6 +49,8 @@ import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Sub2
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.liquidGlass
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
@@ -106,8 +109,11 @@ enum class AnchorSide { Start, End }
  * 「有腰的液滴」。要补这一段得自写 AGSL，届时只换绘制那一层，调用点与几何参数都不用动。
  *
  * ## 进出场
- * 进场时自己把进度 0 → 1；**收起也自己跑**（先动画回到图标大小，再回调 [onDismiss]），
- * 所以点遮罩不是「啪一下消失」，而是缩回那颗按钮里。
+ * 进场时自己把进度 0 → 1；**收起也自己跑**（先动画回到锚点大小，再回调 [onDismiss]），
+ * 所以点遮罩不是「啪一下消失」，而是缩回那颗胶囊里。
+ * 收起**尾段**（背板贴回锚点前）会先回调 [onClosing] —— 宿主借它把胶囊提前亮回来，
+ * 让「面板缩回胶囊」的最后一程是两者叠着交接的，而不是面板摘掉之后胶囊才从 0 淡进来
+ * （那正是「收回去卡一帧」的来源，v2.51.1 修）。
  *
  * ## 坐标
  * [anchor] 是**浮层根坐标系**（= 主 Window 坐标 = `boundsInRoot`）里的矩形。
@@ -118,6 +124,7 @@ fun AnchorPanel(
     targetWidth: Dp,
     targetHeight: Dp,
     onDismiss: () -> Unit,
+    onClosing: () -> Unit = {},
     backdrop: Backdrop? = null,
     side: AnchorSide = AnchorSide.End,
     content: @Composable ColumnScope.() -> Unit
@@ -149,8 +156,23 @@ fun AnchorPanel(
         closing = true
         scope.launch {
             if (animate) {
+                var returned = false
                 launch { cp.animateTo(0f, MenuMotion.content()) }
+                // v2.51.1 · 收起尾段就通知宿主把胶囊亮回来（90ms 淡入压在最后这段收缩上）：
+                // 胶囊在玻璃底下渐渐显形，面板摘掉的那一刻它已经是亮的 ——
+                // 交接是「面板缩回胶囊」，不是「面板没了、胶囊再从 0 淡进来」（卡一帧）。
+                launch {
+                    snapshotFlow { p.value }.first { it < 0.3f }
+                    returned = true
+                    onClosing()
+                }
                 p.animateTo(0f, MenuMotion.back())
+                // 兜底：弹簧跑得太快、尾段还没来得及通知时，让胶囊在面板底下
+                // 把 90ms 淡入走完再摘 —— 任何情况下交接都不空帧。
+                if (!returned) {
+                    onClosing()
+                    delay(90)
+                }
             } else {
                 cp.snapTo(0f)
                 p.snapTo(0f)

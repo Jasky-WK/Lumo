@@ -106,6 +106,11 @@ class GlassOverlayController {
         onDismiss: () -> Unit = {},
         render: @Composable ColumnScope.() -> Unit
     ) {
+        // 换 key = 上一个浮层被顶掉了（它的收起动画根本来不及跑），
+        // 必须替它把 onDismiss 交掉，否则调用方那个「显示中」永远挂在 true，
+        // 下一次点同一个入口状态没变化，看起来像「点了没反应」。
+        val cur = content
+        if (cur != null && cur.key != key) cur.onDismiss()
         content = GlassOverlayContent(key, onDismiss, render)
     }
 
@@ -123,9 +128,13 @@ class GlassOverlayController {
         key: String,
         spec: GlassPanelSpec,
         onDismiss: () -> Unit = {},
+        onClosing: () -> Unit = {},
         render: @Composable ColumnScope.() -> Unit
     ) {
-        content = GlassOverlayContent(key, onDismiss, render, spec)
+        // 同 [show]：换 key 顶掉旧浮层时替它交 onDismiss。
+        val cur = content
+        if (cur != null && cur.key != key) cur.onDismiss()
+        content = GlassOverlayContent(key, onDismiss, render, spec, onClosing)
     }
 
     fun dismiss() {
@@ -145,7 +154,7 @@ class GlassOverlayController {
     ) {
         val cur = content ?: return
         if (cur.key != key) return
-        content = GlassOverlayContent(key, cur.onDismiss, render, spec)
+        content = GlassOverlayContent(key, cur.onDismiss, render, spec, cur.onClosing)
     }
 
     /**
@@ -164,8 +173,8 @@ class GlassOverlayController {
     fun update(key: String, render: @Composable ColumnScope.() -> Unit) {
         val cur = content ?: return
         if (cur.key != key) return
-        // 保留 panel 字段：普通浮层的 update 不该把面板模式踩回居中对话框
-        content = GlassOverlayContent(key, cur.onDismiss, render, cur.panel)
+        // 保留 panel / onClosing 字段：普通浮层的 update 不该把面板模式踩回居中对话框
+        content = GlassOverlayContent(key, cur.onDismiss, render, cur.panel, cur.onClosing)
     }
 }
 
@@ -188,7 +197,9 @@ internal data class GlassOverlayContent(
     val onDismiss: () -> Unit,
     val render: @Composable ColumnScope.() -> Unit,
     /** 非 null = 画成从 [GlassPanelSpec.anchor] 长出来的面板，而不是居中对话框 */
-    val panel: GlassPanelSpec? = null
+    val panel: GlassPanelSpec? = null,
+    /** 锚点面板收起**动画尾段**（背板已贴回锚点）时回调 —— 宿主借它提前把锚点亮回来 */
+    val onClosing: () -> Unit = {}
 )
 
 val LocalGlassOverlay = staticCompositionLocalOf<GlassOverlayController?> { null }
@@ -248,7 +259,8 @@ fun GlassOverlayHost(backdrop: Backdrop?, controller: GlassOverlayController) {
                 targetHeight = panel.height,
                 side = panel.side,
                 backdrop = backdrop,
-                onDismiss = dismiss
+                onDismiss = dismiss,
+                onClosing = c.onClosing
             ) {
                 c.render(this)
             }
