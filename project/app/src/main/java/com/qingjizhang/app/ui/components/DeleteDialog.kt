@@ -141,7 +141,7 @@ private fun DeleteOption(
         border = if (selected) BorderStroke(1.4.dp, Primary) else null
     ) {
         Column(Modifier.padding(12.dp)) {
-            Text(title, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+            Text(title, fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(4.dp))
             Text(desc, fontSize = TypeScale.caption, color = Sub, lineHeight = 16.sp)
         }

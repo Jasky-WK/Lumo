@@ -514,9 +514,11 @@ fun HomeScreen(
         val noticeSpec = remember(bellRect, noticeW, noticeH) {
             GlassPanelSpec(bellRect, noticeW, noticeH, AnchorSide.End)
         }
-        // 设置：左上角齿轮长成三项目录，左对齐（面板左边缘贴图标左边缘）
+        // 设置：齿轮长成三项目录。**右对齐** —— 齿轮在三颗胶囊的最左边，
+        // 左对齐会让 200dp 的面板朝右长、直接顶出屏幕右缘，被 clamp 后凭空往左跳一段。
+        // 右对齐则是「钉住齿轮右边缘朝左长」，全程都在屏内，也仍然是从那颗齿轮里出来的。
         val menuSpec = remember(iconRect) {
-            GlassPanelSpec(iconRect, 200.dp, 46.dp * 3 + 8.dp * 2, AnchorSide.Start)
+            GlassPanelSpec(iconRect, 200.dp, 46.dp * 3 + 8.dp * 2, AnchorSide.End)
         }
         val settingsItems = listOf(
             AnchorMenuItem(Icons.Rounded.Settings, "设置") {

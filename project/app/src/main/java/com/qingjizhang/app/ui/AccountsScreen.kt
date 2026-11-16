@@ -304,7 +304,7 @@ fun AccountsScreen(
                         .padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(group, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(group, fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
                     if (items.isNotEmpty()) {
                         Spacer(Modifier.width(4.dp))
                         Text("(${items.size})", fontSize = TypeScale.caption, color = Sub)
@@ -462,12 +462,13 @@ private fun LendCard(
     // 偶尔看的人又需要它显眼 —— 折叠起来只留标题行与摘要，两种人都照顾到。
     // 默认展开：新用户第一次进账户页得先知道这里有东西。
     var expanded by rememberSaveable { mutableStateOf(true) }
+    val motion = LocalAppMotion.current
     val summary = if (lendIn + lendOut + arPending + apPending == 0L) "暂无" else
         "待收 " + Money.text(lendIn) + " · 待还 " + Money.text(lendOut)
 
     val arrow by animateFloatAsState(
         targetValue = if (expanded) 0f else -90f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motion.rotate(),
         label = "lendArrow"
     )
 
@@ -481,7 +482,7 @@ private fun LendCard(
             .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("往来款", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+        Text("往来款", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
         Spacer(Modifier.weight(1f))
         Text(
             if (expanded) "点任意一格看明细 ›" else summary,
@@ -499,8 +500,12 @@ private fun LendCard(
         )
     }
 
-    if (expanded) {
-        Column(Modifier.animateContentSize()) {
+    // v2.48.0：Column 必须留在 `if` 外面。
+    // 以前它写在 `if (expanded)` 里 —— 展开那一刻容器自己才被创建，
+    // animateContentSize 没有「变化前的尺寸」可比，于是收放全是瞬间跳变。
+    // 现在容器常驻，只在里面的内容有无之间做弹簧插值，这才是折叠该有的手感。
+    Column(Modifier.animateContentSize(motion.drawer())) {
+        if (expanded) {
             CardBox {
                 Row(Modifier.padding(14.dp)) {
                     LendCell("待收回", lendIn, Income, { onOpenLend() }, Modifier.weight(1f))

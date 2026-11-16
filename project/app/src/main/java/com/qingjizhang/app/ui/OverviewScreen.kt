@@ -1,5 +1,6 @@
 package com.qingjizhang.app.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,9 +11,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,7 +74,9 @@ fun OverviewScreen(
     val anchor by vm.anchor.collectAsStateWithLifecycle()
     val rangeStart by vm.rangeStart.collectAsStateWithLifecycle()
     val rangeEnd by vm.rangeEnd.collectAsStateWithLifecycle()
-    val view by vm.overviewView.collectAsStateWithLifecycle()
+    // v2.48.0：收支日历从「一个视图段」变成本页最后一块**可折叠**内容（默认收起）
+    var calendarOpen by rememberSaveable { mutableStateOf(false) }
+    val motion = LocalAppMotion.current
 
     // 区间条文案：
     // - 按日 = 最近 7 天（决策 D3）。锚点就是今天时直接写「最近 7 天」，翻到过去就写日期范围；
@@ -162,20 +167,17 @@ fun OverviewScreen(
     val scope = rememberCoroutineScope()
 
     /**
-     * 翻页：日历视图显示的是「整月」，按日 / 按周模式的 ‹ › 一次只挪 7 天 / 一周，
-     * 在月历上看不出变化，所以日历视图里一次挪一个月（锚点月份 +delta，区间种类不变）。
+     * 翻页：日历展开着、而当前是「按日 / 按周」时，一次只挪 7 天 / 一周在月历上看不出变化，
+     * 所以这时改成挪一个月（锚点月份 +delta，区间种类不变）。
      * 其余情况沿用统一的 [shiftPeriod]：按周 / 按月 / 按年 / 自定义各自翻各自的一页。
      */
     fun shift(delta: Int) {
-        if (view == 1 && (kind == StatsPeriod.DAY || kind == StatsPeriod.WEEK)) {
+        if (calendarOpen && (kind == StatsPeriod.DAY || kind == StatsPeriod.WEEK)) {
             vm.shiftAnchorMonths(delta)
         } else {
             vm.shiftPeriod(delta)
         }
     }
-
-    // 换视角就是换一屏内容，留在原来的滚动位置上会落在空白里
-    LaunchedEffect(view) { scrollState.scrollTo(0) }
 
     // 顶栏固定不随内容滚动；长按标题回到顶部
     Column(Modifier.fillMaxSize()) {
@@ -238,15 +240,15 @@ fun OverviewScreen(
                 }
                 Spacer(Modifier.height(12.dp))
 
-                // 视角（主切换）：构成 / 日历 / 排行 / 趋势
-                // v2.44.0：原「概览」改名「构成」——页面叫「总览」，
-                // 再来一个「概览」是同义反复，用户每次都要想「我在哪个概览」
-                SegTabs(listOf("构成", "日历", "排行", "趋势"), view) { vm.setOverviewView(it) }
-                Spacer(Modifier.height(8.dp))
-
                 // 范围（次切换）：按日 = 最近 7 天，文案要在段上写清楚而不是只写「按日」。
                 // v2.40.0：加「按周」——StatsPeriod 早就能表达周区间（趋势图会画近 4 周），
                 // 只是区间条上一直没有入口。
+                //
+                // v2.48.0 · **删掉「构成 / 日历 / 排行 / 趋势」那一排视图段**。
+                // 那是我们自己的信息架构：一页四屏，切一次等于换一个页面。
+                // 厘米记账的总览是**一条纵向叙事** —— 金额、去向、趋势、排行、账户，
+                // 往下滚着看就行，不用先选「我要看哪一种」。
+                // 四个视图的内容现在全部摊在同一页里（日历改成最后一块可折叠内容），一个都不少。
                 SegSmall(
                     listOf("最近 7 天", "按周", "按月", "按年", "自定义"),
                     when (kind) {
@@ -267,16 +269,66 @@ fun OverviewScreen(
                 }
                 Spacer(Modifier.height(12.dp))
 
-                when (view) {
-                    1 -> CalendarPane(vm = vm, onDrillDown = ::drill)
-                    2 -> RankPane(vm = vm, onDrillDown = ::drill)
-                    3 -> TrendPane(vm = vm, onDrillDown = ::drill)
-                    else -> OverviewPane(
-                        vm = vm,
-                        onDrillDown = ::drill,
-                        onOpenRecurring = onOpenRecurring,
-                        onOpenInsight = onOpenInsight
-                    )
+                // ① 金额（支出为主角）+ 口径 + 预算 + 洞察 + 分类图表
+                OverviewPane(
+                    vm = vm,
+                    onDrillDown = ::drill,
+                    onOpenRecurring = onOpenRecurring,
+                    onOpenInsight = onOpenInsight
+                )
+                // ② 趋势：区间折线 / 本月累计 / 环比 / 月度收支 / 分类逐月
+                TrendPane(vm = vm, onDrillDown = ::drill)
+                // ③ 分类排行 TOP 6，展开即四维度完整排行
+                RankTopSection(vm = vm, onDrillDown = ::drill)
+                // ④ 账户流入流出
+                AccountFlowSection(vm = vm, onDrillDown = ::drill)
+
+                // ⑤ 收支日历：默认收起。它回答的是「这个月哪天花得多」，属于**回头查**的需求，
+                // 常驻页尾会白占一屏；给一行入口，要看的点开。
+                SectionTitle(
+                    "收支日历",
+                    trailing = if (calendarOpen) "点月份翻页" else "每天花了多少"
+                )
+                CardBox {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { calendarOpen = !calendarOpen }
+                            .padding(horizontal = 15.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.CalendarMonth,
+                            contentDescription = null,
+                            tint = Primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            if (calendarOpen) "收起收支日历" else "展开收支日历",
+                            fontSize = TypeScale.sub,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ink
+                        )
+                        Spacer(Modifier.weight(1f))
+                        val arrow by animateFloatAsState(
+                            targetValue = if (calendarOpen) 180f else 0f,
+                            animationSpec = motion.rotate(),
+                            label = "calArrow"
+                        )
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = Sub,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer { rotationZ = arrow }
+                        )
+                    }
+                }
+                if (calendarOpen) {
+                    Spacer(Modifier.height(10.dp))
+                    CalendarPane(vm = vm, onDrillDown = ::drill)
                 }
 
                 Spacer(Modifier.height(100.dp))

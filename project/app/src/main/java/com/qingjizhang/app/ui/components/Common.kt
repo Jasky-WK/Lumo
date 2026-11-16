@@ -291,15 +291,30 @@ fun TextBadge(text: String, color: Color, size: Dp = 36.dp, radius: Dp = 12.dp) 
     }
 }
 
+/**
+ * 区块标题（卡片上方的分组名）。
+ *
+ * v2.48.0：**它本来是 14sp，和正文一样大** —— 用户反馈「很多应该是标题的页面文字不够突出」，
+ * 这是最普遍的一处：一页里有五六个「本期洞察 / 分类占比 / 逐月流水」，全都和正文同字号，
+ * 只能靠 Bold 勉强区分，扫一眼过去整页是平的。
+ * 现在改用 [TypeScale.section]（15sp）+ 收一点字距，并把上下间距从 18/8 收到 16/7，
+ * 字号变大但占位没变，密度不受影响。
+ */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
+            .padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+        Text(
+            text,
+            fontSize = TypeScale.section,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.1).sp,
+            color = Ink
+        )
         if (trailing != null) {
             Spacer(Modifier.weight(1f))
             Text(trailing, fontSize = TypeScale.caption, color = Sub)
@@ -458,7 +473,7 @@ fun TopBar(
                 title,
                 // 21sp：页面名要压得住下面的内容。16sp 在 44dp 的顶栏里读起来像说明文字。
                 // 字距收到 -0.2sp，避免大字号时「日常账本」四个字散开。
-                fontSize = 21.sp,
+                fontSize = TypeScale.page,
                 letterSpacing = (-0.2).sp,
                 fontWeight = FontWeight.Bold,
                 color = Ink,
@@ -495,9 +510,13 @@ fun BackTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconAction(Icons.Rounded.ArrowBack, onBack)
+        // v2.48.0：二级页标题从 16sp 提到 19sp。返回栏里那个标题同样是「页面名」，
+        // 16sp 和列表项一样大，进详情页第一眼反而找不到自己点开了什么。
+        // 19sp 略小于主页面的 21sp（有返回箭头并排，尺寸要收一点才不挤）。
         Text(
             title,
-            fontSize = TypeScale.title,
+            fontSize = 19.sp,
+            letterSpacing = (-0.2).sp,
             fontWeight = FontWeight.Bold,
             color = Ink,
             maxLines = 1,

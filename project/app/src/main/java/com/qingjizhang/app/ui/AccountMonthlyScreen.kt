@@ -10,6 +10,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +51,9 @@ import kotlin.math.pow
 
 /** 全息卡的倾斜幅度上限（度）。档案 04 §6.5 用的就是 ±14°，再大就看出是假 3D 了 */
 private const val HOLO_MAX_DEG = 14f
+
+/** 收起时露出的卡槽高度，与厘米记账的 `AccountCardDrawer` 一致（48dp） */
+private val COLLAPSED_CARD_H = 48.dp
 
 /**
  * 账户详情：先逐月流水总览，点某个月才展开该月的每一笔。
@@ -75,6 +80,10 @@ fun AccountMonthlyScreen(
     var filter by remember { mutableStateOf(0) }
     // v2.15.7：卡面翻转简化为「点一下翻到背面，再点翻回来」
     var cardFlipped by remember { mutableStateOf(false) }
+    // v2.48.0 · 照厘米记账把全息卡做成**抽屉**：平时只露 48dp 卡槽，点一下才抽出来。
+    // 理由很实际 —— 卡是全高比例（1.586:1），一块就吃掉首屏三分之一，
+    // 而这一页真正要看的是下面的数字与流水。
+    var cardExpanded by rememberSaveable { mutableStateOf(false) }
     // v2.15.18：按压缩放 + 按住跟手
     var cardPressed by remember { mutableStateOf(false) }
     val cardPressScale by animateFloatAsState(
@@ -101,6 +110,8 @@ fun AccountMonthlyScreen(
     // F20：左滑展开项由列表托管，滚动时自动收起
     val listState = rememberLazyListState()
     val swipe = rememberSwipeOpenState(listState.isScrollInProgress)
+    // v2.48.0：抽屉与折叠的动画参数统一走动效档位
+    val motion = LocalAppMotion.current
 
     val months = remember(account, allTxns) {
         if (account == null) emptyList() else vm.accountMonths(account)
@@ -178,76 +189,173 @@ fun AccountMonthlyScreen(
                 val holoWeight = remember(cardRotation) {
                     cos(Math.toRadians(cardRotation.toDouble())).toFloat().pow(4)
                 }
-                Box(
-                    Modifier
-                        .graphicsLayer {
-                            scaleX = cardPressScale
-                            scaleY = cardPressScale
-                            translationX = pressOffX
-                            translationY = pressOffY
-                            // 上下倾 → rotationX；左右倾 → rotationY，各自 ±14°
-                            rotationX = pressTiltX - holo.y * HOLO_MAX_DEG * holoWeight
-                            rotationY = cardRotation + pressTiltY +
-                                holo.x * HOLO_MAX_DEG * holoWeight
-                            cameraDistance = 18f * density
-                        }
-                        // 自己处理手势：按下缩 + 跟手偏移，抬起判断是点击还是拖动
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                cardPressed = true
-                                var moved = 0f
-                                var released = false
-
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val ch = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (ch.changedToUp()) { released = true; break }
-
-                                    val w = size.width.toFloat()
-                                    val h = size.height.toFloat()
-                                    if (w > 0f && h > 0f) {
-                                        val nx = (ch.position.x / w - 0.5f) * 2f
-                                        val ny = (ch.position.y / h - 0.5f) * 2f
-                                        val p = with(density) { 4.dp.toPx() }
-                                        pressOffX = nx * p
-                                        pressOffY = ny * p
-                                        pressTiltY = nx * 3.5f
-                                        pressTiltX = -ny * 2.5f
+                // 抽屉：高度在 48dp 与整卡高之间走厘米那条 `spring(1.0, 340)`。
+                // 卡面本身始终按整卡高布局，只是被外面这层容器裁掉下半截 ——
+                // 所以抽出来的时候是「同一张卡被抽出来」，不是「换了一张卡」。
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val fullH = maxWidth / 1.586f
+                    // ⚠️ 卡与「抽出/收起」那行必须放在 Column 里。
+                    // BoxWithConstraints 的内容是 Box 叠放 —— 直接并排两个子节点，
+                    // 提示行会被画在卡片左上角上（z 序叠加），不是排在下面。
+                    Column {
+                        val drawerH by animateDpAsState(
+                            targetValue = if (cardExpanded) fullH else COLLAPSED_CARD_H,
+                            animationSpec = motion.drawer(),
+                            label = "accountCardDrawer"
+                        )
+                        // 只在收起 / 动画途中裁剪。整卡时不能裁：
+                        // 跟手倾斜会把卡片四角转出边界，被容器一裁就成了缺角。
+                        val clipping = drawerH < fullH - 0.5.dp
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(drawerH)
+                                .then(
+                                    if (clipping) Modifier.clip(RoundedCornerShape(Radius.pill))
+                                    else Modifier
+                                )
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(fullH)
+                                    .graphicsLayer {
+                                        scaleX = cardPressScale
+                                        scaleY = cardPressScale
+                                        translationX = pressOffX
+                                        translationY = pressOffY
+                                        // 上下倾 → rotationX；左右倾 → rotationY，各自 ±14°
+                                        rotationX = pressTiltX - holo.y * HOLO_MAX_DEG * holoWeight
+                                        rotationY = cardRotation + pressTiltY +
+                                            holo.x * HOLO_MAX_DEG * holoWeight
+                                        cameraDistance = 18f * density
                                     }
-                                    moved += ch.positionChange().getDistance()
-                                }
+                                    // 自己处理手势：按下缩 + 跟手偏移，抬起判断是点击还是拖动
+                                    .pointerInput(Unit) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            cardPressed = true
+                                            var moved = 0f
+                                            var released = false
 
-                                // 松手：位移立刻归零，缩放交给 spring 弹回
-                                pressOffX = 0f
-                                pressOffY = 0f
-                                pressTiltX = 0f
-                                pressTiltY = 0f
-                                cardPressed = false
-                                if (released && moved < 14f) cardFlipped = !cardFlipped
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                if (ch.changedToUp()) { released = true; break }
+
+                                                val w = size.width.toFloat()
+                                                val h = size.height.toFloat()
+                                                if (w > 0f && h > 0f) {
+                                                    val nx = (ch.position.x / w - 0.5f) * 2f
+                                                    val ny = (ch.position.y / h - 0.5f) * 2f
+                                                    val p = with(density) { 4.dp.toPx() }
+                                                    pressOffX = nx * p
+                                                    pressOffY = ny * p
+                                                    pressTiltY = nx * 3.5f
+                                                    pressTiltX = -ny * 2.5f
+                                                }
+                                                moved += ch.positionChange().getDistance()
+                                            }
+
+                                            // 松手：位移立刻归零，缩放交给 spring 弹回
+                                            pressOffX = 0f
+                                            pressOffY = 0f
+                                            pressTiltX = 0f
+                                            pressTiltY = 0f
+                                            cardPressed = false
+                                            // 收在卡槽里时，点一下是「抽出来」而不是翻面 ——
+                                            // 否则用户点一下只看到卡还在原地（翻面被裁掉看不见）
+                                            if (released && moved < 14f) {
+                                                if (cardExpanded) cardFlipped = !cardFlipped
+                                                else cardExpanded = true
+                                            }
+                                        }
+                                    }
+                            ) {
+                                // 0~90° 显示正面，过了 90° 就是背面
+                                if (cardRotation <= 90f) {
+                                    AccountCardFace(
+                                        account = account,
+                                        balanceCents = balance,
+                                        tilt = holo
+                                    )
+                                } else {
+                                    // 背面自身再转 180°，否则文字是镜像的
+                                    Box(Modifier.graphicsLayer { rotationY = 180f }) {
+                                        AccountCardBack(
+                                            account = account,
+                                            tilt = holo,
+                                            mirrorTiltX = true
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 收起时压一层薄墨 + 一句提示：卡槽里露出的那半截渐变本身
+                            // 没有任何「可以点」的暗示，不写字用户不知道这里能抽出来。
+                            val hintA = ((1f - drawerH / fullH - 0.7f) / 0.3f).coerceIn(0f, 1f)
+                            if (hintA > 0.01f) {
+                                Box(
+                                    Modifier
+                                        .matchParentSize()
+                                        .graphicsLayer { alpha = hintA }
+                                        .background(Color.Black.copy(alpha = 0.30f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "抽出银行卡",
+                                            fontSize = TypeScale.sub,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White
+                                        )
+                                        Icon(
+                                            Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
-                ) {
-                    // 0~90° 显示正面，过了 90° 就是背面
-                    if (cardRotation <= 90f) {
-                        AccountCardFace(
-                            account = account,
-                            balanceCents = balance,
-                            tilt = holo
-                        )
-                    } else {
-                        // 背面自身再转 180°，否则文字是镜像的
-                        Box(Modifier.graphicsLayer { rotationY = 180f }) {
-                            AccountCardBack(
-                                account = account,
-                                tilt = holo,
-                                mirrorTiltX = true
+
+                        // 抽屉开关：收起 → 抽出，展开 → 收起。
+                        // 收起来之后卡片上点一下也能抽，但**收起必须有个明确入口**，
+                        // 否则用户只能靠猜（厘米是在卡下面放一个同名按钮）。
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(Radius.sm))
+                                .clickable { cardExpanded = !cardExpanded }
+                                .padding(vertical = 7.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (cardExpanded) "收起银行卡" else "抽出银行卡",
+                                fontSize = TypeScale.caption,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Sub
+                            )
+                            val arrow by animateFloatAsState(
+                                targetValue = if (cardExpanded) 180f else 0f,
+                                animationSpec = motion.rotate(),
+                                label = "cardDrawerArrow"
+                            )
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = Sub,
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .graphicsLayer { rotationZ = arrow }
                             )
                         }
-                    }
+                        }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 // 三按钮筛选：只筛下面的流水，不承担记账入口
                 AccountFilterBar(current = filter, onSelect = { filter = it })
 

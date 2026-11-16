@@ -1,12 +1,22 @@
 package com.qingjizhang.app.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -15,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.qingjizhang.app.data.Account
@@ -39,16 +50,29 @@ import java.time.YearMonth
  *
  * 所有数据都是从传入的 [txns] 现算，不新建统计口径 ——
  * 与总览同一条铁律：别写第二套口径。
+ *
+ * v2.48.0：**默认收起**。这一块是全页最高的卡（14 天柱 + 半年来余额折线），
+ * 摊开之后「逐月流水」被推到第二屏 —— 而流水才是这页的主体。
+ * 收起时只留一行：本月支出 + 环比，想看细节点一下。
  */
 @Composable
 internal fun AccountStatsCard(
     account: Account,
     txns: List<Txn>,
     balanceCents: Long,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    defaultExpanded: Boolean = false
 ) {
     val today = remember { LocalDate.now() }
     val credit = remember(account, txns) { CreditCard.summary(account, txns, today) }
+    val motion = LocalAppMotion.current
+    // 每个账户各自记住展开状态：切到另一个账户时不继承上一个的
+    var open by rememberSaveable(account.id) { mutableStateOf(defaultExpanded) }
+    val arrow by animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = motion.rotate(),
+        label = "statsCardArrow"
+    )
 
     Column(modifier.fillMaxWidth()) {
         if (credit != null) {
@@ -96,9 +120,33 @@ internal fun AccountStatsCard(
         }
 
         CardBox {
-            Column(Modifier.padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("这个账户", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+            Column(
+                Modifier
+                    .padding(14.dp)
+                    // 高度变化走抽屉弹簧：卡片收放和全息卡抽出是同一套手感
+                    .animateContentSize(motion.drawer())
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable { open = !open },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "这个账户",
+                        fontSize = TypeScale.section,
+                        fontWeight = FontWeight.Bold,
+                        color = Ink
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    // 收起时也得看得见最要紧的那个数，否则「收纳」等于「藏起来」
+                    Text(
+                        "-" + Money.text(curMonth),
+                        fontSize = TypeScale.sub,
+                        fontWeight = FontWeight.Bold,
+                        color = Expense
+                    )
                     Spacer(Modifier.weight(1f))
                     if (prevMonth > 0L) {
                         val pct = (curMonth - prevMonth) * 100.0 / prevMonth
@@ -114,8 +162,20 @@ internal fun AccountStatsCard(
                         // 上月没有数据：不写「+100%」这种假数字
                         Text("上月无支出", fontSize = TypeScale.caption, color = Muted2)
                     }
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = if (open) "收起" else "展开",
+                        tint = Sub,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .graphicsLayer { rotationZ = arrow }
+                    )
                 }
-                Spacer(Modifier.height(10.dp))
+
+                if (!open) return@Column
+
+                Spacer(Modifier.height(12.dp))
 
                 Row {
                     MiniStat("本月支出", "-" + Money.text(curMonth), Expense, Modifier.weight(1f))

@@ -174,7 +174,7 @@ private fun HeatPane(vm: AppViewModel) {
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("近一年记账热力图", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+        Text("近一年记账热力图", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
         Spacer(Modifier.weight(1f))
         SegSmall(
             listOf("金额", "笔数"),

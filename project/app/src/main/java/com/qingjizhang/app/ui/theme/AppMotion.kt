@@ -1,6 +1,7 @@
 package com.qingjizhang.app.ui.theme
 
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
@@ -110,6 +111,39 @@ class AppMotion(val level: AppMotionLevel) {
     }
 
     /**
+     * 抽屉（v2.48.0）：账户详情页抽卡、折叠卡这类**高度**动画。
+     *
+     * 参数照厘米记账的 `AccountCardDrawer`：`spring(dampingRatio = 1.0f, stiffness = 340f)` ——
+     * 临界阻尼、刚度 340。它「不快但很稳」，抽出来像一块有重量的板，
+     * 而不是我们以前 `animateContentSize` 那种一抖就到位的小弹簧。
+     */
+    fun <T> drawer(): FiniteAnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 200)
+        AppMotionLevel.Standard -> spring(dampingRatio = 1f, stiffness = 340f)
+        AppMotionLevel.Full -> spring(dampingRatio = 0.88f, stiffness = 300f)
+    }
+
+    /**
+     * 金额滚动（v2.48.0）：厘米是 **1000ms + `CubicBezier(0.34, 1.56, 0.64, 1.0)`**。
+     * 曲线末段会冲过终点再弹回来 —— 数字「落定」的那一下就是从这里来的。
+     * 以前我们用 620ms `FastOutSlowIn`，永远匀速刹停，看着像进度条。
+     */
+    fun <T> roll(): AnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 320)
+        else -> tween(durationMillis = 1000, easing = RollEasing)
+    }
+
+    /** 图标旋转（折叠箭头、展开三角）：跟手快、收尾弹一下 */
+    fun <T> rotate(): AnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 120)
+        AppMotionLevel.Standard -> spring(dampingRatio = 0.7f, stiffness = 520f)
+        AppMotionLevel.Full -> spring(dampingRatio = 0.58f, stiffness = 460f)
+    }
+
+    /**
      * 通用的「短动画」。图标旋转、数值滚动这类不需要弹簧的地方用它。
      * 关闭档返回 `snap()`，精简档压到 160ms 以内。
      */
@@ -123,6 +157,9 @@ class AppMotion(val level: AppMotionLevel) {
 
     override fun hashCode(): Int = level.hashCode()
 }
+
+/** 厘米记账金额滚动用的缓冲曲线：末段冲过 1 再回来 */
+private val RollEasing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
 
 /** 默认标准档。设置页改了之后由 AppRoot 用 `CompositionLocalProvider` 下发 */
 val LocalAppMotion = staticCompositionLocalOf { AppMotion(AppMotionLevel.Standard) }

@@ -18,10 +18,12 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -155,52 +157,77 @@ internal fun OverviewPane(
     }
 
     // 数字带（v2.7.1）：把原来的「收支对比卡 + 本月预算卡」压成一条，
-    // 内容一个不少（三格数字都能点进明细、预算进度与设置入口都在），但只占一行的高度
+    // 内容一个不少（三格数字都能点进明细、预算进度与设置入口都在），但只占一行的高度。
+    //
+    // v2.48.0 · 对标厘米记账重做：**一个主角 + 两个脚注**。
+    // 以前三个金额等宽并排、都是 17sp，扫一眼分不出主次；这台页十次有九次是问
+    // 「这段时间花了多少」，所以把支出做成整块卡的主角（hero 字号 + 滚动落定），
+    // 收入与结余压成下面一行小字。点哪块都仍然进对应明细，功能没少。
     val budget = ledger?.monthlyBudgetCents ?: 0L
+    val motion = LocalAppMotion.current
+    // 厘米是 1000ms + 回弹曲线：数字末段会冲过目标再落回来，这一下就是「钱数出来了」
+    val heroExpense by animateFloatAsState(
+        targetValue = stats.expenseCents.toFloat(),
+        animationSpec = motion.roll(),
+        label = "heroExpense"
+    )
+    val footIncome by animateFloatAsState(
+        targetValue = stats.incomeCents.toFloat(),
+        animationSpec = motion.roll(),
+        label = "footIncome"
+    )
+    val footBalance by animateFloatAsState(
+        targetValue = stats.balanceCents.toFloat(),
+        animationSpec = motion.roll(),
+        label = "footBalance"
+    )
     CardBox {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Row(Modifier.fillMaxWidth()) {
-                listOf(
-                    Triple("收入", stats.incomeCents, Income),
-                    Triple("支出", stats.expenseCents, Expense),
-                    Triple("结余", stats.balanceCents, Primary)
-                ).forEachIndexed { i, (label, cents, color) ->
-                    // v2.15.19：数字滚动，不再瞬间跳到新值
-                    val shownCents by animateFloatAsState(
-                        targetValue = cents.toFloat(),
-                        animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
-                        label = "stat$i"
-                    )
-                    if (i > 0) Spacer(Modifier.width(8.dp))
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .clickable {
-                                onDrillDown(
-                                    TxnListSpecs.period(
-                                        kind, anchor,
-                                        when (i) {
-                                            0 -> 2
-                                            1 -> 1
-                                            else -> 0
-                                        },
-                                        rangeStart = rangeStart,
-                                        rangeEnd = rangeEnd
-                                    )
-                                )
-                            }
-                    ) {
-                        Text(label, fontSize = TypeScale.caption, color = Sub)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            Money.withSymbol(shownCents.toLong()),
-                            fontSize = TypeScale.title,
-                            fontWeight = FontWeight.Bold,
-                            color = color,
-                            maxLines = 1
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("支出", fontSize = TypeScale.sub, color = Sub)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "共 ${stats.txnCount} 笔",
+                    fontSize = TypeScale.caption,
+                    color = Muted2
+                )
+                Spacer(Modifier.weight(1f))
+                Text("点数字看明细 ›", fontSize = TypeScale.caption, color = Primary)
+            }
+            Spacer(Modifier.height(2.dp))
+            AmountText(
+                cents = heroExpense.toLong(),
+                color = Ink,
+                fontSize = TypeScale.hero,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radius.sm))
+                    .clickable {
+                        onDrillDown(
+                            TxnListSpecs.period(
+                                kind, anchor, 1,
+                                rangeStart = rangeStart,
+                                rangeEnd = rangeEnd
+                            )
                         )
                     }
-                }
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FootAmount(
+                    label = "收入",
+                    cents = footIncome.toLong(),
+                    color = Income,
+                    sign = "+",
+                    modifier = Modifier.weight(1f)
+                ) { onDrillDown(TxnListSpecs.period(kind, anchor, 2, rangeStart = rangeStart, rangeEnd = rangeEnd)) }
+                FootAmount(
+                    label = "结余",
+                    cents = footBalance.toLong(),
+                    color = if (stats.balanceCents < 0) Expense else Primary,
+                    sign = "",
+                    modifier = Modifier.weight(1f)
+                ) { onDrillDown(TxnListSpecs.period(kind, anchor, 0, rangeStart = rangeStart, rangeEnd = rangeEnd)) }
             }
             // v2.39.0 · §5.1 口径透明化：把三个「调整项」摊开写一行。
             // 意义是「数字对不上时用户能自己找到原因」，不是装饰。
@@ -282,38 +309,79 @@ internal fun OverviewPane(
         }
     }
 
-    // 统计口径（F15）：收入 / 支出，管住下面的分类图
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 14.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("统计口径", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
-        Spacer(Modifier.weight(1f))
-    }
+    // ---------------- 资金流向（v2.48.0 · 对标厘米「资金去向分布 / 资金来源分布」）----------------
+    //
+    // 以前这里是两块：「统计口径」一张卡（两个大按钮）＋「支出分类」另一张卡。
+    // 同一个动作被拆成两步，还多占一块版面。厘米把「支出 / 收入」放在分布卡的第一行 ——
+    // 它是这张图的**条件**，不是独立功能。现在合成一张：第一行切口径，第二行切维度与图形。
+    // 标题也跟着口径走：支出叫「资金去向」、收入叫「资金来源」（就是厘米的原词）。
+    SectionTitle(
+        if (flowMode == 1) "资金来源" else "资金去向",
+        trailing = "${stats.flowLabel} · 点分类看明细 ›"
+    )
     CardBox {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            listOf("支出" to 0, "收入" to 1).forEach { (label, mode) ->
-                val on = flowMode == mode
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(Radius.md))
-                        .clickable { vm.setFlowMode(mode) },
-                    shape = RoundedCornerShape(Radius.md),
-                    color = if (on) (if (mode == 1) Income else Expense) else FieldBg
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(148.dp)) {
+                    SegSmall(listOf("支出", "收入"), flowMode) { vm.setFlowMode(it) }
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "共 " + Money.withSymbol(stats.flowCents),
+                    fontSize = TypeScale.caption,
+                    color = Sub
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // v2.15.20：改用两个 30dp 图标按钮。
+                // 文字胶囊太宽，和三个中文标签的分段控件挤在一行时会把控件压扁、自己也被裁掉
+                SegSmall(
+                    listOf("大类", "小类", "账户"),
+                    catMode,
+                    Modifier.weight(1f)
+                ) { vm.setCatMode(it) }
+                Spacer(Modifier.width(8.dp))
+                ChartIcon(Icons.Rounded.DonutLarge, catChart == 0, "环形图") { vm.setChartStyle(0) }
+                Spacer(Modifier.width(6.dp))
+                ChartIcon(Icons.Rounded.BubbleChart, catChart == 1, "气泡图") { vm.setChartStyle(1) }
+            }
+            Spacer(Modifier.height(16.dp))
+            if (stats.slices.isEmpty()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        label,
-                        modifier = Modifier.padding(vertical = 9.dp),
-                        textAlign = TextAlign.Center,
-                        fontSize = TypeScale.body,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                        color = if (on) MaterialTheme.colorScheme.onPrimary else Sub2
+                    Text("这段时间没有${stats.flowLabel}记录", fontSize = TypeScale.body, color = Sub)
+                }
+            } else if (catChart == 1) {
+                // v2.15.21：气泡模式不再显示右侧图例，整块长方形都给气泡（118dp 见方塞不下字）
+                // v2.15.22：高度从 176 拉到 236 —— 用户允许切到气泡时卡片变高，
+                //           这样最大的球直径能到 ~150dp，落下来的过程也更明显
+                GravityBubbleChart(
+                    slices = stats.slices,
+                    height = 236.dp,
+                    onSliceClick = { id ->
+                        stats.slices.firstOrNull { it.id == id }?.let { drillSlice(it) }
+                    }
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DonutChart(
+                        slices = stats.slices,
+                        totalCents = stats.flowCents,
+                        centerLabel = "总${stats.flowLabel}"
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    LegendList(
+                        stats.slices,
+                        stats.flowCents,
+                        Modifier.weight(1f),
+                        onSliceClick = { drillSlice(it) }
                     )
                 }
-                if (mode == 0) Spacer(Modifier.width(8.dp))
             }
         }
     }
@@ -370,63 +438,6 @@ internal fun OverviewPane(
                         null,
                         tint = Primary,
                         modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        }
-    }
-
-    // 分类占比（点图例 / 气泡下钻）
-    SectionTitle("${stats.flowLabel}分类", trailing = "点分类看明细 ›")
-    CardBox {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // v2.15.20：改用两个 30dp 图标按钮。
-                // 文字胶囊太宽，和三个中文标签的分段控件挤在一行时会把控件压扁、自己也被裁掉
-                SegSmall(
-                    listOf("大类", "小类", "账户"),
-                    catMode,
-                    Modifier.weight(1f)
-                ) { vm.setCatMode(it) }
-                Spacer(Modifier.width(8.dp))
-                ChartIcon(Icons.Rounded.DonutLarge, catChart == 0, "环形图") { vm.setChartStyle(0) }
-                Spacer(Modifier.width(6.dp))
-                ChartIcon(Icons.Rounded.BubbleChart, catChart == 1, "气泡图") { vm.setChartStyle(1) }
-            }
-            Spacer(Modifier.height(16.dp))
-            if (stats.slices.isEmpty()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("这段时间没有${stats.flowLabel}记录", fontSize = TypeScale.body, color = Sub)
-                }
-            } else if (catChart == 1) {
-                // v2.15.21：气泡模式不再显示右侧图例，整块长方形都给气泡（118dp 见方塞不下字）
-                // v2.15.22：高度从 176 拉到 236 —— 用户允许切到气泡时卡片变高，
-                //           这样最大的球直径能到 ~150dp，落下来的过程也更明显
-                GravityBubbleChart(
-                    slices = stats.slices,
-                    height = 236.dp,
-                    onSliceClick = { id ->
-                        stats.slices.firstOrNull { it.id == id }?.let { drillSlice(it) }
-                    }
-                )
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    DonutChart(
-                        slices = stats.slices,
-                        totalCents = stats.flowCents,
-                        centerLabel = "总${stats.flowLabel}"
-                    )
-                    Spacer(Modifier.width(16.dp))
-                    LegendList(
-                        stats.slices,
-                        stats.flowCents,
-                        Modifier.weight(1f),
-                        onSliceClick = { drillSlice(it) }
                     )
                 }
             }
@@ -964,7 +975,7 @@ private fun CatSection(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column {
-            Text(title, fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+            Text(title, fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
             if (trailing != null && rows.isNotEmpty()) {
                 Text(trailing, fontSize = TypeScale.caption, color = Muted2, maxLines = 1)
             }
@@ -1293,6 +1304,296 @@ private fun InsightBriefRow(item: InsightItem, onDrill: (InsightEvidence) -> Uni
                         .clickable { onDrill(ev) }
                         .padding(vertical = 2.dp, horizontal = 2.dp)
                 )
+            }
+        }
+    }
+}
+
+/**
+ * 金额主数字下方那一行「收入 / 结余」（v2.48.0）。
+ *
+ * 它们不再是并列的主数字，而是支出的脚注 —— 所以字更小、颜色更淡，
+ * 但仍然各自可点进明细（功能不能因为「变次要」而消失）。
+ */
+@Composable
+private fun FootAmount(
+    label: String,
+    cents: Long,
+    color: Color,
+    sign: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(Radius.sm))
+            .clickable { onClick() }
+    ) {
+        Text(label, fontSize = TypeScale.caption, color = Sub)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            sign + Money.withSymbol(kotlin.math.abs(cents)),
+            fontSize = TypeScale.body,
+            fontWeight = FontWeight.Bold,
+            color = color,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * 分类排行 TOP 6（v2.48.0 · 对标厘米记账「支出分类排行」）。
+ *
+ * 厘米的总览里，分类不是只有一张环形图，下面还有一份带横条的排行 —— 
+ * 环形答「占比大致怎么分」，横条答「具体是多少、谁第二」。
+ * 我们以前把完整排行放在另一个视图段里，要切 tab 才看得到；
+ * 现在前 6 名直接摊在本页，完整四维度（分类/标签/账户/商家）点一下才展开。
+ */
+@Composable
+internal fun RankTopSection(vm: AppViewModel, onDrillDown: (TxnListSpec) -> Unit) {
+    val bundle by vm.statsBundle.collectAsStateWithLifecycle()
+    val kind by vm.periodKind.collectAsStateWithLifecycle()
+    val anchor by vm.anchor.collectAsStateWithLifecycle()
+    val rangeStart by vm.rangeStart.collectAsStateWithLifecycle()
+    val rangeEnd by vm.rangeEnd.collectAsStateWithLifecycle()
+    val motion = LocalAppMotion.current
+    var open by rememberSaveable { mutableStateOf(false) }
+
+    val rows = bundle.expenseCats.take(6)
+    if (rows.isEmpty()) return
+    val total = bundle.expenseCents.coerceAtLeast(1L)
+    val maxCents = rows.first().cents.coerceAtLeast(1L)
+
+    SectionTitle("分类排行", trailing = "TOP ${rows.size} · 支出的前几名")
+    CardBox {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            rows.forEach { row ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable {
+                            onDrillDown(
+                                TxnListSpecs.category(
+                                    kind, anchor, row.id, row.name, "",
+                                    rangeStart = rangeStart, rangeEnd = rangeEnd, filter = 1
+                                )
+                            )
+                        }
+                        .padding(vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                row.name,
+                                fontSize = TypeScale.body,
+                                color = Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                "-" + Money.text(row.cents),
+                                fontSize = TypeScale.body,
+                                fontWeight = FontWeight.Bold,
+                                color = Ink
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                String.format(
+                                    java.util.Locale.CHINA, "%.0f%%",
+                                    row.cents * 100.0 / total
+                                ),
+                                fontSize = TypeScale.caption,
+                                color = Sub,
+                                modifier = Modifier.width(34.dp),
+                                textAlign = TextAlign.End
+                            )
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        // 横条按「第一名 = 满格」归一，不按总额：
+                        // 按总额归一的话第一名常常只有 20%，整排都成了短须，看不出差距
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(Radius.xs))
+                                .background(Track)
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth((row.cents.toFloat() / maxCents).coerceIn(0.03f, 1f))
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(Radius.xs))
+                                    .background(Expense.copy(alpha = 0.75f))
+                            )
+                        }
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(1.dp).background(Line))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radius.sm))
+                    .clickable { open = !open }
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("完整排行", fontSize = TypeScale.sub, fontWeight = FontWeight.SemiBold, color = Primary)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "分类 · 标签 · 账户 · 商家",
+                    fontSize = TypeScale.caption,
+                    color = Muted2
+                )
+                val arrow by animateFloatAsState(
+                    targetValue = if (open) 180f else 0f,
+                    animationSpec = motion.rotate(),
+                    label = "rankArrow"
+                )
+                Icon(
+                    Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = Primary,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { rotationZ = arrow }
+                )
+            }
+        }
+    }
+    if (open) {
+        Spacer(Modifier.height(6.dp))
+        RankPane(vm = vm, onDrillDown = onDrillDown)
+    }
+}
+
+/**
+ * 账户流入流出（v2.48.0 · 对标厘米记账「账户明细与流水」里的总流入 / 总流出）。
+ *
+ * 口径只说一件事：这段时间里，钱从哪个账户出去的、又进了哪个账户。
+ * 数据取自同一个 [StatsBundle]（`accountCats` / `accountIncomeCats`），
+ * 所以合计与顶部数字必然一致 —— 不另算一套。
+ */
+@Composable
+internal fun AccountFlowSection(vm: AppViewModel, onDrillDown: (TxnListSpec) -> Unit) {
+    val bundle by vm.statsBundle.collectAsStateWithLifecycle()
+    val kind by vm.periodKind.collectAsStateWithLifecycle()
+    val anchor by vm.anchor.collectAsStateWithLifecycle()
+    val rangeStart by vm.rangeStart.collectAsStateWithLifecycle()
+    val rangeEnd by vm.rangeEnd.collectAsStateWithLifecycle()
+
+    // 两个维度各自一份，按账户 id 合并成一行「流入 / 流出」
+    data class Flow(val id: Long, val name: String, val out: Long, val inc: Long)
+    val flows = remember(bundle) {
+        val map = LinkedHashMap<Long, Flow>()
+        bundle.accountCats.forEach {
+            map[it.id] = Flow(it.id, it.name, it.cents, map[it.id]?.inc ?: 0L)
+        }
+        bundle.accountIncomeCats.forEach {
+            map[it.id] = Flow(it.id, it.name, map[it.id]?.out ?: 0L, it.cents)
+        }
+        map.values.sortedByDescending { it.out + it.inc }
+    }
+    if (flows.isEmpty()) return
+    val maxV = flows.maxOf { it.out + it.inc }.coerceAtLeast(1L)
+
+    SectionTitle("账户流入流出", trailing = "共 ${flows.size} 个账户")
+    CardBox {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row {
+                Text(
+                    "流入 +" + Money.withSymbol(bundle.incomeCents),
+                    fontSize = TypeScale.sub,
+                    fontWeight = FontWeight.Bold,
+                    color = Income
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "流出 -" + Money.withSymbol(bundle.expenseCents),
+                    fontSize = TypeScale.sub,
+                    fontWeight = FontWeight.Bold,
+                    color = Expense
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            flows.take(5).forEach { f ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.sm))
+                        .clickable {
+                            onDrillDown(
+                                TxnListSpecs.account(
+                                    kind, anchor, f.id, f.name, "",
+                                    rangeStart = rangeStart, rangeEnd = rangeEnd, filter = 0
+                                )
+                            )
+                        }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        f.name,
+                        fontSize = TypeScale.body,
+                        color = Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.width(96.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    // 一条双向条：左段红（流出）、右段绿（流入），段长按该账户的流水规模。
+                    // ⚠️ 两段必须放进 Row 分权重，直接叠两个 fillMaxWidth 会重叠成一条。
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(Radius.xs))
+                            .background(Track)
+                    ) {
+                        Row(Modifier.fillMaxSize()) {
+                            Box(
+                                Modifier
+                                    .weight(f.out.toFloat().coerceAtLeast(0.0001f))
+                                    .fillMaxHeight()
+                                    .background(Expense.copy(alpha = 0.8f))
+                            )
+                            Box(
+                                Modifier
+                                    .weight(f.inc.toFloat().coerceAtLeast(0.0001f))
+                                    .fillMaxHeight()
+                                    .background(Income.copy(alpha = 0.8f))
+                            )
+                            // 剩余空白（按最大账户归一后剩下的比例）
+                            val rest = (maxV - f.out - f.inc).coerceAtLeast(0L)
+                            if (rest > 0L) {
+                                Box(Modifier.weight(rest.toFloat()).fillMaxHeight())
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        if (f.inc > 0L) {
+                            Text(
+                                "+" + Money.text(f.inc),
+                                fontSize = TypeScale.caption,
+                                color = Income,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        if (f.out > 0L) {
+                            Text(
+                                "-" + Money.text(f.out),
+                                fontSize = TypeScale.caption,
+                                color = Expense,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
             }
         }
     }

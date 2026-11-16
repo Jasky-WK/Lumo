@@ -187,7 +187,7 @@ internal fun BudgetEditSheet(
             BudgetInputRow("关键词", keyword, "选填，匹配备注或对方", { keyword = it })
 
             Spacer(Modifier.height(14.dp))
-            Text("重复节奏", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+            Text("重复节奏", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
             SegSmall(BudgetPeriod.labels, recurKind) { recurKind = it }
             Spacer(Modifier.height(4.dp))
@@ -228,7 +228,7 @@ internal fun BudgetEditSheet(
             }
 
             Spacer(Modifier.height(14.dp))
-            Text("上级预算", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+            Text("上级预算", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
             Surface(
                 shape = RoundedCornerShape(Radius.md),
@@ -266,7 +266,7 @@ internal fun BudgetEditSheet(
 
             if (recurKind == BudgetPeriod.NONE) {
                 Spacer(Modifier.height(14.dp))
-                Text("时间段", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+                Text("时间段", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.height(6.dp))
             Row {
                 presets.forEach { (label, range) ->
@@ -303,7 +303,7 @@ internal fun BudgetEditSheet(
             }
 
             Spacer(Modifier.height(14.dp))
-            Text("统计口径", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+            Text("统计口径", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
             SegSmall(
                 listOf("支出", "收入"),
@@ -311,7 +311,7 @@ internal fun BudgetEditSheet(
             ) { direction = if (it == 1) BudgetDirection.INCOME else BudgetDirection.EXPENSE }
 
             Spacer(Modifier.height(14.dp))
-            Text("绑定条件（可选）", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+            Text("绑定条件（可选）", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
             CardBox {
                 Column {
                     BudgetPickerRow("绑定分类", catName?.let { catLabel(categories, it) } ?: "不限") {

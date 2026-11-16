@@ -231,7 +231,7 @@ fun TxnListScreen(
                     .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("全部账单", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+                Text("全部账单", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.weight(1f))
                 TxnSortChip(current = sort, onPick = { sort = it })
             }

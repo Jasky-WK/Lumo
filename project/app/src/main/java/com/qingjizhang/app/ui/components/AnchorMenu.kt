@@ -192,16 +192,31 @@ fun AnchorPanel(
 
     val gapPx = with(density) { 6.dp.toPx() }
     val belowY = startY + startH + gapPx
-    val aboveY = (startY - gapPx - tH).coerceAtLeast(marginPx)
     val openDown = belowY + tH <= screenHPx - marginPx
 
-    // 位置：**锚边钉死**，宽度只朝另一侧长。
-    // 早先的实现把 x/y 也插值到终点，结果面板「一边变大一边漂走」—— 从按钮里长出来的
-    // 观感就全没了，看着像另开了一张卡片滑进来。现在右对齐就钉右边缘、左对齐就钉左边缘；
-    // 竖直方向向下展开时顶端钉在图标下沿，翻到上方时改成底边钉住（向上长）。
+    // ---------------- 位置：从**图标本身**长出来 ----------------
+    //
+    // v2.48.0 修的就是这里。之前面板的顶端一开始就钉在 `belowY`（图标下沿 + 6dp），
+    // 而尺寸是 42×40 —— 于是前几帧是「一个按钮大小的小方块，浮在按钮下面 6dp 处」，
+    // 再慢慢长成面板。用户看到的是「从下面很奇怪的位置开始展开」，
+    // 而不是「按钮自己变成了面板」。
+    //
+    // 现在起点是图标矩形本身：q=0 时面板与图标**完全重合**，所以第一帧看不出有东西出现，
+    // 接着它一边长大一边滑到图标下方 6dp 的最终位置（总共只走 `图标高 + 6dp` 这 46dp）。
+    // 位移曲线取 `q²`，把这段下滑压到后半程 —— 前段只有「长大」，后段才「让开」，
+    // 这正是厘米记账那种「材料被从按钮里抽出去」的错觉。
+    //
+    // 横向仍然是**锚边钉死**：右对齐钉右边缘、左对齐钉左边缘，宽度只朝另一侧长。
+    val yq = q * q
     val rawX = if (side == AnchorSide.Start) startX else startX + startW - w
     val x = rawX.coerceIn(marginPx, (screenWPx - w - marginPx).coerceAtLeast(marginPx))
-    val y = if (openDown) belowY else aboveY + tH - h
+    val y = if (openDown) {
+        // 向下展开：顶边从图标顶滑到图标下沿 + 6dp
+        startY + (startH + gapPx) * yq
+    } else {
+        // 向上展开：底边从图标底滑到图标上沿 − 6dp
+        (startY + startH - (startH + gapPx) * yq) - h
+    }
 
     // 圆角：终态 20dp + 中段鼓包（钟形，两端自动归零）。
     // 峰值按当前短边取 42%，再夹到短边一半 —— 中途会真的变成一个圆/椭圆，
