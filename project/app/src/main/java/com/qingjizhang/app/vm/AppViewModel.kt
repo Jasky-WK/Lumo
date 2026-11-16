@@ -74,16 +74,23 @@ data class BudgetProgress(
     val budget: Budget,
     val usedCents: Long,
     /** 0 未开始，1 进行中，2 已结束 */
-    val phase: Int
+    val phase: Int,
+    /**
+     * v2.41.0 · §8.2：上期结转进来的额度（0 = 没开结转 / 不循环 / 上期用完了）。
+     * 结转只加到「可用总额」上，[Budget.amountCents] 本身不动 —— 改额度会让历史对比失真。
+     */
+    val carriedCents: Long = 0L
 ) {
-    val remainingCents: Long get() = (budget.amountCents - usedCents).coerceAtLeast(0L)
-    val overspentCents: Long get() = (usedCents - budget.amountCents).coerceAtLeast(0L)
-    val overspent: Boolean get() = usedCents > budget.amountCents
+    /** 本期可用总额 = 设置额度 + 上期结转 */
+    val totalCents: Long get() = budget.amountCents + carriedCents
+    val remainingCents: Long get() = (totalCents - usedCents).coerceAtLeast(0L)
+    val overspentCents: Long get() = (usedCents - totalCents).coerceAtLeast(0L)
+    val overspent: Boolean get() = usedCents > totalCents
 
     /** 进度条比例（超支封顶 100%） */
     val ratio: Float
-        get() = if (budget.amountCents <= 0L) 0f
-        else (usedCents.toFloat() / budget.amountCents).coerceIn(0f, 1f)
+        get() = if (totalCents <= 0L) 0f
+        else (usedCents.toFloat() / totalCents).coerceIn(0f, 1f)
 
     val phaseLabel: String
         get() = when (phase) {
@@ -92,8 +99,14 @@ data class BudgetProgress(
             else -> "进行中"
         }
 
-    /** v2.10.0：距结束还剩几天（含今天）；已结束返回 0 */
-    val daysLeft: Int get() = daysLeftInclusive(budget.endMillis)
+    /**
+     * v2.10.0：距结束还剩几天（含今天）；已结束返回 0。
+     * v2.41.0：循环预算的结束日是「本期结束」，由 [BudgetPeriod] 现算，不再读库里的 endMillis。
+     */
+    val daysLeft: Int
+        get() = daysLeftInclusive(
+            BudgetPeriod.rangeOf(budget, java.time.LocalDate.now()).second - 1
+        )
 
     /**
      * v2.10.0：日均可用——剩余预算摊到剩余天数上。
@@ -717,8 +730,9 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             list.map { b ->
                 BudgetProgress(
                     budget = b,
-                    usedCents = Repository.budgetUsedCents(b, all, excluded),
-                    phase = Repository.budgetPhase(b, today)
+                    usedCents = Repository.budgetUsedCents(b, all, excluded, today),
+                    phase = Repository.budgetPhase(b, today),
+                    carriedCents = BudgetPeriod.carryOverCents(b, all, excluded, today)
                 )
             }
         }.stateInShared(emptyList())

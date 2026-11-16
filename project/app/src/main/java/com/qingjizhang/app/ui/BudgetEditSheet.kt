@@ -2,6 +2,7 @@ package com.qingjizhang.app.ui
 
 import com.qingjizhang.app.ui.components.AppDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.data.Budget
 import com.qingjizhang.app.data.BudgetDirection
+import com.qingjizhang.app.data.BudgetPeriod
 import com.qingjizhang.app.data.Category
 import com.qingjizhang.app.ui.components.CardBox
 import com.qingjizhang.app.ui.components.IconBadge
@@ -82,6 +84,12 @@ internal fun BudgetEditSheet(
     var enabled by remember { mutableStateOf(true) }
     var showsCategory by remember { mutableStateOf(false) }
     var showsAccount by remember { mutableStateOf(false) }
+    // v2.41.0 · §8.2：循环节奏 / 结转 / 上级预算
+    var recurKind by remember { mutableStateOf(BudgetPeriod.NONE) }
+    var carryOver by remember { mutableStateOf(false) }
+    var parentId by remember { mutableStateOf(0L) }
+    var showsParent by remember { mutableStateOf(false) }
+    val allBudgets by vm.budgets.collectAsStateWithLifecycle()
 
     LaunchedEffect(editing) {
         val e = editing ?: return@LaunchedEffect
@@ -94,6 +102,9 @@ internal fun BudgetEditSheet(
         accountId = e.accountId
         keyword = e.keyword
         enabled = e.enabled
+        recurKind = e.recurKind
+        carryOver = e.carryOver
+        parentId = e.parentId
     }
 
     fun close() {
@@ -105,7 +116,8 @@ internal fun BudgetEditSheet(
         when {
             name.isBlank() -> vm.toast("请给这个预算事项起个名字")
             cents <= 0L -> vm.toast("请输入预算金额")
-            endDate.isBefore(startDate) -> vm.toast("结束日期不能早于开始日期")
+            recurKind == BudgetPeriod.NONE && endDate.isBefore(startDate) ->
+                vm.toast("结束日期不能早于开始日期")
             else -> {
                 val budget = Budget(
                     id = editing?.id ?: 0L,
@@ -119,6 +131,9 @@ internal fun BudgetEditSheet(
                     accountId = accountId,
                     keyword = keyword.trim(),
                     enabled = enabled,
+                    recurKind = recurKind,
+                    carryOver = carryOver,
+                    parentId = parentId,
                     createdAt = editing?.createdAt ?: System.currentTimeMillis()
                 )
                 vm.saveBudget(budget, isNew = editing == null)
@@ -172,8 +187,87 @@ internal fun BudgetEditSheet(
             BudgetInputRow("关键词", keyword, "选填，匹配备注或对方", { keyword = it })
 
             Spacer(Modifier.height(14.dp))
-            Text("时间段", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+            Text("重复节奏", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
+            SegSmall(BudgetPeriod.labels, recurKind) { recurKind = it }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (recurKind == BudgetPeriod.NONE) "一次性预算，用下面的起止日期"
+                else "按自然" + when (recurKind) {
+                    BudgetPeriod.MONTHLY -> "月"
+                    BudgetPeriod.WEEKLY -> "周（周一起）"
+                    else -> "年"
+                } + "自动往下走，起止日期不再生效",
+                fontSize = TypeScale.caption,
+                color = Sub,
+                lineHeight = 16.sp
+            )
+
+            if (recurKind != BudgetPeriod.NONE) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Radius.md))
+                        .background(FieldBgAlt)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("上月剩余滚入本期", fontSize = TypeScale.body, color = Ink)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "没花完的额度加到本期可用上；超支不会往下摊",
+                            fontSize = TypeScale.caption,
+                            color = Sub
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    ToggleSwitch(checked = carryOver, onChange = { carryOver = it })
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Text("上级预算", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(Radius.md),
+                color = FieldBg,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showsParent = true }
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        allBudgets.firstOrNull { it.id == parentId }?.name ?: "不归到任何上级",
+                        fontSize = TypeScale.body,
+                        color = if (parentId == 0L) Sub else Ink,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        Icons.Rounded.KeyboardArrowRight,
+                        null,
+                        tint = Chevron,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "用来把「旅游」「学习」这类子预算挂在「年度大项」下面做汇总；不做强制约束，" +
+                    "子预算加起来超了也只提示不拦。",
+                fontSize = TypeScale.caption,
+                color = Sub,
+                lineHeight = 16.sp
+            )
+
+            if (recurKind == BudgetPeriod.NONE) {
+                Spacer(Modifier.height(14.dp))
+                Text("时间段", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+                Spacer(Modifier.height(6.dp))
             Row {
                 presets.forEach { (label, range) ->
                     Surface(
@@ -206,6 +300,7 @@ internal fun BudgetEditSheet(
                 fontSize = TypeScale.caption,
                 color = Sub
             )
+            }
 
             Spacer(Modifier.height(14.dp))
             Text("统计口径", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
@@ -304,6 +399,18 @@ internal fun BudgetEditSheet(
             current = accountId,
             onPick = { accountId = it; showsAccount = false },
             onDismiss = { showsAccount = false }
+        )
+    }
+    if (showsParent) {
+        BudgetOptionDialog(
+            title = "上级预算",
+            emptyLabel = "不归到任何上级",
+            // 不能选自己当自己的上级（会形成自环，层级缩进直接死循环）
+            options = allBudgets.filter { it.id != editing?.id && it.parentId == 0L }
+                .map { it.id to it.name },
+            current = parentId,
+            onPick = { parentId = it; showsParent = false },
+            onDismiss = { showsParent = false }
         )
     }
 }

@@ -249,4 +249,64 @@ class MigrationTest {
             assertEquals("楼下便利店", c.getString(0))
         }
     }
+
+    /**
+     * v24（v2.41.0）：账户加信用卡额度 / 账单日，预算加循环 / 结转 / 上级。
+     *
+     * 五个新列全是 `NOT NULL DEFAULT 0`，迁移后老数据的语义必须是：
+     * 「没有额度、没有账单日、预算不循环、不结转、没有上级」—— 也就是**行为与升级前一致**。
+     * 这一条比字段本身更重要：用户升级后打开，预算不能突然从「已结束」变成「每月循环」。
+     */
+    @Test
+    fun migrate23To24_creditAndBudgetPeriod_defaultsKeepOldBehaviour() {
+        helper.createDatabase(TEST_DB, 23).use { db ->
+            db.execSQL(
+                "INSERT INTO account (id, ledgerId, name, type, initialBalanceCents, sortOrder, " +
+                    "ledgerIdsCsv, cardStyle, cardColorArgb, cardNumber, cardImagePath, cardTexture, " +
+                    "countInNetWorth, hidden, note, creditDueDay, creditRemind, deletedAt) " +
+                    "VALUES (1, 1, '招行信用卡', '信用卡', 0, 0, '1', 0, 0, '', '', 0, 1, 0, '', 25, 1, 0)"
+            )
+            db.execSQL(
+                "INSERT INTO budgets (id, ledgerId, name, startMillis, endMillis, amountCents, " +
+                    "direction, categoryId, accountId, keyword, enabled, createdAt) " +
+                    "VALUES (1, 1, '旅游基金', 1761926400000, 1764518400000, 500000, 0, 0, 0, '', 1, " +
+                    "1761926400000)"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 24, true, *migrations)
+
+        db.query("SELECT name, creditDueDay, creditLimitCents, creditStatementDay FROM account WHERE id = 1")
+            .use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("招行信用卡", c.getString(0))
+                assertEquals("老账户的还款日不能变", 25, c.getInt(1))
+                assertEquals("老账户默认没有额度", 0L, c.getLong(2))
+                assertEquals("老账户默认没有账单日", 0, c.getInt(3))
+            }
+
+        db.query("SELECT name, amountCents, recurKind, carryOver, parentId FROM budgets WHERE id = 1")
+            .use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("旅游基金", c.getString(0))
+                assertEquals("老预算金额不能变", 500000L, c.getLong(1))
+                assertEquals("老预算必须是不循环（否则会突然每月重开）", 0, c.getInt(2))
+                assertEquals("老预算必须不结转", 0, c.getInt(3))
+                assertEquals("老预算必须是顶层", 0L, c.getLong(4))
+            }
+
+        // 新列可写：循环 + 结转 + 层级都要能存进去
+        db.execSQL("UPDATE budgets SET recurKind = 1, carryOver = 1, parentId = 9 WHERE id = 1")
+        db.execSQL("UPDATE account SET creditLimitCents = 2000000, creditStatementDay = 5 WHERE id = 1")
+        db.query("SELECT recurKind, carryOver, parentId FROM budgets WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(1, c.getInt(0))
+            assertEquals(1, c.getInt(1))
+            assertEquals(9L, c.getLong(2))
+        }
+        db.query("SELECT creditLimitCents, creditStatementDay FROM account WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(2000000L, c.getLong(0))
+            assertEquals(5, c.getInt(1))
+        }
+    }
 }

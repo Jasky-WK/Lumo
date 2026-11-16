@@ -2,10 +2,16 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.40.0（versionCode 140，数据库 v23）**，产物 `Lumo-v2.40.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.41.0（versionCode 141，数据库 v24）**，产物 `Lumo-v2.41.0.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.41**：**信用卡额度与账单日 + 单账户统计 + 预算循环 / 结转 / 层级**（总清单 §4.2 / §8.2）
+>   - **§4.2 信用卡**：`Account.creditLimitCents` / `creditStatementDay`（DB v24）。账单日 = 「哪一段消费算本期」，与还款日（什么时候还）分开；只给 1~28（短月份缺日）。**额度不进净资产**。
+>   - **信用卡摘要卡 + 单账户统计**：`data/CreditCard.kt` 纯函数算本期账单 / 可用额度 / 未出账 / 距还款日（跨月与 2 月夹取都有单测）；`ui/AccountStatsCard.kt` 给近 14 天支出柱、本月 vs 上月、近半年余额折线（负余额按 `[min,max]` 归一不出画布）。
+>   - **§8.2 预算循环**：`Budget.recurKind`（0/1/2/3）+ `BudgetPeriod` **现算区间不落库**；`carryOver` 结转（超支按 0，不压到下期）；`parentId` 层级（只管展示，不做强制约束，`flattenBudgets` 带「上级已删」兜底）。
+>   - **数据库 v24**：account×2 + budgets×3，全 `NOT NULL DEFAULT 0`；迁移测试额外钉住「老预算必须 `recurKind = 0`」，避免升级后老预算突然变成每月循环。
+>   - 单测 **431 例全绿**（新增 `CreditCardTest` 13 例、`BudgetPeriodTest` 19 例、`migrate23To24`）。
 > - **v2.40**：**按周视图 + 下钻浮层 + 删除撤销 + 批量改标签 + 搜索多维度**（总清单 §5.4 / §8.1 / §8.7）
 >   - **按周视图**：范围段 5 项（最近 7 天 / 按周 / 按月 / 按年 / 自定义）。`StatsPeriod.WEEK` 早就有模型（趋势能画近 4 周），这版才把入口接上；周一为一周第一天，与日历格子一致。
 >   - **§5.4 下钻减重**：`OverviewScreen` 内部把 `onDrillDown` 换成先弹 `GlassOverlay` 浮层（`ui/TxnPeekSheet.kt`：合计 + 前 20 笔 + 查看全部），「查看全部」才走原整页；浮层与明细页共用 `matchesSpec`，`inMainWindow()` 不成立时退回整页。
@@ -147,17 +153,20 @@
 - 账户按类型分组（网络账户/银行卡/现金与储值/借贷/其他）
 - 每行：图标 + 名称 + **备注小字**（显示在名称后，不影响阅读）+ 当前余额；隐藏账户、不计净资产账户有标签
 - **点击账户 → 逐月流水总览页**；左滑或点编辑 → 账户编辑页
+- **信用卡账户**（v2.41.0）：配好额度与账单日后，逐月流水页顶部多一张摘要卡 —— 本期账单（带已出账区间起止）/ 可用额度 / 未出账 / 距还款日；没配就整块不显示（不拿 0 冒充）
 
 ### 4.3 账户编辑（AccountEditScreen）
 - 名称、备注、类型、**适用账本多选**（该账户出现在哪些账本）
 - **是否计入净资产**开关、**是否隐藏**开关
 - **设置账户余额**：直接输入目标余额，差额自动生成一笔「漏记款 · 余额调整」账单（一级分类「漏记款」），保证余额变动有流水可查
+- **信用卡**（v2.41.0，仅当类型为信用卡）：信用额度 + 每月账单日（1~28）+ 每月还款日（1~31，缺日夹取到月末）+ 还款日前一天提醒
 - 新建/编辑同一页面；新建时隐藏删除与余额设置
 
 ### 4.4 账户逐月流水（AccountMonthlyScreen）
 - 头部摘要卡：账户名 + 备注小字 + 当前余额（**不再显示初始余额**）
 - **逐月列表**：每月一行（月份、当月收入/支出/净额、月末余额），**点击月份展开该月按天分组的每一笔明细**
 - 月末余额逐月倒推累加，与账单流水自洽
+- **单账户统计卡**（v2.41.0）：近 14 天每日支出柱、本月支出与上月对比（上月无数据时写「上月无支出」）、近半年月末余额折线（按 `[min,max]` 归一，负余额也能看）。全部从当前账户的流水现算，不新建口径
 
 ### 4.5 总览（OverviewScreen，v2.32 一页四视图）
 
@@ -437,6 +446,11 @@
 - **进度**：在 ViewModel 后台算「已用 / 剩余 / 进度比 / 是否超支 / 未开始·进行中·已结束」；预算页（设置 → 记账 → 自定义预算）与总览均展示进度条、已用 / 预算、剩余或超支提示（超支用支出色）
 - **生命周期**：编辑（保留 id / createdAt）、暂停 / 启用（只改 `enabled`）、删除（仅删预算定义，历史账单与统计不受影响，删除前二次确认）
 - **与月度预算并存**：两者互不影响；报表与首页结余统计不受自定义预算影响
+- **循环与层级**（v2.41.0，DB v24）：
+  - `recurKind`：0 不循环（用起止日期）/ 1 每月 / 2 每周（周一起）/ 3 每年。**区间由 `data/BudgetPeriod.kt` 现算，不落库** —— 落库就要有「谁负责往前推」，要么开 App 改表要么靠闹钟，两条都有副作用；现算是纯函数、永远对、可单测。
+  - `carryOver`：上期剩余滚入本期（`BudgetProgress.totalCents = amountCents + carriedCents`）。**超支按 0，不往下摊** —— 上期超支已经提醒过，再压到下期只会让下期开局就红。卡片写「含上期结转 ¥X」。
+  - `parentId`：上级预算，只做展示汇总（子项缩进、父项写「含 N 项子预算」），**不做强制约束**。编辑面板的上级候选只列顶层且排除自己（防自环）；`flattenBudgets` 兜底「上级已删」的子预算，避免它们从列表里消失。
+  - 超支提醒的已用金额同样按当前这一期算（`budgetUsedCents(..., today)`），所以循环预算不需要改提醒逻辑
 
 ### 4.38 v2.2.0 一批（F17–F19 / N31–N35 / M7–M10）
 - **下钻筛选（F17）**：图例切片 `DonutSlice` 携带被点对象的真实 id（`id` + `isAccount`），`TxnListSpec` 新增 `accountId` 过滤；`TxnListSpecs.category(...)` / 新增 `account(...)` 都带 `filter`（跟随图表口径 1 支出 / 2 收入）。合并出来的「其他」桶（id = 0）保持看全部。标题与副标题标明筛选对象
@@ -472,7 +486,7 @@
 - **实计金额**（v1.7.0）：`Repository.effectiveCents(t)` = 支出/收入 时 `amountCents − refundCents`（下限 0），其余类型原样返回。**账户余额、资产负债、所有统计与日历、预算口径统一走这个函数**，避免各处口径不一致
 - **分类图标**（v1.7.0）：`categoryIcon(category)` 的取值顺序 = 用户指定的 `iconKey` → 按分类名匹配内置预设 → 一级分类按 `sortOrder` 分配预设图标 → 二级分类用 `Icons.Rounded.Label`；`iconKey == "none"` 返回 null（不显示）
 - **软删除**（v1.6.0）：账单与账户都有 `deletedAt`（0 = 正常，>0 = 回收站），所有业务查询都带 `deletedAt = 0`；还原即置 0，彻底删除才是物理删除
-- 数据库迁移：**v1 → v2**（Account 新增 4 列 + 存量账户 ledgerIdsCsv 回填）、**v2 → v3**（存量借贷账单补 `transferToAccountId` = 该账本的借贷账户）、**v3 → v4**（Txn 新增 excludeFromStats / excludeFromBudget / deletedAt，Account 新增 deletedAt）、**v4 → v5**（Category 新增 iconKey，Txn 新增 refundCents）、**v5 → v6**（Txn 新增 settledTxnId，借贷还款用）、**v6 → v7**（新增 `account_types` 表并在每个账本播种 5 个预设类型 + 把账户的 `type` 从枚举名回填成类型中文名）、**v7 → v8**（新增 `transfer_kinds` 表并在每个账本播种 4 个互转类型 + Txn 新增 `transferKind`（默认「互转」）+ Category 新增 `hidden`）、**v8 → v9**（新增 `budgets` 表，自定义预算用），必须保留 addMigrations 链，禁止清库升级
+- 数据库迁移：**v1 → v2**（Account 新增 4 列 + 存量账户 ledgerIdsCsv 回填）、**v2 → v3**（存量借贷账单补 `transferToAccountId` = 该账本的借贷账户）、**v3 → v4**（Txn 新增 excludeFromStats / excludeFromBudget / deletedAt，Account 新增 deletedAt）、**v4 → v5**（Category 新增 iconKey，Txn 新增 refundCents）、**v5 → v6**（Txn 新增 settledTxnId，借贷还款用）、**v6 → v7**（新增 `account_types` 表并在每个账本播种 5 个预设类型 + 把账户的 `type` 从枚举名回填成类型中文名）、**v7 → v8**（新增 `transfer_kinds` 表并在每个账本播种 4 个互转类型 + Txn 新增 `transferKind`（默认「互转」）+ Category 新增 `hidden`）、**v8 → v9**（新增 `budgets` 表，自定义预算用）……一路到 **v23 → v24**（`account` 加 `creditLimitCents` / `creditStatementDay`，`budgets` 加 `recurKind` / `carryOver` / `parentId`，五个 `NOT NULL DEFAULT 0`），必须保留 addMigrations 链，禁止清库升级
 - **借贷还款**（v2.0.0）：收回 / 还出记成一笔 `direction` 与原借贷相反的 LEND_BORROW 流水，`settledTxnId` 指向原借贷；`Repository.outstandingCents()` = 原金额 − 所有关联还款之和（下限 0），`lendTotals()` 汇总待收回 / 待归还
 - **统计范围**（v2.1.0）：`Repository.statsExcludedAccountIds(accounts)` = 未勾「计入净资产」的账户 id；一笔流水的主账户或对方账户命中该集合时整笔不进统计（`inStatsAccountScope`）。ViewModel 用 `statsTxns` 统一供首页结余、总览结余卡与图表、日历、预算、报表、小票与小组件使用，账户余额与账单明细不受影响。**例外（v2.1.7 / F16）**：借贷汇总（待收回 / 待归还 / 净额）不走该过滤，一律按完整账单聚合
 - **账户类型**（v2.1.0）：`account_types` 表按 `ledgerId` 存类型名与顺序；账户的 `type` 存类型名（不再是枚举名）。重命名/删除类型时用一条 UPDATE 把当前账本可见账户改到新类型名，删除前必须先选迁移目标

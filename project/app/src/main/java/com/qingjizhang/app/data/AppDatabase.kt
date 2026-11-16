@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TagEntity::class, TxnTagEntity::class, ArAp::class, ReceiptPhoto::class,
         AccountLedger::class
     ],
-    version = 23,
+    version = 24,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -394,6 +394,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v24：信用卡额度 / 账单日（§4.2）+ 预算周期化 / 结转 / 层级（§8.2）。
+         *
+         * 五列全部带默认值，纯增量：
+         * - 老账户 `creditLimitCents = 0`、`creditStatementDay = 0`（都表示「没设」），
+         *   卡面不会凭空多出「可用额度」这种假数字；
+         * - 老预算 `recurKind = 0`（不循环）、`carryOver = false`、`parentId = 0`（顶层），
+         *   行为与升级前完全一致。
+         *
+         * 不重建表、不清库。
+         */
+        private val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE account ADD COLUMN creditLimitCents INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE account ADD COLUMN creditStatementDay INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE budgets ADD COLUMN recurKind INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE budgets ADD COLUMN carryOver INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE budgets ADD COLUMN parentId INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -413,7 +434,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
-            MIGRATION_22_23
+            MIGRATION_22_23, MIGRATION_23_24
         )
 
         fun get(context: Context): AppDatabase =
@@ -432,7 +453,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_19_20,
                     MIGRATION_20_21,
                     MIGRATION_21_22,
-                    MIGRATION_22_23
+                    MIGRATION_22_23,
+                    MIGRATION_23_24
                 ).build()
                     .also { instance = it }
             }

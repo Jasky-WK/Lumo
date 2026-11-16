@@ -279,6 +279,14 @@ fun AccountMonthlyScreen(
                         }
                     }
                 }
+
+                // v2.41.0 · §4.2：信用卡摘要 + 花钱节奏 + 余额趋势
+                Spacer(Modifier.height(12.dp))
+                AccountStatsCard(
+                    account = account,
+                    txns = accountTxns,
+                    balanceCents = balance
+                )
             }
         }
 

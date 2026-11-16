@@ -118,12 +118,44 @@ fun AccountEditScreen(
     var creditDueDay by remember(account) { mutableStateOf(if (isNew) 0 else account.creditDueDay) }
     var creditRemind by remember(account) { mutableStateOf(if (isNew) false else account.creditRemind) }
     var showDueDayPicker by remember { mutableStateOf(false) }
+    // v2.41.0 · §4.2：信用卡额度与账单日（账单日 ≠ 还款日，前者决定「哪一段消费算本期」）
+    var creditLimitText by remember(account) {
+        mutableStateOf(
+            if (isNew || account.creditLimitCents <= 0L) "" else Money.text(account.creditLimitCents).replace(",", "")
+        )
+    }
+    var creditStatementDay by remember(account) { mutableStateOf(if (isNew) 0 else account.creditStatementDay) }
+    var showStatementDayPicker by remember { mutableStateOf(false) }
+    var showLimitInput by remember { mutableStateOf(false) }
+
+    if (showLimitInput) {
+        InputDialog(
+            title = "信用额度",
+            initial = creditLimitText,
+            label = "单位：元，留空表示不设",
+            numberOnly = true,
+            onConfirm = {
+                creditLimitText = it.trim().replace(",", "").replace("¥", "")
+                showLimitInput = false
+            },
+            onDismiss = { showLimitInput = false }
+        )
+    }
 
     if (showDueDayPicker) {
         DueDayPickerDialog(
             selected = creditDueDay,
             onPick = { creditDueDay = it; showDueDayPicker = false },
             onDismiss = { showDueDayPicker = false }
+        )
+    }
+    if (showStatementDayPicker) {
+        DueDayPickerDialog(
+            selected = creditStatementDay,
+            title = "每月账单日",
+            maxDay = 28,
+            onPick = { creditStatementDay = it; showStatementDayPicker = false },
+            onDismiss = { showStatementDayPicker = false }
         )
     }
 
@@ -165,6 +197,11 @@ fun AccountEditScreen(
                 hidden = hidden,
                 creditDueDay = if (type.contains("信用")) creditDueDay else 0,
                 creditRemind = if (type.contains("信用")) creditRemind else false,
+                creditLimitCents = if (type.contains("信用")) {
+                    creditLimitText.trim().replace(",", "").replace("¥", "")
+                        .toDoubleOrNull()?.let { Math.round(it * 100) } ?: 0L
+                } else 0L,
+                creditStatementDay = if (type.contains("信用")) creditStatementDay else 0,
                 ledgerIdsCsv = if (chosenLedgers.isEmpty()) {
                     account.ledgerId.toString()
                 } else chosenLedgers.joinToString(","),
@@ -481,6 +518,31 @@ fun AccountEditScreen(
 
             // N52：只有信用卡类型的账户才显示还款日与提醒
             if (type.contains("信用")) {
+                SectionTitle("信用卡")
+                SettingsGroup {
+                    SettingRow(
+                        label = "信用额度",
+                        value = if (creditLimitText.isBlank()) "未设置" else "¥" + creditLimitText,
+                        onClick = { showLimitInput = true }
+                    )
+                    RowDivider()
+                    SettingRow(
+                        label = "每月账单日",
+                        value = if (creditStatementDay in 1..28) "$creditStatementDay 号" else "未设置",
+                        onClick = { showStatementDayPicker = true }
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "账单日决定「哪一段消费算本期」（只给到 28 号，避开 2 月缺日）；" +
+                        "额度只用来算可用额度，不计入净资产 —— 那是银行的授信，不是你的钱",
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                Spacer(Modifier.height(14.dp))
+
                 SectionTitle("信用卡还款")
                 SettingsGroup {
                     SettingRow(
@@ -967,13 +1029,16 @@ private fun ListInputRow(
 private fun DueDayPickerDialog(
     selected: Int,
     onPick: (Int) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    title: String = "每月还款日",
+    /** 可选上限：还款日给到 31，账单日只给到 28 */
+    maxDay: Int = 31
 ) {
     AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         shape = RoundedCornerShape(Radius.pill),
-        title = { Text("每月还款日", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink) },
+        title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink) },
         text = {
             Column(
                 Modifier
@@ -992,12 +1057,12 @@ private fun DueDayPickerDialog(
                     Text(
                         "不设置",
                         fontSize = TypeScale.body,
-                        fontWeight = if (selected !in 1..31) FontWeight.Bold else FontWeight.Normal,
-                        color = if (selected !in 1..31) Primary else Ink
+                        fontWeight = if (selected !in 1..maxDay) FontWeight.Bold else FontWeight.Normal,
+                        color = if (selected !in 1..maxDay) Primary else Ink
                     )
                 }
                 RowDivider()
-                (1..31).forEach { day ->
+                (1..maxDay).forEach { day ->
                     Row(
                         Modifier
                             .fillMaxWidth()

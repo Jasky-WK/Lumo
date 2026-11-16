@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.data.Budget
 import com.qingjizhang.app.data.BudgetDirection
+import com.qingjizhang.app.data.BudgetPeriod
 import com.qingjizhang.app.ui.components.CardBox
 import com.qingjizhang.app.ui.components.ConfirmDialog
 import com.qingjizhang.app.ui.components.IconAction
@@ -99,13 +100,17 @@ internal fun CustomBudgetSection(vm: AppViewModel) {
             modifier = Modifier.padding(horizontal = 4.dp)
         )
     } else {
-        progress.forEach { p ->
+        // v2.41.0：按层级铺开（父在上、子缩进），否则「挂了上级」和没挂看起来一样
+        val flat = remember(progress) { flattenBudgets(progress) }
+        flat.forEach { (p, indent) ->
             CardBox(Modifier.padding(bottom = 8.dp)) {
                 BudgetCard(
                     p = p,
                     onEdit = { editing = p.budget },
                     onToggle = { vm.toggleBudgetEnabled(p.budget) },
-                    onDelete = { deleting = p.budget }
+                    onDelete = { deleting = p.budget },
+                    indent = indent,
+                    childCount = progress.count { it.budget.parentId == p.budget.id }
                 )
             }
         }
@@ -129,8 +134,11 @@ internal fun CustomBudgetOverview(vm: AppViewModel) {
     if (progress.isEmpty()) return
 
     SectionTitle("自定义预算", trailing = "在设置里管理 ›")
-    progress.forEach { p ->
-        CardBox(Modifier.padding(bottom = 8.dp)) { BudgetCard(p = p, compact = true) }
+    val flat = remember(progress) { flattenBudgets(progress) }
+    flat.forEach { (p, indent) ->
+        CardBox(Modifier.padding(bottom = 8.dp)) {
+            BudgetCard(p = p, compact = true, indent = indent)
+        }
     }
 }
 
@@ -160,7 +168,11 @@ internal fun BudgetCard(
     onEdit: (() -> Unit)? = null,
     onToggle: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
-    compact: Boolean = false
+    compact: Boolean = false,
+    /** v2.41.0：是别人的子预算 → 左边缩进一档，视觉上挂在父预算下面 */
+    indent: Boolean = false,
+    /** 它下面挂了几条子预算；0 = 不显示汇总行 */
+    childCount: Int = 0
 ) {
     val b = p.budget
     val barColor = when {
@@ -168,14 +180,22 @@ internal fun BudgetCard(
         p.overspent -> Expense
         else -> Primary
     }
-    val rangeText = DateFmt.isoRange(DateFmt.dateOf(b.startMillis), DateFmt.dateOf(b.endMillis))
+    // v2.41.0：循环预算写「11 月」/「11/10 那周」/「2026 年」，不循环才写日期段
+    val rangeText = BudgetPeriod.labelOf(b, java.time.LocalDate.now())
     val bindings = buildList {
         if (b.categoryId != 0L) add("分类")
         if (b.accountId != 0L) add("账户")
         if (b.keyword.isNotBlank()) add("关键词「${b.keyword}」")
     }
 
-    Column(Modifier.padding(horizontal = 15.dp, vertical = 12.dp)) {
+    Column(
+        Modifier.padding(
+            start = if (indent) 34.dp else 15.dp,
+            end = 15.dp,
+            top = 12.dp,
+            bottom = 12.dp
+        )
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(
                 Icons.Rounded.Flag,
@@ -196,6 +216,10 @@ internal fun BudgetCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     BudgetTag(if (b.direction == BudgetDirection.INCOME) "收入口径" else "支出口径")
+                    if (b.recurKind != BudgetPeriod.NONE) {
+                        Spacer(Modifier.width(5.dp))
+                        BudgetTag(BudgetPeriod.labels[b.recurKind])
+                    }
                     if (!b.enabled) {
                         Spacer(Modifier.width(5.dp))
                         BudgetTag("已暂停")
@@ -225,12 +249,20 @@ internal fun BudgetCard(
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "已用 ¥" + Money.text(p.usedCents) + " / 预算 ¥" + Money.text(b.amountCents),
+                "已用 ¥" + Money.text(p.usedCents) + " / 预算 ¥" + Money.text(p.totalCents),
                 fontSize = TypeScale.caption,
                 color = Sub2
             )
             Spacer(Modifier.weight(1f))
-            Text(pct(p.usedCents, b.amountCents), fontSize = TypeScale.caption, color = Sub2)
+            Text(pct(p.usedCents, p.totalCents), fontSize = TypeScale.caption, color = Sub2)
+        }
+        if (childCount > 0) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "含 $childCount 项子预算（各自独立核算，不做强制约束）",
+                fontSize = TypeScale.caption,
+                color = Muted2
+            )
         }
         Spacer(Modifier.height(5.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -256,6 +288,15 @@ internal fun BudgetCard(
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
+        }
+        // v2.41.0：结转额度单独说明，避免「我明明只设了 2000，怎么可用 2400」
+        if (p.carriedCents > 0L) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "含上期结转 ¥" + Money.text(p.carriedCents),
+                fontSize = TypeScale.caption,
+                color = Primary
+            )
         }
         // v2.10.0：日均可用——剩余预算摊到剩余天数，回答「照这个节奏还能不能撑到月底」
         if (!compact && p.phase == 1 && !p.overspent && p.dailyAllowanceCents > 0) {
@@ -303,4 +344,23 @@ private fun BudgetTag(text: String) {
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
         )
     }
+}
+
+/**
+ * v2.41.0：把预算按层级摊平成一维列表，返回「(预算, 是否子项)」。
+ *
+ * 只做两层：上级预算只能选顶层预算（编辑面板已经过滤），所以不会出现更深的嵌套。
+ * 兜底那一步不能省 —— 上级被删除后子预算的 parentId 会指向一个不存在的 id，
+ * 若不兜底，这些预算会从列表里**直接消失**（用户看到的是「预算无故不见了」）。
+ */
+private fun flattenBudgets(list: List<BudgetProgress>): List<Pair<BudgetProgress, Boolean>> {
+    val ids = list.map { it.budget.id }.toSet()
+    val out = mutableListOf<Pair<BudgetProgress, Boolean>>()
+    list.filter { it.budget.parentId !in ids || it.budget.parentId == 0L }.forEach { top ->
+        out += top to false
+        list.filter { it.budget.parentId == top.budget.id }.forEach { child -> out += child to true }
+    }
+    val shown = out.map { it.first.budget.id }.toSet()
+    list.filter { it.budget.id !in shown }.forEach { out += it to true }
+    return out
 }

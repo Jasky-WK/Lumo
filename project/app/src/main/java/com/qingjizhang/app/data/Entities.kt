@@ -83,6 +83,27 @@ data class Budget(
     val keyword: String = "",
     /** 启用状态；false = 已暂停 */
     val enabled: Boolean = true,
+    /**
+     * v24（v2.41.0 · §8.2）：自动续期节奏。0 = 不循环（用 start/end），1 = 每月，2 = 每周，3 = 每年。
+     *
+     * 循环预算的 `startMillis` / `endMillis` 存的是**首次**区间，展示时按今天的日期
+     * 往前/往后推到「当前这一期」，不用每天写库。有效期不落库，是为了避免
+     * 「开一次 App 跑一次迁移式更新」这种副作用。
+     */
+    val recurKind: Int = 0,
+    /**
+     * v24：上月剩余自动滚入本期（只在 [recurKind] != 0 时有意义）。
+     * 结转只影响「还可用多少」的显示，不改 [amountCents] 本身 —— 改额度会让历史对比失真。
+     */
+    val carryOver: Boolean = false,
+    /**
+     * v24：上级预算 id，0 = 顶层。
+     *
+     * 层级只用于展示与汇总（「本月总预算 ¥5000，其中旅游 2000、学习 800」），
+     * **不做强制约束**：子预算之和超过父预算时只提示，不阻止保存 ——
+     * 这类硬校验在记账 App 里只会让用户放弃使用预算功能。
+     */
+    val parentId: Long = 0L,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -165,6 +186,21 @@ data class Account(
     val creditDueDay: Int = 0,
     /** N52 信用卡还款日前一天提醒开关，默认关闭 */
     val creditRemind: Boolean = false,
+    /**
+     * v24（v2.41.0）：信用卡额度，单位：分。0 = 未设置。
+     *
+     * 只用来算「可用额度 = 额度 − 当前应还」，不参与净资产 —— 额度是银行的授信，
+     * 不是自己的钱，计入资产会凭空多出一大笔。
+     */
+    val creditLimitCents: Long = 0L,
+    /**
+     * v24（v2.41.0）：账单日 1~28，0 = 未设置。
+     *
+     * 与 [creditDueDay]（还款日）是两件事：账单日决定「哪一段消费算本期」，
+     * 还款日决定「什么时候要还」。上限取 28 是为了避开 2 月缺日，
+     * 银行账单日也确实只给到 28。
+     */
+    val creditStatementDay: Int = 0,
     /** 删除时间。0 = 正常；>0 = 已进回收站，30 天后彻底删除 */
     val deletedAt: Long = 0L
 ) {

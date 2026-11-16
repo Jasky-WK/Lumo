@@ -785,11 +785,19 @@ class Repository(private val db: AppDatabase) {
                 countsInBudget(t)
             }
 
-        /** 账单日期是否落在预算区间内（含首尾两天，按本地日期比较，跨时区 / 闰月都稳） */
-        fun inBudgetRange(budget: Budget, dateMillis: Long): Boolean {
-            val d = DateFmt.dateOf(dateMillis)
-            return !d.isBefore(DateFmt.dateOf(budget.startMillis)) &&
-                !d.isAfter(DateFmt.dateOf(budget.endMillis))
+        /**
+         * 账单日期是否落在预算的**当前这一期**（v2.41.0：区间改由 [BudgetPeriod] 现算，
+         * 所以循环预算不需要「每天都写一遍库」也能一直往下走）。
+         *
+         * 不循环的预算行为与升级前完全一致：`[start, end]` 含首尾两天。
+         */
+        fun inBudgetRange(
+            budget: Budget,
+            dateMillis: Long,
+            today: LocalDate = LocalDate.now()
+        ): Boolean {
+            val (s, e) = BudgetPeriod.rangeOf(budget, today)
+            return dateMillis in s until e
         }
 
         /** 关键词是否命中（忽略大小写，匹配备注或对方）；关键词为空表示不限 */
@@ -798,12 +806,8 @@ class Repository(private val db: AppDatabase) {
                 t.note.contains(keyword, ignoreCase = true) ||
                 t.counterparty.contains(keyword, ignoreCase = true)
 
-        /** 预算当前状态：0 未开始，1 进行中，2 已结束 */
-        fun budgetPhase(budget: Budget, today: LocalDate): Int {
-            if (today.isBefore(DateFmt.dateOf(budget.startMillis))) return 0
-            if (today.isAfter(DateFmt.dateOf(budget.endMillis))) return 2
-            return 1
-        }
+        /** 预算当前状态：0 未开始，1 进行中，2 已结束（循环预算恒为进行中，见 [BudgetPeriod]） */
+        fun budgetPhase(budget: Budget, today: LocalDate): Int = BudgetPeriod.phaseOf(budget, today)
 
         /**
          * 一笔账单是否算进这个预算：区间 + 绑定条件（分类 / 账户 / 关键词）+ 口径 + N20 账户范围。
@@ -811,9 +815,14 @@ class Repository(private val db: AppDatabase) {
          * 「不计入净资产」账户的流水也不算（[inStatsAccountScope]）。
          * 分类 / 账户绑定按精确 id 匹配（二级分类只匹配它自己，不含其一级下的其它二级分类）。
          */
-        fun matchesBudget(budget: Budget, t: Txn, excludedAccountIds: Set<Long> = emptySet()): Boolean =
+        fun matchesBudget(
+            budget: Budget,
+            t: Txn,
+            excludedAccountIds: Set<Long> = emptySet(),
+            today: LocalDate = LocalDate.now()
+        ): Boolean =
             countsInBudget(t, budget.direction) &&
-                inBudgetRange(budget, t.dateMillis) &&
+                inBudgetRange(budget, t.dateMillis, today) &&
                 (budget.categoryId == 0L || t.categoryId == budget.categoryId) &&
                 (budget.accountId == 0L || t.accountId == budget.accountId) &&
                 matchesBudgetKeyword(budget.keyword, t) &&
@@ -823,8 +832,9 @@ class Repository(private val db: AppDatabase) {
         fun budgetUsedCents(
             budget: Budget,
             txns: List<Txn>,
-            excludedAccountIds: Set<Long> = emptySet()
-        ): Long = txns.filter { matchesBudget(budget, it, excludedAccountIds) }
+            excludedAccountIds: Set<Long> = emptySet(),
+            today: LocalDate = LocalDate.now()
+        ): Long = txns.filter { matchesBudget(budget, it, excludedAccountIds, today) }
             .sumOf { effectiveCents(it) }
 
         // ---------------- 不计入净资产的账户（N20） ----------------
