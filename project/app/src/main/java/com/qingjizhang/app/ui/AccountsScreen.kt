@@ -124,22 +124,23 @@ fun AccountsScreen(
             // 现在标题不可点，留着会让人以为按下去有下拉。
             onTitleLongPress = { scope.launch { scrollState.animateScrollTo(0) } },
             actions = {
-                // v2.45.0：顶栏按钮统一换成玻璃圆钮（与首页左齿轮同一套材质）
-                GlassCircleButton(Icons.Rounded.Add, onAddAccount, contentDescription = "添加账户")
-                Spacer(Modifier.width(2.dp))
-                // 管理账户类型（N19）：新建 / 重命名 / 删除当前账本的类型
-                GlassCircleButton(
-                    Icons.Rounded.Category,
-                    { showTypes = true },
-                    contentDescription = "账户类型"
-                )
-                Spacer(Modifier.width(2.dp))
-                // 排序入口：打开独立的全屏排序页（F21，避免与本页手势互斥）
-                GlassCircleButton(
-                    Icons.Rounded.FilterList,
-                    onSortAccounts,
-                    contentDescription = "账户排序"
-                )
+                // v2.47.0：三颗按钮收进**同一颗椭圆胶囊**，和首页顶栏一致。
+                // 三颗独立圆钮在顶栏上各带一圈边界，看着碎；一颗胶囊是一块连续的材料。
+                GlassPillGroup {
+                    GlassPillItem(Icons.Rounded.Add, onAddAccount, contentDescription = "添加账户")
+                    // 管理账户类型（N19）：新建 / 重命名 / 删除当前账本的类型
+                    GlassPillItem(
+                        Icons.Rounded.Category,
+                        { showTypes = true },
+                        contentDescription = "账户类型"
+                    )
+                    // 排序入口：打开独立的全屏排序页（F21，避免与本页手势互斥）
+                    GlassPillItem(
+                        Icons.Rounded.FilterList,
+                        onSortAccounts,
+                        contentDescription = "账户排序"
+                    )
+                }
                 // v2.29.0：删掉两个图标 ——
                 // ① History：传的是空 lambda，点了什么都不发生，是个死按钮。
                 //    账户没有独立的「历史」概念（逐月流水在账户详情里，回收站在设置里），

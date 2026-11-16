@@ -185,26 +185,22 @@ fun HomeScreen(
         caret = true,
         onTitleLongPress = { homeScope.launch { listState.animateScrollToItem(0) } },
         onTitleClick = { showLedgerSwitch = true },
-        // v2.45.0：设置回到**左上角**。删掉 ☰ 之后标题直接贴着屏幕左边缘，
-        // 左上角空得像缺了一块；而设置是全 App 唯一的总目录，正好补上这个位置。
-        // 点它不跳页，先让图标「长成」三项目录（设置 / 备份与恢复 / 帮助与反馈）。
-        leading = {
-            GlassCircleButton(
-                icon = Icons.Rounded.Settings,
-                onClick = { showSettingsMenu = true },
-                contentDescription = "设置",
-                modifier = Modifier.onGloballyPositioned { iconRect = it.boundsInRoot() }
-            )
-        },
+        // v2.47.0：左上角不再放按钮 —— 那段留白交给「标题做得像标题」去撑。
+        // 设置、通知、搜索三颗收进右上角**同一颗椭圆胶囊**里（对齐厘米记账的做法）。
+        // 三颗并排的圆钮在顶上会占掉 130dp 宽、还各带一圈边界，看着碎；
+        // 一颗胶囊是一块连续的材料，视线是整的。
         actions = {
-            // v2.39.0 · §9：铃铛 + 角标。角标只算「待办 + 提醒」，「发现」不计，
-            // 否则角标常年红着，用户就学会无视它了。
-            //
-            // v2.46.0：右上角不再并排两颗圆钮，改成**一颗椭圆胶囊装两个图标**
-            // （对齐厘米记账：它也是搜索 + 更多装在同一颗胶囊里）。
-            // 一颗胶囊比两颗圆钮稳 —— 顶部只有一块浮起的材料，视线不被切碎，
-            // 也不会在浅色页面上留下两颗圆之间那道脏缝。
             GlassPillGroup {
+                // 设置在最左：它点开的是一张目录，不是「跳走」，放边上不挡高频入口。
+                // 点它不跳页，先让图标「长成」三项目录（设置 / 备份与恢复 / 帮助与反馈）。
+                GlassPillItem(
+                    icon = Icons.Rounded.Settings,
+                    onClick = { showSettingsMenu = true },
+                    contentDescription = "设置",
+                    modifier = Modifier.onGloballyPositioned { iconRect = it.boundsInRoot() }
+                )
+                // 铃铛 + 角标。角标只算「待办 + 提醒」，「发现」不计，
+                // 否则角标常年红着，用户就学会无视它了。
                 GlassPillItem(
                     icon = Icons.Rounded.NotificationsNone,
                     onClick = { showNotices = true },

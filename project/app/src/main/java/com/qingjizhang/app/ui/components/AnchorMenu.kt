@@ -49,6 +49,8 @@ import com.qingjizhang.app.ui.theme.Sub2
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.liquidGlass
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.math.roundToInt
 
 /** 锚点菜单的一项 */
@@ -80,18 +82,23 @@ enum class AnchorSide { Start, End }
  * 于是可以用和 `GlassOverlay` **完全同一组参数**：`Thin` 档 + 真折射 + 遮罩。
  * 删除账单那个弹窗长什么样，这个面板就长什么样。
  *
- * ## 圆角为什么定死 20dp
- * 起点是 40dp 的圆钮 —— 40dp 方块 + 20dp 圆角就是正圆，所以**不需要**插值圆角：
- * 动画第一帧它天然是圆的，到最后是 20dp 圆角的卡片，中间每一帧都是合理形状。
- * 反过来给圆角做插值会让 [liquidGlass] 的 shape 每帧变一次，等于每帧重建裁剪层。
+ * ## 展开曲线：照反编译的厘米记账做的
+ * 厘米不是「一条进度同时缩放宽高」，而是三条相位错开的曲线
+ * （`TwoBodyGlassMenuKt.menuSizeAxes` + `br0.java` 的 SDF）：
+ * - 宽 `2x² − x³`：前段慢、中后段快 → 先把「脖子」横向拉出来；
+ * - 高 `x²`：比宽更晚起来 → 再「鼓肚子」；
+ * - 圆角：终态 20dp + 中段 `bulge · sin(πx)`（两端自动归零）→ 中途真的鼓成一个圆/椭圆，
+ *   收尾迅速定形。
+ * 外加**锚边钉死**：右对齐就钉右边缘、左对齐就钉左边缘，宽度只朝另一侧长。
+ * 早先的实现连 x/y 一起插值，结果面板「一边变大一边漂走」，像另开一张卡片滑进来 ——
+ * 那才是之前和厘米观感差最多的地方。
  *
- * ## 和厘米记账的差别（诚实说明）
- * 厘米是真·morph：它把面板和按钮写进**同一个 AGSL shader**，用一组 uniform
- * （圆心 / 半径 / 圆角矩形 sd / 进度）在片元级把两种形状混起来，
- * 所以边缘在中间态会有一点点「橡皮筋」的弯曲，是矩形插值做不出来的。
- *
- * 这里没有写 shader，用的是**矩形 + 圆角**。观感差在中间那 30%：它是直边收缩，不会弯。
- * 但落点、时长、缓动都对齐了，在 260ms 的速度下，肉眼基本只感知到「从图标那里长出来」。
+ * ## 还差什么（诚实说明）
+ * 厘米的边缘是真 SDF：`mix(rounded, ellipse, belly·0.72)` 之外还有 `waist`（腰部横向收窄 19%，
+ * 高斯分布）和 `shoulder`（贴源边抬升），所以中间态边缘会有一点「橡皮筋」的弯曲与收腰。
+ * 这里受限于玻璃库只吃 `CornerBasedShape`（换自定义 Path 会丢掉 lens 折射），
+ * 只能做到「圆角鼓包 + 三条曲线」，做不出那条腰。细看中间态是「鼓起来的胶囊」而非
+ * 「有腰的液滴」。要补这一段得自写 AGSL，届时只换绘制那一层，调用点与几何参数都不用动。
  *
  * ## 进出场
  * 进场时自己把进度 0 → 1；**收起也自己跑**（先动画回到图标大小，再回调 [onDismiss]），
@@ -168,27 +175,44 @@ fun AnchorPanel(
     else if (side == AnchorSide.Start) marginPx else screenWPx - marginPx - startW
     val startY = if (hasAnchor) anchor.top else marginPx
 
-    // 终点：水平贴着图标那一侧，竖直放图标下方；下方放不下就翻到上方
-    val wantX = if (side == AnchorSide.Start) startX else startX + startW - tW
-    val endX = wantX.coerceIn(marginPx, (screenWPx - tW - marginPx).coerceAtLeast(marginPx))
+    // ---------------- 尺寸 / 形状：照厘米记账的 morph 拆成三条曲线 ----------------
+    //
+    // 反编译（`com/Mashiro/c1/br0.java` + `TwoBodyGlassMenuKt.menuSizeAxes`）里，
+    // 它**不是**一条进度同时缩放宽高，而是：
+    //   · 宽走 `2x² − x³`（前段慢、中后段快）—— 先把「脖子」横向拉出来；
+    //   · 高走另一条更晚起来的曲线 —— 再「鼓肚子」；
+    //   · 圆角在中段额外加一个 `bulge`（自带 sin 钟形），定型时收回到 `radius`。
+    // 三条曲线相位错开，才有「液体被抽出来」的错觉。同一条曲线缩放宽高永远是硬卡片。
+    val q = prog.coerceIn(0f, 1f)
+    val wq = 2f * q * q - q * q * q
+    val hq = q * q
+
+    val w = lerpF(startW, tW, wq)
+    val h = lerpF(startH, tH, hq)
+
     val gapPx = with(density) { 6.dp.toPx() }
     val belowY = startY + startH + gapPx
-    val aboveY = startY - gapPx - tH
-    val endY = if (belowY + tH <= screenHPx - marginPx) belowY else aboveY.coerceAtLeast(marginPx)
+    val aboveY = (startY - gapPx - tH).coerceAtLeast(marginPx)
+    val openDown = belowY + tH <= screenHPx - marginPx
 
-    // 位移先走完（0~0.65），尺寸后跟上（0.15~1），
-    // 否则面板会「一边变大一边跑」，看起来像被吹走
-    val moveT = (prog / 0.65f).coerceIn(0f, 1f)
-    val sizeT = ((prog - 0.15f) / 0.85f).coerceIn(0f, 1f)
+    // 位置：**锚边钉死**，宽度只朝另一侧长。
+    // 早先的实现把 x/y 也插值到终点，结果面板「一边变大一边漂走」—— 从按钮里长出来的
+    // 观感就全没了，看着像另开了一张卡片滑进来。现在右对齐就钉右边缘、左对齐就钉左边缘；
+    // 竖直方向向下展开时顶端钉在图标下沿，翻到上方时改成底边钉住（向上长）。
+    val rawX = if (side == AnchorSide.Start) startX else startX + startW - w
+    val x = rawX.coerceIn(marginPx, (screenWPx - w - marginPx).coerceAtLeast(marginPx))
+    val y = if (openDown) belowY else aboveY + tH - h
 
-    val x = lerpF(startX, endX, moveT)
-    val y = lerpF(startY, endY, moveT)
-    val w = lerpF(startW, tW, sizeT)
-    // 高度用 smoothstep：横向先展开、纵向后落地，读起来像「面板从图标里抽出来」
-    val h = lerpF(startH, tH, (sizeT * sizeT * (3f - 2f * sizeT)))
+    // 圆角：终态 20dp + 中段鼓包（钟形，两端自动归零）。
+    // 峰值按当前短边取 42%，再夹到短边一半 —— 中途会真的变成一个圆/椭圆，
+    // 这就是厘米那个 `belly = sin(π·rounding)`（最多 72% 混入椭圆）在我们这里的等价物。
+    //
+    // ⚠️ 圆角逐帧变会让 `shape` 每帧是新实例，但尺寸本来也每帧在变、outline 本来就要重建，
+    // 所以**没有额外开销**（v2.44 的注释写「圆角插值会掉帧」，那个判断是错的）。
+    val rPx = (with(density) { 20.dp.toPx() } + minOf(w, h) * 0.42f * sin(PI.toFloat() * q))
+        .coerceAtMost(minOf(w, h) * 0.5f)
+    val panelShape = RoundedCornerShape(with(density) { rPx.toDp() })
     val contentAlpha = cp.value.coerceIn(0f, 1f)
-    // 圆角定死 20dp（起点 40dp 方块 → 正圆，见上方注释）
-    val panelShape = RoundedCornerShape(20.dp)
 
     // 遮罩：和 GlassOverlay 同浓度（0.22 深墨）。太黑会把背后被折射的东西吃掉，
     // 玻璃感就没了；点外面关掉。

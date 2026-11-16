@@ -374,12 +374,14 @@ fun RowDivider(modifier: Modifier = Modifier) {
 /**
  * 顶栏：左侧 [leading] + 标题 + 右侧动作。
  *
- * v2.44.0 删掉了抽屉按钮；v2.45.0 又把「设置」放回**左上角**（[leading]）。
- * 原因很实在：删了 ☰ 之后标题直接贴着屏幕左边缘，左上角空得像缺了一块；
- * 而设置是全 App 唯一的总目录，正好由它补上这个位置 —— 左右两角各有一颗玻璃钮，
- * 视觉上才是平衡的。
+ * v2.46.0 之前删了抽屉，标题直接贴着屏幕左边缘，左上角「空得像缺了一块」。
+ * v2.47.0 换了个思路解决：**把标题做得像标题**。
  *
- * [leading] 的高度按 44dp 行高对齐，传一颗 40dp 的 [GlassCircleButton] 正好。
+ * 之前的 16sp 其实是「列表项标题」的字号 —— 放在页面最上方，它读起来像一行说明文字，
+ * 而不是这一页的名字。现在用 21sp + 收紧字距，左边距也从 6dp 放到 14dp，
+ * 让标题成为视觉起点；左上角那点空白就变成「留白」，不再是「缺了一块」。
+ *
+ * [leading] 留给以后要放按钮的页面（首页已经不用了，齿轮回到右上角胶囊里）。
  */
 @Composable
 fun TopBar(
@@ -438,7 +440,8 @@ fun TopBar(
         if (leading != null) {
             leading()
         } else {
-            Spacer(Modifier.width(6.dp))
+            // 14dp：标题要「坐在」这段留白上，而不是贴着屏幕边缘被裁掉
+            Spacer(Modifier.width(14.dp))
         }
         Row(
             modifier = Modifier
@@ -453,7 +456,10 @@ fun TopBar(
         ) {
             Text(
                 title,
-                fontSize = TypeScale.title,
+                // 21sp：页面名要压得住下面的内容。16sp 在 44dp 的顶栏里读起来像说明文字。
+                // 字距收到 -0.2sp，避免大字号时「日常账本」四个字散开。
+                fontSize = 21.sp,
+                letterSpacing = (-0.2).sp,
                 fontWeight = FontWeight.Bold,
                 color = Ink,
                 maxLines = 1,
