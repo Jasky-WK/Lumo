@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TagEntity::class, TxnTagEntity::class, ArAp::class, ReceiptPhoto::class,
         AccountLedger::class, BillTemplate::class
     ],
-    version = 25,
+    version = 26,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -439,6 +439,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v25 -> v26：标签颜色（§3.3）+ 互转实际到账金额（§3.3 跨行手续费）。
+         *
+         * 两列都带默认值，纯增量、不重建表：
+         * - `tags.colorIndex = 0` 就是升级前统一的青色，老标签不会突然变色；
+         * - `txn.toAmountCents = 0` 表示「到账 = 转出」，与升级前完全一致，
+         *   所有历史互转的余额不会被迁移改动。
+         */
+        private val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tags ADD COLUMN colorIndex INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE txn ADD COLUMN toAmountCents INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -458,7 +473,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
-            MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25
+            MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26
         )
 
         fun get(context: Context): AppDatabase =
@@ -479,7 +494,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_21_22,
                     MIGRATION_22_23,
                     MIGRATION_23_24,
-                    MIGRATION_24_25
+                    MIGRATION_24_25,
+                    MIGRATION_25_26
                 ).build()
                     .also { instance = it }
             }

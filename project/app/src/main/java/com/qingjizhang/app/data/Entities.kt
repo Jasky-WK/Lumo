@@ -285,7 +285,14 @@ data class TagEntity(
     val ledgerId: Long,
     val name: String,
     val sortOrder: Int = 0,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /**
+     * v2.43.0：标签颜色，0~7 索引（见 ui/CatStyle.kt 的 `TagPalette`）。
+     *
+     * 只影响展示（徽标底色 / 色点），不参与任何统计口径；
+     * 默认 0 就是升级前统一的青色，老标签不会因为迁移突然变色。
+     */
+    val colorIndex: Int = 0
 )
 
 /**
@@ -378,6 +385,15 @@ data class Txn(
     val accountId: Long,
     /** 互转时的转入账户 */
     val transferToAccountId: Long = 0L,
+    /**
+     * v2.43.0：互转时「实际到账金额」（分）。0 = 与 [amountCents] 相同（老账单全是这个语义）。
+     *
+     * 跨行转账会两边不等额：转出 1000、到账 998，差的 2 块是手续费 / 汇损。
+     * 这个差额**只影响账户余额**（转出账户按 amountCents 扣、转入账户按本字段加），
+     * 不进收支统计、也不进 [Repository.effectiveCents]——互转本来就不计收支，
+     * 硬把它算成支出会让「总资产变化」对不上（见 Repository.transferInCents）。
+     */
+    val toAmountCents: Long = 0L,
     val categoryId: Long = 0L,
     val type: TxnType,
     val direction: Direction = Direction.NONE,

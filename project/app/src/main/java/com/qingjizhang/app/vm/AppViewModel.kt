@@ -1197,21 +1197,43 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         prefs.getStringSet("notice_acked", emptySet())?.toSet() ?: emptySet()
     )
 
+    /**
+     * v2.43.0：月末结账提醒。
+     *
+     * 只依赖「当前账本的账单日期集合」+ 系统当天，所以是一次 map 不是一次扫描：
+     * 真正的判定（窗口、门槛）全在 [MonthClose.evaluate] 这个纯函数里，有单测。
+     * 日期跨天时不主动重算（App 一直在前台跨月是极小概率），下次启动自然会重来。
+     */
+    internal val monthCloseNotice: StateFlow<MonthCloseInfo?> =
+        txns.map { list ->
+            MonthClose.evaluate(
+                today = LocalDate.now(),
+                recorded = list.map { DateFmt.dateOf(it.dateMillis) }.toSet()
+            )
+        }.stateInLazy(null)
+
     /** 通知面板的条目（全部派生，不落库） */
     internal val notices: StateFlow<List<AppNotice>> =
         combine(
             _catchUpNotice,
             unassignedExpenseTxns,
-            anomalies
-        ) { catchUp, unassigned, anomalyList ->
-            Triple(catchUp?.count ?: 0, unassigned.size, anomalyList)
-        }.combine(insightReport) { (catchUpCount, unassignedCount, anomalyList), report ->
-            buildNotices(
-                catchUpCount = catchUpCount,
-                unassignedCount = unassignedCount,
+            anomalies,
+            insightReport
+        ) { catchUp, unassigned, anomalyList, report ->
+            NoticeInputs(
+                catchUp = catchUp?.count ?: 0,
+                unassigned = unassigned.size,
                 anomalies = anomalyList,
-                insights = report.items,
-                acked = _ackedNotices.value
+                insights = report.items
+            )
+        }.combine(monthCloseNotice) { inputs, monthClose ->
+            buildNotices(
+                catchUpCount = inputs.catchUp,
+                unassignedCount = inputs.unassigned,
+                anomalies = inputs.anomalies,
+                insights = inputs.insights,
+                acked = _ackedNotices.value,
+                monthClose = monthClose
             )
         }.stateInLazy(emptyList())
 

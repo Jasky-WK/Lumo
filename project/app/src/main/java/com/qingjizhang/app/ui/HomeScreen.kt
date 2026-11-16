@@ -40,6 +40,7 @@ import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.NoticeAction
 import com.qingjizhang.app.vm.deleteTxn
 import com.qingjizhang.app.vm.dismissCatchUpNotice
+import com.qingjizhang.app.vm.openTxnList
 import com.qingjizhang.app.vm.switchLedger
 import com.qingjizhang.app.vm.undoCatchUp
 import kotlinx.coroutines.launch
@@ -116,6 +117,11 @@ fun HomeScreen(
                             }
                             NoticeAction.RECURRING -> { showNotices = false; onOpenRecurring() }
                             NoticeAction.INSIGHT -> { showNotices = false; onOpenInsight() }
+                            // v2.43.0：月末结账 → 本月账单（补空档的那几天）
+                            NoticeAction.MONTH_CLOSE -> {
+                                showNotices = false
+                                vm.openTxnList(TxnListSpecs.month(0, "本月 1 号以来"))
+                            }
                         }
                     },
                     onSecondary = { n ->

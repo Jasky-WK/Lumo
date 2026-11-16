@@ -435,6 +435,17 @@ fun DetailScreen(
                         }
                     )
                     if (txn.type == TxnType.TRANSFER) DetailRow("转入账户", toAccount?.name ?: "—")
+                    // v2.43.0：两边不等额时才显示到账金额与差额（等额是默认，不占版面）
+                    if (txn.type == TxnType.TRANSFER && txn.toAmountCents > 0L &&
+                        txn.toAmountCents != txn.amountCents
+                    ) {
+                        DetailRow("实际到账", "¥" + Money.text(Repository.transferInCents(txn)))
+                        DetailRow(
+                            "差额",
+                            "− ¥" + Money.text(txn.amountCents - Repository.transferInCents(txn)) +
+                                "（手续费 / 汇损，只影响账户余额，不计入收支）"
+                        )
+                    }
                     val statNote = buildList {
                         if (txn.excludeFromStats) add("不计入收支（账户余额照常变化）")
                         if (txn.excludeFromBudget) add("不计入预算")

@@ -80,7 +80,7 @@ internal fun NotificationPanelBody(
             Text("没有需要处理的事", fontSize = TypeScale.body, color = Sub)
             Spacer(Modifier.height(4.dp))
             Text(
-                "补记、未选账户、异常账单都会收在这里",
+                "补记、未选账户、异常账单、月末结账都会收在这里",
                 fontSize = TypeScale.caption,
                 color = Muted2
             )

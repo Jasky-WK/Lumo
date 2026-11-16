@@ -227,6 +227,10 @@ interface TagDao {
     @Query("UPDATE tags SET name = :newName WHERE ledgerId = :ledgerId AND name = :oldName")
     suspend fun rename(ledgerId: Long, oldName: String, newName: String)
 
+    /** v2.43.0：改标签颜色（只动展示，账单关联与统计都不受影响） */
+    @Query("UPDATE tags SET colorIndex = :colorIndex WHERE id = :tagId")
+    suspend fun setColor(tagId: Long, colorIndex: Int)
+
     @Delete
     suspend fun delete(tag: TagEntity)
 

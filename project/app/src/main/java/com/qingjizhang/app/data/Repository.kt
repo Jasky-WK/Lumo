@@ -490,16 +490,20 @@ class Repository(private val db: AppDatabase) {
     // ---------------- 标签（N38：按账本自定义标签 + 账单多标签） ----------------
 
     /** 新建标签：排在当前账本标签列表末尾，返回新标签 id */
-    suspend fun addTag(ledgerId: Long, name: String): Long {
+    suspend fun addTag(ledgerId: Long, name: String, colorIndex: Int = 0): Long {
         val order = db.tagDao().byLedger(ledgerId).size
         return db.tagDao().insert(
-            TagEntity(ledgerId = ledgerId, name = name, sortOrder = order)
+            TagEntity(ledgerId = ledgerId, name = name, sortOrder = order, colorIndex = colorIndex)
         )
     }
 
     /** 重命名标签：只改标签名，账单与它已打的标签关联都不受影响 */
     suspend fun renameTag(tag: TagEntity, newName: String) =
         db.tagDao().rename(tag.ledgerId, tag.name, newName)
+
+    /** v2.43.0：改标签颜色（下标，见 ui/CatStyle.kt 的 TagPalette）。越界由 DAO 前的调用方夹好 */
+    suspend fun setTagColor(tagId: Long, colorIndex: Int) =
+        db.tagDao().setColor(tagId, colorIndex)
 
     /**
      * 删除标签：先清掉所有账单与它的关联行，再删标签本身。
@@ -687,7 +691,7 @@ class Repository(private val db: AppDatabase) {
         TxnType.INCOME -> if (t.accountId == accountId) effectiveCents(t) else 0L
         TxnType.TRANSFER ->
             (if (t.accountId == accountId) -t.amountCents else 0L) +
-                (if (t.transferToAccountId == accountId) t.amountCents else 0L)
+                (if (t.transferToAccountId == accountId) transferInCents(t) else 0L)
         TxnType.LEND_BORROW -> {
             val (from, to) = lendEndpoints(t)
             (if (from == accountId) -t.amountCents else 0L) + (if (to == accountId) t.amountCents else 0L)
@@ -747,6 +751,15 @@ class Repository(private val db: AppDatabase) {
             if (t.direction == Direction.LEND) t.accountId to t.transferToAccountId
             else t.transferToAccountId to t.accountId
 
+        /**
+         * v2.43.0：互转「实际到账金额」。`toAmountCents = 0`（老账单 / 没填）时等于转出金额。
+         *
+         * 只有 [accountDeltas] 与 [deltaFor] 用它；**`effectiveCents` 不用**——
+         * 互转本来就不进收支，把差额算成支出会让「总资产变化」与两个账户的净变化对不上。
+         */
+        fun transferInCents(t: Txn): Long =
+            if (t.toAmountCents > 0L) t.toAmountCents else t.amountCents
+
         /** 每笔流水对各个账户余额的净影响 */
         fun accountDeltas(txns: List<Txn>): Map<Long, Long> {
             val delta = mutableMapOf<Long, Long>()
@@ -758,7 +771,8 @@ class Repository(private val db: AppDatabase) {
                         (delta[t.accountId] ?: 0L) + effectiveCents(t)
                     TxnType.TRANSFER -> {
                         delta[t.accountId] = (delta[t.accountId] ?: 0L) - t.amountCents
-                        delta[t.transferToAccountId] = (delta[t.transferToAccountId] ?: 0L) + t.amountCents
+                        delta[t.transferToAccountId] =
+                            (delta[t.transferToAccountId] ?: 0L) + transferInCents(t)
                     }
                     TxnType.LEND_BORROW -> {
                         val (from, to) = lendEndpoints(t)

@@ -93,7 +93,12 @@ fun TextInputSheet(
     /** 宿主窗口能读到的输入法高度，作为兜底通道（记一笔面板会传进来） */
     hostImeHeight: Dp = 0.dp,
     /** 「文本输入中」状态变化：宿主据此隐藏自绘键盘（F13） */
-    onActiveChange: (Boolean) -> Unit = {}
+    onActiveChange: (Boolean) -> Unit = {},
+    /**
+     * v2.43.0：标题下方的自定义区（可选）。给「优惠」的「按优惠额 / 按原价」切换用 ——
+     * 切换要把输入框里的值一起换算，所以把 draft 和 setDraft 交给调用方。
+     */
+    header: (@Composable (draft: String, setDraft: (String) -> Unit) -> Unit)? = null
 ) {
     // 草稿提在这里：面板内的输入与「点遮罩收起」共用同一份，收起时统一回填
     var draft by remember { mutableStateOf(initial) }
@@ -143,6 +148,7 @@ fun TextInputSheet(
                 onOpenSettings = onOpenSettings,
                 onCancel = onCancel,
                 onConfirm = { onConfirm(draft) },
+                header = header,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -204,6 +210,8 @@ private fun TextInputPanel(
     onOpenSettings: (() -> Unit)?,
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
+    /** v2.43.0：标题下方的自定义区（优惠的「按优惠额 / 按原价」切换用） */
+    header: (@Composable (String, (String) -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -271,6 +279,10 @@ private fun TextInputPanel(
             }
 
             Spacer(Modifier.height(12.dp))
+
+            // v2.43.0：自定义区（如优惠的「按优惠额 / 按原价」）—— 放在输入框上方，
+            // 切换时把输入框的值一起换算，用户不用自己心算
+            header?.let { h -> h(draft) { d -> onDraftChange(d) } }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(

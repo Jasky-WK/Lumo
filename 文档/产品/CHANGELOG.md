@@ -8,6 +8,21 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.43 · 2026-11-16
+
+**标签颜色**（§3.3）+ **优惠双模式**（§3.3）+ **互转实际到账**（§3.3）+ **月末结账提醒**（§8.10）+ 无障碍 / 大字号。数据库升到 **v26**。
+
+- **新增**：**标签颜色** —— `tags.colorIndex`（0~7），配色表在 `ui/CatStyle.kt` 的 `TagPalette`，**下标即持久化值**（换序等于把老用户的颜色全打乱，定下就别动）。0 号必须是青色：升级前所有标签徽标都是这个青，默认值落 0 才能「老数据视觉不变」。新标签自动取 `tags.size % 8`，用户不配色也能一眼区分。
+- **新增**：**标签调色板弹窗** —— 放在标签管理行的调色板按钮上，**不**塞进行内：标签行整体是可点区域（点它 = 看该标签的账单），行内再放 8 个色点会变成「点哪都跳转」。弹窗写在 `ModalBottomSheet { }` 之外，必须显式 `inSheet = true`（弹窗宿主铁律）。
+- **新增**：**优惠双模式** —— 「按优惠额」/「按原价」两个胶囊，落库永远是 `discountCents`（口径、统计、导出、备份都不用改）。两个口径互为补数（原价 + 优惠 = 金额），所以切换时换算是同一个式子 `cents - cur`，用户不用自己拿计算器减。`TextInputSheet` 为此新增 `header` 插槽（把 `draft` + `setDraft` 交给调用方，才能做到「切模式顺手换算框里的数字」）。
+- **新增**：**互转实际到账金额** —— `txn.toAmountCents`（0 = 与转出相同，老账单全是这个语义）。`Repository.transferInCents()` 只在 `accountDeltas` / `deltaFor` 里用；**`effectiveCents` 不用**：互转本来就不计收支，把差额算成支出会让「总资产变化」与两个账户的净变化对不上。差额只体现在「两个账户余额变化之和 = −差额」，这正是手续费该有的样子。
+- **新增**：**月末结账提醒** —— `data/MonthClose.kt` 纯函数：只在**本月最后 3 天**、**本月已记过 3 天以上**、且**已过日期里缺 5 天以上**才提醒；不在次月追着提上个月（那时用户看的是新月份，点进去也跳不到正确区间）。通知中心放在「提醒」级而非「待办」——空档那几天可能真没花钱，不该像「N 笔没选账户」那样硬性计入待办。
+- **改进**：**无障碍** —— `ICON_LABELS` 补齐 DeleteOutline / FileDownload / Menu / NotificationsNone / Palette / Sort / ContentCopy / RestoreFromTrash / DeleteForever / DriveFileMove / SwapVert，未登记时 `iconLabelOf` 会退回「操作」，TalkBack 读出来是一排「操作、操作」。
+- **改进**：**大字号** —— 傻瓜模式顶部的收支切换与日期胶囊从固定 `height(30/32dp)` + `width(56dp)` 改成 `heightIn / widthIn(min) + padding`，系统字号 1.3× 以上不再裁掉半行文字。
+- **数据库**：**升到 v26**，两列纯增量（`tags.colorIndex`、`txn.toAmountCents`，均 `NOT NULL DEFAULT 0`）。老标签仍是青色、老互转仍是等额到账，金额与统计一分不变。
+
+---
+
 ## v2.42 · 2026-11-16
 
 **记账模板**（§8.6）+ **面板内切账本**。数据库升到 **v25**。

@@ -23,6 +23,15 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RestoreFromTrash
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -44,6 +53,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -524,6 +534,19 @@ private val ICON_LABELS: Map<ImageVector, String> = buildMap {
     put(Icons.Rounded.NotificationsActive, "提醒")
     put(Icons.Rounded.MoreVert, "更多")
     put(Icons.Rounded.ArrowBack, "返回")
+    // v2.43.0：把「用作按钮但没登记」的几个补上 —— 没登记时 iconLabelOf 会退回「操作」，
+    // TalkBack 读出来是一排「操作、操作、操作」，等于没写
+    put(Icons.Rounded.DeleteOutline, "删除")
+    put(Icons.Rounded.FileDownload, "下载模板")
+    put(Icons.Rounded.Menu, "菜单")
+    put(Icons.Rounded.NotificationsNone, "通知")
+    put(Icons.Rounded.Palette, "改颜色")
+    put(Icons.Rounded.Sort, "排序")
+    put(Icons.Rounded.ContentCopy, "复制")
+    put(Icons.Rounded.RestoreFromTrash, "恢复")
+    put(Icons.Rounded.DeleteForever, "彻底删除")
+    put(Icons.Rounded.DriveFileMove, "移动")
+    put(Icons.Rounded.SwapVert, "调换转出转入")
 }
 
 /** 图标的默认无障碍标签（未收录时返回通用文案，绝不返回空） */

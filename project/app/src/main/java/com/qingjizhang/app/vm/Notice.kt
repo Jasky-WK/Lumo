@@ -1,6 +1,7 @@
 package com.qingjizhang.app.vm
 
 import com.qingjizhang.app.data.AnomalyDetector
+import com.qingjizhang.app.data.MonthCloseInfo
 
 /**
  * 通知中心（v2.39.0 · 总清单 §9）。
@@ -54,7 +55,22 @@ internal object NoticeAction {
     const val ANOMALY_IGNORE = "anomaly_ignore"
     const val RECURRING = "recurring"
     const val INSIGHT = "insight"
+    /** v2.43.0：月末结账 —— 去本月账单里补空档的那几天 */
+    const val MONTH_CLOSE = "month_close"
 }
+
+/**
+ * 通知的输入快照（v2.43.0）。
+ *
+ * 加月末结账时 combine 的输入变成 5 路，四层的 `Triple` 嵌套读起来没人看得懂，
+ * 换成一个小 data class：字段名就是语义，加一路只加一个字段。
+ */
+internal data class NoticeInputs(
+    val catchUp: Int,
+    val unassigned: Int,
+    val anomalies: List<AnomalyDetector.Flag>,
+    val insights: List<InsightItem>
+)
 
 /**
  * 组装通知列表。
@@ -72,7 +88,9 @@ internal fun buildNotices(
     unassignedCount: Int,
     anomalies: List<AnomalyDetector.Flag>,
     insights: List<InsightItem>,
-    acked: Set<String> = emptySet()
+    acked: Set<String> = emptySet(),
+    /** v2.43.0：月末结账提醒（判定在 [com.qingjizhang.app.data.MonthClose]，这里只负责文案与分级） */
+    monthClose: MonthCloseInfo? = null
 ): List<AppNotice> {
     val out = mutableListOf<AppNotice>()
 
@@ -101,6 +119,18 @@ internal fun buildNotices(
     }
 
     // ---- 提醒 ----
+    // v2.43.0：月末结账。放在提醒级（不是待办）—— 空档那几天可能真的没花钱，
+    // 不应该像「3 笔没选账户」那样硬性计入要做的清单。
+    monthClose?.let { m ->
+        out += AppNotice(
+            key = "monthclose:${m.monthKey}",
+            level = NoticeLevel.REMIND,
+            title = "「${m.label}」还有 ${m.missingDays} 天一笔没记",
+            detail = "月末了。如果只是忘了记，点开本月账单补上；那几天本来就没花钱就忽略这条",
+            action = "看本月账单",
+            actionCode = NoticeAction.MONTH_CLOSE
+        )
+    }
     anomalies.take(3).forEach { f ->
         out += AppNotice(
             key = "anomaly:${f.key}",

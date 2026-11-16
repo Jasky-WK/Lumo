@@ -368,4 +368,54 @@ class MigrationTest {
             assertTrue("bill_template.ledgerId 必须有索引", found)
         }
     }
+
+    /**
+     * v25 -> v26：标签颜色 + 互转到账金额（v2.43.0）。
+     *
+     * 两列都是纯增量且带默认值，最容易出的错是「忘了加 NOT NULL DEFAULT」
+     * ——那样 runMigrationsAndValidate 会直接报 schema 不一致。
+     * 这里同时钉住「老数据语义不变」：老标签颜色落到 0（青），老互转的到账金额落到 0（= 转出）。
+     */
+    @Test
+    fun migrate25To26_addsTagColorAndTransferToAmount_keepsOldRows() {
+        helper.createDatabase(TEST_DB, 25).use { db ->
+            db.execSQL(
+                "INSERT INTO tags (id, ledgerId, name, sortOrder, createdAt) " +
+                    "VALUES (1, 1, '出差', 0, 1727000000000)"
+            )
+            db.execSQL(
+                "INSERT INTO txn (id, ledgerId, accountId, transferToAccountId, categoryId, type, " +
+                    "direction, amountCents, counterparty, note, merchant, dateMillis, createdAt, ruleId, " +
+                    "excludeFromStats, excludeFromBudget, refundCents, feeCents, discountCents, " +
+                    "settledTxnId, deletedAt, transferKind) " +
+                    "VALUES (1, 1, 1, 2, 0, 'TRANSFER', 'NONE', 100000, '', '跨行转账', '', " +
+                    "1727000000000, 1727000000000, 0, 0, 0, 0, 0, 0, 0, 0, '互转')"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 26, true, *migrations)
+
+        // 1) 老标签颜色默认 0（青色，和升级前一样）
+        db.query("SELECT name, colorIndex FROM tags WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("出差", c.getString(0))
+            assertEquals(0, c.getInt(1))
+        }
+
+        // 2) 老互转的到账金额默认 0 = 与转出相同，余额不会被迁移改动
+        db.query("SELECT amountCents, toAmountCents FROM txn WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(100000L, c.getLong(0))
+            assertEquals(0L, c.getLong(1))
+        }
+
+        // 3) 新列可写：颜色与到账金额都能正常往返
+        db.execSQL("UPDATE tags SET colorIndex = 5 WHERE id = 1")
+        db.execSQL("UPDATE txn SET toAmountCents = 99800 WHERE id = 1")
+        db.query("SELECT (SELECT colorIndex FROM tags WHERE id = 1), toAmountCents FROM txn WHERE id = 1")
+            .use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(5, c.getInt(0))
+                assertEquals(99800L, c.getLong(1))
+            }
+    }
 }

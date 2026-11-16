@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -119,11 +120,13 @@ internal fun TagPickerDialog(
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.Rounded.Label,
-                                contentDescription = null,
-                                tint = if (on) Primary else Chevron,
-                                modifier = Modifier.size(16.dp)
+                            // v2.43.0：用标签自己的颜色点代替统一的标签图标，
+                            // 选起来能一眼对上标签管理里配的颜色
+                            Box(
+                                Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(tagColor(t))
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(

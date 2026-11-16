@@ -89,6 +89,29 @@ fun categoryColor(category: Category?, fallbackName: String? = null): Color {
     return Palette[Math.floorMod(category.sortOrder, Palette.size)]
 }
 
+// ---------------- 标签颜色（v2.43.0 · 总清单 §3.3） ----------------
+
+/**
+ * 标签可选的 8 种颜色。**下标即 [com.qingjizhang.app.data.TagEntity.colorIndex]**，
+ * 顺序定下就别再动：老用户存的是下标，换序等于把他们的标签颜色全打乱。
+ *
+ * 0 号必须是 Teal —— 升级前所有标签徽标都是这个青，默认值落在 0 才能「老数据视觉不变」。
+ */
+val TagPalette: List<Color> = listOf(
+    Teal, Sky, Purple, Pink, Amber, Orange, Expense, NeutralGray
+)
+
+/** 标签颜色的「反查名」，设置色点时给无障碍用 */
+val TagColorNames: List<String> = listOf(
+    "青", "天蓝", "紫", "粉", "琥珀", "橙", "珊瑚", "灰"
+)
+
+/** 下标 → 颜色。越界一律回落到 0 号（青），绝不因为脏数据画出透明色块 */
+fun tagColor(colorIndex: Int): Color = TagPalette[Math.floorMod(colorIndex, TagPalette.size)]
+
+/** 标签徽标底色 / 色点用色 */
+fun tagColor(tag: com.qingjizhang.app.data.TagEntity): Color = tagColor(tag.colorIndex)
+
 /**
  * 账单金额文字颜色（M10）：
  * 「不计入收支」（[Txn.excludeFromStats]）的账单金额统一用中性灰 [NeutralGray]，

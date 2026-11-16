@@ -331,18 +331,35 @@ fun AppViewModel.transferKindUsage(name: String): Int = txns.value.count { it.tr
     /**
      * 新建标签（快捷新建与设置页共用）：返回新标签 id（失败返回 0）。
      * 已存在同名标签时直接返回它的 id，不回滚、不重复建。
+     *
+     * v2.43.0：新标签自动分配一个还没用过的颜色（`tags.size % 8`），
+     * 用户不调色也能一眼区分标签；想改再进标签管理点徽标。
      */
-internal suspend fun AppViewModel.saveTag(name: String): Long {
+internal suspend fun AppViewModel.saveTag(name: String, colorIndex: Int = -1): Long {
         val n = Repository.normalizedTagName(name)
         if (n.isEmpty()) {
             toast("请填写标签名称")
             return 0L
         }
         tags.value.firstOrNull { it.name == n }?.let { return it.id }
-        return runCatching { repo().addTag(_currentLedgerId.value, n) }
+        val color = if (colorIndex >= 0) colorIndex else Math.floorMod(tags.value.size, 8)
+        return runCatching { repo().addTag(_currentLedgerId.value, n, color) }
             .onSuccess { _snack.emit("已新建标签「$n」") }
             .onFailure { _snack.emit(UserError.text("新建失败", it)) }
             .getOrDefault(0L)
+    }
+
+    /**
+     * 改标签颜色（v2.43.0）：只改展示用的下标，账单关联、金额与统计一律不受影响。
+     * 越界会夹回 0~7 —— 脏下标画出来会是透明色块。
+     */
+fun AppViewModel.setTagColor(tag: TagEntity, colorIndex: Int) {
+        val idx = colorIndex.coerceIn(0, 7)
+        if (idx == tag.colorIndex) return
+        scope.launch {
+            runCatching { repo().setTagColor(tag.id, idx) }
+                .onFailure { _snack.emit(UserError.text("改颜色失败", it)) }
+        }
     }
 
     /** 重命名标签：只改名字，已打过它的账单关联不受影响 */

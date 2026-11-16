@@ -100,7 +100,7 @@ data class AddSheetRequest(
 )
 
 /** M5：记一笔里需要文本输入窗口的三个字段，统一走同一个公共组件 */
-private enum class TextFieldKind { NOTE, COUNTERPARTY, MERCHANT, REFUND, FEE, DISCOUNT }
+private enum class TextFieldKind { NOTE, COUNTERPARTY, MERCHANT, REFUND, FEE, DISCOUNT, TRANSFER_IN }
 
 private val TABS = listOf(TxnType.EXPENSE, TxnType.INCOME, TxnType.TRANSFER, TxnType.LEND_BORROW)
 
@@ -206,6 +206,17 @@ fun AddEntrySheet(
         mutableStateOf(request.editing?.accountId ?: editingArAp?.accountId ?: request.initAccountId)
     }
     var toAccountId by remember { mutableStateOf(request.editing?.transferToAccountId ?: 0L) }
+    /**
+     * v2.43.0 · §3.3：互转实际到账金额（选填）。空 = 到账 = 转出（老行为）。
+     * 跨行转账常见「转 1000 到账 998」，差额是手续费 / 汇损，只影响转入账户余额，不进收支。
+     */
+    var toAmountText by remember {
+        mutableStateOf(
+            request.editing
+                ?.takeIf { it.type == TxnType.TRANSFER && it.toAmountCents > 0L }
+                ?.let { Money.text(it.toAmountCents) } ?: ""
+        )
+    }
     // 借贷的另一端：借贷账户（借出记应收，借入记负债）
     var loanAccountId by remember {
         mutableStateOf(
@@ -261,6 +272,9 @@ fun AddEntrySheet(
             request.editing?.takeIf { it.discountCents > 0L }?.let { Money.text(it.discountCents) } ?: ""
         )
     }
+    // v2.43.0：优惠输入的两种口径 —— false = 输优惠额（默认），true = 输原价。
+    // 落库永远是 discountCents，这个开关只影响输入框怎么理解用户敲的数字。
+    var discountByPrice by remember { mutableStateOf(false) }
     // v2.33.0：算式（空 = 不在算式态）。运算符常驻键盘之后不再有「计算器模式」开关，
     // 按任意运算符就把当前金额接进算式，按 = 或保存时求值写回金额。状态转移见 keypadPress。
     var amountExpr by remember { mutableStateOf("") }
@@ -554,6 +568,16 @@ fun AddEntrySheet(
     val actualCents = (cents - refundCents - discountCents + feeCents).coerceAtLeast(0L)
 
     /**
+     * v2.43.0：互转实际到账金额。0 = 没填（= 到账同转出）。
+     * 上限夹到转出金额：到账比转出还多不符合常识，真的多出来应该记成收入。
+     */
+    val transferToCents = if (type == TxnType.TRANSFER && toAmountText.isNotBlank()) {
+        (Money.parse(toAmountText.ifBlank { "0" }) ?: 0L).coerceIn(0L, cents)
+    } else 0L
+    /** 互转两边不等的差额（只展示，不进收支统计） */
+    val transferGapCents = if (transferToCents in 1L until cents) cents - transferToCents else 0L
+
+    /**
      * P0-1：记账建议。只在「新建 + 收入/支出 + 用户没自己选过分类 + 没采用过建议」时算，
      * 输入变化（备注 / 金额）会重算；建议只提示、不自动改数据。
      */
@@ -691,7 +715,9 @@ fun AddEntrySheet(
             (Money.parse(discountText.ifBlank { "0" }) ?: 0L).coerceIn(0L, amountCents)
         } else 0L,
         // 互转子类型（N26）：只有互转才有；其它类型恒为「互转」，保证列非空且语义固定
-        transferKind = if (type == TxnType.TRANSFER) transferKind else TransferKind.COMMON
+        transferKind = if (type == TxnType.TRANSFER) transferKind else TransferKind.COMMON,
+        // v2.43.0：到账金额只在两边不等时落库，相等 / 没填都存 0（与老账单同语义）
+        toAmountCents = if (type == TxnType.TRANSFER) transferToCents else 0L
     )
 
     /** 新建一条应收 / 应付备忘（编辑已有备忘走另一条更新分支） */
@@ -1284,6 +1310,9 @@ fun AddEntrySheet(
                                             val from = accountId
                                             accountId = toAccountId
                                             toAccountId = from
+                                            // v2.43.0：到账金额是「转出 → 转入」方向上的语义，
+                                            // 换了方向还留着旧数字会变成「反向也扣手续费」的假账，直接清掉
+                                            toAmountText = ""
                                         }
                                         .padding(horizontal = 14.dp, vertical = 4.dp)
                                 ) {
@@ -1310,6 +1339,24 @@ fun AddEntrySheet(
                             ) {
                                 toAccountId = it.id
                             }
+                        }
+                        // v2.43.0：跨行转账两边不等额（转出 1000、到账 998）。
+                        // 默认不填 = 到账同转出，老用户完全感觉不到多了一行。
+                        NoteRow(
+                            if (transferToCents > 0L) "到账 " + Money.withSymbol(transferToCents) else "",
+                            "到账金额（选填，默认同转出）"
+                        ) { openTextField(TextFieldKind.TRANSFER_IN) }
+                        if (transferGapCents > 0L) {
+                            Text(
+                                "转出 ¥" + Money.text(cents) + " → 到账 ¥" +
+                                    Money.text(transferToCents) + "，差额 ¥" +
+                                    Money.text(transferGapCents) +
+                                    "（手续费 / 汇损）只影响转入账户余额，不计入收支",
+                                fontSize = TypeScale.caption,
+                                color = Sub,
+                                lineHeight = 15.sp,
+                                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                            )
                         }
                         NoteRow(note, "备注...") { openTextField(TextFieldKind.NOTE) }
                     }
@@ -1540,17 +1587,88 @@ fun AddEntrySheet(
                 onConfirm = { feeText = it; textField = null }
             )
 
+            // v2.43.0 · §3.3：优惠双模式 —— 「输优惠额」或「输原价」，切换时自动换算。
+            // 枚举里存的是 discountCents（口径不变），所以对账、统计、导出都不用改。
             TextFieldKind.DISCOUNT -> TextInputSheet(
                 title = "优惠",
-                initial = discountText,
-                placeholder = "金额（如满减 / 折扣，从实际支出里减去）",
+                initial = if (discountByPrice) {
+                    Money.text((cents - discountCents).coerceAtLeast(0L))
+                } else discountText,
+                placeholder = if (discountByPrice) {
+                    "原价（优惠额 = 金额 − 原价，从实际支出里减去）"
+                } else {
+                    "金额（如满减 / 折扣，从实际支出里减去）"
+                },
                 singleLine = true,
                 numberOnly = true,
-                candidateProvider = { QUICK_DISCOUNT },
+                // 常用金额候选是「优惠额」，按原价输入时给出来反而会填错，所以只在优惠额模式下给
+                candidateProvider = if (discountByPrice) null else ({ QUICK_DISCOUNT }),
+                hostImeHeight = hostImeHeight,
+                onActiveChange = { textInputActive = it },
+                header = { draft, setDraft ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        listOf(false to "按优惠额", true to "按原价").forEach { (isPrice, label) ->
+                            val on = isPrice == discountByPrice
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(Radius.pill))
+                                    .clickable {
+                                        if (isPrice != discountByPrice) {
+                                            // 两个口径互为补数（原价 + 优惠 = 金额），所以换算是同一个式子；
+                                            // 用户不用自己拿计算器减一遍
+                                            val cur = (Money.parse(draft.ifBlank { "0" }) ?: 0L)
+                                                .coerceIn(0L, cents)
+                                            discountByPrice = isPrice
+                                            setDraft(Money.text((cents - cur).coerceAtLeast(0L)))
+                                        }
+                                    },
+                                shape = RoundedCornerShape(Radius.pill),
+                                color = if (on) Primary else FieldBg
+                            ) {
+                                Text(
+                                    label,
+                                    fontSize = TypeScale.sub,
+                                    color = if (on) MaterialTheme.colorScheme.onPrimary else Sub2,
+                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                },
+                onCancel = { textField = null },
+                onConfirm = { input ->
+                    if (discountByPrice) {
+                        // 输的是原价：优惠额 = 金额 − 原价，夹在 0~金额之间（原价填超了按 0 优惠算）
+                        val price = (Money.parse(input.ifBlank { "0" }) ?: 0L).coerceIn(0L, cents)
+                        val d = (cents - price).coerceAtLeast(0L)
+                        discountText = if (d > 0L) Money.text(d) else ""
+                    } else {
+                        discountText = input
+                    }
+                    textField = null
+                }
+            )
+
+            // v2.43.0：互转实际到账金额。留空 = 与转出相同（默认行为），填了才落库
+            TextFieldKind.TRANSFER_IN -> TextInputSheet(
+                title = "到账金额",
+                initial = toAmountText,
+                placeholder = "实际到账金额（留空表示与转出相同）",
+                singleLine = true,
+                numberOnly = true,
                 hostImeHeight = hostImeHeight,
                 onActiveChange = { textInputActive = it },
                 onCancel = { textField = null },
-                onConfirm = { discountText = it; textField = null }
+                onConfirm = { input ->
+                    val v = Money.parse(input.ifBlank { "0" }) ?: 0L
+                    // 到账 ≥ 转出 = 没有差额，按「没填」处理，避免存一个无意义的等额字段
+                    toAmountText = if (v in 1L until cents) Money.text(v) else ""
+                    textField = null
+                }
             )
 
             null -> Unit

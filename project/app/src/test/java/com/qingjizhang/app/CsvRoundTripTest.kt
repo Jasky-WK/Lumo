@@ -64,9 +64,10 @@ class CsvRoundTripTest {
     fun `表头前八列顺序保持不变`() {
         val legacy = listOf("日期", "时间", "类型", "大类", "二级分类", "账户", "金额", "备注")
         assertEquals("老列顺序必须原样保留，否则老文件全部错位", legacy, CsvManager.HEADER.take(8))
-        assertEquals(17, CsvManager.HEADER.size)
-        // v2.37.0：商家只能追加在末尾，中断老 16 列文件的列序
-        assertEquals("商家", CsvManager.HEADER.last())
+        assertEquals(18, CsvManager.HEADER.size)
+        // 新列只能往末尾追加：v2.37.0 的商家、v2.43.0 的到账金额
+        assertEquals("商家", CsvManager.HEADER[16])
+        assertEquals("到账金额", CsvManager.HEADER.last())
     }
 
     @Test
@@ -74,7 +75,7 @@ class CsvRoundTripTest {
         val lines = csvOf(txn(1), tags = mapOf(1L to listOf("数码", "报销")))
             .lineSequence().filter { it.isNotBlank() }.toList()
         val cells = CsvManager.parseCsv(lines[1]).first()
-        assertEquals(17, cells.size)
+        assertEquals(18, cells.size)
         assertEquals("京东", cells[8])
         assertEquals("3.00", cells[9])
         assertEquals("5.00", cells[10])
@@ -83,6 +84,8 @@ class CsvRoundTripTest {
         assertEquals("是", cells[14])
         assertEquals("是", cells[15])
         assertEquals("京东自营", cells[16])
+        // v2.43.0：非互转的到账金额列恒为空
+        assertEquals("", cells[17])
     }
 
     @Test
@@ -114,6 +117,22 @@ class CsvRoundTripTest {
     }
 
     @Test
+    fun `互转到账金额只在有差额时导出`() {
+        // 等额互转：到账金额留空（存的是 0，表示与转出同额）
+        val same = CsvManager.parseCsv(
+            csvOf(txn(6, type = TxnType.TRANSFER)).lineSequence().filter { it.isNotBlank() }.toList()[1]
+        ).first()
+        assertEquals("", same[17])
+
+        // 跨行手续费：转出 10.00、到账 9.80
+        val gap = CsvManager.parseCsv(
+            csvOf(txn(7, type = TxnType.TRANSFER).copy(amountCents = 1_000L, toAmountCents = 980L))
+                .lineSequence().filter { it.isNotBlank() }.toList()[1]
+        ).first()
+        assertEquals("9.80", gap[17])
+    }
+
+    @Test
     fun `导出内容能原样映射回来`() {
         val text = csvOf(txn(5), tags = mapOf(5L to listOf("数码")))
         val all = CsvManager.parseCsv(text)
@@ -126,6 +145,8 @@ class CsvRoundTripTest {
         assertEquals(15, mapping[CsvManager.Field.EXCLUDE_BUDGET])
         // v2.37.0：商家在第 17 列（索引 16），老文件没有这一列就是 -1
         assertEquals(16, mapping[CsvManager.Field.MERCHANT])
+        // v2.43.0：到账金额追加在第 18 列（索引 17）
+        assertEquals(17, mapping[CsvManager.Field.TO_AMOUNT])
 
         val preview = CsvManager.previewRows(all.drop(1), mapping, hasHeader)
         assertEquals(1, preview.size)

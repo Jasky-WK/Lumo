@@ -145,7 +145,7 @@
 ### 4.1 记一笔（AddEntrySheet，底部面板）
 四种类型：**支出 / 收入 / 互转 / 借贷**。
 - 支出、收入：一级分类 → 二级分类 → 账户 → 金额 → 备注 → 日期时间（可补记历史）
-- 互转：转出账户 → 转入账户 → 金额（不影响总资产）
+- 互转：转出账户 → 转入账户 → 金额（不影响总资产）→ **实际到账金额（选填，v2.43.0）**；两边不等额时转出账户扣转出额、转入账户加到账额，差额（跨行手续费 / 汇损）只影响余额、不计入收支
 - 借贷（v1.5.0 修复逻辑）：方向（借出/借入）→ **资金账户**（借出扣款 / 借入到账）→ **借贷账户** → 金额 → 对方（选填）
   - 一笔借贷 = **资金账户 ↔ 借贷账户**之间的转账：借出时资金账户 −金额、借贷账户 +金额（记**应收**）；借入时资金账户 +金额、借贷账户 −金额（记**负债**）
   - 借贷不计入收入/支出与预算；借贷过程中的所有账户净影响之和恒为 0（不会凭空多钱）
@@ -480,13 +480,45 @@
 - **图标（M9）**：方案 C —— 浅蓝白渐变背景层 + 蓝色账本卡片与绿色笔的前景层（内容收在自适应图标安全区内，最外沿约 33dp < 36dp 安全半径）；仅用矢量自适应图标（minSdk 26，无 PNG 密度资源）。启动页改为分层渲染同一套图标
 - **金额灰显（M10）**：`CatStyle.amountColor(t)` —— `excludeFromStats` 的账单金额统一 `NeutralGray`，其余保持红 / 绿
 
+### 4.38.1 v2.43.0 一批（§3.3 / §8.10）
+
+**标签颜色**
+- **数据**：`tags.colorIndex`（0~7），迁移 **v25 → v26**（`NOT NULL DEFAULT 0`）。0 号必须是青色 —— 升级前所有标签徽标都是这个青，默认值落在 0 才能「老数据视觉不变」
+- **配色表**：`ui/CatStyle.kt` 的 `TagPalette`（青 / 天蓝 / 紫 / 粉 / 琥珀 / 橙 / 珊瑚 / 灰），**下标即持久化值，顺序定下不可再动**（换序等于把老用户颜色全打乱）；`tagColor(idx)` 用 `Math.floorMod` 兜底脏数据
+- **入口**：标签管理每行一个调色板按钮 → 8 色弹窗，点一下立即生效。**不把色点塞进标签行**：那行整体是可点区域（点它 = 看该标签账单），行内再放色点会变成「点哪都跳转」
+- **自动配色**：新建标签取 `tags.size % 8`，用户不配色也能一眼区分；颜色只影响展示（徽标、选择器色点），不参与任何统计
+- **弹窗宿主**：调色板弹窗写在 `ModalBottomSheet { }` 之外 → 组合上算主窗口 → **必须显式 `inSheet = true`**
+
+**优惠双模式**
+- 「优惠」输入框上方两个胶囊：**按优惠额**（默认，兼容原行为）/ **按原价**
+- 落库永远是 `discountCents`，所以 `effectiveCents`、统计、预算、CSV、备份一行都不用改
+- 切换模式时，框内数值自动换算（原价 + 优惠 = 金额，换算是同一个式子 `cents − cur`），不要求用户重打
+- 按原价模式**不提供「常用金额」候选**（那组候选是优惠额，直接点会填错）；原价填超金额按「优惠 0」处理
+- `TextInputSheet` 为此新增 `header: (@Composable (String, (String) -> Unit) -> Unit)?` 插槽：把 `draft` 与 `setDraft` 交给调用方，切换模式才能顺手改写框里的数字
+
+**互转实际到账金额**
+- **数据**：`txn.toAmountCents`（0 = 与转出相同，老账单全是这个语义）
+- **口径**：`Repository.transferInCents(t)` = 有值取它、否则取 `amountCents`；**只在 `accountDeltas` / `deltaFor` 里用**。`effectiveCents` **不变** —— 互转本来就不计收支，把差额算成支出会让「总资产变化」与两个账户净变化对不上
+- **表现**：转出账户 −`amountCents`、转入账户 +`toAmountCents`，两个账户变化之和 = −差额；面板与详情页写明差额多少、以及「只影响账户余额，不计入收支」
+- **边界**：到账 ≥ 转出按「没填」处理（不存等额的无意义字段）；到账金额上限夹到转出金额
+
+**月末结账提醒**
+- **判定**：`data/MonthClose.kt` 纯函数（8 例单测）—— 仅在**本月最后 3 天**（`dayOfMonth > lengthOfMonth − 3`）、**本月已记过 3 天以上**（`MIN_RECORDED_DAYS`，新装空账本不打扰）、且**已过日期里缺 5 天以上**时提醒；只在**本月**窗口内提醒，不在次月追加提上个月
+- **不做的原因**：缺两三天是常态（那几天本来就没花钱 / 还没过完），天天提示等于把提醒做成噪音；次月提醒跳不到正确区间，像在追债
+- **位置**：通知中心「提醒」级（不是「待办」），动作「看本月账单」→ `TxnListSpecs.month(0, "本月 1 号以来")`；已读走通知中心统一的 `ackAllNotices`
+- **不落库**：全部从当前账本账单日期集合派生（`MonthCloseNotice` 由 `txns` map 出来），账单删了提醒自然消失
+
+**无障碍与大字号**
+- 用作按钮的图标必须有中文名：`ICON_LABELS` 未登记时 `iconLabelOf` 退回「操作」，TalkBack 会读成一排「操作、操作」
+- 含文字的小胶囊不能用固定 `height`：傻瓜模式的收支切换（原来 `width(56dp) + height(30dp)`）与日期胶囊（原 `height(32dp)`）已改成 `widthIn/heightIn(min) + padding`，系统字号 1.3× 以上不再裁字
+
 ## 5. 每个模块最必要的数据和操作
 
 ### 5.1 数据模型（Room，DB 名 `bookkeeping.db`）
 
 | 实体 | 关键字段 |
 |------|----------|
-| Transaction | id、ledgerId、accountId、transferToAccountId、categoryId、type（EXPENSE/INCOME/TRANSFER/LEND_BORROW）、direction（LEND/BORROW）、amountCents、counterparty、note、**merchant（商家，v23 新增）**、dateMillis、createdAt、**excludeFromStats、excludeFromBudget、refundCents、settledTxnId、deletedAt** |
+| Transaction | id、ledgerId、accountId、transferToAccountId、categoryId、type（EXPENSE/INCOME/TRANSFER/LEND_BORROW）、direction（LEND/BORROW）、amountCents、counterparty、note、**merchant（商家，v23 新增）、toAmountCents（互转实际到账，v26 新增，0=与转出同额）**、dateMillis、createdAt、**excludeFromStats、excludeFromBudget、refundCents、settledTxnId、deletedAt** |
 | Account | id、ledgerId、name、type、initialBalanceCents、**ledgerIdsCsv（适用账本）、countInNetWorth、hidden、note、deletedAt** |
 | Category | id、ledgerId、name、type、isPreset、sortOrder、parentId（0=一级）、**iconKey（一级分类图标 key，空=自动，none=不显示）** |
 | Ledger | id、name、isDefault、monthlyBudgetCents |
@@ -500,7 +532,7 @@
 - **实计金额**（v1.7.0）：`Repository.effectiveCents(t)` = 支出/收入 时 `amountCents − refundCents`（下限 0），其余类型原样返回。**账户余额、资产负债、所有统计与日历、预算口径统一走这个函数**，避免各处口径不一致
 - **分类图标**（v1.7.0）：`categoryIcon(category)` 的取值顺序 = 用户指定的 `iconKey` → 按分类名匹配内置预设 → 一级分类按 `sortOrder` 分配预设图标 → 二级分类用 `Icons.Rounded.Label`；`iconKey == "none"` 返回 null（不显示）
 - **软删除**（v1.6.0）：账单与账户都有 `deletedAt`（0 = 正常，>0 = 回收站），所有业务查询都带 `deletedAt = 0`；还原即置 0，彻底删除才是物理删除
-- 数据库迁移：**v1 → v2**（Account 新增 4 列 + 存量账户 ledgerIdsCsv 回填）、**v2 → v3**（存量借贷账单补 `transferToAccountId` = 该账本的借贷账户）、**v3 → v4**（Txn 新增 excludeFromStats / excludeFromBudget / deletedAt，Account 新增 deletedAt）、**v4 → v5**（Category 新增 iconKey，Txn 新增 refundCents）、**v5 → v6**（Txn 新增 settledTxnId，借贷还款用）、**v6 → v7**（新增 `account_types` 表并在每个账本播种 5 个预设类型 + 把账户的 `type` 从枚举名回填成类型中文名）、**v7 → v8**（新增 `transfer_kinds` 表并在每个账本播种 4 个互转类型 + Txn 新增 `transferKind`（默认「互转」）+ Category 新增 `hidden`）、**v8 → v9**（新增 `budgets` 表，自定义预算用）……一路到 **v23 → v24**（`account` 加 `creditLimitCents` / `creditStatementDay`，`budgets` 加 `recurKind` / `carryOver` / `parentId`，五个 `NOT NULL DEFAULT 0`）、**v24 → v25**（新增 `bill_template` 表 + `ledgerId` 索引，纯新增），必须保留 addMigrations 链，禁止清库升级
+- 数据库迁移：**v1 → v2**（Account 新增 4 列 + 存量账户 ledgerIdsCsv 回填）、**v2 → v3**（存量借贷账单补 `transferToAccountId` = 该账本的借贷账户）、**v3 → v4**（Txn 新增 excludeFromStats / excludeFromBudget / deletedAt，Account 新增 deletedAt）、**v4 → v5**（Category 新增 iconKey，Txn 新增 refundCents）、**v5 → v6**（Txn 新增 settledTxnId，借贷还款用）、**v6 → v7**（新增 `account_types` 表并在每个账本播种 5 个预设类型 + 把账户的 `type` 从枚举名回填成类型中文名）、**v7 → v8**（新增 `transfer_kinds` 表并在每个账本播种 4 个互转类型 + Txn 新增 `transferKind`（默认「互转」）+ Category 新增 `hidden`）、**v8 → v9**（新增 `budgets` 表，自定义预算用）……一路到 **v23 → v24**（`account` 加 `creditLimitCents` / `creditStatementDay`，`budgets` 加 `recurKind` / `carryOver` / `parentId`，五个 `NOT NULL DEFAULT 0`）、**v24 → v25**（新增 `bill_template` 表 + `ledgerId` 索引，纯新增）、**v25 → v26**（`tags` 加 `colorIndex`、`txn` 加 `toAmountCents`，两列均 `NOT NULL DEFAULT 0`），必须保留 addMigrations 链，禁止清库升级
 - **借贷还款**（v2.0.0）：收回 / 还出记成一笔 `direction` 与原借贷相反的 LEND_BORROW 流水，`settledTxnId` 指向原借贷；`Repository.outstandingCents()` = 原金额 − 所有关联还款之和（下限 0），`lendTotals()` 汇总待收回 / 待归还
 - **统计范围**（v2.1.0）：`Repository.statsExcludedAccountIds(accounts)` = 未勾「计入净资产」的账户 id；一笔流水的主账户或对方账户命中该集合时整笔不进统计（`inStatsAccountScope`）。ViewModel 用 `statsTxns` 统一供首页结余、总览结余卡与图表、日历、预算、报表、小票与小组件使用，账户余额与账单明细不受影响。**例外（v2.1.7 / F16）**：借贷汇总（待收回 / 待归还 / 净额）不走该过滤，一律按完整账单聚合
 - **账户类型**（v2.1.0）：`account_types` 表按 `ledgerId` 存类型名与顺序；账户的 `type` 存类型名（不再是枚举名）。重命名/删除类型时用一条 UPDATE 把当前账本可见账户改到新类型名，删除前必须先选迁移目标

@@ -147,7 +147,9 @@ fun AccountMonthlyScreen(
         transferTxns.filter { it.accountId == account.id }.sumOf { it.amountCents }
     }
     val totalTransferIn = remember(transferTxns) {
-        transferTxns.filter { it.transferToAccountId == account.id }.sumOf { it.amountCents }
+        // v2.43.0：互转可以两边不等额（跨行手续费），转入侧要按实际到账算
+        transferTxns.filter { it.transferToAccountId == account.id }
+            .sumOf { Repository.transferInCents(it) }
     }
     val totalTransferCount = transferTxns.size
     val totalCount = months.sumOf { it.txns.size }

@@ -64,7 +64,9 @@ object XlsxExporter {
                 XlsxWriter.Cell.Text(if (t.excludeFromStats) "是" else ""),
                 XlsxWriter.Cell.Text(if (t.excludeFromBudget) "是" else ""),
                 // v2.37.0：商家（与 CsvManager.HEADER 最后一列对齐）
-                XlsxWriter.Cell.Text(t.merchant)
+                XlsxWriter.Cell.Text(t.merchant),
+                // v2.43.0：互转到账金额（与 CSV 不同，这里 0 也写 0，保持列齐、求和不漏）
+                XlsxWriter.Cell.Num(t.toAmountCents / 100.0)
             )
         }
         // 列宽：内容最大宽度 + 2（中文按 2 个字符宽），夹在 8~40 之间

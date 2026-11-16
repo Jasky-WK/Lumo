@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -400,14 +401,16 @@ private fun SimpleHeader(
         }
 
         // 右：日期胶囊
+        // v2.43.0 无障碍：高度从固定 32dp 改成「至少 32dp + 上下内边距」——
+        // 系统字号放到 1.3× 以上时，固定高度会把文字裁掉半行
         Row(
             Modifier
                 .align(Alignment.CenterEnd)
-                .height(32.dp)
+                .heightIn(min = 32.dp)
                 .clip(ContShapes.pill())
                 .background(FieldBg)
                 .clickable(onClick = onDate)
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -424,17 +427,19 @@ private fun SimpleHeader(
 
 @Composable
 private fun SegTab(label: String, on: Boolean, onClick: () -> Unit) {
+    // v2.43.0 无障碍：宽高都改成「至少」，大字号下靠内边距撑开而不是被裁掉
     Box(
         Modifier
-            .width(56.dp)
-            .height(30.dp)
+            .widthIn(min = 56.dp)
+            .heightIn(min = 30.dp)
             .clip(ContShapes.pill())
             .background(if (on) CardWhite else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick
-            ),
+            )
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(

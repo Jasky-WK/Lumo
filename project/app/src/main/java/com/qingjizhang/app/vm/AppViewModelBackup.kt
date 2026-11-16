@@ -464,6 +464,13 @@ fun AppViewModel.confirmCsvImport() {
                             .filter { it.isNotEmpty() }
                             .distinct()
                             .take(20)
+                        // v2.43.0：互转到账金额（老文件没这列 → NaN 之外的空白 → 0 = 与转出同额）
+                        val toAmount = if (type == TxnType.TRANSFER) {
+                            CsvManager.parseExtraCents(cell(CsvManager.Field.TO_AMOUNT))
+                                ?: throw IllegalArgumentException(
+                                    "到账金额「${cell(CsvManager.Field.TO_AMOUNT)}」读不出来"
+                                )
+                        } else 0L
                         val tagIds = tagNames.map { ensureTag(lid, it) }
                         val newId = repo().addTxn(
                             Txn(
@@ -487,7 +494,9 @@ fun AppViewModel.confirmCsvImport() {
                                 discountCents = discount,
                                 // v2.37.0：商家（老文件没这列 → 空串）
                                 merchant = cell(CsvManager.Field.MERCHANT).trim(),
-                                transferKind = transferKind
+                                transferKind = transferKind,
+                                // 只在互转、且确实小于转出金额时才落库（等额 = 0，与老账单同语义）
+                                toAmountCents = if (toAmount in 1L until cents) toAmount else 0L
                             )
                         )
                         if (tagIds.isNotEmpty()) repo().setTxnTags(newId, tagIds)

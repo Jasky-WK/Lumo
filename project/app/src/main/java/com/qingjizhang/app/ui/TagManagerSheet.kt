@@ -1,8 +1,10 @@
 package com.qingjizhang.app.ui
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -11,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,6 +31,7 @@ import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.deleteTag
 import com.qingjizhang.app.vm.renameTag
 import com.qingjizhang.app.vm.saveTag
+import com.qingjizhang.app.vm.setTagColor
 import com.qingjizhang.app.vm.tagUsage
 import kotlinx.coroutines.launch
 
@@ -51,6 +55,20 @@ internal fun TagManagerSheet(
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<TagEntity?>(null) }
     var deleting by remember { mutableStateOf<TagEntity?>(null) }
+    // v2.43.0：标签颜色 —— 点徽标打开调色板
+    var coloring by remember { mutableStateOf<TagEntity?>(null) }
+
+    coloring?.let { t ->
+        TagColorDialog(
+            tagName = t.name,
+            current = t.colorIndex,
+            onPick = { idx ->
+                vm.setTagColor(t, idx)
+                coloring = null
+            },
+            onDismiss = { coloring = null }
+        )
+    }
 
     fun close() {
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
@@ -107,7 +125,8 @@ internal fun TagManagerSheet(
             Text("标签管理", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(4.dp))
             Text(
-                "标签按账本独立，可新建 / 重命名 / 删除。记一笔时可为每笔账单选择多个标签；" +
+                "标签按账本独立，可新建 / 重命名 / 删除，点调色板可改颜色。" +
+                    "记一笔时可为每笔账单选择多个标签；" +
                     "删除标签只会移除账单上的该标签，账单本身不受影响。",
                 fontSize = TypeScale.caption,
                 color = Sub,
@@ -134,7 +153,13 @@ internal fun TagManagerSheet(
                             },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconBadge(Icons.Rounded.Label, Teal, size = 34.dp, iconSize = 18.dp, radius = 11.dp)
+                        IconBadge(
+                            Icons.Rounded.Label,
+                            tagColor(t),
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                            radius = 11.dp
+                        )
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
                             Text(t.name, fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -146,6 +171,14 @@ internal fun TagManagerSheet(
                             )
                         }
                     }
+                    // v2.43.0：调色板按钮（放在这里而不是藏在徽标上 —— 徽标在可点区域里，点它等于「看账单」）
+                    IconAction(
+                        Icons.Rounded.Palette,
+                        { coloring = t },
+                        tint = tagColor(t),
+                        size = 17.dp,
+                        contentDescription = "改颜色"
+                    )
                     IconAction(Icons.Rounded.Edit, { renaming = t }, tint = Sub, size = 18.dp)
                     IconAction(Icons.Rounded.Delete, { deleting = t }, tint = Expense, size = 18.dp)
                 }
@@ -193,4 +226,84 @@ internal fun TagManagerSheet(
             }
         }
     }
+}
+
+/**
+ * 标签调色板（v2.43.0 · §3.3）：8 个色点，点一下立即生效、关窗。
+ *
+ * 为什么不放在标签行里直接展开：标签行整体是可点区域（点它 = 看该标签的账单），
+ * 往行里再塞 8 个色点会变成「点哪都跳转」，所以走独立弹窗。
+ * 弹窗写在 `ModalBottomSheet { }` 之外 → 组合上算主窗口，**必须显式 `inSheet = true`**（弹窗宿主铁律）。
+ */
+@Composable
+private fun TagColorDialog(
+    tagName: String,
+    current: Int,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        inSheet = true,
+        containerColor = CardWhite,
+        title = { Text("标签颜色", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    "「$tagName」的颜色只用于展示（徽标、色点），不影响金额与统计。",
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    lineHeight = 17.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                // 两行四列：8 个一行在小屏上会被挤扁
+                TagPalette.indices.chunked(4).forEach { row ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        row.forEach { idx ->
+                            val on = idx == Math.floorMod(current, TagPalette.size)
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onPick(idx) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(tagColor(idx)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (on) {
+                                        Icon(
+                                            Icons.Rounded.Check,
+                                            contentDescription = TagColorNames[idx],
+                                            tint = OnPrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Text(
+                    "当前：${TagColorNames[Math.floorMod(current, TagColorNames.size)]}",
+                    fontSize = TypeScale.caption,
+                    color = Muted2
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("完成", color = Primary, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
 }
