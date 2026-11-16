@@ -8,6 +8,58 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.45 · 2026-11-16
+
+**底栏 bug 修复** + 顶栏玻璃化 + 通知面板 morph + 往来款折叠。**数据库不动**。
+
+### 修 bug：底栏「消失」
+
+`BottomBar` 里新加的 `barStretch`（惯性拉伸）起初命名成 `stretch`，被 `BoxWithConstraints`
+内层同名的 `stretch`（珠子横向拉长，静止值 **1.0**）遮蔽。结果 `graphicsLayer` 里算出
+`scaleX = 1 + 1 = 2`、`scaleY = 1 − 1 × 0.7 = 0.3` —— 整条胶囊横向放大两倍、纵向压到三成，
+视觉上就是「底栏没了，只剩底部一条灰线」。
+
+- 改名为 `barStretch`，并在声明处写明「**这个名字不能叫 stretch**」；
+- 教训：`BoxWithConstraints` / 大函数里的内层同名局部变量会静默遮蔽外层，Kotlin 不报警。
+
+### 顶栏玻璃化（`ui/components/GlassCircleButton.kt` 新建）
+
+- 40dp 玻璃圆钮：`liquidGlass(level = Regular, shape = CircleShape, round = true, showShadow = false)`。
+  **走仿制路径**——页面内 `LocalGlassBackdrop` 恒为 null（v2.22.1 递归采样崩 RenderThread），
+  真折射只有画到 `GlassOverlay` 上才拿得到，而顶栏按钮常驻、每帧采样代价太高。
+  仿制路径给的是「淡色膜 + 上沿高光 + 底边反射 + 内光亮线」，和底栏胶囊同一套参数来源。
+- 圆形**不做 `Modifier.shadow`**：部分机型把圆形 outline 离散成多边形，会在按钮外砸出一圈灰黑投影（v2.11.3）。
+- 按下 `scale 0.94` + `pointer` 跟手高光；`pointerInput` **不消费事件**，点击仍归 `clickable`。
+- 角标抽成 `BoxScope.CountBadge(count)`：`>9` 显示 `9+`，位置与旧 `IconAction` 一致。
+- `TopBar` 新增 `leading` 插槽；首页把设置齿轮放回左上角（原来是 `Spacer(6.dp)`），
+  账户页 / 总览页顶栏按钮同步换玻璃钮。
+
+### 通知面板改成 AnchorPanel morph（`AnchorMenu.kt` 重构）
+
+- `AnchorMenu.kt` 拆成 `AnchorPanel`（通用：任意目标尺寸 + 任意内容 + `AnchorSide` 左/右对齐）
+  与 `AnchorMenu`（短菜单：定宽、按行高自动出高）。两者共用 `MenuMotion` 两体弹簧。
+- **圆角定死 20dp 而不做插值**：起点是 40dp 圆钮，40dp 方块 + 20dp 圆角恰好是正圆，
+  所以第一帧天然是圆的；反过来插值圆角会让 `liquidGlass` 的 `shape` 每帧变，
+  等于每帧重建裁剪层，通知面板内容多会掉帧。
+- 终点还会**自动翻转**：图标下方放不下（`belowY + tH > 屏高 − 8dp`）就翻到图标上方。
+- 通知面板：`targetWidth = min(360dp, 屏宽 − 32dp)`、`targetHeight = min(520dp, 屏高 × 0.58)`
+  （再高会盖住底栏，也不像「从按钮里长出来」而像整页弹窗），内容 `verticalScroll`。
+- **通知不再走 `GlassOverlay`**：那条路能真折射，但没法从铃铛位置长大；现在统一为页面内 morph，
+  玻璃退成仿制档。`HomeScreen` 里那套 `glassOverlay.show("notices")` + `DisposableEffect`
+  全部删除，`noticesNow` / `badgeNow` 两个 `rememberUpdatedState` 也一并删除（不再有「浮层 lambda
+  只创建一次」的问题）。
+- `BackHandler(enabled = expanded)` 放在早退**之前**：否则动画第一帧（`p = 0`）返回键会落到首页
+  的「再按一次退出」。
+
+### 往来款可折叠（`AccountsScreen.kt`）
+
+- 标题行整行可点（只让箭头可点命中区太小），`KeyboardArrowDown` 按 `−90°` 旋转表示收起。
+- 收起时右侧显示摘要「待收 ¥X · 待还 ¥Y」（全 0 时显示「暂无」），展开时显示「点任意一格看明细 ›」。
+- 状态用 `rememberSaveable`，切页回来保持；默认展开（新用户得先知道这里有东西）。
+- 内容用 `Column(animateContentSize())` 包一层，收起/展开高度平滑过渡。
+
+---
+
 ## v2.44 · 2026-11-16
 
 **信息架构重整**（§2.3）+ 十项交互打磨。**数据库不动**，覆盖安装数据零变化。

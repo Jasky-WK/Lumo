@@ -846,7 +846,10 @@ private fun BottomBar(
     val stretchRaw = remember { mutableFloatStateOf(0f) }
     // 动效「关闭」档下不做拉伸：那是用户明确要求「别动」的场景
     val barMotionEnabled = LocalAppMotion.current.enabled
-    val stretch = animateFloatAsState(
+    // ⚠️ 名字**不能**叫 stretch：BoxWithConstraints 内还有一个同名 `stretch`
+    // （珠子的横向拉长，静止时是 1.0），内层会遮蔽外层 —— v2.44.0 就因为这里被遮蔽，
+    // scaleX 被算成 1+1=2、scaleY 被算成 1−1×0.7=0.3，整条底栏被拉宽压扁成一条灰线。
+    val barStretch = animateFloatAsState(
         targetValue = if (dragging.value && barMotionEnabled) stretchRaw.floatValue else 0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
         label = "barStretch"
@@ -1009,7 +1012,7 @@ private fun BottomBar(
                 // v2.44.0：惯性拉伸。原点放**底部中心** —— 胶囊贴着屏幕下沿，
                 // 以中心为原点缩放会在上下各留一条缝，看起来整条飘起来了
                 .graphicsLayer {
-                    val s = stretch.value
+                    val s = barStretch.value
                     scaleX = 1f + s
                     scaleY = 1f - s * 0.7f
                     transformOrigin = TransformOrigin(0.5f, 1f)

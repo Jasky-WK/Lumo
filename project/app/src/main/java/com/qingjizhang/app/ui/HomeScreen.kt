@@ -7,6 +7,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -111,55 +114,20 @@ fun HomeScreen(
     // v2.39.0 · §9：通知面板
     var showNotices by remember { mutableStateOf(false) }
 
-    // v2.44.0 · 锚点菜单：齿轮图标的窗口矩形与根 Box 的矩形，
-    // 两者相减得到「相对根 Box」的锚点 —— AnchorMenu 只认这个坐标系
+    // v2.44.0 · 锚点面板：两个图标的窗口矩形 + 根 Box 的矩形，
+    // 相减得到「相对根 Box」的锚点 —— AnchorPanel 只认这个坐标系
     var iconRect by remember { mutableStateOf(Rect.Zero) }
+    var bellRect by remember { mutableStateOf(Rect.Zero) }
     var rootRect by remember { mutableStateOf(Rect.Zero) }
     var showSettingsMenu by remember { mutableStateOf(false) }
 
-    // 浮层内容只在第一次创建，必须用 rememberUpdatedState 拿最新的列表与角标，
-    // 否则面板开着的时候补完账户，里面还挂着旧数字
-    val noticesNow = rememberUpdatedState(notices)
-    val badgeNow = rememberUpdatedState(noticeBadge)
-    val glassOverlay = LocalGlassOverlay.current
-    if (showNotices && glassOverlay != null) {
-        LaunchedEffect(Unit) {
-            glassOverlay.show("notices", onDismiss = { showNotices = false }) {
-                NotificationPanelBody(
-                    notices = noticesNow.value,
-                    unreadCount = badgeNow.value,
-                    onAction = { n ->
-                        when (n.actionCode) {
-                            NoticeAction.CATCHUP_UNDO -> { vm.undoCatchUp(); showNotices = false }
-                            NoticeAction.CATCHUP_DISMISS -> { vm.dismissCatchUpNotice(); showNotices = false }
-                            NoticeAction.UNASSIGNED -> { showNotices = false; onOpenUnassigned() }
-                            NoticeAction.ANOMALY_VIEW -> {
-                                showNotices = false
-                                if (n.txnId != 0L) onOpenTxn(n.txnId)
-                            }
-                            NoticeAction.RECURRING -> { showNotices = false; onOpenRecurring() }
-                            NoticeAction.INSIGHT -> { showNotices = false; onOpenInsight() }
-                            // v2.43.0：月末结账 → 本月账单（补空档的那几天）
-                            NoticeAction.MONTH_CLOSE -> {
-                                showNotices = false
-                                vm.openTxnList(TxnListSpecs.month(0, "本月 1 号以来"))
-                            }
-                        }
-                    },
-                    onSecondary = { n ->
-                        when (n.secondaryCode) {
-                            NoticeAction.CATCHUP_DISMISS -> vm.dismissCatchUpNotice()
-                            NoticeAction.ANOMALY_IGNORE -> vm.ignoreAnomaly(n.anomalyKey)
-                        }
-                    },
-                    onAckAll = { vm.ackAllNotices() },
-                    onClose = { showNotices = false }
-                )
-            }
-        }
-        // 页面把 showNotices 置 false 时本块退出组合，顺手收掉浮层
-        DisposableEffect(Unit) { onDispose { glassOverlay.dismiss() } }
-    }
+    // v2.45.0：通知面板也从铃铛长出来（与设置菜单同一套 morph），
+    // 所以需要一块「屏幕范围」来算面板尺寸：宽不超过 360dp，高不超过屏高 58% ——
+    // 再高就会盖住底栏，也不再像「从按钮里长出来」而像一整页弹窗。
+    val conf = LocalConfiguration.current
+    val noticeW = minOf(360.dp, conf.screenWidthDp.dp - 32.dp)
+    val noticeH = minOf(520.dp, conf.screenHeightDp.dp * 0.58f)
+
     if (showLedgerSwitch) {
         LedgerSwitchSheet(vm = vm, onDismiss = { showLedgerSwitch = false })
     }
@@ -215,45 +183,40 @@ fun HomeScreen(
     Column(Modifier.fillMaxSize()) {
     TopBar(
         title = ledger?.name ?: "账本",
-        // v2.44.0 · IA：抽屉删除后左侧不再有 ≡，标题就是账本名 + ∨（唯一切换入口）
+        // 标题就是账本名 + ∨（唯一切换入口），长按回顶
         caret = true,
         onTitleLongPress = { homeScope.launch { listState.animateScrollToItem(0) } },
-        // 点左上角账本名 / ∨ 直接切换账本
         onTitleClick = { showLedgerSwitch = true },
+        // v2.45.0：设置回到**左上角**。删掉 ☰ 之后标题直接贴着屏幕左边缘，
+        // 左上角空得像缺了一块；而设置是全 App 唯一的总目录，正好补上这个位置。
+        // 点它不跳页，先让图标「长成」三项目录（设置 / 备份与恢复 / 帮助与反馈）。
+        leading = {
+            GlassCircleButton(
+                icon = Icons.Rounded.Settings,
+                onClick = { showSettingsMenu = true },
+                contentDescription = "设置",
+                modifier = Modifier.onGloballyPositioned { iconRect = it.boundsInRoot() }
+            )
+        },
         actions = {
             // v2.39.0 · §9：铃铛 + 角标。角标只算「待办 + 提醒」，「发现」不计，
             // 否则角标常年红着，用户就学会无视它了。
-            Box {
-                IconAction(Icons.Rounded.NotificationsNone, { showNotices = true })
-                if (noticeBadge > 0) {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = (-2).dp, y = 2.dp)
-                            .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
-                            .clip(CircleShape)
-                            .background(Expense),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            if (noticeBadge > 9) "9+" else "$noticeBadge",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = OnPrimary,
-                            modifier = Modifier.padding(horizontal = 3.dp)
-                        )
-                    }
-                }
+            //
+            // v2.45.0：顶栏按钮全部换成玻璃圆钮（与左上角那颗同一套材质）。
+            // 通知面板也改成「从这颗铃铛长出来」，和设置菜单用同一个 AnchorPanel。
+            GlassCircleButton(
+                icon = Icons.Rounded.NotificationsNone,
+                onClick = { showNotices = true },
+                contentDescription = "通知",
+                modifier = Modifier.onGloballyPositioned { bellRect = it.boundsInRoot() }
+            ) {
+                CountBadge(noticeBadge)
             }
-            IconAction(Icons.Rounded.Search, onOpenSearch)
-            // v2.44.0 · IA：这个位置原来是应收应付（书架图标），现改为设置入口 ——
-            // 抽屉删掉后，设置是唯一的总目录，必须在顶栏常驻。
-            // 点它不是直接跳设置页，而是让图标「长成」一张三项目录（AnchorMenu）：
-            // 设置 / 备份与恢复 / 帮助与反馈 —— 正好补回删掉抽屉后丢的那三条捷径。
-            IconAction(
-                Icons.Rounded.Settings,
-                { showSettingsMenu = true },
-                modifier = Modifier.onGloballyPositioned { iconRect = it.boundsInRoot() }
+            Spacer(Modifier.width(2.dp))
+            GlassCircleButton(
+                icon = Icons.Rounded.Search,
+                onClick = onOpenSearch,
+                contentDescription = "搜索"
             )
         }
     )
@@ -536,21 +499,73 @@ fun HomeScreen(
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 
-        // v2.44.0 · 锚点菜单：画在页面最上层（根 Box 内、所有内容之后）。
+        // v2.44.0 · 锚点面板：画在页面最上层（根 Box 内、所有内容之后）。
         // 锚点矩形由「图标 boundsInRoot − 根 Box boundsInRoot」得到，
-        // 因为 AnchorMenu 用的是相对父容器的坐标。
-        val anchorRect = remember(iconRect, rootRect) {
-            if (iconRect == Rect.Zero || rootRect == Rect.Zero) Rect.Zero
+        // 因为 AnchorPanel 用的是相对父容器的坐标。
+        fun rel(r: Rect): Rect =
+            if (r == Rect.Zero || rootRect == Rect.Zero) Rect.Zero
             else Rect(
-                iconRect.left - rootRect.left,
-                iconRect.top - rootRect.top,
-                iconRect.right - rootRect.left,
-                iconRect.bottom - rootRect.top
+                r.left - rootRect.left,
+                r.top - rootRect.top,
+                r.right - rootRect.left,
+                r.bottom - rootRect.top
             )
+        val anchorRect = remember(iconRect, rootRect) { rel(iconRect) }
+        val bellAnchor = remember(bellRect, rootRect) { rel(bellRect) }
+
+        // 通知：从铃铛长出来，和设置菜单同一套 morph + 同一套玻璃材质。
+        // 内容比菜单多，所以目标尺寸按屏幕算（宽 ≤360dp、高 ≤58% 屏高），内部可滚动。
+        AnchorPanel(
+            expanded = showNotices,
+            anchor = bellAnchor,
+            targetWidth = noticeW,
+            targetHeight = noticeH,
+            onDismiss = { showNotices = false }
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp)
+            ) {
+                NotificationPanelBody(
+                    notices = notices,
+                    unreadCount = noticeBadge,
+                    onAction = { n ->
+                        when (n.actionCode) {
+                            NoticeAction.CATCHUP_UNDO -> { vm.undoCatchUp(); showNotices = false }
+                            NoticeAction.CATCHUP_DISMISS -> { vm.dismissCatchUpNotice(); showNotices = false }
+                            NoticeAction.UNASSIGNED -> { showNotices = false; onOpenUnassigned() }
+                            NoticeAction.ANOMALY_VIEW -> {
+                                showNotices = false
+                                if (n.txnId != 0L) onOpenTxn(n.txnId)
+                            }
+                            NoticeAction.RECURRING -> { showNotices = false; onOpenRecurring() }
+                            NoticeAction.INSIGHT -> { showNotices = false; onOpenInsight() }
+                            // v2.43.0：月末结账 → 本月账单（补空档的那几天）
+                            NoticeAction.MONTH_CLOSE -> {
+                                showNotices = false
+                                vm.openTxnList(TxnListSpecs.month(0, "本月 1 号以来"))
+                            }
+                        }
+                    },
+                    onSecondary = { n ->
+                        when (n.secondaryCode) {
+                            NoticeAction.CATCHUP_DISMISS -> vm.dismissCatchUpNotice()
+                            NoticeAction.ANOMALY_IGNORE -> vm.ignoreAnomaly(n.anomalyKey)
+                        }
+                    },
+                    onAckAll = { vm.ackAllNotices() },
+                    onClose = { showNotices = false }
+                )
+            }
         }
+
+        // 设置：左上角齿轮长成三项目录，左对齐（面板左边缘贴图标左边缘）
         AnchorMenu(
             expanded = showSettingsMenu,
             anchor = anchorRect,
+            side = AnchorSide.Start,
             items = listOf(
                 AnchorMenuItem(Icons.Rounded.Settings, "设置") {
                     showSettingsMenu = false

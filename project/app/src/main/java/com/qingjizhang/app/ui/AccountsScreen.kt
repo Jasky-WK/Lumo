@@ -13,8 +13,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -121,11 +124,22 @@ fun AccountsScreen(
             // 现在标题不可点，留着会让人以为按下去有下拉。
             onTitleLongPress = { scope.launch { scrollState.animateScrollTo(0) } },
             actions = {
-                IconAction(Icons.Rounded.Add, onAddAccount)
+                // v2.45.0：顶栏按钮统一换成玻璃圆钮（与首页左齿轮同一套材质）
+                GlassCircleButton(Icons.Rounded.Add, onAddAccount, contentDescription = "添加账户")
+                Spacer(Modifier.width(2.dp))
                 // 管理账户类型（N19）：新建 / 重命名 / 删除当前账本的类型
-                IconAction(Icons.Rounded.Category, { showTypes = true })
+                GlassCircleButton(
+                    Icons.Rounded.Category,
+                    { showTypes = true },
+                    contentDescription = "账户类型"
+                )
+                Spacer(Modifier.width(2.dp))
                 // 排序入口：打开独立的全屏排序页（F21，避免与本页手势互斥）
-                IconAction(Icons.Rounded.FilterList, onSortAccounts)
+                GlassCircleButton(
+                    Icons.Rounded.FilterList,
+                    onSortAccounts,
+                    contentDescription = "账户排序"
+                )
                 // v2.29.0：删掉两个图标 ——
                 // ① History：传的是空 lambda，点了什么都不发生，是个死按钮。
                 //    账户没有独立的「历史」概念（逐月流水在账户详情里，回收站在设置里），
@@ -443,34 +457,77 @@ private fun LendCard(
     onOpenLend: () -> Unit,
     onOpenArAp: () -> Unit
 ) {
+    // v2.45.0：可折叠。往来款是大块头（两行四格 + 两行说明），天天看的人嫌它占地方，
+    // 偶尔看的人又需要它显眼 —— 折叠起来只留标题行与摘要，两种人都照顾到。
+    // 默认展开：新用户第一次进账户页得先知道这里有东西。
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    val summary = if (lendIn + lendOut + arPending + apPending == 0L) "暂无" else
+        "待收 " + Money.text(lendIn) + " · 待还 " + Money.text(lendOut)
+
+    val arrow by animateFloatAsState(
+        targetValue = if (expanded) 0f else -90f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+        label = "lendArrow"
+    )
+
     Spacer(Modifier.height(14.dp))
-    SectionTitle("往来款", trailing = "点任意一格看明细 ›")
-    CardBox {
-        Row(Modifier.padding(14.dp)) {
-            LendCell("待收回", lendIn, Income, { onOpenLend() }, Modifier.weight(1f))
-            Spacer(Modifier.width(10.dp))
-            LendCell("待归还", lendOut, Expense, { onOpenLend() }, Modifier.weight(1f))
-        }
-        if (showArAp) {
-            RowDivider()
-            Row(Modifier.padding(14.dp)) {
-                LendCell("应收款", arPending, Income, onOpenArAp, Modifier.weight(1f))
-                Spacer(Modifier.width(10.dp))
-                LendCell("应付款", apPending, Expense, onOpenArAp, Modifier.weight(1f))
+    // 标题行整行可点：只让箭头可点的话，命中区太小，用户会以为没反应
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.sm))
+            .clickable { expanded = !expanded }
+            .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("往来款", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
+        Spacer(Modifier.weight(1f))
+        Text(
+            if (expanded) "点任意一格看明细 ›" else summary,
+            fontSize = TypeScale.caption,
+            color = Sub
+        )
+        Spacer(Modifier.width(2.dp))
+        Icon(
+            Icons.Rounded.KeyboardArrowDown,
+            contentDescription = if (expanded) "收起往来款" else "展开往来款",
+            tint = Sub,
+            modifier = Modifier
+                .size(18.dp)
+                .rotate(arrow)
+        )
+    }
+
+    if (expanded) {
+        Column(Modifier.animateContentSize()) {
+            CardBox {
+                Row(Modifier.padding(14.dp)) {
+                    LendCell("待收回", lendIn, Income, { onOpenLend() }, Modifier.weight(1f))
+                    Spacer(Modifier.width(10.dp))
+                    LendCell("待归还", lendOut, Expense, { onOpenLend() }, Modifier.weight(1f))
+                }
+                if (showArAp) {
+                    RowDivider()
+                    Row(Modifier.padding(14.dp)) {
+                        LendCell("应收款", arPending, Income, onOpenArAp, Modifier.weight(1f))
+                        Spacer(Modifier.width(10.dp))
+                        LendCell("应付款", apPending, Expense, onOpenArAp, Modifier.weight(1f))
+                    }
+                }
             }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                if (lendIn + lendOut + arPending + apPending == 0L) {
+                    "还没有往来款。点「应收款 / 应付款」记一笔备忘；借出 / 借入在记一笔里选类型"
+                } else {
+                    "借贷是已发生的账单，应收应付收付后才生成账单；两者都不计入收支与预算"
+                },
+                fontSize = TypeScale.caption,
+                color = Muted2,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
         }
     }
-    Spacer(Modifier.height(2.dp))
-    Text(
-        if (lendIn + lendOut + arPending + apPending == 0L) {
-            "还没有往来款。点「应收款 / 应付款」记一笔备忘；借出 / 借入在记一笔里选类型"
-        } else {
-            "借贷是已发生的账单，应收应付收付后才生成账单；两者都不计入收支与预算"
-        },
-        fontSize = TypeScale.caption,
-        color = Muted2,
-        modifier = Modifier.padding(horizontal = 4.dp)
-    )
 }
 
 @Composable

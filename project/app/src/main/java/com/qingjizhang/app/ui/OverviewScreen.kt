@@ -184,8 +184,13 @@ fun OverviewScreen(
             // v2.44.0 · IA：抽屉删除，左侧不再有 ≡
             onTitleLongPress = { scope.launch { scrollState.animateScrollTo(0) } },
             actions = {
-                // 导出跟随当前区间，不属于任何一个视图段，所以常驻顶栏
-                IconAction(Icons.Rounded.FileDownload, { showExport = true })
+                // 导出跟随当前区间，不属于任何一个视图段，所以常驻顶栏。
+                // v2.45.0：与首页 / 账户页统一换成玻璃圆钮
+                GlassCircleButton(
+                    Icons.Rounded.FileDownload,
+                    { showExport = true },
+                    contentDescription = "导出"
+                )
             }
         )
         Column(

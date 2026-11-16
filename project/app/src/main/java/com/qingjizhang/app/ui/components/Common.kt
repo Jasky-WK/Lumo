@@ -372,10 +372,14 @@ fun RowDivider(modifier: Modifier = Modifier) {
 }
 
 /**
- * 顶栏：左侧留白 + 标题 + 右侧动作。
+ * 顶栏：左侧 [leading] + 标题 + 右侧动作。
  *
- * v2.44.0 起不再有抽屉按钮（[onMenu] 已删）—— 左侧那个位置改由 `caret` 的 ∨ 表达
- * 「这个标题可以点」，而全局入口全部收在顶栏右侧动作区里。
+ * v2.44.0 删掉了抽屉按钮；v2.45.0 又把「设置」放回**左上角**（[leading]）。
+ * 原因很实在：删了 ☰ 之后标题直接贴着屏幕左边缘，左上角空得像缺了一块；
+ * 而设置是全 App 唯一的总目录，正好由它补上这个位置 —— 左右两角各有一颗玻璃钮，
+ * 视觉上才是平衡的。
+ *
+ * [leading] 的高度按 44dp 行高对齐，传一颗 40dp 的 [GlassCircleButton] 正好。
  */
 @Composable
 fun TopBar(
@@ -385,6 +389,8 @@ fun TopBar(
     onTitleLongPress: (() -> Unit)? = null,
     /** 点标题（含标题右侧的 ∨）：首页用来弹出账本切换 */
     onTitleClick: (() -> Unit)? = null,
+    /** 左侧按钮位（v2.45.0：首页放设置齿轮）。为空时留白 */
+    leading: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     // 用 rememberUpdatedState 拿最新的回调：让 pointerInput 的 key 保持稳定，
@@ -429,7 +435,11 @@ fun TopBar(
             .height(barHeight),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Spacer(Modifier.width(6.dp))
+        if (leading != null) {
+            leading()
+        } else {
+            Spacer(Modifier.width(6.dp))
+        }
         Row(
             modifier = Modifier
                 .then(if (onTitleClick != null) Modifier.padding(horizontal = 6.dp) else Modifier)
