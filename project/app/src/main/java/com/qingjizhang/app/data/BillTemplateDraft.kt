@@ -16,7 +16,15 @@ data class TemplateDraft(
     val accountId: Long,
     val note: String,
     val merchant: String,
-    val tagIds: List<Long>
+    val tagIds: List<Long>,
+    // v2.50.0：口径与优惠也进模板。这五个字段不影响「属于哪一类账」，只影响「这笔账怎么算」，
+    // 但它们恰恰是每次都要重拨的那几个开关（房租不计入预算、报销要记退款……），
+    // 所以必须一起记住，否则模板只算记住了一半。
+    val excludeFromStats: Boolean,
+    val excludeFromBudget: Boolean,
+    val refundCents: Long,
+    val feeCents: Long,
+    val discountCents: Long
 )
 
 /** `tagIdsCsv` → id 列表。空串 / 脏数据一律当「没有标签」，绝不抛异常 */
@@ -53,7 +61,14 @@ fun BillTemplate.draftOf(
     accountId = if (accountId in validAccountIds) accountId else 0L,
     note = note,
     merchant = merchant,
-    tagIds = parseTemplateTagIds(tagIdsCsv).filter { it in validTagIds }
+    tagIds = parseTemplateTagIds(tagIdsCsv).filter { it in validTagIds },
+    excludeFromStats = excludeFromStats,
+    excludeFromBudget = excludeFromBudget,
+    // 负数一律归零：模板是「上一次怎么记」，但金额的符号由 type 表达，
+    // 带负号进面板会让「实计金额」算出比原价还高，看着像记账坏了
+    refundCents = refundCents.coerceAtLeast(0L),
+    feeCents = feeCents.coerceAtLeast(0L),
+    discountCents = discountCents.coerceAtLeast(0L)
 )
 
 /**

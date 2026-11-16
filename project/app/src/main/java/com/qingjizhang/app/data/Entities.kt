@@ -272,6 +272,19 @@ data class BillTemplate(
     val merchant: String = "",
     /** 标签 id，逗号分隔；标签被删了也不会出错（套用时按现存标签过滤） */
     val tagIdsCsv: String = "",
+    /**
+     * v2.50.0：口径开关也存进模板。
+     *
+     * 起因很具体：房租、给家里的钱、公司报销这些账，用户每次都要在面板上重新拨一遍
+     * 「不计入收支 / 不计入预算」，模板只记住金额分类等于只记了一半。
+     * 这两个开关是「这笔账怎么算」而不是「这笔账多少钱」，恰恰是最不该每次重填的部分。
+     */
+    val excludeFromStats: Boolean = false,
+    val excludeFromBudget: Boolean = false,
+    /** 退款 / 手续费 / 优惠（分）。与 [Txn] 同名同义，0 = 没有 */
+    val refundCents: Long = 0L,
+    val feeCents: Long = 0L,
+    val discountCents: Long = 0L,
     /** 置顶：横条里永远排在最前，不受使用次数影响 */
     val pinned: Boolean = false,
     /** 用过几次。横条排序的次要键，用得多的更靠前 */

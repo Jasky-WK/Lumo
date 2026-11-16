@@ -31,6 +31,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -217,6 +219,11 @@ fun AccountMonthlyScreen(
                             val expand = ((drawerH - COLLAPSED_CARD_H) / (fullH - COLLAPSED_CARD_H))
                                 .coerceIn(0f, 1f)
                             val paint = cardPaintOf(account)
+                            // 卡槽底色（v2.49.0 · bug 2）：收起后卡面淡出，露出的必须是这张卡自己的颜色，
+                            // 否则会闪一下页面底色。
+                            val stripBrush = remember(paint.start, paint.end) {
+                                Brush.linearGradient(listOf(paint.start, paint.end))
+                            }
                             Box(
                                 Modifier
                                     .fillMaxWidth()
@@ -225,12 +232,26 @@ fun AccountMonthlyScreen(
                                         if (clipping) Modifier.clip(RoundedCornerShape(Radius.pill))
                                         else Modifier
                                     )
-                                    // 卡槽底色：收起后卡面淡出，露出的必须是这张卡自己的颜色，
-                                    // 否则会闪一下页面底色
-                                    .background(
-                                        Brush.linearGradient(listOf(paint.start, paint.end)),
-                                        RoundedCornerShape(Radius.pill)
-                                    )
+                                    // v2.50.0 · bug a：这层底色不再恒定存在，而是跟着抽屉进度淡出。
+                                    //
+                                    // 之前它是永远铺着的一层渐变，平时被卡面整个盖住、看不见；
+                                    // 但翻面翻到 90° 的那几帧卡片侧对成一条线，这层底就**整块露出来** ——
+                                    // 用户看到的是「卡片背后有一块颜色」，翻卡变成了「一张色板在转」。
+                                    // 现在抽出即消失，只留收起那 48dp 卡槽用；翻面中间透出的是页面底色，
+                                    // 和真实卡片翻转一样（侧对时本来就该几乎看不见）。
+                                    .drawBehind {
+                                        val a = 1f - expand
+                                        if (a > 0.004f) {
+                                            drawRoundRect(
+                                                brush = stripBrush,
+                                                alpha = a,
+                                                cornerRadius = CornerRadius(
+                                                    Radius.pill.toPx(),
+                                                    Radius.pill.toPx()
+                                                )
+                                            )
+                                        }
+                                    }
                             ) {
                                 Box(
                                     Modifier

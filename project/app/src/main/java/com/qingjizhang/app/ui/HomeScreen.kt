@@ -5,6 +5,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -126,15 +128,25 @@ fun HomeScreen(
     var showSettingsMenu by remember { mutableStateOf(false) }
     // 面板展开时胶囊淡出（见 actions 里的说明）
     val panelOpen = showNotices || showSettingsMenu
-    val pillAlpha by animateFloatAsState(
+    // v2.50.0 · bug 1：胶囊消失的动画重做。
+    //
+    // 之前是「alpha 1→0 + 缩到 0.9，130ms 线性」—— 三颗图标同时、均匀地变淡，
+    // 光靠透明度消失是最省事也最假的一种退场：看着像被打了个补丁盖住，不像被面板吸收。
+    // 现在拆成两件事同时做：
+    // ① **往下沉**：缩放原点钉在底边（transformOrigin y = 1），于是胶囊是「向下缩进面板里」，
+    //    而面板正是从胶囊下沿 6dp 处开始长的 —— 两个动作在空间上是接的；
+    // ② **缓出**：透明度用 FastOutLinearIn（前段几乎不动、后段迅速退干净），
+    //    避免开头 50ms 就淡成半透明，和面板的出现抢注意力。
+    // 另外横向比纵向缩得少（0.35 的权重），形状变化才像「变矮」而不是「变小」。
+    val pillFade by animateFloatAsState(
         targetValue = if (panelOpen) 0f else 1f,
-        animationSpec = tween(durationMillis = 130),
-        label = "homePillAlpha"
+        animationSpec = tween(durationMillis = 200, easing = FastOutLinearInEasing),
+        label = "homePillFade"
     )
-    val pillScale by animateFloatAsState(
-        targetValue = if (panelOpen) 0.9f else 1f,
-        animationSpec = tween(durationMillis = 130),
-        label = "homePillScale"
+    val pillSink by animateFloatAsState(
+        targetValue = if (panelOpen) 0.72f else 1f,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "homePillSink"
     )
 
     // v2.45.0：通知面板也从铃铛长出来（与设置菜单同一套 morph），
@@ -212,9 +224,11 @@ fun HomeScreen(
             // 面板还正好压在它们上面 —— 看着像菜单浮在按钮上方，而不是按钮长成了菜单。
             GlassPillGroup(
                 modifier = Modifier.graphicsLayer {
-                    alpha = pillAlpha
-                    scaleX = pillScale
-                    scaleY = pillScale
+                    alpha = pillFade
+                    // 横向缩得比纵向少：形状是「变矮下沉」，不是等比变小
+                    scaleX = pillSink + (1f - pillSink) * 0.35f
+                    scaleY = pillSink
+                    transformOrigin = TransformOrigin(0.5f, 1f)
                 }
             ) {
                 // 设置在最左：它点开的是一张目录，不是「跳走」，放边上不挡高频入口。

@@ -412,7 +412,16 @@ internal fun Keypad(
     onKey: (String) -> Unit,
     onSave: () -> Unit,
     onSaveAndNext: () -> Unit,
-    onBeforeKey: () -> Unit
+    onBeforeKey: () -> Unit,
+    /** v2.50.0：保存键文案。编辑模板时传「存模板」，让用户清楚这一下存的是模板不是账 */
+    saveLabel: String = "保存",
+    /**
+     * 「再记」键文案；传 null 就**不画这个键**（v2.50.0，编辑模板时用）。
+     *
+     * 不画而不是画成灰的：灰键在这个位置像一个「暂时坏掉的功能」，
+     * 少了它右边那一列只剩 C / ⌫ / 保存三格，保存键正好变高，手指更好按。
+     */
+    nextLabel: String? = "再记"
 ) {
     // 数字区 3 列 × 4 行（运算符拆到左边窄列去了，这里就是纯数字 + 小数点 + 等号）
     val digits = listOf(
@@ -466,15 +475,17 @@ internal fun Keypad(
                     // 长按退格 = 清空（右上角 C 也能清，但长按是肌肉记忆）
                     onLongClick = { onBeforeKey(); onKey("clear") }
                 )
+                if (nextLabel != null) {
+                    KeyButton(
+                        label = nextLabel,
+                        opKey = true,
+                        soundScene = KeySound.Scene.SAVE,
+                        modifier = Modifier.fillMaxWidth().weight(1f).padding(2.dp),
+                        onClick = { onBeforeKey(); onSaveAndNext() }
+                    )
+                }
                 KeyButton(
-                    label = "再记",
-                    opKey = true,
-                    soundScene = KeySound.Scene.SAVE,
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(2.dp),
-                    onClick = { onBeforeKey(); onSaveAndNext() }
-                )
-                KeyButton(
-                    label = "保存",
+                    label = saveLabel,
                     primary = true,
                     soundScene = KeySound.Scene.SAVE,
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(2.dp),

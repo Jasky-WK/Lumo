@@ -29,6 +29,11 @@ class TemplateDraftTest {
         tags: String = "",
         pinned: Boolean = false,
         useCount: Int = 0,
+        excludeStats: Boolean = false,
+        excludeBudget: Boolean = false,
+        refund: Long = 0L,
+        fee: Long = 0L,
+        discount: Long = 0L,
         id: Long = 1L
     ) = BillTemplate(
         id = id,
@@ -41,6 +46,11 @@ class TemplateDraftTest {
         note = note,
         merchant = merchant,
         tagIdsCsv = tags,
+        excludeFromStats = excludeStats,
+        excludeFromBudget = excludeBudget,
+        refundCents = refund,
+        feeCents = fee,
+        discountCents = discount,
         pinned = pinned,
         useCount = useCount
     )
@@ -94,6 +104,44 @@ class TemplateDraftTest {
         // 界面里存不出这种模板（只能存收入 / 支出），但历史数据 / 手改库可能留下
         assertEquals(TxnType.EXPENSE, template(type = TxnType.TRANSFER).draftOf(emptySet(), emptySet(), emptySet()).type)
         assertEquals(TxnType.EXPENSE, template(type = TxnType.LEND_BORROW).draftOf(emptySet(), emptySet(), emptySet()).type)
+    }
+
+    // ---------------- 口径与优惠（v2.50.0） ----------------
+
+    @Test
+    fun `口径开关原样带进面板`() {
+        // 房租这类账每月都要拨一次「不计入预算」，模板要是记不住，等于每次都没省下那一步
+        val d = template(excludeStats = true, excludeBudget = true)
+            .draftOf(emptySet(), emptySet(), emptySet())
+        assertTrue(d.excludeFromStats)
+        assertTrue(d.excludeFromBudget)
+    }
+
+    @Test
+    fun `退款手续费优惠原样带进面板`() {
+        val d = template(refund = 1200L, fee = 300L, discount = 500L)
+            .draftOf(emptySet(), emptySet(), emptySet())
+        assertEquals(1200L, d.refundCents)
+        assertEquals(300L, d.feeCents)
+        assertEquals(500L, d.discountCents)
+    }
+
+    @Test
+    fun `负数的退款手续费优惠归零`() {
+        // 金额符号由收支类型表达，负数进面板会让「实计金额」算出比原价还高
+        val d = template(refund = -1L, fee = -1L, discount = -1L)
+            .draftOf(emptySet(), emptySet(), emptySet())
+        assertEquals(0L, d.refundCents)
+        assertEquals(0L, d.feeCents)
+        assertEquals(0L, d.discountCents)
+    }
+
+    @Test
+    fun `老模板没有口径字段时按关闭处理`() {
+        // 升级前的模板这五列都是默认值，套用行为必须与 v2.49 完全一致
+        val d = template().draftOf(emptySet(), emptySet(), emptySet())
+        assertTrue(!d.excludeFromStats && !d.excludeFromBudget)
+        assertEquals(0L, d.refundCents + d.feeCents + d.discountCents)
     }
 
     // ---------------- 标签串解析 ----------------

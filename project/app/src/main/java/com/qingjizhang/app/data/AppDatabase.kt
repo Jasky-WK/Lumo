@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TagEntity::class, TxnTagEntity::class, ArAp::class, ReceiptPhoto::class,
         AccountLedger::class, BillTemplate::class
     ],
-    version = 26,
+    version = 27,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -454,6 +454,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v26 -> v27：模板记住口径开关与退款 / 手续费 / 优惠（v2.50.0）。
+         *
+         * 五列全部带默认值，纯增量：
+         * - 老模板 `excludeFromStats / excludeFromBudget = false`、三项金额 `= 0`，
+         *   套用时行为与升级前**完全一致**（不会凭空把房租变成「不计入收支」）；
+         * - 不重建表、不清库。模板本来就只是「上一次怎么记」，升级不该改写它。
+         */
+        private val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE bill_template ADD COLUMN excludeFromStats INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE bill_template ADD COLUMN excludeFromBudget INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE bill_template ADD COLUMN refundCents INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE bill_template ADD COLUMN feeCents INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE bill_template ADD COLUMN discountCents INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -473,7 +491,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
-            MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26
+            MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27
         )
 
         fun get(context: Context): AppDatabase =
@@ -495,7 +513,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_22_23,
                     MIGRATION_23_24,
                     MIGRATION_24_25,
-                    MIGRATION_25_26
+                    MIGRATION_25_26,
+                    MIGRATION_26_27
                 ).build()
                     .also { instance = it }
             }

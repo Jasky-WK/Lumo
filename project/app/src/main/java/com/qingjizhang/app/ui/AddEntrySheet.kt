@@ -60,6 +60,7 @@ import com.qingjizhang.app.vm.saveCurrentAsTemplate
 import com.qingjizhang.app.vm.saveTxn
 import com.qingjizhang.app.vm.saveTxnAwait
 import com.qingjizhang.app.vm.saveTxnAndContinue
+import com.qingjizhang.app.vm.saveTemplate
 import com.qingjizhang.app.vm.setNoteMemoryEnabled
 import com.qingjizhang.app.vm.suggestionFor
 import com.qingjizhang.app.vm.switchLedger
@@ -96,7 +97,18 @@ data class AddSheetRequest(
      * （金额 / 分类 / 账户 / 备注 / 商家 / 标签）。两个都给时模板优先 ——
      * 模板本身就是「完整的这一笔」，分类只是它的一部分。
      */
-    val initialTemplateId: Long = 0L
+    val initialTemplateId: Long = 0L,
+    /**
+     * v2.50.0：**编辑一条已有模板**（模板管理页点一行进来）。
+     *
+     * 之前模板只能在管理页改名字和金额，分类 / 账户 / 商家 / 标签 / 口径全改不了 ——
+     * 模板等于只能删了重建。复用整个记账面板来编辑它，是因为「模板就是一笔账」：
+     * 分类树、账户余额、标签多选、口径开关在这里本来就齐了，另写一套编辑表单只会更差。
+     *
+     * 非空时：面板不做账单校验（金额可以为 0 = 不预填），保存写回 `bill_template`，
+     * 不写 txn、不动余额、不进回收站，「再记」与「存为模板」两处入口一并收起。
+     */
+    val editingTemplate: BillTemplate? = null
 )
 
 /** M5：记一笔里需要文本输入窗口的三个字段，统一走同一个公共组件 */
@@ -309,7 +321,13 @@ fun AddEntrySheet(
      * 应收 / 应付只对应收入 / 支出（别人欠我 = 收入侧、我欠别人 = 支出侧），
      * 所以选了应收 / 应付款时隐藏互转 / 借贷两个 Tab，避免出现语义矛盾的组合。
      */
-    val visibleTabs = if (arApMode != null) listOf(TxnType.EXPENSE, TxnType.INCOME) else TABS
+    val visibleTabs = when {
+        // v2.50.0：编辑模板时只给支出 / 收入两个 Tab。模板本身就只有这两类（见 BillTemplate 注释），
+        // 让用户能切到「互转」等于给了一个存不下去的选择
+        request.editingTemplate != null -> listOf(TxnType.EXPENSE, TxnType.INCOME)
+        arApMode != null -> listOf(TxnType.EXPENSE, TxnType.INCOME)
+        else -> TABS
+    }
     // F51：胶囊与收支方向始终保持一致——应收款 ↔ 收入、应付款 ↔ 支出。
     // 胶囊点选时会主动切收支 Tab，用户手动切收支 Tab 时也把胶囊跟过去，两个方向都不会互相打架。
     LaunchedEffect(type) {
@@ -323,6 +341,10 @@ fun AddEntrySheet(
     // 末尾「＋存为模板」把当前这笔存下来。互转 / 借贷不出横条（见 BillTemplate 类注释）
     val templates by vm.templates.collectAsStateWithLifecycle()
     var showSaveTemplate by remember { mutableStateOf(false) }
+    // v2.50.0：编辑模板时的名字。名字不进键盘区（它不是一个「金额」），
+    // 由顶部那行提示点开改名 —— 那个位置就在用户眼前，而且顺手能看到「正在改哪一条」。
+    var templateName by remember { mutableStateOf(request.editingTemplate?.name.orEmpty()) }
+    var showRenameTemplate by remember { mutableStateOf(false) }
     // v2.42.0：面板内账本切换（多账本时才有意义）。切账本会重算分类 / 账户 / 余额，
     // 但用户已经敲的金额、备注、日期都保留 —— 典型场景就是「刚才记到生活账了，改记公司账」
     val ledgers by vm.ledgers.collectAsStateWithLifecycle()
@@ -371,7 +393,7 @@ fun AddEntrySheet(
      * 金额为空时保留用户已经敲的数字 —— 用户通常「先按模板，再改金额」，
      * 模板里没存金额就把用户打的字清掉是帮倒忙。
      */
-    fun applyTemplate(t: com.qingjizhang.app.data.BillTemplate) {
+    fun applyTemplate(t: com.qingjizhang.app.data.BillTemplate, countUse: Boolean = true) {
         tap()
         val draft = t.draftOf(
             validCategoryIds = categories.mapTo(mutableSetOf()) { it.id },
@@ -398,10 +420,36 @@ fun AddEntrySheet(
         if (draft.note.isNotBlank()) note = draft.note
         if (draft.merchant.isNotBlank()) merchant = draft.merchant
         if (draft.tagIds.isNotEmpty()) tagIds = draft.tagIds
+        // v2.50.0：口径开关与退款 / 手续费 / 优惠一起回填。
+        // 之前模板只带金额分类，用户套用「房租」之后还得再把「不计入预算」拨一遍 ——
+        // 那一步正是模板本该替他做的事。
+        excludeStats = draft.excludeFromStats
+        excludeBudget = draft.excludeFromBudget
+        refundText = if (draft.refundCents > 0L) Money.text(draft.refundCents) else ""
+        feeText = if (draft.feeCents > 0L) Money.text(draft.feeCents) else ""
+        discountText = if (draft.discountCents > 0L) Money.text(draft.discountCents) else ""
         // 模板已经把分类定好了，记账建议不用再跳出来改它
         catTouched = true
         suggestionUsed = true
-        vm.bumpTemplateUse(t.id)
+        // 编辑模板走同一套回填，但**不 +1 使用次数** —— 改模板不是「用了一次模板」，
+        // 否则管理页改两下，这条模板就在横条里莫名排到最前面
+        if (countUse) vm.bumpTemplateUse(t.id)
+    }
+
+    /**
+     * v2.50.0：编辑模板时把那条模板整条灌进面板。
+     *
+     * 与小组件那条 [appliedInitialTemplate] 同一个道理 —— `templates` 是异步流，
+     * 第一帧可能还是空列表，所以用闸门 + 只在成功应用后置 true。
+     * 取流里的**最新那条**（不是 request 里带的快照），这样刚在管理页改过名字 / 金额也能同步。
+     */
+    var appliedEditingTemplate by remember { mutableStateOf(false) }
+    LaunchedEffect(request.editingTemplate?.id, templates) {
+        val t = request.editingTemplate ?: return@LaunchedEffect
+        if (appliedEditingTemplate) return@LaunchedEffect
+        val fresh = templates.firstOrNull { it.id == t.id } ?: t
+        appliedEditingTemplate = true
+        applyTemplate(fresh, countUse = false)
     }
 
     /**
@@ -755,6 +803,35 @@ fun AddEntrySheet(
     /** 保存并关闭面板 */
     fun doSave() {
         val amount = amountToSave()
+        // v2.50.0：编辑模板 —— 写回 `bill_template`，不写账单、不动余额、不进回收站。
+        //
+        // 这里**故意跳过 EntryValidation**：它要求金额 > 0，而模板的金额 0 是合法状态
+        // （=「套用时让我自己输」，如话费、水费这种每月不固定的）。拿记账的校验来卡模板，
+        // 用户会发现「明明只想改个分类却存不了」。
+        request.editingTemplate?.let { tpl ->
+            amountReplacePending = false
+            vm.saveTemplate(
+                tpl.copy(
+                    // 名字：用户改过就用新的，没改过（或改成空白）保留原来的
+                    name = templateName.trim().ifBlank { tpl.name },
+                    type = if (type == TxnType.INCOME) TxnType.INCOME else TxnType.EXPENSE,
+                    amountCents = amount.coerceAtLeast(0L),
+                    categoryId = if (childId != 0L) childId else parentId,
+                    accountId = accountId,
+                    note = note,
+                    merchant = merchant.trim(),
+                    tagIdsCsv = tagIds.joinToString(","),
+                    excludeFromStats = excludeStats,
+                    excludeFromBudget = excludeBudget,
+                    refundCents = (Money.parse(refundText.ifBlank { "0" }) ?: 0L).coerceAtLeast(0L),
+                    feeCents = (Money.parse(feeText.ifBlank { "0" }) ?: 0L).coerceAtLeast(0L),
+                    discountCents = (Money.parse(discountText.ifBlank { "0" }) ?: 0L).coerceAtLeast(0L)
+                ),
+                isNew = false
+            )
+            onDismiss()
+            return
+        }
         // F53：编辑已有应收 / 应付——校验金额后原样改回去（已收金额 / 状态都保留）
         if (editingArAp != null) {
             if (amount <= 0L) {
@@ -797,6 +874,11 @@ fun AddEntrySheet(
      */
     fun doSaveAndNext() {
         val amount = amountToSave()
+        // v2.50.0：模板没有「再记一条」（模板不是流水），直接按保存处理
+        if (request.editingTemplate != null) {
+            doSave()
+            return
+        }
         // F53：编辑已有应收 / 应付时没有「再记」，直接按保存处理
         if (editingArAp != null) {
             doSave()
@@ -957,8 +1039,54 @@ fun AddEntrySheet(
             val myTemplates = remember(templates, type) {
                 visibleTemplates(templates.filter { it.type == type })
             }
-            val canUseTemplate = type == TxnType.EXPENSE || type == TxnType.INCOME
-            if (ledgers.size > 1 || canUseTemplate) {
+            // v2.50.0：编辑模板时不显示模板横条 —— 否则点一下别的模板就把正在编辑的字段整条盖掉，
+            // 而这一下用户还完全看不出「我刚才改的东西没了」。换成一行说明，顺带回答
+            // 用户最可能的疑问：改这个会不会动到已经记过的账。
+            val editingTpl = request.editingTemplate
+            val canUseTemplate = editingTpl == null &&
+                (type == TxnType.EXPENSE || type == TxnType.INCOME)
+            if (editingTpl != null) {
+                // 这一行既是「你在编辑模板」的状态提示，也是改名的入口：点一下弹输入框。
+                // 放在这里而不是塞进键盘区 —— 名字和金额是两件事，混进同一个输入态只会两边都复杂。
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            exitTextInput()
+                            showRenameTemplate = true
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconBadge(
+                        Icons.Rounded.Bookmark,
+                        Primary,
+                        size = 22.dp,
+                        iconSize = 13.dp,
+                        radius = 8.dp
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        templateName.ifBlank { editingTpl.name },
+                        fontSize = TypeScale.sub,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = "重命名模板",
+                        tint = Sub,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text("只改模板，不影响已记的账", fontSize = TypeScale.caption, color = Sub)
+                }
+                HorizontalDivider(color = Line)
+            } else if (ledgers.size > 1 || canUseTemplate) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -1508,7 +1636,10 @@ fun AddEntrySheet(
                     },
                     onSave = { doSave() },
                     onSaveAndNext = { doSaveAndNext() },
-                    onBeforeKey = { exitTextInput() }
+                    onBeforeKey = { exitTextInput() },
+                    // 编辑模板时按键文案跟着变：这一下存的是模板，不是一笔账
+                    saveLabel = if (request.editingTemplate != null) "存模板" else "保存",
+                    nextLabel = if (request.editingTemplate != null) null else "再记"
                 )
             }
         }
@@ -1817,24 +1948,48 @@ fun AddEntrySheet(
             )
         }
 
+        // v2.50.0：编辑模板时改名字（点顶部那行提示进来）
+        if (showRenameTemplate) {
+            com.qingjizhang.app.ui.components.InputDialog(
+                title = "模板名称",
+                initial = templateName,
+                label = "面板顶部横条上显示的字，如「房租」「通勤卡充值」。",
+                inSheet = true,
+                onConfirm = {
+                    if (it.isNotBlank()) templateName = it.trim()
+                    showRenameTemplate = false
+                },
+                onDismiss = { showRenameTemplate = false }
+            )
+        }
         // 存为模板（v2.42.0 · §8.6）：名字默认取备注，空的话给「支出模板」
+        // v2.50.0：口径开关与退款 / 手续费 / 优惠一起存 —— 见 saveCurrentAsTemplate 的注释
         if (showSaveTemplate) {
             com.qingjizhang.app.ui.components.InputDialog(
                 title = "存为记账模板",
                 initial = note.trim(),
                 label = "起个名字（如「房租」「通勤卡充值」）。" +
-                    "会记住金额、分类、账户、备注、商家与标签；日期不存，套用永远是今天。",
+                    "会记住金额、分类、账户、备注、商家、标签，以及「不计入收支 / 预算」与退款、手续费、优惠；" +
+                    "日期不存，套用永远是今天。",
                 inSheet = true,
                 onConfirm = {
                     vm.saveCurrentAsTemplate(
                         name = it,
                         type = type,
-                        amountCents = Money.parse(amountText) ?: 0L,
+                        // 用求值后的 `cents`（算式态下 amountText 只是一段算式）
+                        amountCents = cents,
                         categoryId = if (childId > 0L) childId else parentId,
                         accountId = accountId,
                         note = note,
                         merchant = merchant,
-                        tagIds = tagIds
+                        tagIds = tagIds,
+                        excludeFromStats = excludeStats,
+                        excludeFromBudget = excludeBudget,
+                        // 这里取**原始输入**而不是上面那几个夹取过的值：
+                        // 它们被 `coerceIn(0, cents)` 夹过，金额还没填时会把退款清成 0
+                        refundCents = Money.parse(refundText.ifBlank { "0" }) ?: 0L,
+                        feeCents = Money.parse(feeText.ifBlank { "0" }) ?: 0L,
+                        discountCents = Money.parse(discountText.ifBlank { "0" }) ?: 0L
                     )
                     showSaveTemplate = false
                 },

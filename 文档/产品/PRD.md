@@ -2,10 +2,15 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.49.0（versionCode 149，数据库 v26）**，产物 `Lumo-v2.49.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.50.0（versionCode 150，数据库 v27）**，产物 `Lumo-v2.50.0.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.50**：**模板可编辑 + 模板记住口径 + 两个观感 bug**（数据库 v26 → v27）
+>   - **模板可编辑**：模板管理页点一行直接进记一笔面板（`AddSheetRequest(editingTemplate = t)`），金额 / 分类 / 账户 / 商家 / 标签 / 口径 / 退款手续费优惠全可改，名称点顶部提示行改；保存写回 `bill_template`，不写账单、不动余额。见 §4.37.1。
+>   - **模板记住口径**：`bill_template` 加 `excludeFromStats` / `excludeFromBudget` / `refundCents` / `feeCents` / `discountCents` 五列（纯增量，老模板全部落默认值）。「存为模板」取原始输入，套用时一并回填。
+>   - **翻面露出色板**：卡槽那层恒定渐变底改成 `drawBehind` + `alpha = 1 - expand`，只在收起时存在 —— 之前翻到 90° 卡片侧对成一条线时，这层底整块露出来。
+>   - **胶囊退场**：`alpha/scale` 一次性淡没改为「原点点在底边 + 向下沉 + `FastOutLinearInEasing` 缓出」，接上从胶囊下沿长出来的面板。
 > - **v2.49**：**四个 bug + A/B/C 三组补齐**（数据库不动）
 >   - **总览区间条搬到顶栏**：`TopBar` 新增 `titleTrailing` 插槽，「‹ 2026-11 ›」与「总览」同排，往下滚也能换月；「回到本月」跟着上去
 >   - **账户卡槽显示余额**：收起后不再只写「抽出银行卡」，卡槽左账户名右余额（卡面按展开进度淡出，由卡槽摘要接手）
@@ -46,7 +51,7 @@
 >   - 单测 **472 例全绿**（新增 `DonutAngleTest` 9 例、`MenuMotionTest` 3 例）。
 > - **v2.43**：**标签颜色 + 优惠双模式 + 互转实际到账 + 月末结账提醒**（数据库 v26）；无障碍补 11 个图标中文名、大字号撑开胶囊。
 > - **v2.42**：**记账模板 + 面板内切账本**（总清单 §8.6）
->   - **模板**：新表 `bill_template`（DB v25）。面板类型 Tab 下方固定模板横条（最多 8 个，SQL 排序 `pinned → useCount → createdAt`）+「＋存为模板」；管理页（设置 → 账本与分类 → 记账模板）只做改名 / 置顶 / 改金额 / 删除，**不提供新建**（新建只能从「存为模板」来）。
+>   - **模板**：新表 `bill_template`（DB v25）。面板类型 Tab 下方固定模板横条（最多 8 个，SQL 排序 `pinned → useCount → createdAt`）+「＋存为模板」；管理页（设置 → 账本与分类 → 记账模板）v2.42 只做改名 / 置顶 / 改金额 / 删除，**不提供新建**（新建只能从「存为模板」来）。**v2.50 起管理页改为点一行进记一笔面板完整编辑**，见 §4.37.1。
 >   - **清洗**：`data/BillTemplateDraft.kt` 的 `draftOf(...)` 是纯函数（14 例单测）—— 分类 / 账户被删清 0、标签过滤、金额 ≤0 不预填、`TRANSFER/LEND_BORROW` 兜底成支出。
 >   - **小组件**：`TemplateWidgetProvider` 改用真模板（`extra_template_id` → 面板自动套用），不足 4 个用常用分类补齐、同名跳过。
 >   - **面板内切账本**：多账本时顶部账本胶囊；切换保留金额 / 备注 / 日期，清掉旧账本的分类 / 账户 / 标签。
@@ -541,12 +546,14 @@
   - `parentId`：上级预算，只做展示汇总（子项缩进、父项写「含 N 项子预算」），**不做强制约束**。编辑面板的上级候选只列顶层且排除自己（防自环）；`flattenBudgets` 兜底「上级已删」的子预算，避免它们从列表里消失。
   - 超支提醒的已用金额同样按当前这一期算（`budgetUsedCents(..., today)`），所以循环预算不需要改提醒逻辑
 
-### 4.37.1 记账模板（v2.42.0，§8.6）
+### 4.37.1 记账模板（v2.42.0，§8.6；v2.50.0 改为可编辑）
 - **数据**：新表 `bill_template`（`ledgerId` / `name` / `type` / `amountCents` / `categoryId` / `accountId` / `note` / `merchant` / `tagIdsCsv` / `pinned` / `useCount` / `createdAt`，按账本隔离），迁移 **v24 → v25**（纯新增表）
+- **v2.50.0 新增五列**：`excludeFromStats` / `excludeFromBudget` / `refundCents` / `feeCents` / `discountCents`，迁移 **v26 → v27**（`ALTER TABLE bill_template ADD COLUMN ...`，全部带默认值；老模板 = 口径全关、三项 0，套用行为与 v2.49 一致）
 - **只做收入 / 支出**：互转与借贷要两个账户，模板填一半反而更慢且易填错方向
 - **面板横条**：固定在类型 Tab 下方（不进滚动区），`visibleTemplates` 截断到 8 条、置顶优先；末尾「＋存为模板」（`InputDialog` 起名，默认取备注）
-- **套用**：`BillTemplate.draftOf(validCategoryIds, validAccountIds, validTagIds)` —— 分类 / 账户被删清 0，标签过滤已删，金额 ≤0 不预填，脏类型兜底成支出；**不动日期**（模板永远是「记在今天」）
-- **管理页**：改名 / 置顶 / 改默认金额 / 删除；**不提供新建**（新建只能从记一笔面板「存为模板」，否则等于重记一遍）
+- **套用**：`BillTemplate.draftOf(validCategoryIds, validAccountIds, validTagIds)` —— 分类 / 账户被删清 0，标签过滤已删，金额 ≤0 不预填，脏类型兜底成支出，负数退款 / 手续费 / 优惠归零；**不动日期**（模板永远是「记在今天」）。v2.50.0 起口径开关与三项金额一并回填
+- **管理页**：点一行 → **复用记一笔面板**编辑（`AddSheetRequest(editingTemplate = t)`），金额 / 分类 / 账户 / 商家 / 标签 / 口径 / 退款手续费优惠全可改，名称点顶部提示行改；保存写回 `bill_template`（`saveTemplate(isNew = false)`），不写 txn、不动余额、不进回收站；**不提供新建**（新建只能从记一笔面板「存为模板」，否则等于重记一遍）
+- **模板编辑态的面板差异**：不做 `EntryValidation`（金额可为 0 = 不预填）；顶部横条换成「模板名 + 铅笔 + 只改模板，不影响已记的账」；「再记」键不画、保存键文案变「存模板」；`applyTemplate(..., countUse = false)` 不计入使用次数
 - **桌面小组件**：有模板时按模板显示并带 `extra_template_id`，点一下整条填好；不足 4 个用常用分类补齐，同名跳过
 
 ### 4.38 v2.2.0 一批（F17–F19 / N31–N35 / M7–M10）
@@ -760,7 +767,7 @@ RenderThread native 崩），于是只能走仿制路径 —— 半透明白膜 
 - **实计金额**（v1.7.0）：`Repository.effectiveCents(t)` = 支出/收入 时 `amountCents − refundCents`（下限 0），其余类型原样返回。**账户余额、资产负债、所有统计与日历、预算口径统一走这个函数**，避免各处口径不一致
 - **分类图标**（v1.7.0）：`categoryIcon(category)` 的取值顺序 = 用户指定的 `iconKey` → 按分类名匹配内置预设 → 一级分类按 `sortOrder` 分配预设图标 → 二级分类用 `Icons.Rounded.Label`；`iconKey == "none"` 返回 null（不显示）
 - **软删除**（v1.6.0）：账单与账户都有 `deletedAt`（0 = 正常，>0 = 回收站），所有业务查询都带 `deletedAt = 0`；还原即置 0，彻底删除才是物理删除
-- 数据库迁移：**v1 → v2**（Account 新增 4 列 + 存量账户 ledgerIdsCsv 回填）、**v2 → v3**（存量借贷账单补 `transferToAccountId` = 该账本的借贷账户）、**v3 → v4**（Txn 新增 excludeFromStats / excludeFromBudget / deletedAt，Account 新增 deletedAt）、**v4 → v5**（Category 新增 iconKey，Txn 新增 refundCents）、**v5 → v6**（Txn 新增 settledTxnId，借贷还款用）、**v6 → v7**（新增 `account_types` 表并在每个账本播种 5 个预设类型 + 把账户的 `type` 从枚举名回填成类型中文名）、**v7 → v8**（新增 `transfer_kinds` 表并在每个账本播种 4 个互转类型 + Txn 新增 `transferKind`（默认「互转」）+ Category 新增 `hidden`）、**v8 → v9**（新增 `budgets` 表，自定义预算用）……一路到 **v23 → v24**（`account` 加 `creditLimitCents` / `creditStatementDay`，`budgets` 加 `recurKind` / `carryOver` / `parentId`，五个 `NOT NULL DEFAULT 0`）、**v24 → v25**（新增 `bill_template` 表 + `ledgerId` 索引，纯新增）、**v25 → v26**（`tags` 加 `colorIndex`、`txn` 加 `toAmountCents`，两列均 `NOT NULL DEFAULT 0`），必须保留 addMigrations 链，禁止清库升级
+- 数据库迁移：**v1 → v2**（Account 新增 4 列 + 存量账户 ledgerIdsCsv 回填）、**v2 → v3**（存量借贷账单补 `transferToAccountId` = 该账本的借贷账户）、**v3 → v4**（Txn 新增 excludeFromStats / excludeFromBudget / deletedAt，Account 新增 deletedAt）、**v4 → v5**（Category 新增 iconKey，Txn 新增 refundCents）、**v5 → v6**（Txn 新增 settledTxnId，借贷还款用）、**v6 → v7**（新增 `account_types` 表并在每个账本播种 5 个预设类型 + 把账户的 `type` 从枚举名回填成类型中文名）、**v7 → v8**（新增 `transfer_kinds` 表并在每个账本播种 4 个互转类型 + Txn 新增 `transferKind`（默认「互转」）+ Category 新增 `hidden`）、**v8 → v9**（新增 `budgets` 表，自定义预算用）……一路到 **v23 → v24**（`account` 加 `creditLimitCents` / `creditStatementDay`，`budgets` 加 `recurKind` / `carryOver` / `parentId`，五个 `NOT NULL DEFAULT 0`）、**v24 → v25**（新增 `bill_template` 表 + `ledgerId` 索引，纯新增）、**v25 → v26**（`tags` 加 `colorIndex`、`txn` 加 `toAmountCents`，两列均 `NOT NULL DEFAULT 0`）、**v26 → v27**（`bill_template` 加 `excludeFromStats` / `excludeFromBudget` / `refundCents` / `feeCents` / `discountCents`，五列均带默认值），必须保留 addMigrations 链，禁止清库升级
 - **借贷还款**（v2.0.0）：收回 / 还出记成一笔 `direction` 与原借贷相反的 LEND_BORROW 流水，`settledTxnId` 指向原借贷；`Repository.outstandingCents()` = 原金额 − 所有关联还款之和（下限 0），`lendTotals()` 汇总待收回 / 待归还
 - **统计范围**（v2.1.0）：`Repository.statsExcludedAccountIds(accounts)` = 未勾「计入净资产」的账户 id；一笔流水的主账户或对方账户命中该集合时整笔不进统计（`inStatsAccountScope`）。ViewModel 用 `statsTxns` 统一供首页结余、总览结余卡与图表、日历、预算、报表、小票与小组件使用，账户余额与账单明细不受影响。**例外（v2.1.7 / F16）**：借贷汇总（待收回 / 待归还 / 净额）不走该过滤，一律按完整账单聚合
 - **账户类型**（v2.1.0）：`account_types` 表按 `ledgerId` 存类型名与顺序；账户的 `type` 存类型名（不再是枚举名）。重命名/删除类型时用一条 UPDATE 把当前账本可见账户改到新类型名，删除前必须先选迁移目标
@@ -1210,6 +1217,29 @@ RenderThread native 崩），于是只能走仿制路径 —— 半透明白膜 
 - [ ] O2 通知面板会出现三类新条目：往来款记满 30 天未结清（提醒）、数据体检异常（待办）、还没设预算（待办）；一切正常时这三条都不出现
 - [ ] O3 往来款那条点「看往来款」直达应收应付列表
 
+---
+
+### 10.33 v2.50.0 模板可编辑 / 模板记住口径 / 翻面底色 / 胶囊退场
+
+**模板（DB v27）**
+
+- [ ] P1 设置 → 记账模板：点任意一行直接打开记一笔面板，金额、分类、账户、商家、标签都能改，改完列表立刻更新
+- [ ] P2 面板顶部显示「模板名 + 铅笔 + 只改模板，不影响已记的账」；点模板名可改名
+- [ ] P3 编辑模板时保存键写「存模板」、没有「再记」键；金额留空也能保存（= 套用时不预填金额）
+- [ ] P4 模板里拨好「不计入收支 / 不计入预算」并保存，之后套用这条模板，这两个开关自动是开着的；退款 / 手续费 / 优惠同理
+- [ ] P5 管理页列表副标题能看到「不计收支 / 不计预算」标记，不用点进去才知道
+- [ ] P6 升级（覆盖安装）后，老模板套用行为与 v2.49 完全一致：口径全关、三项金额 0
+
+**账户卡翻面**
+
+- [ ] Q1 把卡抽出、点一下翻到背面：翻转全程**不再**看见卡片背后有一块纯色板；侧对 90° 时透出的是页面底色
+- [ ] Q2 卡槽收起时那 48dp 仍然是这张卡自己的渐变底色，不闪页面底色
+
+**顶栏胶囊退场**
+
+- [ ] R1 点设置 / 铃铛：右上角胶囊**向下沉进面板**并淡出（约 200ms），不再是一下闪没
+- [ ] R2 关掉面板，胶囊从下往上长回来
+- [ ] R3 面板的锚点仍是那一颗图标，退场不会让它从别处冒出来
 ---
 
 ## 附 A：构建方案（N15，性能排查前置）

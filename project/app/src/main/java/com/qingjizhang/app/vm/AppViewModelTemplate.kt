@@ -55,6 +55,9 @@ fun AppViewModel.bumpTemplateUse(id: Long) {
  *
  * 金额、分类、账户、备注、商家、标签都照抄；**互转 / 借贷不存**（见 `BillTemplate` 类注释）。
  * 名字空了给个默认名，别让用户卡在「必须起名」这一步上。
+ *
+ * v2.50.0：口径开关（不计入收支 / 不计入预算）与退款 / 手续费 / 优惠也一并记住。
+ * 这几个字段才是「每次都要重拨」的部分，只存金额分类等于只存了一半。
  */
 fun AppViewModel.saveCurrentAsTemplate(
     name: String,
@@ -64,7 +67,12 @@ fun AppViewModel.saveCurrentAsTemplate(
     accountId: Long,
     note: String,
     merchant: String,
-    tagIds: List<Long>
+    tagIds: List<Long>,
+    excludeFromStats: Boolean = false,
+    excludeFromBudget: Boolean = false,
+    refundCents: Long = 0L,
+    feeCents: Long = 0L,
+    discountCents: Long = 0L
 ) {
     if (type != TxnType.EXPENSE && type != TxnType.INCOME) {
         toast("互转与借贷不存模板（要两个账户，一键填一半反而更慢）")
@@ -84,6 +92,11 @@ fun AppViewModel.saveCurrentAsTemplate(
             note = note,
             merchant = merchant,
             tagIdsCsv = tagIds.joinToString(","),
+            excludeFromStats = excludeFromStats,
+            excludeFromBudget = excludeFromBudget,
+            refundCents = refundCents.coerceAtLeast(0L),
+            feeCents = feeCents.coerceAtLeast(0L),
+            discountCents = discountCents.coerceAtLeast(0L),
             pinned = false
         ),
         isNew = true

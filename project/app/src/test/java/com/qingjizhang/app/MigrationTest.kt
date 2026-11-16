@@ -418,4 +418,50 @@ class MigrationTest {
                 assertEquals(99800L, c.getLong(1))
             }
     }
+
+    /**
+     * v26 -> v27：模板记住口径开关与退款 / 手续费 / 优惠（v2.50.0）。
+     *
+     * 五列都是纯增量带默认值，钉住两件事：
+     * 1. 老模板必须落到「全关 + 三项 0」—— 否则升级后一按「房租」模板，
+     *    用户会发现这笔账突然不计入收支了；
+     * 2. `useCount` 不能被迁移碰到 —— 它决定模板横条的排序，迁移改它就等于替用户重排了面板。
+     */
+    @Test
+    fun migrate26To27_addsTemplateCaliberFields_keepsOldRows() {
+        helper.createDatabase(TEST_DB, 26).use { db ->
+            db.execSQL(
+                "INSERT INTO bill_template (id, ledgerId, name, type, amountCents, categoryId, " +
+                    "accountId, note, merchant, tagIdsCsv, pinned, useCount, createdAt) " +
+                    "VALUES (1, 1, '房租', 'EXPENSE', 250000, 0, 0, '', '', '', 0, 3, 1727000000000)"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 27, true, *migrations)
+
+        // 1) 五列默认值 = 升级前语义
+        db.query(
+            "SELECT excludeFromStats, excludeFromBudget, refundCents, feeCents, discountCents, useCount " +
+                "FROM bill_template WHERE id = 1"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("老模板不能凭空变成不计入收支", 0, c.getInt(0))
+            assertEquals("老模板不能凭空变成不计入预算", 0, c.getInt(1))
+            assertEquals(0L, c.getLong(2))
+            assertEquals(0L, c.getLong(3))
+            assertEquals(0L, c.getLong(4))
+            assertEquals("使用次数决定横条排序，迁移不能动", 3, c.getInt(5))
+        }
+
+        // 2) 新列可写：口径能打开、退款额能往返
+        db.execSQL(
+            "UPDATE bill_template SET excludeFromStats = 1, excludeFromBudget = 1, refundCents = 1200 WHERE id = 1"
+        )
+        db.query("SELECT excludeFromStats, excludeFromBudget, refundCents FROM bill_template WHERE id = 1")
+            .use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(1, c.getInt(0))
+                assertEquals(1, c.getInt(1))
+                assertEquals(1200L, c.getLong(2))
+            }
+    }
 }
