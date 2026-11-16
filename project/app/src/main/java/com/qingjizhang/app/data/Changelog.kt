@@ -19,6 +19,15 @@ object Changelog {
     /** 按版本从新到旧 */
     val entries: List<Entry> = listOf(
         Entry(
+            version = "2.51.0",
+            status = "胶囊变形 + 卡面收边 · 已打包 APK（R8）",
+            items = listOf(
+                "点右上角图标开菜单或通知，是**胶囊自己被拉成面板**——一整块连续变形，不再是「图标消失、面板冒出来」两个动作",
+                "关掉面板，面板一路缩回胶囊的样子交还给图标，中间不闪一下空",
+                "账户卡面的金属边收细了一半多，倾侧卡片时只隐约看到一线侧边，不再是粗黑框"
+            )
+        ),
+        Entry(
             version = "2.50.0",
             status = "模板可编辑 + 三个 bug 修复 · 已打包 APK（R8）",
             items = listOf(

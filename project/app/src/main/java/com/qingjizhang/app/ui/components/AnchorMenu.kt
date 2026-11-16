@@ -67,9 +67,14 @@ enum class AnchorSide { Start, End }
  * v2.44.0 · 锚点面板（morph）。v2.46.0 起改为**浮层渲染**。
  *
  * ## 它做的事
- * 点顶栏某个图标，**图标本身**长大成一张面板：起点的矩形就是图标的位置和尺寸，
+ * 点顶栏胶囊，**胶囊本身**长大成一张面板：起点的矩形就是胶囊的位置和尺寸，
  * 终点是 [targetWidth] × [targetHeight] 的玻璃面板；这一路上位置、尺寸连续插值，
  * 所以看到的不是一个新东西盖上来，而是「同一块材料被拉成了面板」。
+ *
+ * v2.51.0：锚点从「单颗图标」改成「整颗胶囊」。之前 q=0 只与某一颗图标重合，
+ * 胶囊本体还得自己缩下去淡掉 —— 两套动作各走各的，读起来就是
+ * 「胶囊消失 + 面板出现」两件事。现在 q=0 与胶囊完全重合（位置、尺寸、
+ * 20dp stadium 圆角都对得上），面板是从胶囊里长出来的，胶囊只在底下 90ms 快淡让位。
  *
  * ## 为什么必须画在浮层上（v2.46.0 的关键改动）
  * 之前这个面板画在页面根 Box 里，于是 `LocalGlassBackdrop` 恒为 null（v2.22.1 的教训：
@@ -137,7 +142,7 @@ fun AnchorPanel(
         launch { cp.animateTo(1f, MenuMotion.content()) }
     }
 
-    // 收起：先把面板缩回图标，再让宿主把它从浮层上摘掉。
+    // 收起：先把面板缩回锚点矩形，再让宿主把它从浮层上摘掉。
     // 直接在 onDismiss 里摘会让「缩回去」这一半完全没有 —— 看起来就是闪一下消失。
     fun close() {
         if (closing) return
@@ -155,10 +160,14 @@ fun AnchorPanel(
     }
 
     // 面板开着时，返回键是「收起面板」，不能落到首页那个「再按一次退出」。
-    // ⚠️ 必须写在下面那个早退**之前**，否则第一帧（p=0）返回键会漏出去。
     BackHandler(enabled = true) { close() }
 
-    if (p.value <= 0.002f) return
+    // v2.51.0：这里**不能**按 p≈0 早退。
+    // 早退会让进场的第一帧（p=0）什么都不画 —— 胶囊已经淡出了、面板还没出来，
+    // 中间空一帧，「变形」就断成了「消失 → 出现」。p=0 时面板正好画在胶囊矩形上
+    // （q=0 与胶囊完全重合），第一帧就是「材料换了一层」，看不见接缝。
+    // 收起同理：面板一路缩回 p=0（胶囊矩形）才被摘掉，宿主随即把胶囊放回来，
+    // 两者在同一个矩形上交接，中间没有空窗。
 
     val prog = p.value
     val marginPx = with(density) { 8.dp.toPx() }
@@ -167,7 +176,7 @@ fun AnchorPanel(
     val tW = with(density) { targetWidth.toPx() }
     val tH = with(density) { targetHeight.toPx() }
 
-    // 起点：图标矩形（还没量出尺寸时退到屏幕角落，至少别从 (0,0) 长出来）
+    // 起点：锚点矩形（还没量出尺寸时退到屏幕角落，至少别从 (0,0) 长出来）
     val hasAnchor = anchor.width > 0f && anchor.height > 0f
     val startW = if (hasAnchor) anchor.width else with(density) { 40.dp.toPx() }
     val startH = if (hasAnchor) anchor.height else with(density) { 40.dp.toPx() }
@@ -194,15 +203,15 @@ fun AnchorPanel(
     val belowY = startY + startH + gapPx
     val openDown = belowY + tH <= screenHPx - marginPx
 
-    // ---------------- 位置：从**图标本身**长出来 ----------------
+    // ---------------- 位置：从**锚点材料本身**长出来 ----------------
     //
-    // v2.48.0 修的就是这里。之前面板的顶端一开始就钉在 `belowY`（图标下沿 + 6dp），
-    // 而尺寸是 42×40 —— 于是前几帧是「一个按钮大小的小方块，浮在按钮下面 6dp 处」，
+    // v2.48.0 修的就是这里。之前面板的顶端一开始就钉在 `belowY`（锚点下沿 + 6dp），
+    // 而尺寸很小 —— 于是前几帧是「一个按钮大小的小方块，浮在按钮下面 6dp 处」，
     // 再慢慢长成面板。用户看到的是「从下面很奇怪的位置开始展开」，
     // 而不是「按钮自己变成了面板」。
     //
-    // 现在起点是图标矩形本身：q=0 时面板与图标**完全重合**，所以第一帧看不出有东西出现，
-    // 接着它一边长大一边滑到图标下方 6dp 的最终位置（总共只走 `图标高 + 6dp` 这 46dp）。
+    // 现在起点是锚点矩形本身：q=0 时面板与锚点**完全重合**，所以第一帧看不出有东西出现，
+    // 接着它一边长大一边滑到锚点下方 6dp 的最终位置（总共只走 `锚点高 + 6dp`）。
     // 位移曲线取 `q²`，把这段下滑压到后半程 —— 前段只有「长大」，后段才「让开」，
     // 这正是厘米记账那种「材料被从按钮里抽出去」的错觉。
     //
@@ -211,10 +220,10 @@ fun AnchorPanel(
     val rawX = if (side == AnchorSide.Start) startX else startX + startW - w
     val x = rawX.coerceIn(marginPx, (screenWPx - w - marginPx).coerceAtLeast(marginPx))
     val y = if (openDown) {
-        // 向下展开：顶边从图标顶滑到图标下沿 + 6dp
+        // 向下展开：顶边从锚点顶滑到锚点下沿 + 6dp
         startY + (startH + gapPx) * yq
     } else {
-        // 向上展开：底边从图标底滑到图标上沿 − 6dp
+        // 向上展开：底边从锚点底滑到锚点上沿 − 6dp
         (startY + startH - (startH + gapPx) * yq) - h
     }
 

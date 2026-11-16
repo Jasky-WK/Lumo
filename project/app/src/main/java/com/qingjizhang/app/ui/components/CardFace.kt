@@ -237,11 +237,15 @@ fun AccountCardFace(
         shine.animateTo(1.2f, tween(durationMillis = 1500, easing = LinearEasing))
     }
 
-    // v2.49.0 · A1 金属厚边：卡片不再是「一张贴纸」，而是有 ~3mm 的侧边。
+    // v2.49.0 · A1 金属厚边：卡片不再是「一张贴纸」，而是有薄薄一层侧边。
     //
     // 做法是自己画一层**错位的暗色卡片**垫在卡面底下（档案 04 §6.1 的 `z = ±0.8` 思路）：
     // 层层递进叠 6 片，越远的越暗越透明，露出来的那条边就是「厚度」。
     // 厚度方向跟着倾斜走 —— 手机往右倾，边就从左边露出来，和真卡在手里的观感一致。
+    //
+    // v2.51.0：黑边收细。原来错位 7dp + 底边 1.6dp，叠出来是一圈明显的粗黑框，
+    // 像卡面「镶了边」而不是「有厚度」；错位减到 3dp、底边 0.7dp，
+    // 现在只在倾侧时隐约看到一线侧边。
     // ⚠️ `drawBehind` 必须写在 `clip` **之前**：写在后面前就被裁进卡片里，边永远看不到。
     val tiltX = if (tilt != null && tilt.available) tilt.x else 0f
     val tiltY = if (tilt != null && tilt.available) tilt.y else 0f
@@ -260,8 +264,8 @@ fun AccountCardFace(
                     drawRoundRect(
                         color = edgeColor.copy(alpha = 0.85f * f * f),
                         topLeft = Offset(
-                            x = tiltX * 7.dp.toPx() * f,
-                            y = tiltY * 7.dp.toPx() * f + 1.6.dp.toPx() * f
+                            x = tiltX * 3.dp.toPx() * f,
+                            y = tiltY * 3.dp.toPx() * f + 0.7.dp.toPx() * f
                         ),
                         size = size,
                         cornerRadius = CornerRadius(
