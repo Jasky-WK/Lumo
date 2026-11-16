@@ -10,7 +10,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -137,10 +142,122 @@ fun GlassCircleButton(
 }
 
 /**
- * 角标（红底白字）。抽出来是为了顶栏几处用法一致：
- * 位置固定右上、最小 15dp、超过 9 显示 9+。
+ * v2.46.0 · 顶栏玻璃胶囊：**一个椭圆里并排几颗图标**。
+ *
+ * 对齐厘米记账右上角的做法 —— 它把「搜索」和「更多」装进同一颗胶囊，而不是两颗独立的圆钮。
+ * 一颗胶囊比两颗圆钮更稳：顶部只有一块浮起来的材料，视线不会被切碎；
+ * 两颗圆钮并排时中间那道缝在浅色页面上会显得脏。
+ *
+ * 尺寸：高 40dp，每颗图标占 42dp 宽 —— 两颗粒子就是 84×40 的椭圆，
+ * 圆角用 `CircleShape`（按短边算半径 = stadium 胶囊）。
+ *
+ * 交互：按下时**只有被按的那颗图标**缩一下（胶囊本身不动），
+ * 跟手高光落在胶囊上（同一块玻璃，光该是连续的）。`pointerInput` 不消费事件，
+ * 点击仍归每颗图标自己的 `clickable`。
  */
 @Composable
+fun GlassPillGroup(
+    modifier: Modifier = Modifier,
+    height: Dp = 40.dp,
+    content: @Composable RowScope.() -> Unit
+) {
+    val touch = rememberInteractiveGlass()
+    Row(
+        modifier
+            .height(height)
+            // 跟手高光：只观察位置、不消费事件
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    touch.down(down.position)
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        touch.move(ch.position)
+                    }
+                    touch.release()
+                }
+            }
+            .liquidGlass(
+                level = GlassLevel.Regular,
+                // CircleShape 在长方形上按短边算半径 → 标准胶囊（stadium）
+                shape = CircleShape,
+                // ⚠️ round 必须留 false：round = true 是给**正圆**用的径向高光，
+                // 套到长胶囊上会变成中间一坨亮斑；胶囊要的是上沿高光 + 底边反射。
+                round = false,
+                pointer = touch,
+                pointerLight = 0.28f,
+                // 不做 Modifier.shadow：和圆钮同一理由（圆形/胶囊 outline 离散化会出灰边）
+                showShadow = false,
+                area = GlassArea.Card
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
+}
+
+/**
+ * 胶囊里的一颗图标（[GlassPillGroup] 的子项）。
+ *
+ * 占满胶囊高度，宽度默认 42dp（手指够得到的下限，也和厘米的比例接近）。
+ * [badge] 相对**图标那个 30dp 的小盒**定位，角标因此贴着图标右上角，
+ * 不会跑到整颗胶囊的角上。
+ */
+@Composable
+fun RowScope.GlassPillItem(
+    icon: ImageVector,
+    onClick: () -> Unit,
+    contentDescription: String? = iconLabelOf(icon),
+    modifier: Modifier = Modifier,
+    tint: Color = Ink,
+    width: Dp = 42.dp,
+    iconSize: Dp = 19.dp,
+    badge: (@Composable BoxScope.() -> Unit)? = null
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.88f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 1100f),
+        label = "glassPillItemScale"
+    )
+    Box(
+        modifier
+            .width(width)
+            .fillMaxHeight()
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClickLabel = contentDescription,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(iconSize)
+            )
+            badge?.invoke(this)
+        }
+    }
+}
+
+/**
+ * 角标（红底白字）。抽出来是为了顶栏几处用法一致：
+ * 位置固定右上、最小 15dp、超过 9 显示 9+。
+ */@Composable
 fun BoxScope.CountBadge(count: Int) {
     if (count <= 0) return
     Box(

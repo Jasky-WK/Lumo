@@ -27,9 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.qingjizhang.app.ui.theme.AppMotionLevel
@@ -107,8 +109,43 @@ class GlassOverlayController {
         content = GlassOverlayContent(key, onDismiss, render)
     }
 
+    /**
+     * 弹一块**从锚点长出来**的面板（v2.46.0）。
+     *
+     * 和 [show] 的区别只有一处：这里多带一份 [GlassPanelSpec]（锚点矩形 + 目标尺寸 + 贴哪一侧），
+     * 绘制端会改画 `AnchorPanel`（morph + 真折射玻璃），而不是居中对话框。
+     *
+     * 为什么要绕到浮层来：页面内画的面板拿不到 `LocalGlassBackdrop`（采样递归会崩 RenderThread），
+     * 只能出仿制玻璃 —— 而用户要的是「和删除账单弹窗同一种玻璃」。浮层画在 NavHost 那块
+     * layer 外面，采得到页面内容，于是同一组 `Thin` 档参数就能给出一模一样的材质。
+     */
+    fun showPanel(
+        key: String,
+        spec: GlassPanelSpec,
+        onDismiss: () -> Unit = {},
+        render: @Composable ColumnScope.() -> Unit
+    ) {
+        content = GlassOverlayContent(key, onDismiss, render, spec)
+    }
+
     fun dismiss() {
         content = null
+    }
+
+    /**
+     * 面板的锚点/尺寸变了（比如顶栏图标重新布局）时同步过去（v2.46.0）。
+     *
+     * 只换 spec 与内容，**不重建组合**（key 没变），所以 morph 动画与内容里的
+     * `remember`（滚动位置等）都不会被重置。
+     */
+    fun updatePanel(
+        key: String,
+        spec: GlassPanelSpec,
+        render: @Composable ColumnScope.() -> Unit
+    ) {
+        val cur = content ?: return
+        if (cur.key != key) return
+        content = GlassOverlayContent(key, cur.onDismiss, render, spec)
     }
 
     /**
@@ -127,15 +164,31 @@ class GlassOverlayController {
     fun update(key: String, render: @Composable ColumnScope.() -> Unit) {
         val cur = content ?: return
         if (cur.key != key) return
-        content = GlassOverlayContent(key, cur.onDismiss, render)
+        // 保留 panel 字段：普通浮层的 update 不该把面板模式踩回居中对话框
+        content = GlassOverlayContent(key, cur.onDismiss, render, cur.panel)
     }
 }
+
+/**
+ * 锚点面板的几何参数（v2.46.0）。
+ *
+ * [anchor] 用**浮层根坐标**（= 主 Window 坐标 = `Modifier.onGloballyPositioned` 的
+ * `boundsInRoot()`），不是相对某个页面 Box 的坐标 —— 面板现在画在 AppRoot 根 Box 里。
+ */
+data class GlassPanelSpec(
+    val anchor: Rect,
+    val width: Dp,
+    val height: Dp,
+    val side: AnchorSide = AnchorSide.End
+)
 
 internal data class GlassOverlayContent(
     val key: String,
     /** 用户主动关掉浮层时回调给调用方，用来清掉它自己那份「显示中」的状态 */
     val onDismiss: () -> Unit,
-    val render: @Composable ColumnScope.() -> Unit
+    val render: @Composable ColumnScope.() -> Unit,
+    /** 非 null = 画成从 [GlassPanelSpec.anchor] 长出来的面板，而不是居中对话框 */
+    val panel: GlassPanelSpec? = null
 )
 
 val LocalGlassOverlay = staticCompositionLocalOf<GlassOverlayController?> { null }
@@ -177,18 +230,32 @@ fun inMainWindow(): Boolean {
 @Composable
 fun GlassOverlayHost(backdrop: Backdrop?, controller: GlassOverlayController) {
     val c = controller.content ?: return
+    // 关掉浮层的唯一出口：先通知调用方清状态，再收掉浮层。顺序反了会让调用方那次重组
+    // 看到「已经关了」而跳过自己的清理逻辑（两者其实都会执行，但先通知更容易读懂）。
+    val dismiss = {
+        c.onDismiss()
+        controller.dismiss()
+    }
     // key：内容随 key 重建，避免上一个浮层的 remember 状态串到下一个
     androidx.compose.runtime.key(c.key) {
-        GlassOverlay(
-            backdrop = backdrop,
-            // 先通知调用方清状态，再收掉浮层。顺序反了会让调用方那次重组看到「已经关了」
-            // 而跳过自己的清理逻辑（两者其实都会执行，但先通知更容易读懂）。
-            onDismiss = {
-                c.onDismiss()
-                controller.dismiss()
+        val panel = c.panel
+        if (panel != null) {
+            // v2.46.0：锚点面板。画在同一个浮层宿主上，所以拿得到真折射用的 backdrop，
+            // 材质与「删除账单」那个 GlassOverlay 完全一致；差别只有形状与落点。
+            AnchorPanel(
+                anchor = panel.anchor,
+                targetWidth = panel.width,
+                targetHeight = panel.height,
+                side = panel.side,
+                backdrop = backdrop,
+                onDismiss = dismiss
+            ) {
+                c.render(this)
             }
-        ) {
-            c.render(this)
+        } else {
+            GlassOverlay(backdrop = backdrop, onDismiss = dismiss) {
+                c.render(this)
+            }
         }
     }
 }

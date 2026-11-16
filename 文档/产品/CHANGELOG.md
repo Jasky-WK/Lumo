@@ -8,6 +8,54 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.46 · 2026-11-16
+
+顶栏形态对齐厘米 + 面板玻璃换成**真折射**。**数据库不动**。
+
+### 面板玻璃：从「仿制白膜」改成「和删除账单同一种玻璃」
+
+问题不在参数，在**宿主**。`AnchorPanel` 原来画在页面根 Box 里，而页面内的
+`LocalGlassBackdrop` 被故意锁死为 `null`（v2.22.1 的教训：页面控件采样包含自己的图层
+→ 采样递归 → RenderThread native 崩）。没有采样源，`liquidGlass` 只能走仿制路径：
+一层半透明白膜 + 上沿高光，**背后不会被模糊、也不会被吸进边缘**。
+和「删除账单」那个 `GlassOverlay` 真折射弹窗并排看，一眼就能看出偏薄、偏透。
+
+改法：把面板搬到**浮层**上画（`GlassOverlayHost`，NavHost 那块 layer 外面），
+于是它能拿到同一个 `backdrop`，用与 `GlassOverlay` **完全相同的参数**：
+
+| | 之前（页面内） | 现在（浮层） |
+|---|---|---|
+| 档位 | `Regular` | **`Thin`**（与删除账单一致） |
+| backdrop | `null` → 仿制路径 | **真 backdrop** → 真模糊 + 折射 |
+| 遮罩 | 0.14 黑 | **0.22 深墨**（与 `GlassOverlay` 一致） |
+
+- `GlassOverlayController` 新增 `showPanel(key, spec, onDismiss, render)` /
+  `updatePanel(...)`，`GlassOverlayContent` 多一个 `panel: GlassPanelSpec?` 字段；
+  `GlassOverlayHost` 按这个字段分流：有值画 `AnchorPanel`，没值画居中 `GlassOverlay`。
+- `GlassPanelSpec(anchor, width, height, side)`：锚点坐标直接是 **`boundsInRoot`**（主 Window 坐标），
+  v2.45 那套「图标矩形 − 页面根 Box 矩形」的 `rel()` 已删。
+- `AnchorPanel` 不再接 `expanded`，改成**自己管进出场**：进场 0 → 1，
+  收起时**先缩回图标大小再回调 `onDismiss`** —— 直接摘掉会让「缩回去」这一半完全没有，看起来是闪一下消失。
+- `AnchorMenu` 拆成 `AnchorMenuItems(items)`（只留列表内容），壳由浮层负责。
+- `HomeScreen` 用 `LaunchedEffect(showNotices/…, spec)` 挂载与摘除，`SideEffect` 推最新内容
+  （通知列表、角标是状态，不推会一直显示第一次那份），`DisposableEffect` 在离开首页时收掉
+  —— 浮层归 `AppRoot` 管，页面走了它不会自己消失。
+
+### 右上角：两颗圆钮 → 一颗椭圆胶囊
+
+对齐厘米记账的做法（它把「搜索」和「更多」装在同一颗胶囊里）。新建 `GlassPillGroup` +
+`GlassPillItem`（`ui/components/GlassCircleButton.kt`）：
+
+- 高 40dp，每颗图标占 42dp 宽 → 两颗粒子就是 84×40，`CircleShape` 在长方形上按短边算半径 =
+  标准 stadium 胶囊。
+- **`round` 必须留 `false`**：`round = true` 是给正圆用的径向高光，套到长胶囊上会变成中间一坨亮斑；
+  胶囊要的是上沿高光 + 底边反射 + 直线厚度边。
+- 按下时**只有被按的那颗图标**缩到 0.88，胶囊本身不动；跟手高光落在胶囊上（同一块玻璃，光要连续）。
+- 角标相对「图标那个 30dp 小盒」定位，因此贴着图标右上角，不会跑到整颗胶囊的角上。
+- `pointerInput` 全程不消费事件，点击仍归每颗图标自己的 `clickable`。
+
+---
+
 ## v2.45 · 2026-11-16
 
 **底栏 bug 修复** + 顶栏玻璃化 + 通知面板 morph + 往来款折叠。**数据库不动**。

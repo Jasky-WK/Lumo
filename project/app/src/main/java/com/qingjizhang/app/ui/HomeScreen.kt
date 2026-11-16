@@ -114,11 +114,11 @@ fun HomeScreen(
     // v2.39.0 · §9：通知面板
     var showNotices by remember { mutableStateOf(false) }
 
-    // v2.44.0 · 锚点面板：两个图标的窗口矩形 + 根 Box 的矩形，
-    // 相减得到「相对根 Box」的锚点 —— AnchorPanel 只认这个坐标系
+    // v2.44.0 · 锚点面板：两个图标的窗口矩形（`boundsInRoot`）。
+    // v2.46.0 起面板画在**浮层**上（AppRoot 根 Box），坐标系就是主 Window，
+    // 所以这两个矩形直接拿来当锚点，不再需要减根 Box 的偏移。
     var iconRect by remember { mutableStateOf(Rect.Zero) }
     var bellRect by remember { mutableStateOf(Rect.Zero) }
-    var rootRect by remember { mutableStateOf(Rect.Zero) }
     var showSettingsMenu by remember { mutableStateOf(false) }
 
     // v2.45.0：通知面板也从铃铛长出来（与设置菜单同一套 morph），
@@ -176,9 +176,7 @@ fun HomeScreen(
     val swipe = rememberSwipeOpenState(listState.isScrollInProgress)
 
     Box(
-        Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { rootRect = it.boundsInRoot() }
+        Modifier.fillMaxSize()
     ) {
     Column(Modifier.fillMaxSize()) {
     TopBar(
@@ -202,22 +200,25 @@ fun HomeScreen(
             // v2.39.0 · §9：铃铛 + 角标。角标只算「待办 + 提醒」，「发现」不计，
             // 否则角标常年红着，用户就学会无视它了。
             //
-            // v2.45.0：顶栏按钮全部换成玻璃圆钮（与左上角那颗同一套材质）。
-            // 通知面板也改成「从这颗铃铛长出来」，和设置菜单用同一个 AnchorPanel。
-            GlassCircleButton(
-                icon = Icons.Rounded.NotificationsNone,
-                onClick = { showNotices = true },
-                contentDescription = "通知",
-                modifier = Modifier.onGloballyPositioned { bellRect = it.boundsInRoot() }
-            ) {
-                CountBadge(noticeBadge)
+            // v2.46.0：右上角不再并排两颗圆钮，改成**一颗椭圆胶囊装两个图标**
+            // （对齐厘米记账：它也是搜索 + 更多装在同一颗胶囊里）。
+            // 一颗胶囊比两颗圆钮稳 —— 顶部只有一块浮起的材料，视线不被切碎，
+            // 也不会在浅色页面上留下两颗圆之间那道脏缝。
+            GlassPillGroup {
+                GlassPillItem(
+                    icon = Icons.Rounded.NotificationsNone,
+                    onClick = { showNotices = true },
+                    contentDescription = "通知",
+                    modifier = Modifier.onGloballyPositioned { bellRect = it.boundsInRoot() }
+                ) {
+                    CountBadge(noticeBadge)
+                }
+                GlassPillItem(
+                    icon = Icons.Rounded.Search,
+                    onClick = onOpenSearch,
+                    contentDescription = "搜索"
+                )
             }
-            Spacer(Modifier.width(2.dp))
-            GlassCircleButton(
-                icon = Icons.Rounded.Search,
-                onClick = onOpenSearch,
-                contentDescription = "搜索"
-            )
         }
     )
     // v2.15.19：列表首屏逐条淡入的触发。只在这里（Composable 作用域）能声明状态，
@@ -499,29 +500,44 @@ fun HomeScreen(
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 
-        // v2.44.0 · 锚点面板：画在页面最上层（根 Box 内、所有内容之后）。
-        // 锚点矩形由「图标 boundsInRoot − 根 Box boundsInRoot」得到，
-        // 因为 AnchorPanel 用的是相对父容器的坐标。
-        fun rel(r: Rect): Rect =
-            if (r == Rect.Zero || rootRect == Rect.Zero) Rect.Zero
-            else Rect(
-                r.left - rootRect.left,
-                r.top - rootRect.top,
-                r.right - rootRect.left,
-                r.bottom - rootRect.top
-            )
-        val anchorRect = remember(iconRect, rootRect) { rel(iconRect) }
-        val bellAnchor = remember(bellRect, rootRect) { rel(bellRect) }
+        // v2.46.0 · 锚点面板搬到**浮层**上（画在 AppRoot 根 Box、NavHost 那块 layer 外面）。
+        //
+        // 为什么必须搬：面板原先画在这个页面根 Box 里，页面内的 `LocalGlassBackdrop` 恒为 null
+        // （采样递归会崩 RenderThread），只能出「仿制玻璃」—— 一层半透明白膜。
+        // 和「删除账单」那个真折射弹窗并排看，一眼就能看出偏薄、偏透明。
+        // 交给 GlassOverlayHost 之后拿得到 backdrop，于是和 GlassOverlay 用**同一组参数**：
+        // Thin 档 + 真折射 + 0.22 遮罩。删除账单长什么样，这两块面板就长什么样。
+        //
+        // 坐标系：浮层根 = 主 Window，所以 `boundsInRoot` 的矩形直接就是锚点，
+        // 不需要再减页面根 Box 的偏移（v2.45 之前那套 `rel()` 已删）。
+        val paneOv = LocalGlassOverlay.current
+        val noticeKey = "home-notices"
+        val menuKey = "home-settings-menu"
 
-        // 通知：从铃铛长出来，和设置菜单同一套 morph + 同一套玻璃材质。
-        // 内容比菜单多，所以目标尺寸按屏幕算（宽 ≤360dp、高 ≤58% 屏高），内部可滚动。
-        AnchorPanel(
-            expanded = showNotices,
-            anchor = bellAnchor,
-            targetWidth = noticeW,
-            targetHeight = noticeH,
-            onDismiss = { showNotices = false }
-        ) {
+        // 通知：从铃铛长出来；尺寸按屏幕算（宽 ≤360dp、高 ≤58% 屏高），内容可滚。
+        val noticeSpec = remember(bellRect, noticeW, noticeH) {
+            GlassPanelSpec(bellRect, noticeW, noticeH, AnchorSide.End)
+        }
+        // 设置：左上角齿轮长成三项目录，左对齐（面板左边缘贴图标左边缘）
+        val menuSpec = remember(iconRect) {
+            GlassPanelSpec(iconRect, 200.dp, 46.dp * 3 + 8.dp * 2, AnchorSide.Start)
+        }
+        val settingsItems = listOf(
+            AnchorMenuItem(Icons.Rounded.Settings, "设置") {
+                showSettingsMenu = false
+                onOpenSettings()
+            },
+            AnchorMenuItem(Icons.Rounded.Restore, "数据备份与恢复") {
+                showSettingsMenu = false
+                onOpenBackup()
+            },
+            AnchorMenuItem(Icons.Rounded.HelpOutline, "帮助与反馈") {
+                showSettingsMenu = false
+                onOpenHelp()
+            }
+        )
+
+        val noticeBody: @Composable ColumnScope.() -> Unit = {
             Column(
                 Modifier
                     .fillMaxSize()
@@ -561,27 +577,46 @@ fun HomeScreen(
             }
         }
 
-        // 设置：左上角齿轮长成三项目录，左对齐（面板左边缘贴图标左边缘）
-        AnchorMenu(
-            expanded = showSettingsMenu,
-            anchor = anchorRect,
-            side = AnchorSide.Start,
-            items = listOf(
-                AnchorMenuItem(Icons.Rounded.Settings, "设置") {
-                    showSettingsMenu = false
-                    onOpenSettings()
-                },
-                AnchorMenuItem(Icons.Rounded.Restore, "数据备份与恢复") {
-                    showSettingsMenu = false
-                    onOpenBackup()
-                },
-                AnchorMenuItem(Icons.Rounded.HelpOutline, "帮助与反馈") {
-                    showSettingsMenu = false
-                    onOpenHelp()
+        // 挂载 / 摘除。key 里带 spec：图标位置量出来之后要重新推一次，
+        // 否则面板会从锚点为空时退回的屏幕角落长出来。
+        LaunchedEffect(showNotices, noticeSpec) {
+            if (paneOv == null) return@LaunchedEffect
+            if (showNotices) {
+                paneOv.showPanel(noticeKey, noticeSpec, onDismiss = { showNotices = false }, render = noticeBody)
+            } else if (paneOv.isShowingKey(noticeKey)) {
+                paneOv.dismiss()
+            }
+        }
+        LaunchedEffect(showSettingsMenu, menuSpec) {
+            if (paneOv == null) return@LaunchedEffect
+            if (showSettingsMenu) {
+                paneOv.showPanel(menuKey, menuSpec, onDismiss = { showSettingsMenu = false }) {
+                    AnchorMenuItems(settingsItems)
                 }
-            ),
-            onDismiss = { showSettingsMenu = false }
-        )
+            } else if (paneOv.isShowingKey(menuKey)) {
+                paneOv.dismiss()
+            }
+        }
+        // 之后每次重组把最新内容推上去：通知列表、角标这些是状态，不推的话浮层上
+        // 会一直显示第一次那份（和 AppDialog 的 SideEffect 同一条理由）。
+        SideEffect {
+            if (paneOv == null) return@SideEffect
+            if (showNotices && paneOv.isShowingKey(noticeKey)) {
+                paneOv.updatePanel(noticeKey, noticeSpec, noticeBody)
+            }
+            if (showSettingsMenu && paneOv.isShowingKey(menuKey)) {
+                paneOv.updatePanel(menuKey, menuSpec) { AnchorMenuItems(settingsItems) }
+            }
+        }
+        // 离开首页（比如从菜单点进设置页）时把面板收掉：
+        // 浮层归 AppRoot 管，页面走了它不会自己消失，会挂在下一个页面上。
+        DisposableEffect(Unit) {
+            onDispose {
+                paneOv?.let { ov ->
+                    if (ov.isShowingKey(noticeKey) || ov.isShowingKey(menuKey)) ov.dismiss()
+                }
+            }
+        }
     }
 }
 
