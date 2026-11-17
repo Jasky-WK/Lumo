@@ -19,6 +19,15 @@ object Changelog {
     /** 按版本从新到旧 */
     val entries: List<Entry> = listOf(
         Entry(
+            version = "2.52.0",
+            status = "左滑手感重写 + 卡面按厘米重绘 + 收起顿感修复 · 已打包 APK（R8）",
+            items = listOf(
+                "账单左滑全程跟手不卡顿：甩一下开、轻轻划关，按钮落位稳稳吸住",
+                "账户卡面照厘米记账重画：银行卡比例、拉丝箔光、金属侧边、打码卡号一套齐了",
+                "面板收回路上不再顿一下：尾段胶囊和面板交叉过渡，交接更顺"
+            )
+        ),
+        Entry(
             version = "2.51.1",
             status = "修复面板收起卡顿 · 已打包 APK（R8）",
             items = listOf(

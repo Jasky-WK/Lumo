@@ -125,6 +125,20 @@ class AppMotion(val level: AppMotionLevel) {
     }
 
     /**
+     * 左滑行吸附（v2.52.0）：账单列表左滑展开 / 收起的落位弹簧。
+     *
+     * 取「快而稳」：刚度高、接近临界阻尼 —— 松手后约 200ms 定住，**不回弹**。
+     * 回弹会让按钮就位之后还在抖，跟手反而差。以前这里是 `tween(140)`，
+     * 线性减速刹停，和厘米那种「啪地吸住」差一口气。
+     */
+    fun <T> settle(): FiniteAnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 160)
+        AppMotionLevel.Standard -> spring(dampingRatio = 0.92f, stiffness = 900f)
+        AppMotionLevel.Full -> spring(dampingRatio = 0.85f, stiffness = 800f)
+    }
+
+    /**
      * 金额滚动（v2.48.0）：厘米是 **1000ms + `CubicBezier(0.34, 1.56, 0.64, 1.0)`**。
      * 曲线末段会冲过终点再弹回来 —— 数字「落定」的那一下就是从这里来的。
      * 以前我们用 620ms `FastOutSlowIn`，永远匀速刹停，看着像进度条。

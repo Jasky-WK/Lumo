@@ -162,7 +162,9 @@ fun AnchorPanel(
                 // 胶囊在玻璃底下渐渐显形，面板摘掉的那一刻它已经是亮的 ——
                 // 交接是「面板缩回胶囊」，不是「面板没了、胶囊再从 0 淡进来」（卡一帧）。
                 launch {
-                    snapshotFlow { p.value }.first { it < 0.3f }
+                    // v2.51.2：阈值从 0.3 提到 0.32，和下面玻璃壳淡出区（0.30）对齐 ——
+                    // 胶囊先开始淡入，玻璃壳随后淡出，两者交叉过渡。
+                    snapshotFlow { p.value }.first { it < 0.32f }
                     returned = true
                     onClosing()
                 }
@@ -260,6 +262,20 @@ fun AnchorPanel(
     val panelShape = RoundedCornerShape(with(density) { rPx.toDp() })
     val contentAlpha = cp.value.coerceIn(0f, 1f)
 
+    // v2.51.2 · 收起尾段把玻璃壳也淡掉（用户反馈：「收回去的路上还是会顿一下」）。
+    //
+    // v2.51.1 只解决了「面板摘掉后胶囊才从 0 淡入」的空帧，但尾段还有第二个接缝：
+    // 面板缩回胶囊矩形后，玻璃壳仍是满格的 —— 提前亮回来的胶囊隔着这层**真折射**
+    // 玻璃，看到的是被位移过的「重影」；面板一摘，重影 snap 成锐利的胶囊，
+    // 就是那「顿一下」。
+    //
+    // 现在尾段（prog < 0.30）让玻璃壳透明度跟着 prog 走，和胶囊的 90ms 淡入
+    // 交叉过渡：面板摘掉那一刻它已经淡到看不见，视觉上无变化。
+    // ⚠️ 只作用于收起（closing）：进场第一帧面板必须是满格的，才能盖住淡出让位的
+    // 胶囊（v2.51.0 的接缝逻辑）。prog 取原始值（弹簧末段会过冲到 0 以下），
+    // coerceIn 一并处理好。
+    val shellAlpha = if (closing) (prog / 0.30f).coerceIn(0f, 1f) else 1f
+
     // 遮罩：和 GlassOverlay 同浓度（0.22 深墨）。太黑会把背后被折射的东西吃掉，
     // 玻璃感就没了；点外面关掉。
     Box(
@@ -277,6 +293,8 @@ fun AnchorPanel(
         Modifier
             .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
             .size(with(density) { w.toDp() }, with(density) { h.toDp() })
+            // 尾段淡出玻璃壳（见上）：alpha 层套在玻璃外面，淡的是整块材料
+            .graphicsLayer { alpha = shellAlpha }
             .liquidGlass(
                 // 与「删除账单」那个 GlassOverlay 完全同一组参数：Thin + 真折射。
                 // 之前走仿制路径时这里给的是 Regular + 无 backdrop，看着就是一层白膜。

@@ -3,12 +3,13 @@ package com.qingjizhang.app.ui.components
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -18,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,11 +30,30 @@ import com.qingjizhang.app.ui.theme.CardWhite
 import com.qingjizhang.app.ui.theme.Expense
 import com.qingjizhang.app.ui.theme.FieldBg
 import com.qingjizhang.app.ui.theme.Ink
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Primary
 import com.qingjizhang.app.ui.theme.PrimaryBg
 import com.qingjizhang.app.ui.theme.Sub
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+// ---- 左滑行几何与阈值（v2.52.0 手感重写）----
+
+/** 动作区总宽度（两颗按钮各一半） */
+private val ActionWidth = 140.dp
+
+/** 单颗按钮宽度 */
+private val ButtonWidth = 70.dp
+
+/**
+ * 甩速阈值（px/s）：松手速度超过它就认「甩」而不是「拖位置」。
+ * 一次明确的拂动通常在 800~3000 px/s，600 是「轻轻快速划一下」的下限。
+ */
+private const val FlingVelocity = 600f
+
+/** 位置阈值：慢拖滑过动作区宽度的这个比例就展开，不到就回位 */
+private const val OpenRatio = 0.45f
 
 /**
  * 左滑展开项的统一托管（F20）。
@@ -79,6 +98,17 @@ fun rememberSwipeOpenState(scrollInProgress: Boolean): SwipeOpenState {
  *
  * F20：展开状态由宿主统一托管（[expanded] / [anyExpanded] / [onExpand] / [onCollapse]），
  * 这样滚动列表、点击别处、或别的行被滑开时都能自动收回，不会留下挡着列表的按钮。
+ *
+ * ## v2.52.0 · 手感重写（用户：「滑一半还会卡住」，和厘米差距大）
+ * 旧的实现有两个病根：
+ * ① **跟手走协程** —— `onHorizontalDrag` 里每个手势事件都
+ *    `scope.launch { Animatable.snapTo(...) }`。Animatable 内部有 MutatorMutex，
+ *    并发 snap 会被串行化；且 AndroidUiDispatcher 的 dispatch 要等帧边界才执行。
+ *    快速拖动时手势事件积压在锁和队列里，offset 滞后手指一到两帧，
+ *    就是「滑一半卡住」。**现在手势里只写普通 state，零协程零锁，当帧生效。**
+ * ② **松手没有速度判定** —— 只认位置阈值，慢拖过半和快速甩过半一样，
+ *    少了「甩一下开、轻轻划关」的区分；落位还是 `tween(140)` 线性刹停。
+ *    现在甩速优先（见 [FlingVelocity]），落位用 [AppMotion.settle] 的近临界阻尼弹簧。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -96,14 +126,32 @@ fun SwipeRow(
     onLongPress: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    val maxPx = with(LocalDensity.current) { 140.dp.toPx() }
-    val offset = remember { Animatable(if (expanded) -maxPx else 0f) }
+    val maxPx = with(LocalDensity.current) { ActionWidth.toPx() }
+    val motion = LocalAppMotion.current
+
+    // 唯一渲染源：跟手时由手势同步写，释放后由落位弹簧每帧写回。
+    // ⚠️ 不要再改回「手势里 snapTo」——那正是「滑一半卡住」的来源（见 KDoc）。
+    var offsetPx by remember { mutableFloatStateOf(if (expanded) -maxPx else 0f) }
+    val settleAnim = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    var settleJob by remember { mutableStateOf<Job?>(null) }
     var dragging by remember { mutableStateOf(false) }
 
-    // 展开状态跟着宿主走：滚动、点别处、别的行滑开，都会让本行动画收回
+    /** 从当前跟手位置无跳变地落到 [target]（手势、宿主管用都走这里） */
+    fun settleTo(target: Float) {
+        settleJob?.cancel()
+        settleJob = scope.launch {
+            settleAnim.snapTo(offsetPx)
+            settleAnim.animateTo(target, motion.settle()) {
+                offsetPx = value
+            }
+        }
+    }
+
+    // 展开状态跟着宿主走：滚动、点别处、别的行滑开，都会让本行动画收回。
+    // 拖动中不抢 —— 手势自己会收尾。
     LaunchedEffect(expanded) {
-        if (!dragging) offset.animateTo(if (expanded) -maxPx else 0f, tween(140))
+        if (!dragging) settleTo(if (expanded) -maxPx else 0f)
     }
 
     Box(
@@ -120,9 +168,12 @@ fun SwipeRow(
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(70.dp)
-                    .background(Color(0xFF8C97AC))
-                    .clickable { onEdit() },
+                    .width(ButtonWidth)
+                    .clickable {
+                        // 先收起再动作：不然面板/对话框开后，回来看到行还张着
+                        onCollapse()
+                        onEdit()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Text("修改", color = Color.White, fontSize = TypeScale.body, fontWeight = FontWeight.Bold)
@@ -130,9 +181,12 @@ fun SwipeRow(
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(70.dp)
+                    .width(ButtonWidth)
                     .background(Expense)
-                    .clickable { onDelete() },
+                    .clickable {
+                        onCollapse()
+                        onDelete()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Text("删除", color = Color.White, fontSize = TypeScale.body, fontWeight = FontWeight.Bold)
@@ -142,36 +196,36 @@ fun SwipeRow(
         // 内容层
         Box(
             modifier = Modifier
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .offset { IntOffset(offsetPx.roundToInt(), 0) }
                 .background(CardWhite)
-                .pointerInput(maxPx) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragging = false },
-                        onHorizontalDrag = { _, dragAmount ->
-                            dragging = true
-                            scope.launch {
-                                val next = (offset.value + dragAmount).coerceIn(-maxPx, 0f)
-                                offset.snapTo(next)
-                            }
-                        },
-                        onDragEnd = {
-                            dragging = false
-                            // 轻柔左滑（没过阈值）不展开，直接回位
-                            val open = offset.value < -maxPx / 2.4f
-                            when {
-                                open && !expanded -> onExpand()
-                                !open && expanded -> onCollapse()
-                                else -> scope.launch {
-                                    offset.animateTo(if (open) -maxPx else 0f, tween(140))
-                                }
-                            }
-                        },
-                        onDragCancel = {
-                            dragging = false
-                            scope.launch { offset.animateTo(if (expanded) -maxPx else 0f, tween(140)) }
+                // 横向拖拽：跟手只写状态、不进协程（见 KDoc：这是「滑一半卡住」的修复关键）。
+                // 用 draggable 而不是 detectHorizontalDragGestures —— 后者的 onDragEnd
+                // 拿不到甩速，做不出「甩一下开、轻轻划关」。
+                .draggable(
+                    state = rememberDraggableState { delta ->
+                        offsetPx = (offsetPx + delta).coerceIn(-maxPx, 0f)
+                    },
+                    orientation = Orientation.Horizontal,
+                    onDragStarted = {
+                        // 手势接管：停掉落位弹簧/宿主动画，offsetPx 当前值就是起点
+                        dragging = true
+                        settleJob?.cancel()
+                    },
+                    onDragStopped = { velocity ->
+                        dragging = false
+                        // 甩速优先：向左甩过阈值直接开，向右甩直接关；
+                        // 慢拖才看位置（滑过动作区 45% 开，不到就回）
+                        val open = when {
+                            velocity < -FlingVelocity -> true
+                            velocity > FlingVelocity -> false
+                            else -> offsetPx < -maxPx * OpenRatio
                         }
-                    )
-                }
+                        settleTo(if (open) -maxPx else 0f)
+                        if (open != expanded) {
+                            if (open) onExpand() else onCollapse()
+                        }
+                    }
+                )
                 // v2.30.0：整行按压反馈（只压暗不缩放 —— 列表行一缩就看出破绽）。
                 // 放在 pointerInput 之后，手势顺序不变：先横向拖拽判定，再点击。
                 .pressable(

@@ -7,59 +7,65 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.remember
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import android.graphics.Paint
+import android.graphics.Typeface
 import com.qingjizhang.app.data.Account
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Radius
-import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.util.Money
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 
 /**
- * 账户卡面（v2.15.1）。
+ * 账户卡面（v2.15.1 起；**v2.52.0 按厘米记账重绘**）。
  *
- * 只在账户详情页顶部展示。样式由 [Account.cardStyle] 决定：
+ * 样式由 [Account.cardStyle] 决定：
  * 0 = 自动（按账户类型 + id 推一个稳定的样式），其余为下表里的固定样式。
  *
- * 配色都是自己定的深色渐变，不走别人的视觉；卡面上的文字只有账户名 / 余额 / 类型，
- * 没有伪造的卡号或银行 logo。
+ * ## v2.52.0 · 为什么重绘
+ * 旧卡面是自己凑的「渐变 + 纹理 + 柔光圆 + 扫光」，用户原话「太丑了，
+ * 完全抄袭厘米记账的卡面就好」。这版把档案 04 §6 的**全部数学**落地：
+ * - 设计坐标系 **380 × 239.6**（ISO/IEC 7810 ID-1 比例，1.586），所有文字坐标
+ *   按 §6.9 的表写死在这个坐标系里，统一乘 `scale = 宽 / 380`；
+ * - 透视投影焦距 **1100**、卡片厚度 **±0.8** 设计单位，侧边金属条按 §6.9 的
+ *   逐段亮度公式着色（顶边亮、底边暗），倾斜自适应 `accountCardProjectionFit`；
+ * - 箔光四件套照 §6.6：四段底色 + 七色光谱带（`alpha = 0.6 × shimmer`）+
+ *   拉丝条纹（每 3 设计单位一条、`tanθ = 0.466`）+ 顶部高光；
+ * - 卡号按 §6.7：末块永远明文，其余打码；背面翻开的逐字符解析动画
+ *   （块间错峰 90ms、单块 520ms、乱码公式 `((t/32) + i×7 + c×3) % 10`）。
+ *
+ * 与厘米的**唯一差异**：四段底色的色相锚在本账户的卡面主色上派生
+ * （[cardPaintOf]），「换卡面」功能因此保留；结构、箔光、条纹、排版、
+ * 金属边全部照档案复刻。
  */
 enum class CardStyle(
     val label: String,
@@ -128,14 +134,13 @@ enum class CardStyle(
 }
 
 /**
- * 一张卡面实际用的三色（起点、终点、高光）。
- * 预设样式和自定义色都归一到这个结构，渲染层不用关心来源。
- */
-/**
  * 卡面纹理（v2.15.15）。
  *
  * 纯渐变会让卡面显得"平"，加一层 8~10% 的白色纹理就有了材质感——
  * 真实银行卡的哑光/织物/金属纹，本质上就是这个。
+ *
+ * v2.52.0：卡面改按厘米复刻后，纹理从「默认就有」变成**可选叠加**
+ * （拉丝条纹已经是卡面本体的一层），透明度降到 7%。
  */
 enum class CardTexture { NONE, DIAG, GRID, WAVE }
 
@@ -204,209 +209,301 @@ fun parseHexColor(text: String): Long {
     return if (t.length == 6) v or 0xFF000000L else v
 }
 
+// ---- v2.52.0：厘米记账卡面规格（档案 04 §6） ----
+
+/** 设计稿宽（所有文字坐标写死在这个坐标系里） */
+private const val DESIGN_W = 380f
+
+/** 设计稿高 = 380 / 1.586（ISO/IEC 7810 ID-1 银行卡比例） */
+private const val DESIGN_H = 239.6f
+
+/** 卡面宽高比 */
+private const val CARD_RATIO = DESIGN_W / DESIGN_H
+
+/** 透视焦距（档案 04 §6.3）：越大越"平"，越小透视越夸张 */
+private const val FOCAL = 1100f
+
+/** 卡片厚度（§6.3）：z = ±0.8 设计单位，用来画侧边金属条 */
+private const val THICKNESS = 0.8f
+
+/** 倾斜上限 ±14°（§6.5） */
+private const val MAX_TILT_DEG = 14f
+
 /**
- * 账户详情页顶部的卡面。
- *
- * 布局：渐变底 + 右上角柔光圆 + 芯片 + 账户名 / 类型 / 余额。
+ * 投影自适应（§6.4）：把卡片四角投影后算"最大外扩倍数"，整体缩小 `1/maxRatio`，
+ * 保证任何角度都不裁切。直接照档案里的 `accountCardProjectionFit` 移植。
  */
-@Composable
-fun AccountCardFace(
-    account: Account,
-    balanceCents: Long,
-    modifier: Modifier = Modifier,
-    /** 全息卡姿态；null = 不跟手（小组件、截图等静态场景） */
-    tilt: HoloTilt? = null
-) {
-    val paint = cardPaintOf(account)
-    val texture = cardTextureOf(account)
-    val shape = RoundedCornerShape(Radius.pill)
-
-    // v2.15.16：有自定义卡面图就显示图，没有才用渐变+纹理
-    val appCtx = LocalContext.current
-    val cardImage by produceState<android.graphics.Bitmap?>(null, account.cardImagePath, account.id) {
-        value = if (account.cardImagePath.isBlank()) null
-        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.qingjizhang.app.data.CardImageStore.load(appCtx, account.cardImagePath)
-        }
-    }
-
-    // v2.15.15：进页面时扫一道高光，让卡面看起来是"亮"的
-    val shine = remember { Animatable(-1.2f) }
-    LaunchedEffect(account.id) {
-        shine.snapTo(-1.2f)
-        shine.animateTo(1.2f, tween(durationMillis = 1500, easing = LinearEasing))
-    }
-
-    // v2.49.0 · A1 金属厚边：卡片不再是「一张贴纸」，而是有薄薄一层侧边。
-    //
-    // 做法是自己画一层**错位的暗色卡片**垫在卡面底下（档案 04 §6.1 的 `z = ±0.8` 思路）：
-    // 层层递进叠 6 片，越远的越暗越透明，露出来的那条边就是「厚度」。
-    // 厚度方向跟着倾斜走 —— 手机往右倾，边就从左边露出来，和真卡在手里的观感一致。
-    //
-    // v2.51.0：黑边收细。原来错位 7dp + 底边 1.6dp，叠出来是一圈明显的粗黑框，
-    // 像卡面「镶了边」而不是「有厚度」；错位减到 3dp、底边 0.7dp，
-    // 现在只在倾侧时隐约看到一线侧边。
-    // ⚠️ `drawBehind` 必须写在 `clip` **之前**：写在后面前就被裁进卡片里，边永远看不到。
-    val tiltX = if (tilt != null && tilt.available) tilt.x else 0f
-    val tiltY = if (tilt != null && tilt.available) tilt.y else 0f
-
-    Box(
-        modifier
-            .fillMaxWidth()
-            // v2.15.16：按真实银行卡比例。之前写死 178dp，在 360dp 宽的屏幕上
-            // 比例是 2.02:1（明显偏扁），现在用 aspectRatio 保证任何屏幕都是 1.586:1
-            .aspectRatio(1.586f)
-            .drawBehind {
-                val edgeColor = lerp(paint.end, Color.Black, 0.55f)
-                val far = 6
-                for (k in far downTo 1) {
-                    val f = k / far.toFloat()
-                    drawRoundRect(
-                        color = edgeColor.copy(alpha = 0.85f * f * f),
-                        topLeft = Offset(
-                            x = tiltX * 3.dp.toPx() * f,
-                            y = tiltY * 3.dp.toPx() * f + 0.7.dp.toPx() * f
-                        ),
-                        size = size,
-                        cornerRadius = CornerRadius(
-                            Radius.pill.toPx() * 0.92f,
-                            Radius.pill.toPx() * 0.92f
-                        )
-                    )
-                }
-            }
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(paint.start, paint.end)))
-    ) {
-        val img = cardImage
-        if (img != null) {
-            // 自定义卡面：铺满 + 15% 黑遮罩（保证白字在任何底图上都看得清）
-            Image(
-                bitmap = img.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
-            )
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(Color.Black.copy(alpha = 0.15f))
-            )
-            // v2.15.18：自定义卡面也叠一层纹理，和渐变卡保持一致
-            Canvas(Modifier.matchParentSize()) { drawCardTexture(texture, Color.White) }
-        } else {
-            // ① 纹理：让纯渐变有材质感
-            Canvas(Modifier.matchParentSize()) { drawCardTexture(texture, paint.sheen) }
-
-            // ② 右上角柔光：两层叠加，制造卡面的球面感
-            Box(
-                Modifier
-                    .size(200.dp)
-                    .offset(x = 118.dp, y = (-76).dp)
-                    .background(paint.sheen.copy(alpha = 0.09f), CircleShape)
-            )
-            Box(
-                Modifier
-                    .size(124.dp)
-                    .offset(x = 152.dp, y = (-38).dp)
-                    .background(paint.sheen.copy(alpha = 0.06f), CircleShape)
-            )
-        }
-
-        // ③ 光泽：进场扫一道 + 常态跟手的全息高光（v2.23.0）+ 箔光（v2.44.0）
-        Canvas(Modifier.matchParentSize()) {
-            drawShine(shine.value)
-            if (tilt != null && tilt.available) {
-                drawHoloPointer(tilt.x, tilt.y)
-                // v2.44.0：虹彩箔光。必须画在白色高光之后 —— 箔是「金属表面的彩膜」，
-                // 逻辑上盖在漫反射之上；反过来会让卡片看起来像蒙了层塑料纸
-                drawHoloFoil(tilt.x, tilt.y)
-            }
-        }
-
-        // ④ 内容：账户名与卡号尾号同行，余额做主角，类型收在底部
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 18.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // v2.49.0 · A3：长名字等比缩字号。
-                // 以前 12.5sp 定死 + 省略号，「招商银行信用卡（尾号8842）」会变成
-                // 「招商银行信用卡（尾…」—— 卡面上最重要的身份信息被裁掉一半。
-                // 按字数分档降字号，比省略号体面：字小一点但读得全。
-                Text(
-                    account.name,
-                    fontSize = when (account.name.length) {
-                        in 0..9 -> 12.5f
-                        in 10..13 -> 11.5f
-                        in 14..18 -> 10f
-                        else -> 9f
-                    }.sp,
-                    letterSpacing = 0.6.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Spacer(Modifier.width(10.dp))
-                Spacer(Modifier.weight(1f))
-                if (account.cardNumber.isNotBlank()) {
-                    Text(
-                        "•• " + account.cardNumber.takeLast(4),
-                        fontSize = 12.5.sp,
-                        letterSpacing = 1.1.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.72f)
-                    )
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            CardChip()
-            Spacer(Modifier.weight(1f))
-            Text(
-                "¥" + Money.text(balanceCents),
-                fontSize = 34.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.6).sp,
-                color = Color.White
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                account.type,
-                fontSize = 11.sp,
-                letterSpacing = 0.4.sp,
-                color = Color.White.copy(alpha = 0.45f)
+private fun cardProjectionFit(pitchDeg: Float, yawDeg: Float): Float {
+    val p = Math.toRadians(pitchDeg.toDouble())
+    val y = Math.toRadians(yawDeg.toDouble())
+    val sp = sin(p); val cp = cos(p)
+    val sy = sin(y); val cy = cos(y)
+    val halfW = 190.0
+    val halfH = 119.7982345523329   // 239.6 / 2
+    var maxRatio = 1.0
+    for (x in doubleArrayOf(-halfW, halfW)) {
+        for (zz in doubleArrayOf(-halfH, halfH)) {
+            val yProj = (zz * cy) + (x * sy * sp)
+            val depth = FOCAL / (FOCAL - ((zz * sp) + ((-x) * sy * cp)))
+            maxRatio = maxOf(
+                maxRatio,
+                maxOf(abs((x * cp) * depth) / halfW, abs(yProj * depth) / halfH)
             )
         }
     }
+    return (1.0 / maxRatio).toFloat()
 }
 
-/** 金色芯片：渐变底 + 触点刻线 */
-@Composable
-private fun CardChip(modifier: Modifier = Modifier) {
-    Canvas(modifier.size(38.dp, 27.dp)) {
-        val r = 5.dp.toPx()
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                listOf(Color(0xFFF8E4AC), Color(0xFFD9B35F), Color(0xFF9A742A))
-            ),
-            cornerRadius = CornerRadius(r, r)
-        )
-        val line = Color(0xFF7A5E22).copy(alpha = 0.5f)
-        val sw = 1.1.dp.toPx()
-        drawLine(line, Offset(size.width * 0.16f, size.height / 3f), Offset(size.width * 0.84f, size.height / 3f), sw)
-        drawLine(line, Offset(size.width * 0.16f, size.height * 2f / 3f), Offset(size.width * 0.84f, size.height * 2f / 3f), sw)
-        drawLine(line, Offset(size.width / 2f, size.height * 0.12f), Offset(size.width / 2f, size.height * 0.88f), sw)
+/**
+ * 针孔相机投影（§6.3）：设计坐标 (x, y, z) → 屏幕像素。
+ * 先绕 Y 轴（yaw）再绕 X 轴（pitch）旋转，深度进分母得到透视缩放。
+ */
+private fun projectCardPoint(
+    x: Float, y: Float, z: Float,
+    yawRad: Double, pitchRad: Double,
+    fit: Float, scale: Float, cx: Float, cy: Float
+): Offset {
+    val cw = cos(yawRad).toFloat(); val sw = sin(yawRad).toFloat()
+    val cpt = cos(pitchRad).toFloat(); val spt = sin(pitchRad).toFloat()
+    val x1 = x * cw + z * sw
+    val z1 = -x * sw + z * cw
+    val y1 = y * cpt - z1 * spt
+    val z2 = y * spt + z1 * cpt
+    val k = (FOCAL / (FOCAL - z2)).toFloat()
+    return Offset(cx + x1 * k * fit * scale, cy + y1 * k * fit * scale)
+}
+
+/**
+ * 金属厚边（§6.3 + §6.9）：卡片是一块有厚度的板 —— 画背面（z = -0.8，压暗），
+ * 再画四条朝相机的侧边，亮度按档案公式逐段算：
+ * `p = clamp(((x1+x2)/760)·0.18 − ((y1+y2)/479.19)·0.25 + 0.68, 0.4, 0.9)`，
+ * 侧边取近白的银色 `rgb(0.96p, 0.98p, p)` —— 顶边亮、底边暗，才是金属。
+ *
+ * ⚠️ 必须在 `clip` **之前**画（`drawBehind`）：写在后面前就被裁进卡片里，边永远看不到。
+ * 平放时（无倾斜）背面的投影只比正面小 0.07%、侧边宽约 0.3px，自然隐身。
+ */
+private fun DrawScope.drawCardMetalEdge(
+    paint: CardPaint,
+    yawDeg: Float, pitchDeg: Float,
+    scale: Float
+) {
+    val hw = DESIGN_W / 2f
+    val hh = DESIGN_H / 2f
+    val yaw = Math.toRadians(yawDeg.toDouble())
+    val pitch = Math.toRadians(pitchDeg.toDouble())
+    val fit = cardProjectionFit(pitchDeg, yawDeg)
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    fun proj(x: Float, y: Float, z: Float) =
+        projectCardPoint(x, y, z, yaw, pitch, fit, scale, cx, cy)
+
+    // 背面：整块压暗，倾侧时从侧边露出来
+    val back = Path().apply {
+        val p0 = proj(-hw, -hh, -THICKNESS); moveTo(p0.x, p0.y)
+        val p1 = proj(hw, -hh, -THICKNESS); lineTo(p1.x, p1.y)
+        val p2 = proj(hw, hh, -THICKNESS); lineTo(p2.x, p2.y)
+        val p3 = proj(-hw, hh, -THICKNESS); lineTo(p3.x, p3.y)
+        close()
+    }
+    drawPath(back, lerp(paint.end, Color.Black, 0.55f))
+
+    // 四条侧边：前棱（z=+0.8）与背棱（z=-0.8）组成的四边形；法线朝相机才画
+    val corners = listOf(
+        Offset(-hw, -hh), Offset(hw, -hh), Offset(hw, hh), Offset(-hw, hh)   // TL TR BR BL
+    )
+    val normals = listOf(
+        Offset(0f, -1f), Offset(1f, 0f), Offset(0f, 1f), Offset(-1f, 0f)      // 上 右 下 左
+    )
+    for (i in 0 until 4) {
+        val a = corners[i]
+        val b = corners[(i + 1) % 4]
+        val n = normals[i]
+        // 法线过同一套旋转，z2 > 0 = 朝向相机
+        val nz1 = -n.x * sin(yaw)
+        val nz2 = n.y * sin(pitch) + nz1 * cos(pitch)
+        if (nz2 <= 0f) continue
+        val p = (
+            ((a.x + b.x) / (DESIGN_W * 2f)) * 0.18f
+                - ((a.y + b.y) / (DESIGN_H * 2f)) * 0.25f + 0.68f
+            ).coerceIn(0.4f, 0.9f)
+        val side = Path().apply {
+            val fa = proj(a.x, a.y, THICKNESS); moveTo(fa.x, fa.y)
+            val fb = proj(b.x, b.y, THICKNESS); lineTo(fb.x, fb.y)
+            val bb = proj(b.x, b.y, -THICKNESS); lineTo(bb.x, bb.y)
+            val ba = proj(a.x, a.y, -THICKNESS); lineTo(ba.x, ba.y)
+            close()
+        }
+        drawPath(side, Color(0.96f * p, 0.98f * p, p))
     }
 }
 
 /**
- * 纹理绘制。透明度压到 9%——再高就会盖住文字，再低就看不出来。
+ * 四段底色（§6.6）：档案的结构是 0 蓝紫 → 0.38 亮蓝 → 0.62 亮青 → 1.0 深紫，
+ * 这里色相锚在账户主色上派生（保留「换卡面」），相位与结构照抄。
+ */
+private fun baseBrushOf(paint: CardPaint, size: Size, reversed: Boolean = false): Brush {
+    val stops = arrayOf(
+        0.00f to lerp(paint.start, Color(0xFF8A9AFF), 0.55f),
+        0.38f to lerp(paint.start, Color(0xFF3D8EFF), 0.45f),
+        0.62f to lerp(paint.start, Color(0xFF9BE7FF), 0.40f),
+        1.00f to paint.end
+    )
+    return Brush.linearGradient(
+        *stops,
+        start = if (reversed) Offset(size.width, size.height) else Offset.Zero,
+        end = if (reversed) Offset.Zero else Offset(size.width, size.height)
+    )
+}
+
+/** 箔光强度（§6.6）：`shimmer = min(0.5, |sin θ|·0.4 + (|pitch|+|yaw|)/26) + 0.45`，永远有底噪 */
+private fun cardShimmer(yawDeg: Float, pitchDeg: Float): Float {
+    val s = abs(sin(Math.toRadians(yawDeg.toDouble()))) * 0.4 +
+        (abs(pitchDeg) + abs(yawDeg)) / 26.0
+    return (min(0.5, s) + 0.45).toFloat()
+}
+
+/** 七色光谱带（§6.6）：RGB 顺序排列，透明度 = 0.6 × shimmer */
+private val SpectrumColors = listOf(
+    Color(0xFFFFDD2C), Color(0xFFFFE04F), Color(0xFFFFF069), Color(0xFF7BE33C),
+    Color(0xFF3CB1FF), Color(0xFF7F5BFF), Color(0xFFFF9E3C)
+)
+
+/**
+ * 光谱箔光：一道斜向的彩虹带，方向跟倾斜走、倾斜越大越明显。
+ * 两端留透明，免得在卡片边缘硬切一刀。
+ */
+private fun DrawScope.drawCardSpectrum(tx: Float, ty: Float, shimmer: Float) {
+    val a = 0.6f * shimmer
+    val dirX = (if (tx >= 0f) 1f else -1f) * (0.55f + 0.45f * abs(tx))
+    val dirY = (if (ty >= 0f) 1f else -1f) * (0.55f + 0.45f * abs(ty))
+    val hw = size.width * 0.62f
+    val hh = size.height * 0.82f
+    val shiftX = tx * size.width * 0.12f
+    val shiftY = ty * size.height * 0.12f
+    drawRect(
+        brush = Brush.linearGradient(
+            *arrayOf(
+                0.00f to Color.Transparent,
+                0.10f to SpectrumColors[0].copy(alpha = a),
+                0.24f to SpectrumColors[1].copy(alpha = a),
+                0.38f to SpectrumColors[2].copy(alpha = a),
+                0.52f to SpectrumColors[3].copy(alpha = a),
+                0.66f to SpectrumColors[4].copy(alpha = a),
+                0.82f to SpectrumColors[5].copy(alpha = a),
+                0.94f to SpectrumColors[6].copy(alpha = a),
+                1.00f to Color.Transparent
+            ),
+            start = Offset(size.width * 0.5f - dirX * hw + shiftX, size.height * 0.5f - dirY * hh + shiftY),
+            end = Offset(size.width * 0.5f + dirX * hw + shiftX, size.height * 0.5f + dirY * hh + shiftY)
+        )
+    )
+}
+
+/**
+ * 拉丝条纹（§6.6）：每 3 设计单位一条、`tanθ = 0.466` 的斜向白线，模拟金属拉丝。
+ * 301 条线合成**一个 Path 一次画完** —— 逐条 drawLine 在低端机上是掉帧源。
+ */
+private fun DrawScope.drawCardStripes(shimmer: Float, scale: Float) {
+    val a = 0.10f * shimmer
+    if (a <= 0.001f) return
+    val path = Path()
+    var i = -100
+    while (i < 201) {
+        val x = i * 3f * scale
+        path.moveTo(x, 0f)
+        path.lineTo(x - size.height * 0.466f, size.height)
+        i++
+    }
+    drawPath(path, Color.White.copy(alpha = a), style = Stroke(width = 1f * scale))
+}
+
+/** 顶部高光（§6.6）：上往下渐隐的 12% 白 */
+private fun DrawScope.drawCardTopLight() {
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
+            startY = 0f,
+            endY = size.height * 0.55f
+        )
+    )
+}
+
+/**
+ * 卡面文字（§6.9）：设计坐标 (x, y 是**基线**) + 字号 + 粗体 + 透明度 + 最大宽。
+ * 超宽**等比缩字**（不是截断）；等宽字（卡号）加一层白色投影模拟压印。
+ */
+private fun DrawScope.drawCardText(
+    text: String,
+    xD: Float, yD: Float,
+    sizeD: Float,
+    bold: Boolean,
+    alpha: Float,
+    maxWidthD: Float = Float.MAX_VALUE,
+    monospace: Boolean = false,
+    scale: Float
+) {
+    if (text.isEmpty()) return
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        isAntiAlias = true
+        color = Color.White.copy(alpha = alpha).toArgb()
+        textSize = sizeD * scale
+        typeface = Typeface.create(
+            if (monospace) "monospace" else "sans-serif",
+            if (bold) Typeface.BOLD else Typeface.NORMAL
+        )
+        if (measureText(text) > maxWidthD * scale) {
+            textSize = (maxWidthD * scale / measureText(text)) * textSize
+        }
+        if (monospace) {
+            setShadowLayer(0.2f * scale, 0f, 1f * scale, Color.White.copy(alpha = 0.8f).toArgb())
+        }
+    }
+    drawIntoCanvas { it.nativeCanvas.drawText(text, xD * scale, yD * scale, paint) }
+}
+
+/** 芯片（§6.9）：(24, 72) 44 × 34 圆角 7 + 两根竖向触点线（x = 37.2 / 54.8） */
+private fun DrawScope.drawCardChip(scale: Float) {
+    val x = 24f * scale
+    val y = 72f * scale
+    val w = 44f * scale
+    val h = 34f * scale
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            listOf(Color(0xFFF8E4AC), Color(0xFFD9B35F), Color(0xFF9A742A)),
+            start = Offset(x, y),
+            end = Offset(x + w, y + h)
+        ),
+        topLeft = Offset(x, y),
+        size = Size(w, h),
+        cornerRadius = CornerRadius(7f * scale)
+    )
+    val line = Color(0xFF7A5E22).copy(alpha = 0.45f)
+    val sw = 1f * scale
+    drawLine(line, Offset(37.2f * scale, y), Offset(37.2f * scale, y + h), sw)
+    drawLine(line, Offset(54.8f * scale, y), Offset(54.8f * scale, y + h), sw)
+}
+
+/** 卡号分块（§6.7）：≤4 位一块；否则前 4 位 + 每 4 位一组 */
+private fun holoNumberBlocks(digits: String): List<String> =
+    if (digits.length <= 4) listOf(digits)
+    else listOf(digits.take(4)) + digits.drop(4).chunked(4)
+
+/** 正面打码（§6.7）：**最后一块永远明文**，其余用 • 占位 */
+private fun maskedCardNumber(raw: String): String {
+    val digits = raw.filter { it.isDigit() }
+    if (digits.isEmpty()) return "未设置卡号"
+    val blocks = holoNumberBlocks(digits)
+    return blocks.mapIndexed { i, b ->
+        if (i == blocks.lastIndex) b else "•".repeat(b.length)
+    }.joinToString(" ")
+}
+
+/**
+ * 纹理绘制。透明度压到 7%——再高就会盖住文字，再低就看不出来。
+ * （v2.52.0 起它是**可选叠加**：卡面本体的拉丝条纹见 [drawCardStripes]。）
  */
 private fun DrawScope.drawCardTexture(kind: CardTexture, tint: Color) {
-    val c = tint.copy(alpha = 0.09f)
+    val c = tint.copy(alpha = 0.07f)
     val sw = 1.dp.toPx()
     when (kind) {
         CardTexture.NONE -> Unit
@@ -444,145 +541,165 @@ private fun DrawScope.drawCardTexture(kind: CardTexture, tint: Color) {
     }
 }
 
-/** 光泽：一条横向的白色渐变带，从左侧扫到右侧 */
-private fun DrawScope.drawShine(pos: Float) {
-    if (pos < -1f || pos > 1f) return
-    val band = size.width * 0.45f
-    val cx = -band + (size.width + band * 2f) * ((pos + 1f) / 2f)
-    drawRect(
-        brush = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.15f), Color.Transparent),
-            startX = cx - band,
-            endX = cx + band
-        ),
-        topLeft = Offset.Zero,
-        size = size
-    )
+/**
+ * 账户详情页顶部的卡面（v2.52.0 按档案 04 §6 重绘）。
+ *
+ * 布局（380 × 239.6 设计坐标）：左上账户名 / 右上类型 / 芯片 / 打码卡号 /
+ * 底部两对标签值（余额 + 信用额度，没设额度就不凑右对）/ 右下币种。
+ */
+@Composable
+fun AccountCardFace(
+    account: Account,
+    balanceCents: Long,
+    modifier: Modifier = Modifier,
+    /** 全息卡姿态；null = 不跟手（小组件、截图等静态场景） */
+    tilt: HoloTilt? = null
+) {
+    val paint = cardPaintOf(account)
+    val texture = cardTextureOf(account)
+    val shape = RoundedCornerShape(Radius.pill)
+
+    // v2.15.16：有自定义卡面图就显示图，没有才用程序卡面
+    val appCtx = LocalContext.current
+    val cardImage by produceState<android.graphics.Bitmap?>(null, account.cardImagePath, account.id) {
+        value = if (account.cardImagePath.isBlank()) null
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.qingjizhang.app.data.CardImageStore.load(appCtx, account.cardImagePath)
+        }
+    }
+
+    val tiltX = if (tilt != null && tilt.available) tilt.x else 0f
+    val tiltY = if (tilt != null && tilt.available) tilt.y else 0f
+
+    Box(
+        modifier
+            .fillMaxWidth()
+            // v2.15.16：按真实银行卡比例。之前写死 178dp，在 360dp 宽的屏幕上
+            // 比例是 2.02:1（明显偏扁），现在用 aspectRatio 保证任何屏幕都是 1.586:1
+            .aspectRatio(CARD_RATIO)
+            .drawBehind {
+                // 金属厚边在 clip 之前画（§6.3/§6.9）；v2.51.0 收细到 3dp/0.7dp 的
+                // 「叠暗卡片」做法已由这版的投影侧边取代 —— 厚度方向跟倾斜走，
+                // 亮度逐段算，平放时自然隐身
+                val s = size.width / DESIGN_W
+                drawCardMetalEdge(paint, tiltX * MAX_TILT_DEG, tiltY * MAX_TILT_DEG, s)
+            }
+            .clip(shape)
+    ) {
+        val img = cardImage
+        if (img != null) {
+            // 自定义卡面：铺满 + 15% 黑遮罩（保证白字在任何底图上都看得清）
+            Image(
+                bitmap = img.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = 0.15f))
+            )
+            // v2.15.18：自定义卡面也叠一层纹理，和程序卡保持一致
+            Canvas(Modifier.matchParentSize()) { drawCardTexture(texture, Color.White) }
+        } else {
+            // 箔光四件套（§6.6）：四段底色 → 可选纹理 → 七色光谱 → 拉丝条纹 → 顶部高光
+            Canvas(Modifier.matchParentSize()) {
+                val s = size.width / DESIGN_W
+                drawRect(baseBrushOf(paint, size))
+                drawCardTexture(texture, paint.sheen)
+                val shimmer = cardShimmer(tiltX * MAX_TILT_DEG, tiltY * MAX_TILT_DEG)
+                drawCardSpectrum(tiltX, tiltY, shimmer)
+                drawCardStripes(shimmer, s)
+                drawCardTopLight()
+            }
+        }
+
+        // 文字层（§6.9 的排版坐标）
+        Canvas(Modifier.matchParentSize()) {
+            val s = size.width / DESIGN_W
+            // 左上：账户名（17 粗体）；右上：类型（11，半透明）—— 厘米的「卡组织」位
+            drawCardText(account.name, 54f, 40f, 17f, bold = true, alpha = 1.0f, maxWidthD = 210f, scale = s)
+            drawCardText(account.type, 282f, 38f, 11f, bold = false, alpha = 0.5f, maxWidthD = 74f, scale = s)
+            // 芯片 + 打码卡号（末块明文）
+            drawCardChip(s)
+            drawCardText(
+                maskedCardNumber(account.cardNumber), 24f, 151f, 20f,
+                bold = false, alpha = 1.0f, maxWidthD = 332f, monospace = true, scale = s
+            )
+            // 底部左对：余额
+            drawCardText("余额", 24f, 195f, 10f, bold = false, alpha = 0.45f, scale = s)
+            drawCardText(
+                "¥" + Money.text(balanceCents), 24f, 216f, 15f,
+                bold = true, alpha = 1.0f, maxWidthD = 156f, scale = s
+            )
+            // 底部右对：设了信用额度才显示（厘米的右对位），不硬凑
+            val limit = account.creditLimitCents.takeIf { it > 0L }
+            if (limit != null) {
+                drawCardText("信用额度", 195f, 195f, 10f, bold = false, alpha = 0.45f, scale = s)
+                drawCardText(
+                    "¥" + Money.text(limit), 195f, 216f, 15f,
+                    bold = true, alpha = 1.0f, maxWidthD = 110f, scale = s
+                )
+            }
+            // 右下角币种（厘米同款小字）
+            drawCardText("CNY", 324f, 216f, 12f, bold = false, alpha = 0.6f, maxWidthD = 32f, scale = s)
+        }
+    }
 }
 
 /**
- * 全息高光（v2.23.0）：跟着设备倾斜走的反光点。
+ * 背面卡号「滚动解锁」（§6.7）。
  *
- * 和 [drawShine] 的分工：扫光是「进场一次」的仪式感，这个是「常态」的材质感——
- * 手机往左倾，亮部往左跑，卡面才像一张有厚度的箔卡而不是一张贴图。
+ * 每 4 位一块，块间错峰 90ms、单块 520ms 逐字符解析；未解析到的位置显示
+ * 跳动的假数字，公式必须照档案：`((t/32) + 块序×7 + 字符序×3) % 10`
+ * （确定性、不引 Random，重翻一次看到的动画每次一样）。最后一块永远明文。
  *
- * 两个光斑叠加：
- * - 大光斑（半径 0.62 宽）负责整体明暗转移，透明度很低（0.13 → 0），只做氛围；
- * - 小光斑（半径 0.16 宽）是真正的「镜面反射点」，稍亮一点（0.22），让边缘有锐度。
- *
- * 位置映射照档案 04 §6.5 的 pointer 公式：中心 0.5 / 0.38，偏移幅度 0.3。
+ * [tEq] 是等价 timeMs（= 进度 × 总时长），解析粒度照档案的 32ms 一拍。
  */
-private fun DrawScope.drawHoloPointer(tx: Float, ty: Float) {
-    val cx = size.width * (0.5f + tx * 0.30f)
-    val cy = size.height * (0.38f - ty * 0.30f)
-
-    val big = size.width * 0.62f
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.13f),
-                Color.White.copy(alpha = 0.05f),
-                Color.Transparent
-            ),
-            center = Offset(cx, cy),
-            radius = big
-        ),
-        radius = big,
-        center = Offset(cx, cy)
-    )
-
-    val small = size.width * 0.16f
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
-            center = Offset(cx, cy),
-            radius = small
-        ),
-        radius = small,
-        center = Offset(cx, cy)
-    )
+private fun DrawScope.drawCardNumberUnlock(
+    digits: String,
+    blocks: List<String>,
+    tEq: Long,
+    scale: Float
+) {
+    if (digits.isBlank()) {
+        drawCardText("未设置卡号", 36f, 111f, 15f, bold = true, alpha = 0.45f, maxWidthD = 308f, scale = scale)
+        return
+    }
+    val settled = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        isAntiAlias = true
+        color = Color.White.copy(alpha = 0.45f).toArgb()
+        textSize = 15f * scale
+        typeface = Typeface.create("monospace", Typeface.BOLD)
+    }
+    // 还没解析到的字符暗一档，动效才读得出来
+    val scrambling = Paint(settled).apply {
+        color = Color.White.copy(alpha = 0.28f).toArgb()
+    }
+    var x = 36f * scale
+    val space = settled.measureText(" ")
+    blocks.forEachIndexed { i, block ->
+        val t = (tEq - i * 90L).coerceAtLeast(0L)
+        val bp = (t / 520.0).coerceIn(0.0, 1.0).toFloat()
+        block.forEachIndexed { c, ch ->
+            val done = i == blocks.lastIndex || bp >= (c + 1f) / block.length
+            val shown = if (done) ch
+            else '0' + (((tEq / 32) + i * 7 + c * 3) % 10).toInt()
+            val txt = shown.toString()
+            drawIntoCanvas { it.nativeCanvas.drawText(txt, x, 111f * scale, if (done) settled else scrambling) }
+            x += settled.measureText(txt)
+        }
+        if (i != blocks.lastIndex) x += space
+    }
 }
-
-// ---- v2.44.0：全息箔光（iridescent foil）----
-
-/** 箔光的四段色：紫 / 青 / 金 / 粉。真实箔膜是薄膜干涉，色相随角度连续变，四段够用 */
-private val FoilPurple = Color(0xFFB18CFF)
-private val FoilCyan = Color(0xFF7FE3E0)
-private val FoilGold = Color(0xFFFFD98E)
-private val FoilPink = Color(0xFFFF9EB5)
 
 /**
- * 卡面虹彩箔光：一道斜向的彩虹带，跟着倾斜方向移动、倾斜越大越明显。
+ * 账户详情页顶部的卡面 · 反面（v2.52.0 按档案 04 §6.9 重绘）。
  *
- * 和上面的 [drawHoloPointer] 是两个东西：
- * - 白色高光是**漫反射**（球面感，永远在朝向你的那一侧更亮）；
- * - 箔光是**薄膜干涉**（只在斜看时出现，颜色随角度扫过紫→青→金）。
- *
- * 实现上就是一条 [Brush.linearGradient]：方向和中心都由 (tx, ty) 决定，
- * 中部色 stops 用四段虹彩、两端透明，所以看不出「一条带子」的边界。
- *
- * 强度用 `hypot(tx,ty)` 而不是 cos⁴：箔光恰恰在**倾斜时**最明显，
- * 正对（0 倾斜）时几乎不可见 —— 用 cos⁴ 会反过来，平放时满屏彩虹，像贴纸。
+ * 厘米的反面只有三样：解锁的卡号（36, 111）+ 两行 10sp 说明（203.6 / 219.6），
+ * 材料与正面同一套（反向渐变 + 箔光 + 拉丝 + 金属边）。以前自己加的磁条删了。
  */
-private fun DrawScope.drawHoloFoil(tx: Float, ty: Float) {
-    val mag = kotlin.math.sqrt(tx * tx + ty * ty).coerceIn(0f, 1f)
-    // 死区：手没动时 mag 可能停在 0.01 上下，一直被重组重绘没意义
-    if (mag < 0.03f) return
-
-    // 倾斜方向 → 扫光方向。dx/dy 至少留一点分量，免得只剩水平/垂直两种死板方向
-    val dirX = (if (tx >= 0f) 1f else -1f) * (0.55f + 0.45f * kotlin.math.abs(tx))
-    val dirY = (if (ty >= 0f) 1f else -1f) * (0.55f + 0.45f * kotlin.math.abs(ty))
-    val hw = size.width * 0.62f
-    val hh = size.height * 0.82f
-    // 光带跟着倾斜平移，但只走半张卡的距离，太多会像图层错位
-    val shiftX = tx * size.width * 0.12f
-    val shiftY = ty * size.height * 0.12f
-    val from = Offset(size.width * 0.5f - dirX * hw + shiftX, size.height * 0.5f - dirY * hh + shiftY)
-    val to = Offset(size.width * 0.5f + dirX * hw + shiftX, size.height * 0.5f + dirY * hh + shiftY)
-
-    drawRect(
-        brush = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.00f to Color.Transparent,
-                0.26f to FoilPurple.copy(alpha = 0.10f * mag),
-                0.44f to FoilCyan.copy(alpha = 0.16f * mag),
-                0.58f to FoilGold.copy(alpha = 0.14f * mag),
-                0.74f to FoilPink.copy(alpha = 0.09f * mag),
-                1.00f to Color.Transparent
-            ),
-            start = from,
-            end = to
-        )
-    )
-
-    // 镜面亮带：一条更窄更亮的白线，压在虹彩中间。
-    // 少了它，虹彩看着像「彩色雾气」；有了它才像金属箔被光扫过的那道亮边。
-    val bandFrom = Offset(
-        size.width * 0.5f - dirX * hw * 0.34f + shiftX,
-        size.height * 0.5f - dirY * hh * 0.34f + shiftY
-    )
-    val bandTo = Offset(
-        size.width * 0.5f + dirX * hw * 0.34f + shiftX,
-        size.height * 0.5f + dirY * hh * 0.34f + shiftY
-    )
-    drawRect(
-        brush = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.00f to Color.Transparent,
-                0.42f to Color.White.copy(alpha = 0.05f * mag),
-                0.52f to Color.White.copy(alpha = 0.16f * mag),
-                0.62f to Color.White.copy(alpha = 0.05f * mag),
-                1.00f to Color.Transparent
-            ),
-            start = bandFrom,
-            end = bandTo
-        )
-    )
-}
-
-/** 卡号分组显示：每 4 位一个空格 */private fun formatCardNumber(raw: String): String =
-    if (raw.isBlank()) "" else raw.chunked(4).joinToString(" ")
-
 @Composable
 fun AccountCardBack(
     account: Account,
@@ -598,120 +715,53 @@ fun AccountCardBack(
     val texture = cardTextureOf(account)
     val shape = RoundedCornerShape(Radius.pill)
 
-    // v2.15.18：反面也有扫光，和正面同一套
-    val shine = remember { Animatable(-1.2f) }
-    LaunchedEffect(account.id) {
-        shine.snapTo(-1.2f)
-        shine.animateTo(1.2f, tween(durationMillis = 1500, easing = LinearEasing))
+    val tiltX = if (tilt != null && tilt.available) (if (mirrorTiltX) -tilt.x else tilt.x) else 0f
+    val tiltY = if (tilt != null && tilt.available) tilt.y else 0f
+
+    // 背面卡号解锁动画（§6.7）：进度驱动，动画结束后自动停更（不常驻每帧）。
+    // 时长走动效令牌：关闭档 snap（直接给全号）、精简档压到 160ms、其余按档案时长。
+    val digits = remember(account.cardNumber) {
+        account.cardNumber.filter { it.isDigit() }.ifEmpty { account.cardNumber }
     }
+    val blocks = remember(digits) { holoNumberBlocks(digits) }
+    val totalMs = 520L + 90L * (blocks.size - 1).coerceAtLeast(0)
+    val progress = remember { Animatable(0f) }
+    // 时长走动效令牌（组合期读）：关闭档 snap（直接给全号）、精简档压到 160ms、其余按档案时长
+    val unlockSpec = LocalAppMotion.current.quick<Float>(totalMs.toInt())
+    LaunchedEffect(digits) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, unlockSpec)
+    }
+    val tEq = (progress.value * totalMs).toLong()
 
     Box(
         modifier
             .fillMaxWidth()
-            .aspectRatio(1.586f)
+            .aspectRatio(CARD_RATIO)
+            .drawBehind {
+                val s = size.width / DESIGN_W
+                drawCardMetalEdge(paint, tiltX * MAX_TILT_DEG, tiltY * MAX_TILT_DEG, s)
+            }
             .clip(shape)
-            // 反面用反过来的渐变，翻过去时才有"换了一面"的感觉
-            .background(Brush.linearGradient(listOf(paint.end, paint.start)))
     ) {
-        // 纹理（与正面一致）
-        Canvas(Modifier.matchParentSize()) { drawCardTexture(texture, paint.sheen) }
-        // 右上角柔光
-        Box(
-            Modifier
-                .size(190.dp)
-                .offset(x = 120.dp, y = (-74).dp)
-                .background(paint.sheen.copy(alpha = 0.07f), CircleShape)
-        )
-        // 扫光 + 跟手的全息高光（反面和正面同一套）
         Canvas(Modifier.matchParentSize()) {
-            drawShine(shine.value)
-            if (tilt != null && tilt.available) {
-                drawHoloPointer(if (mirrorTiltX) -tilt.x else tilt.x, tilt.y)
-            }
+            val s = size.width / DESIGN_W
+            // 反面用反过来的渐变，翻过去时才有"换了一面"的感觉
+            drawRect(baseBrushOf(paint, size, reversed = true))
+            drawCardTexture(texture, paint.sheen)
+            val shimmer = cardShimmer(tiltX * MAX_TILT_DEG, tiltY * MAX_TILT_DEG)
+            drawCardSpectrum(tiltX, tiltY, shimmer)
+            drawCardStripes(shimmer, s)
+            drawCardTopLight()
+            // 解锁的卡号（15 粗体、半透明、等宽）
+            drawCardNumberUnlock(digits, blocks, tEq, s)
         }
 
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(vertical = 16.dp)
-        ) {
-            // 磁条：真实卡片背面顶部那条黑带
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(30.dp)
-                    .background(Color.Black.copy(alpha = 0.55f))
-            )
-            Spacer(Modifier.weight(1f))
-            Column(Modifier.padding(horizontal = 18.dp)) {
-                if (account.cardNumber.isBlank()) {
-                    Text(
-                        "未填写卡号",
-                        fontSize = TypeScale.sub,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.55f)
-                    )
-                } else {
-                    // v2.49.0 · A2：翻到背面时卡号「解锁」—— 分块错峰，逐字符从乱码落定。
-                    // 档案 04 §6.2 的做法（((t/32) + i*7 + c*3) % 10）。纯装饰，但它是
-                    // 「这是一张真卡」的最后一个暗示；末四位永远明文，和正面一致。
-                    CardNumberUnlock(account.cardNumber)
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "卡号只存在这台手机上",
-                    fontSize = TypeScale.caption,
-                    color = Color.White.copy(alpha = 0.5f)
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                account.type,
-                fontSize = TypeScale.caption,
-                color = Color.White.copy(alpha = 0.45f),
-                modifier = Modifier.padding(horizontal = 18.dp)
-            )
-        }
-    }
-}
-
-/**
- * 背面卡号解锁动画（v2.49.0 · A2）。
- *
- * 每 4 位一块，块与块之间错峰 90ms，块内逐字符再错一点；末 4 位永远明文（与正面一致，
- * 也让用户在动画结束前就能核对尾号）。乱码用 `((t*34) + i*7 + c*3) % 10` 生成 ——
- * 和档案 04 里的公式同一个思路：确定性、不引 Random，重进页面看到的动画每次一样。
- */
-@Composable
-private fun CardNumberUnlock(raw: String) {
-    val formatted = remember(raw) { formatCardNumber(raw) }
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(formatted) {
-        progress.snapTo(0f)
-        progress.animateTo(1f, tween(durationMillis = 820, easing = LinearEasing))
-    }
-    val p = progress.value
-    val chars = remember(formatted) { formatted.toList() }
-    val seed = (p * 34f).toInt()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        chars.forEachIndexed { i, ch ->
-            if (ch == ' ') {
-                Spacer(Modifier.width(7.dp))
-            } else {
-                val block = i / 5
-                val settle = 0.24f + block * 0.12f + (i % 5) * 0.02f
-                val isTail = i >= chars.size - 4
-                val shown = if (isTail || p >= settle) ch
-                else '0' + ((seed + i * 7 + ch.code * 3) % 10)
-                Text(
-                    shown.toString(),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isTail || p >= settle) Color.White else Color.White.copy(alpha = 0.72f),
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 0.sp
-                )
-            }
+        // 底部两行说明（§6.9）
+        Canvas(Modifier.matchParentSize()) {
+            val s = size.width / DESIGN_W
+            drawCardText("卡号只存在这台手机上", 24f, 203.6f, 10f, bold = false, alpha = 0.45f, scale = s)
+            drawCardText(account.type, 24f, 219.6f, 10f, bold = false, alpha = 0.45f, scale = s)
         }
     }
 }
