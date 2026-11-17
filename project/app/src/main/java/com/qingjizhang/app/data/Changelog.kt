@@ -19,6 +19,14 @@ object Changelog {
     /** 按版本从新到旧 */
     val entries: List<Entry> = listOf(
         Entry(
+            version = "2.52.1",
+            status = "修卡面黑角与箔光硬切 · 已打包 APK（R8）",
+            items = listOf(
+                "卡面四角的黑角去掉了，圆角边缘干净",
+                "左右晃手机时彩虹高光是平滑滑过去的，不再左右硬切"
+            )
+        ),
+        Entry(
             version = "2.52.0",
             status = "左滑手感重写 + 卡面按厘米重绘 + 收起顿感修复 · 已打包 APK（R8）",
             items = listOf(

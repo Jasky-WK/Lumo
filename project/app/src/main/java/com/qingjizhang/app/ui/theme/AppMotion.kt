@@ -3,6 +3,7 @@ package com.qingjizhang.app.ui.theme
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -136,6 +137,17 @@ class AppMotion(val level: AppMotionLevel) {
         AppMotionLevel.Lite -> tween(durationMillis = 160)
         AppMotionLevel.Standard -> spring(dampingRatio = 0.92f, stiffness = 900f)
         AppMotionLevel.Full -> spring(dampingRatio = 0.85f, stiffness = 800f)
+    }
+
+    /**
+     * 全息卡姿态补间（v2.52.1）：传感器是**按采样点跳变**的（32ms 节流 + 0.2 低通），
+     * 把采样值直接喂给画布，屏幕每秒只看到 31 次跳跃 —— 倾斜就是一段段台阶。
+     * 这里在每帧之间补一下，让姿态在屏幕刷新率上连续。线性、够短：只抹平台阶，不拖手。
+     */
+    fun <T> tilt(): FiniteAnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 90, easing = LinearEasing)
+        else -> tween(durationMillis = 48, easing = LinearEasing)
     }
 
     /**

@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -229,6 +230,9 @@ private const val THICKNESS = 0.8f
 /** 倾斜上限 ±14°（§6.5） */
 private const val MAX_TILT_DEG = 14f
 
+/** 圆角轮廓每角采样的段数：5 段在手机屏上已经看不出折线，再多只是白算 */
+private const val ARC_STEPS = 5
+
 /**
  * 投影自适应（§6.4）：把卡片四角投影后算"最大外扩倍数"，整体缩小 `1/maxRatio`，
  * 保证任何角度都不裁切。直接照档案里的 `accountCardProjectionFit` 移植。
@@ -269,15 +273,43 @@ private fun projectCardPoint(
     val z1 = -x * sw + z * cw
     val y1 = y * cpt - z1 * spt
     val z2 = y * spt + z1 * cpt
-    val k = (FOCAL / (FOCAL - z2)).toFloat()
+    val k = FOCAL / (FOCAL - z2)
     return Offset(cx + x1 * k * fit * scale, cy + y1 * k * fit * scale)
 }
 
 /**
- * 金属厚边（§6.3 + §6.9）：卡片是一块有厚度的板 —— 画背面（z = -0.8，压暗），
- * 再画四条朝相机的侧边，亮度按档案公式逐段算：
+ * 圆角矩形轮廓（设计坐标，屏幕 y 向下，从左上角起顺时针采样）。
+ *
+ * 每角 [ARC_STEPS] 段。**必须是圆角**：卡片正面是 `clip(20dp 圆角)`，
+ * 背面如果按方角矩形画，正面裁掉的那四个角就会露出背面的深色 —— 就是「四周有黑色角」。
+ */
+private fun roundedOutline(halfW: Float, halfH: Float, r: Float): List<Offset> {
+    val rr = min(r, min(halfW, halfH))
+    val pts = ArrayList<Offset>(4 * (ARC_STEPS + 1))
+    fun arc(cx: Float, cy: Float, fromDeg: Float, toDeg: Float) {
+        for (i in 0..ARC_STEPS) {
+            val a = Math.toRadians((fromDeg + (toDeg - fromDeg) * i.toFloat() / ARC_STEPS).toDouble())
+            pts.add(Offset(cx + (rr * cos(a)).toFloat(), cy + (rr * sin(a)).toFloat()))
+        }
+    }
+    // 屏幕坐标 y 向下：180° → 270° 是左上角那一段（从左边中点走到上边中点）
+    arc(-halfW + rr, -halfH + rr, 180f, 270f)
+    arc(halfW - rr, -halfH + rr, 270f, 360f)
+    arc(halfW - rr, halfH - rr, 0f, 90f)
+    arc(-halfW + rr, halfH - rr, 90f, 180f)
+    return pts
+}
+
+/**
+ * 金属厚边（§6.3 + §6.9）：卡片是一块有厚度的圆角板 —— 画背面（z = -0.8，压暗），
+ * 再沿轮廓**逐段挤出**侧边，亮度按档案公式分段算：
  * `p = clamp(((x1+x2)/760)·0.18 − ((y1+y2)/479.19)·0.25 + 0.68, 0.4, 0.9)`，
  * 侧边取近白的银色 `rgb(0.96p, 0.98p, p)` —— 顶边亮、底边暗，才是金属。
+ *
+ * v2.52.1 两处修正：
+ * 1. 轮廓从「方角四边形」改成**和正面同一个 20dp 圆角的采样路径**（黑角 bug）；
+ * 2. 侧边沿轮廓每一段都挤出，不再只画 4 条直边 —— 圆角处也就没有豁口；
+ *    也去掉了法线剔除：朝背面的那些侧边本来就会被上面的正面盖住，不用挑。
  *
  * ⚠️ 必须在 `clip` **之前**画（`drawBehind`）：写在后面前就被裁进卡片里，边永远看不到。
  * 平放时（无倾斜）背面的投影只比正面小 0.07%、侧边宽约 0.3px，自然隐身。
@@ -297,42 +329,33 @@ private fun DrawScope.drawCardMetalEdge(
     fun proj(x: Float, y: Float, z: Float) =
         projectCardPoint(x, y, z, yaw, pitch, fit, scale, cx, cy)
 
+    // 圆角半径取卡片正面的 clip 半径（Radius.pill），换算回设计坐标
+    val outline = roundedOutline(hw, hh, Radius.pill.toPx() / scale)
+
     // 背面：整块压暗，倾侧时从侧边露出来
-    val back = Path().apply {
-        val p0 = proj(-hw, -hh, -THICKNESS); moveTo(p0.x, p0.y)
-        val p1 = proj(hw, -hh, -THICKNESS); lineTo(p1.x, p1.y)
-        val p2 = proj(hw, hh, -THICKNESS); lineTo(p2.x, p2.y)
-        val p3 = proj(-hw, hh, -THICKNESS); lineTo(p3.x, p3.y)
-        close()
+    val back = Path()
+    outline.forEachIndexed { i, p ->
+        val q = proj(p.x, p.y, -THICKNESS)
+        if (i == 0) back.moveTo(q.x, q.y) else back.lineTo(q.x, q.y)
     }
+    back.close()
     drawPath(back, lerp(paint.end, Color.Black, 0.55f))
 
-    // 四条侧边：前棱（z=+0.8）与背棱（z=-0.8）组成的四边形；法线朝相机才画
-    val corners = listOf(
-        Offset(-hw, -hh), Offset(hw, -hh), Offset(hw, hh), Offset(-hw, hh)   // TL TR BR BL
-    )
-    val normals = listOf(
-        Offset(0f, -1f), Offset(1f, 0f), Offset(0f, 1f), Offset(-1f, 0f)      // 上 右 下 左
-    )
-    for (i in 0 until 4) {
-        val a = corners[i]
-        val b = corners[(i + 1) % 4]
-        val n = normals[i]
-        // 法线过同一套旋转，z2 > 0 = 朝向相机
-        val nz1 = -n.x * sin(yaw)
-        val nz2 = n.y * sin(pitch) + nz1 * cos(pitch)
-        if (nz2 <= 0f) continue
+    // 侧边：每段轮廓挤出一个四边形（前棱 z=+0.8 → 背棱 z=-0.8）
+    val side = Path()
+    for (i in outline.indices) {
+        val a = outline[i]
+        val b = outline[(i + 1) % outline.size]
         val p = (
             ((a.x + b.x) / (DESIGN_W * 2f)) * 0.18f
                 - ((a.y + b.y) / (DESIGN_H * 2f)) * 0.25f + 0.68f
             ).coerceIn(0.4f, 0.9f)
-        val side = Path().apply {
-            val fa = proj(a.x, a.y, THICKNESS); moveTo(fa.x, fa.y)
-            val fb = proj(b.x, b.y, THICKNESS); lineTo(fb.x, fb.y)
-            val bb = proj(b.x, b.y, -THICKNESS); lineTo(bb.x, bb.y)
-            val ba = proj(a.x, a.y, -THICKNESS); lineTo(ba.x, ba.y)
-            close()
-        }
+        side.reset()
+        val fa = proj(a.x, a.y, THICKNESS); side.moveTo(fa.x, fa.y)
+        val fb = proj(b.x, b.y, THICKNESS); side.lineTo(fb.x, fb.y)
+        val bb = proj(b.x, b.y, -THICKNESS); side.lineTo(bb.x, bb.y)
+        val ba = proj(a.x, a.y, -THICKNESS); side.lineTo(ba.x, ba.y)
+        side.close()
         drawPath(side, Color(0.96f * p, 0.98f * p, p))
     }
 }
@@ -369,17 +392,36 @@ private val SpectrumColors = listOf(
 )
 
 /**
- * 光谱箔光：一道斜向的彩虹带，方向跟倾斜走、倾斜越大越明显。
- * 两端留透明，免得在卡片边缘硬切一刀。
+ * 高光点（§6.5 的姿态输出，档案里的 `pointer`）：
+ * `x = (yaw/14)·0.3 + 0.5` → 0.2~0.8，`y = 0.35 − (pitch/14)·0.3` → 0.05~0.65。
+ *
+ * 这是厘米箔光的**唯一驱动量**：光线在卡面上连续滑动。旧实现是用
+ * `sign(tiltX)` 决定光谱方向 —— 跨过 0 的那一帧整条彩虹带左右对调，
+ * 所以看着是「生硬地左变右变过去」。改成一个移动的点，从根上没有翻转这回事。
  */
-private fun DrawScope.drawCardSpectrum(tx: Float, ty: Float, shimmer: Float) {
+private fun cardLightPoint(yawDeg: Float, pitchDeg: Float): Offset {
+    val x = ((yawDeg / MAX_TILT_DEG) * 0.3f + 0.5f).coerceIn(0.2f, 0.8f)
+    val y = (0.35f - (pitchDeg / MAX_TILT_DEG) * 0.3f).coerceIn(0.05f, 0.65f)
+    return Offset(x, y)
+}
+
+/**
+ * 光谱箔光（§6.6）：一道斜向的彩虹带，**中心钉在高光点上**、整条带子随倾斜滑过卡面；
+ * 轴角只跟着轻轻转几度（±8°），绝不翻转。两端留透明，免得在卡片边缘硬切一刀。
+ */
+private fun DrawScope.drawCardSpectrum(light: Offset, shimmer: Float) {
     val a = 0.6f * shimmer
-    val dirX = (if (tx >= 0f) 1f else -1f) * (0.55f + 0.45f * abs(tx))
-    val dirY = (if (ty >= 0f) 1f else -1f) * (0.55f + 0.45f * abs(ty))
-    val hw = size.width * 0.62f
-    val hh = size.height * 0.82f
-    val shiftX = tx * size.width * 0.12f
-    val shiftY = ty * size.height * 0.12f
+    if (a <= 0.001f) return
+    // 高光点相对卡面中心的偏移（归一化 → 像素）；0.95 是让滑动幅度贴合卡面
+    val offX = (light.x - 0.5f) * size.width * 0.95f
+    val offY = (light.y - 0.35f) * size.height * 0.95f
+    // 轴角：42° 基准，横向倾斜 ±8° —— 连续，跨中线也不会突变
+    val rad = Math.toRadians(42.0 + (light.x - 0.5f) * 26.0)
+    val ux = cos(rad).toFloat()
+    val uy = sin(rad).toFloat()
+    val half = kotlin.math.hypot(size.width, size.height) * 0.60f
+    val cx = size.width * 0.5f + offX
+    val cy = size.height * 0.5f + offY
     drawRect(
         brush = Brush.linearGradient(
             *arrayOf(
@@ -393,8 +435,8 @@ private fun DrawScope.drawCardSpectrum(tx: Float, ty: Float, shimmer: Float) {
                 0.94f to SpectrumColors[6].copy(alpha = a),
                 1.00f to Color.Transparent
             ),
-            start = Offset(size.width * 0.5f - dirX * hw + shiftX, size.height * 0.5f - dirY * hh + shiftY),
-            end = Offset(size.width * 0.5f + dirX * hw + shiftX, size.height * 0.5f + dirY * hh + shiftY)
+            start = Offset(cx - ux * half, cy - uy * half),
+            end = Offset(cx + ux * half, cy + uy * half)
         )
     )
 }
@@ -568,8 +610,15 @@ fun AccountCardFace(
         }
     }
 
-    val tiltX = if (tilt != null && tilt.available) tilt.x else 0f
-    val tiltY = if (tilt != null && tilt.available) tilt.y else 0f
+    // v2.52.1：传感器是按采样点跳变的（32ms 节流 + 0.2 低通），不补间就是一段段台阶；
+    // 这里在帧与帧之间插值，倾斜才是连续的滑动。
+    val motion = LocalAppMotion.current
+    val rawX = if (tilt != null && tilt.available) tilt.x else 0f
+    val rawY = if (tilt != null && tilt.available) tilt.y else 0f
+    val tiltX by animateFloatAsState(rawX, motion.tilt(), label = "cardTiltX")
+    val tiltY by animateFloatAsState(rawY, motion.tilt(), label = "cardTiltY")
+    val yawDeg = tiltX * MAX_TILT_DEG
+    val pitchDeg = tiltY * MAX_TILT_DEG
 
     Box(
         modifier
@@ -578,11 +627,10 @@ fun AccountCardFace(
             // 比例是 2.02:1（明显偏扁），现在用 aspectRatio 保证任何屏幕都是 1.586:1
             .aspectRatio(CARD_RATIO)
             .drawBehind {
-                // 金属厚边在 clip 之前画（§6.3/§6.9）；v2.51.0 收细到 3dp/0.7dp 的
-                // 「叠暗卡片」做法已由这版的投影侧边取代 —— 厚度方向跟倾斜走，
-                // 亮度逐段算，平放时自然隐身
+                // 金属厚边在 clip 之前画（§6.3/§6.9）：厚度方向跟倾斜走，
+                // 轮廓是圆角（跟正面同一个半径），平放时完全藏在正面底下
                 val s = size.width / DESIGN_W
-                drawCardMetalEdge(paint, tiltX * MAX_TILT_DEG, tiltY * MAX_TILT_DEG, s)
+                drawCardMetalEdge(paint, yawDeg, pitchDeg, s)
             }
             .clip(shape)
     ) {
@@ -608,8 +656,8 @@ fun AccountCardFace(
                 val s = size.width / DESIGN_W
                 drawRect(baseBrushOf(paint, size))
                 drawCardTexture(texture, paint.sheen)
-                val shimmer = cardShimmer(tiltX * MAX_TILT_DEG, tiltY * MAX_TILT_DEG)
-                drawCardSpectrum(tiltX, tiltY, shimmer)
+                val shimmer = cardShimmer(yawDeg, pitchDeg)
+                drawCardSpectrum(cardLightPoint(yawDeg, pitchDeg), shimmer)
                 drawCardStripes(shimmer, s)
                 drawCardTopLight()
             }
@@ -715,8 +763,13 @@ fun AccountCardBack(
     val texture = cardTextureOf(account)
     val shape = RoundedCornerShape(Radius.pill)
 
-    val tiltX = if (tilt != null && tilt.available) (if (mirrorTiltX) -tilt.x else tilt.x) else 0f
-    val tiltY = if (tilt != null && tilt.available) tilt.y else 0f
+    val motion = LocalAppMotion.current
+    val rawX = if (tilt != null && tilt.available) (if (mirrorTiltX) -tilt.x else tilt.x) else 0f
+    val rawY = if (tilt != null && tilt.available) tilt.y else 0f
+    val tiltX by animateFloatAsState(rawX, motion.tilt(), label = "backTiltX")
+    val tiltY by animateFloatAsState(rawY, motion.tilt(), label = "backTiltY")
+    val yawDeg = tiltX * MAX_TILT_DEG
+    val pitchDeg = tiltY * MAX_TILT_DEG
 
     // 背面卡号解锁动画（§6.7）：进度驱动，动画结束后自动停更（不常驻每帧）。
     // 时长走动效令牌：关闭档 snap（直接给全号）、精简档压到 160ms、其余按档案时长。
@@ -740,7 +793,7 @@ fun AccountCardBack(
             .aspectRatio(CARD_RATIO)
             .drawBehind {
                 val s = size.width / DESIGN_W
-                drawCardMetalEdge(paint, tiltX * MAX_TILT_DEG, tiltY * MAX_TILT_DEG, s)
+                drawCardMetalEdge(paint, yawDeg, pitchDeg, s)
             }
             .clip(shape)
     ) {
@@ -749,8 +802,8 @@ fun AccountCardBack(
             // 反面用反过来的渐变，翻过去时才有"换了一面"的感觉
             drawRect(baseBrushOf(paint, size, reversed = true))
             drawCardTexture(texture, paint.sheen)
-            val shimmer = cardShimmer(tiltX * MAX_TILT_DEG, tiltY * MAX_TILT_DEG)
-            drawCardSpectrum(tiltX, tiltY, shimmer)
+            val shimmer = cardShimmer(yawDeg, pitchDeg)
+            drawCardSpectrum(cardLightPoint(yawDeg, pitchDeg), shimmer)
             drawCardStripes(shimmer, s)
             drawCardTopLight()
             // 解锁的卡号（15 粗体、半透明、等宽）
