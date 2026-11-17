@@ -446,87 +446,100 @@ fun TopBar(
     )
     val veil = Bg
 
-    Row(
+    // v2.58.0：顶栏从「一条 Row」改成「Box + 三层」。
+    //
+    // 起因：以前顶栏只有一层同色渐变雾（drawBehind 白雾），内容是**被刷白**而不是被模糊 ——
+    // 字形轮廓全在，滚到标题旁边就和标题糊在一起。用户的原话是「和底下的内容混在一起很混乱」。
+    //
+    // 三层从下往上：
+    //   ① 真模糊（采样页面自己的 backdrop，见 [topBarBlur]）
+    //   ② 同色渐变雾（压住模糊、保证文字对比）
+    //   ③ 文字
+    // 雾必须画在模糊**之上**：反过来的话 84% 的白膜会被模糊层再糊一次，整条顶栏发灰。
+    //
+    // 雾的浓度从 v2.55 的 0.72/0.58/0.22 提到 0.84/0.76/0.58：
+    // 模糊把内容打散之后，单靠 72% 压不住，会透出一层「花底」，读起来比不糊还累。
+    // 底部不再降到 0（原来第 4 个 stop 是透明）—— 模糊层到 56dp 就结束，
+    // 那里如果雾是 0，就会出现一条「模糊突然变清晰」的接缝。
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .drawBehind {
-                if (glassAlpha > 0.01f) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                veil.copy(alpha = 0.72f * glassAlpha),
-                                veil.copy(alpha = 0.58f * glassAlpha),
-                                veil.copy(alpha = 0.22f * glassAlpha),
-                                Color.Transparent
+            .height(barHeight + 12.dp)
+    ) {
+        // ① 真模糊。没有折射源 / 关掉玻璃 / API<31 时它返回原 Modifier，雾照样生效
+        Box(Modifier.matchParentSize().topBarBlur())
+
+        // ② 同色渐变雾；栏外再铺 18dp 渐隐，让内容是被「渐渐吃掉」而不是被一刀切
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBehind {
+                    if (glassAlpha > 0.01f) {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0f to veil.copy(alpha = 0.84f * glassAlpha),
+                                0.45f to veil.copy(alpha = 0.76f * glassAlpha),
+                                1f to veil.copy(alpha = 0.58f * glassAlpha)
                             )
                         )
-                    )
-                    // v2.49.0 · 渐进遮罩（总清单 §7.4）：再往**栏外**多画 18dp 渐隐。
-                    //
-                    // 顶栏自己那条渐变只覆盖栏高，栏底就是一条硬边界：内容滚到那里会「被切一刀」，
-                    // 看着像页面上盖了块板。往下多铺一段同色渐隐之后，内容是被渐渐吃掉而不是被拦住。
-                    // drawBehind 不会自动裁剪到布局边界，所以画到 size.height 以外是允许的。
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                veil.copy(alpha = 0.22f * glassAlpha),
-                                veil.copy(alpha = 0.08f * glassAlpha),
-                                Color.Transparent
-                            )
-                        ),
-                        topLeft = Offset(0f, size.height),
-                        size = Size(size.width, 18.dp.toPx())
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    veil.copy(alpha = 0.58f * glassAlpha),
+                                    veil.copy(alpha = 0.22f * glassAlpha),
+                                    Color.Transparent
+                                )
+                            ),
+                            topLeft = Offset(0f, size.height),
+                            size = Size(size.width, 18.dp.toPx())
+                        )
+                    }
+                }
+        )
+
+        // ③ 内容行
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leading != null) {
+                leading()
+            } else {
+                // 14dp：标题要「坐在」这段留白上，而不是贴着屏幕边缘被裁掉
+                Spacer(Modifier.width(14.dp))
+            }
+            Row(
+                modifier = Modifier
+                    .then(if (onTitleClick != null) Modifier.padding(horizontal = 6.dp) else Modifier)
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { titleClick.value?.invoke() },
+                            onLongPress = { titleLongPress.value?.invoke() }
+                        )
+                    },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 四种字体样式都在 [PageTitle] 里；这里不再写死 21sp/Bold
+                PageTitle(title)
+                if (caret) {
+                    Icon(
+                        Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = Ink,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
-            .padding(horizontal = 6.dp, vertical = 6.dp)
-            .height(barHeight),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (leading != null) {
-            leading()
-        } else {
-            // 14dp：标题要「坐在」这段留白上，而不是贴着屏幕边缘被裁掉
-            Spacer(Modifier.width(14.dp))
-        }
-        Row(
-            modifier = Modifier
-                .then(if (onTitleClick != null) Modifier.padding(horizontal = 6.dp) else Modifier)
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { titleClick.value?.invoke() },
-                        onLongPress = { titleLongPress.value?.invoke() }
-                    )
-                },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                title,
-                // 21sp：页面名要压得住下面的内容。16sp 在 44dp 的顶栏里读起来像说明文字。
-                // 字距收到 -0.2sp，避免大字号时「日常账本」四个字散开。
-                fontSize = TypeScale.page,
-                letterSpacing = (-0.2).sp,
-                fontWeight = FontWeight.Bold,
-                color = Ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (caret) {
-                Icon(
-                    Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = Ink,
-                    modifier = Modifier.size(18.dp)
-                )
+            if (titleTrailing != null) {
+                Spacer(Modifier.width(8.dp))
+                titleTrailing()
             }
+            Spacer(Modifier.weight(1f))
+            actions()
+            Spacer(Modifier.width(4.dp))
         }
-        if (titleTrailing != null) {
-            Spacer(Modifier.width(8.dp))
-            titleTrailing()
-        }
-        Spacer(Modifier.weight(1f))
-        actions()
-        Spacer(Modifier.width(4.dp))
     }
 }
 

@@ -10,6 +10,7 @@ import com.qingjizhang.app.ui.components.DonutSlice
 import com.qingjizhang.app.ui.theme.AppMotionLevel
 import com.qingjizhang.app.ui.theme.Palette
 import com.qingjizhang.app.ui.theme.ThemeColor
+import com.qingjizhang.app.ui.theme.TitleStyle
 import com.qingjizhang.app.ui.theme.ThemeMode
 import com.qingjizhang.app.ui.theme.resolveMotionLevel
 import com.qingjizhang.app.util.DateFmt
@@ -1363,6 +1364,14 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         ThemeColor.values()[indexOfInt(prefs.getInt("theme_color", 0), ThemeColor.values().size)]
     )
     val themeColor: StateFlow<ThemeColor> = _themeColor
+
+    // ---------------- 顶栏标题字体（v2.58.0） ----------------
+    // 默认 INK（墨阶）：三套里最稳的一套，不设置也能看到版本差异。
+    // 越界走 TitleStyle.of() 兜底，防止从新版本退回旧版本时索引超界闪退。
+    internal val _titleStyle = MutableStateFlow(
+        TitleStyle.of(prefs.getInt("title_style", TitleStyle.INK.ordinal))
+    )
+    val titleStyle: StateFlow<TitleStyle> = _titleStyle
 
 
     // ---------------- 备注记忆开关（N22，默认开启） ----------------

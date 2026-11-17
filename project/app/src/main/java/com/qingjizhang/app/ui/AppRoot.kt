@@ -63,6 +63,7 @@ import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.qingjizhang.app.ui.theme.LocalTitleStyle
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.vm.AppViewModel
@@ -200,6 +201,8 @@ fun AppRoot(
     val reduceEffects by vm.reduceEffects.collectAsStateWithLifecycle()
     // v2.21.0：底栏选中态三档（0 互变 / 1 常驻玻璃珠 / 2 常驻淡阴影），设置 → 外观 里切换
     val beadMode by vm.bottomBeadMode.collectAsStateWithLifecycle()
+    // v2.58.0：顶栏标题字体（经典 / 墨阶 / 流光 / 书刊），设置 → 外观 → 顶栏标题
+    val titleStyle by vm.titleStyle.collectAsStateWithLifecycle()
 
     // v2.9.0：全新安装的首启三屏引导（老用户 prefs 非空，直接跳过）
     val onboarded by vm.onboarded.collectAsStateWithLifecycle()
@@ -240,6 +243,9 @@ fun AppRoot(
         LocalAppMotion provides remember(motionLevel) { AppMotion(motionLevel) },
         LocalReduceEffects provides reduceEffects,
         LocalChromeCollapsed provides chromeCollapsed,
+        // v2.58.0：顶栏标题样式。走 CompositionLocal 而不是给 TopBar 加参数 ——
+        // 标题渲染点在 TopBar 内部，而 TopBar 有十来处调用点，全都只是「透传」
+        LocalTitleStyle provides titleStyle,
         // ⚠️ v2.22.1 血泪教训：**绝不能**把 `backdrop` 从这里 provide 出去。
         //
         // 这个 backdrop 采的正是 NavHost 自己那块图层（下面 `Modifier.layerBackdrop(backdrop)`）。

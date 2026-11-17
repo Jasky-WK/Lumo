@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumo · 顶栏标题艺术字预览</title>
+<style>
+  :root{
+    --bg:#F4F6FB; --card:#FFFFFF; --ink:#1B2430; --sub:#5C6577; --muted:#8A93A5;
+    --line:#EDF1F8; --field:#F2F5FB; --primary:#4C7DF0; --expense:#E87461; --income:#2E9E6B;
+    --float:#FFFFFF;
+    --veil:244,246,251;
+    --sans:-apple-system,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+    --serif:"Songti SC","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif;
+  }
+  body[data-theme="dark"]{
+    --bg:#0F1319; --card:#1A2028; --ink:#E9EEF6; --sub:#8B94A6; --muted:#6E7889;
+    --line:#262E39; --field:#212933; --float:#151B23;
+    --veil:15,19,25;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:#EDEFF4; color:#1B2430; font-family:var(--sans);
+    -webkit-font-smoothing:antialiased; padding:0 0 60px;
+  }
+  .wrap{max-width:1320px;margin:0 auto;padding:0 20px}
+
+  header{padding:44px 0 8px}
+  h1{font-size:26px;margin:0 0 8px;letter-spacing:-.4px}
+  .lede{font-size:14px;line-height:1.85;color:#5C6577;max-width:880px;margin:0}
+  .lede b{color:#1B2430}
+  .lede code{
+    font-family:ui-monospace,Menlo,monospace;font-size:12.5px;
+    background:#fff;border:1px solid #E2E6EE;border-radius:5px;padding:1px 5px;color:#2F4A80;
+  }
+
+  .toolbar{
+    position:sticky;top:0;z-index:50;margin:22px 0 8px;padding:10px 14px;
+    display:flex;gap:16px;align-items:center;flex-wrap:wrap;
+    background:rgba(255,255,255,.82);backdrop-filter:blur(14px) saturate(1.6);
+    -webkit-backdrop-filter:blur(14px) saturate(1.6);
+    border:1px solid #E2E6EE;border-radius:14px;
+  }
+  .toolbar button{
+    font:inherit;font-size:13px;font-weight:600;color:#2F4A80;cursor:pointer;
+    background:#F2F5FB;border:1px solid #DCE2EE;border-radius:9px;padding:7px 13px;
+  }
+  .toolbar button:hover{background:#E8EEFB}
+  .toolbar label{font-size:13px;color:#5C6577;display:flex;gap:7px;align-items:center;cursor:pointer}
+  .toolbar .sp{flex:1}
+  .toolbar .hint{font-size:12px;color:#8A93A5}
+
+  section.scheme{
+    margin:12px 0 8px;padding:22px;border-radius:20px;background:#fff;
+    border:1px solid #E2E6EE;transition:box-shadow .2s,border-color .2s;
+  }
+  section.scheme.picked{border-color:#4C7DF0;box-shadow:0 0 0 3px rgba(76,125,240,.14)}
+  section.scheme.current{background:#FAFBFD}
+  .scheme-head{display:flex;gap:24px;align-items:flex-start;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap}
+  .scheme-head h2{font-size:17px;margin:0 0 6px;letter-spacing:-.2px}
+  .scheme-head p{font-size:13px;line-height:1.8;color:#5C6577;margin:0;max-width:640px}
+  .scheme-head .tagno{
+    display:inline-block;font-size:11px;font-weight:700;letter-spacing:.4px;
+    color:#4C7DF0;background:#EEF3FE;border-radius:6px;padding:2px 7px;margin-right:8px;vertical-align:1px
+  }
+  .specimen{flex:0 0 auto;display:flex;gap:22px;align-items:center;padding:6px 4px}
+  .specimen .box{text-align:center}
+  .specimen .big{font-size:42px;line-height:1.2;display:block}
+  .specimen .capp{font-size:10px;color:#A6B0C3;letter-spacing:.6px;margin-top:4px;display:block}
+
+  .screens{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+  @media (max-width:1120px){.screens{grid-template-columns:1fr 1fr}}
+  @media (max-width:760px){.screens{grid-template-columns:1fr}}
+
+  /* ---------- 手机屏 ---------- */
+  .phone{
+    position:relative;height:322px;border-radius:26px;overflow:hidden;
+    background:var(--bg);color:var(--ink);
+    box-shadow:0 10px 30px -12px rgba(24,40,80,.22),0 0 0 1px rgba(24,40,80,.06);
+    transition:background .3s;
+  }
+  .phone .label{
+    position:absolute;right:10px;bottom:8px;z-index:9;
+    font-size:10px;letter-spacing:.5px;color:var(--muted);opacity:.75;
+  }
+  .status{
+    position:relative;z-index:8;height:26px;display:flex;align-items:center;
+    justify-content:space-between;padding:0 18px;font-size:11px;font-weight:600;color:var(--ink);
+  }
+  .status .dots{letter-spacing:1px;font-size:10px;opacity:.75}
+
+  .content{position:absolute;left:0;right:0;top:26px;transform:translateY(-34px);padding:0 14px}
+  .row{
+    display:flex;align-items:center;gap:10px;padding:11px 12px;margin-bottom:8px;
+    background:var(--card);border-radius:14px;
+  }
+  .row .ico{
+    width:30px;height:30px;border-radius:9px;background:var(--field);
+    display:flex;align-items:center;justify-content:center;font-size:13px;flex:0 0 auto;opacity:.9
+  }
+  .row .mid{flex:1;min-width:0}
+  .row .t{font-size:13px;font-weight:600;letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .s{font-size:10.5px;color:var(--muted);margin-top:2px}
+  .row .v{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .row .v.exp{color:var(--expense)}
+  .row .v.inc{color:var(--income)}
+  .group{
+    display:flex;justify-content:space-between;align-items:center;
+    font-size:11.5px;color:var(--muted);padding:4px 4px 7px;font-weight:600
+  }
+  .hero{
+    background:linear-gradient(135deg,#5C86F5,#4C7DF0 60%,#3F6EE6);border-radius:16px;
+    padding:14px 14px 15px;margin-bottom:10px;color:#fff;
+  }
+  .hero .k{font-size:10.5px;opacity:.85;letter-spacing:.3px}
+  .hero .n{font-size:26px;font-weight:800;letter-spacing:-.8px;margin-top:3px;font-variant-numeric:tabular-nums}
+
+  /* ---------- 顶栏：模糊带 ---------- */
+  .bar{
+    position:absolute;left:0;right:0;top:0;height:78px;z-index:5;
+    pointer-events:none;
+  }
+  .bar-blur{
+    position:absolute;left:0;right:0;top:0;bottom:-26px;
+    backdrop-filter:blur(13px) saturate(1.7);
+    -webkit-backdrop-filter:blur(13px) saturate(1.7);
+    -webkit-mask-image:linear-gradient(to bottom,#000 0 52%,rgba(0,0,0,.72) 70%,rgba(0,0,0,.28) 88%,transparent 100%);
+    mask-image:linear-gradient(to bottom,#000 0 52%,rgba(0,0,0,.72) 70%,rgba(0,0,0,.28) 88%,transparent 100%);
+  }
+  .bar-tint{
+    position:absolute;left:0;right:0;top:0;bottom:-26px;
+    background:linear-gradient(to bottom,
+      rgba(var(--veil),.78) 0%,
+      rgba(var(--veil),.62) 46%,
+      rgba(var(--veil),.26) 74%,
+      rgba(var(--veil),0) 100%);
+  }
+  .phone.no-blur .bar-blur{display:none}
+  .phone.no-blur .bar-tint{
+    background:linear-gradient(to bottom,
+      rgba(var(--veil),.72) 0%,
+      rgba(var(--veil),.58) 50%,
+      rgba(var(--veil),.22) 78%,
+      rgba(var(--veil),0) 100%);
+  }
+
+  /* ⚠️ 必须在模糊层（.bar z-index:5）之上，否则标题会被自己的背景糊掉 */
+  .bar-row{
+    position:absolute;z-index:7;left:0;right:0;top:26px;height:44px;
+    display:flex;align-items:center;padding:0 16px;gap:8px;
+  }
+  .title{
+    font-size:21px;line-height:1.1;white-space:nowrap;
+    letter-spacing:-.2px;font-weight:700;color:var(--ink);
+    text-shadow:0 0 10px rgba(var(--veil),.55);
+  }
+  .pills{margin-left:auto;display:flex;gap:7px;align-items:center}
+  .pill{
+    width:30px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.75);
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    box-shadow:0 2px 8px -3px rgba(24,40,80,.18);
+    font-size:13px;color:#3A4A66;
+  }
+  body[data-theme="dark"] .pill{background:rgba(22,28,36,.62);border-color:rgba(255,255,255,.10);color:#C7D2E3}
+  .pill.wide{width:auto;padding:0 12px;font-size:11px;font-weight:600;letter-spacing:.2px}
+  .caret{font-size:12px;opacity:.6;margin-left:2px}
+
+  /* ================= 方案 S1 · 墨阶 ================= */
+  .s1 .title{font-weight:900;letter-spacing:-.9px;position:relative;padding-bottom:5px}
+  .s1 .title::after{
+    content:"";position:absolute;left:1px;bottom:0;width:15px;height:2px;border-radius:2px;
+    background:var(--primary);
+  }
+  .s1 .title .dot{
+    position:absolute;right:-9px;top:2px;width:5px;height:5px;border-radius:50%;
+    background:var(--primary);opacity:.9;
+  }
+  .s1 .title.multi{letter-spacing:-1.1px}
+  .s1 .title.multi::after{width:22px}
+
+  /* ================= 方案 S2 · 流光 ================= */
+  .s2 .title{
+    font-weight:800;letter-spacing:-.7px;
+    /* 渐变字是 fill=transparent，text-shadow 仍会画出来 → 会把渐变糊白，这里必须关掉 */
+    text-shadow:none;
+    background:linear-gradient(100deg,#3A66D8 0%,#4C7DF0 24%,#1FB6D8 52%,#5E63F0 74%,#3A66D8 100%);
+    background-size:220% 100%;
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;color:transparent;
+    filter:drop-shadow(0 1px 0 rgba(255,255,255,.7));
+    animation:flow 9s linear infinite;
+  }
+  @keyframes flow{from{background-position:0% 0}to{background-position:220% 0}}
+  body[data-theme="dark"] .s2 .title{
+    background:linear-gradient(100deg,#7FA4FF 0%,#9BC0FF 22%,#4CD7F0 50%,#A78BFF 74%,#7FA4FF 100%);
+    background-size:220% 100%;
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;color:transparent;
+    filter:drop-shadow(0 1px 0 rgba(0,0,0,.55));
+  }
+
+  /* ================= 方案 S3 · 书刊 ================= */
+  .s3 .title{
+    font-family:var(--serif);font-weight:700;letter-spacing:3.2px;
+    color:var(--ink);padding-left:13px;position:relative;
+  }
+  .s3 .title::before{
+    content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);
+    width:3px;height:19px;border-radius:2px;background:var(--primary);
+  }
+  .s3 .title.multi{letter-spacing:2.2px;padding-left:11px}
+  .s3 .bar-row{padding-left:3px}
+  .s3 .title.multi::before{width:2.5px;height:18px}
+
+  .specimen .big::after{width:26px!important;height:3px!important}
+  .specimen .big .dot{width:7px;height:7px;right:-13px;top:7px}
+  .specimen .big::before{height:26px;width:3.5px}
+
+  /* ================= 现状 ================= */
+  .cur .title{font-weight:700;letter-spacing:-.2px;color:var(--ink)}
+
+  /* 参数表 */
+  table.spec{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}
+  table.spec th,table.spec td{text-align:left;padding:11px 12px;border-bottom:1px solid #EDF1F8;vertical-align:top}
+  table.spec th{font-size:11.5px;letter-spacing:.4px;color:#8A93A5;font-weight:700}
+  table.spec td code{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#F2F5FB;border-radius:4px;padding:1px 5px;color:#2F4A80}
+  table.spec td.first{font-weight:700;white-space:nowrap}
+
+  footer{margin-top:26px;font-size:12.5px;line-height:1.9;color:#8A93A5}
+  .note{
+    margin-top:16px;padding:14px 16px;border-radius:12px;background:#FFF8E8;border:1px solid #F5E2B8;
+    font-size:13px;line-height:1.85;color:#8A6420
+  }
+  .note b{color:#7A5716}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>顶栏标题 · 三套艺术字（+ 经典兜底）</h1>
+    <p class="lede">
+      约束先说清楚：<b>不打包字体文件</b>。APK 现在 2.9MB，一个只含常用汉字的中文字体子集也要几百 KB 到 2MB，
+      为了六个字把这笔开销背上去不划算。所以三套方案全部是
+      <b>系统字体 + 字重 / 字距 / 着色 / 装饰</b>做出来的，Android 上分别落到
+      <code>sans-serif-black</code>（思源黑 Heavy）、<code>sans-serif</code>、<code>serif</code>（思源宋）。
+      <br>
+      每张手机屏演示的是<b>往下滑之后的状态</b>：内容从顶栏下面穿过，顶栏是一层真模糊 + 向下渐隐。
+      右上角按钮勾掉可以对比「现在只有一层白雾」的样子。
+      <br>
+      已定：<b>三套全做</b>，另外保留「经典」（就是现在的样子）当兜底项，四套在「设置 → 外观 → 顶栏标题」里选。
+    </p>
+  </header>
+
+  <div class="toolbar">
+    <button id="themeBtn">切到深色</button>
+    <label><input type="checkbox" id="blurToggle" checked> 顶栏模糊带（真 blur + 渐隐）</label>
+    <span class="sp"></span>
+    <span class="hint">点任意一套 → 记为选中</span>
+  </div>
+
+  <div id="app"></div>
+
+  <div class="note">
+    <b>关于「首页」这个位置</b>：首页左上角显示的不是「首页」，是当前账本名（可能 4~6 个字，如「日常账本」）。
+    所以下面首页那一屏特意用了四字账本名 —— 真正要检验的是<b>字数变长之后还立不立得住</b>，
+    而不是两字时好不好看。S3 衬线那套字距必须按字数自适应，四字时会挤到换行。
+  </div>
+
+  <table class="spec">
+    <thead>
+      <tr><th style="width:110px">方案</th><th>Compose 侧怎么写</th><th style="width:260px">风险</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="first">S1 墨阶</td>
+        <td><code>FontWeight.Black</code> + <code>letterSpacing = -0.9.sp</code> + 自绘 2dp 短横（品牌色）+ 5dp 圆点。
+            纯排版，零着色，深色主题自动适配。</td>
+        <td>最稳。唯一要调的是短横长度随字数变化（2 字 15dp / 4 字 22dp）。</td>
+      </tr>
+      <tr>
+        <td class="first">S2 流光</td>
+        <td><code>Brush.linearGradient</code> + <code>drawStyle = Stroke</code> 的 <code>TextStyle(brush=)</code>；
+            高光用一层 offset 1dp 的白字叠在下面。流动感可选（默认静止，设置里开）。</td>
+        <td>渐变文字在低端机上有一次离屏渲染开销；深色主题要换一套更亮的色标，否则糊成一团。</td>
+      </tr>
+      <tr>
+        <td class="first">S3 书刊</td>
+        <td><code>FontFamily.Serif</code> + <code>letterSpacing = 3.2.sp</code> + 左侧 3dp 品牌色竖线（自绘）。</td>
+        <td>思源宋在部分 ROM 上会被替换成别的衬线，观感漂移；四字账本名要自动把字距降到 2.2sp。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <footer>
+    预览里的模糊是按「真折射路径」描的：<code>blur 13px + saturate 1.7</code>，向下用 mask 渐隐 26px。
+    App 里对应 <code>Modifier.drawBackdrop(...) { blur(13.dp) }</code> + 一层同色渐变，退化路径（关玻璃 / API&lt;31）自动回到现在的白雾。
+  </footer>
+</div>
+
+<script>
+const PAGES = [
+  { key:'home', tab:'首页', title:'日常账本', multi:true, rows:[
+      {type:'hero', k:'本月净支出', n:'25,758.10'},
+      {type:'row', ico:'🛜', t:'宽带网费消费', s:'08:42 · 沙盒·家中备用金', v:'-667.03', cls:'exp'},
+      {type:'row', ico:'🛡', t:'意外赔偿', s:'06:55 · 沙盒·沪深300指数基金', v:'¥353.52', cls:'inc'},
+      {type:'row', ico:'🏷', t:'沙盒·借出明细', s:'00:37 · 差旅费用待报', v:'¥41.34', cls:''}
+  ]},
+  { key:'acc', tab:'账户', title:'账户', multi:false, rows:[
+      {type:'group', t:'银行卡 (4)', v:'2,233.17'},
+      {type:'row', ico:'🏦', t:'工商银行', s:'不计净资产', v:'¥926.97', cls:''},
+      {type:'row', ico:'💳', t:'工商银行信用卡', s:'不计净资产', v:'¥0.00', cls:''},
+      {type:'row', ico:'🏦', t:'农业银行储蓄卡', s:'不计净资产', v:'¥54.52', cls:''},
+      {type:'row', ico:'🏦', t:'中国银行旅游卡', s:'不计净资产', v:'¥1,851.68', cls:''}
+  ]},
+  { key:'ov', tab:'总览', title:'总览', multi:false, rows:[
+      {type:'hero', k:'本月支出', n:'25,758.10'},
+      {type:'group', t:'分类排行', v:'共 18 类'},
+      {type:'row', ico:'🍜', t:'餐饮美食', s:'占比 31.9% · 62 笔', v:'8,231.40', cls:'exp'},
+      {type:'row', ico:'🚕', t:'交通出行', s:'占比 16.0% · 28 笔', v:'4,120.00', cls:'exp'}
+  ]}
+];
+
+const SCHEMES = [
+  {key:'cur', no:'对照', name:'现状 v2.57', desc:'21sp / Bold / 字距 -0.2。只有一层同色白雾，内容穿过来时文字轮廓还在，所以标题和内容糊在一起。', cls:'cur'},
+  {key:'s1', no:'S1', name:'墨阶', desc:'把字重推到 Black，字距收到 -0.9，让两个字读成一个「块」；下方压一条品牌色短横、右上角一枚小点做锚。克制，最接近厘米那种「不说话但有份量」。', cls:'s1'},
+  {key:'s2', no:'S2', name:'流光', desc:'蓝→青→紫的斜向渐变灌进字里，再垫一层 1dp 白色高光，像液态玻璃表面的一道光。和底栏玻璃同一族语言，但只有标题用，不会抢内容。', cls:'s2'},
+  {key:'s3', no:'S3', name:'书刊', desc:'换思源宋（衬线），字距放开到 3.2。中文字体里罕见，一眼就和「系统默认」拉开距离，配左侧一条品牌色竖线，像杂志的栏目名。', cls:'s3'}
+];
+
+function rowHtml(r){
+  if(r.type==='hero') return `<div class="hero"><div class="k">${r.k}</div><div class="n">${r.n}</div></div>`;
+  if(r.type==='group') return `<div class="group"><span>${r.t}</span><span>${r.v}</span></div>`;
+  return `<div class="row">
+    <div class="ico">${r.ico}</div>
+    <div class="mid"><div class="t">${r.t}</div><div class="s">${r.s}</div></div>
+    <div class="v ${r.cls}">${r.v}</div>
+  </div>`;
+}
+
+function phoneHtml(page, scheme){
+  const titleDecor = scheme.key==='s1' ? '<span class="dot"></span>' : '';
+  const multi = (scheme.key==='s1'||scheme.key==='s3') && page.multi ? ' multi' : '';
+  return `<div class="phone ${scheme.cls}">
+    <div class="bar">
+      <div class="bar-blur"></div>
+      <div class="bar-tint"></div>
+    </div>
+    <div class="status"><span>19:26</span><span class="dots">5G ▮▮ 72</span></div>
+    <div class="content">${page.rows.map(rowHtml).join('')}</div>
+    <div class="bar-row">
+      <span class="title${multi}">${page.title}${titleDecor}</span>
+      ${page.key==='home'? '<span class="caret">▾</span>':''}
+      ${page.key==='ov'? '<span class="pill wide">‹ 2026-11 ›</span>':''}
+      <span class="pills">
+        ${page.key==='ov'? '<span class="pill">✨</span>':''}
+        <span class="pill">⚙</span>
+      </span>
+    </div>
+    <span class="label">${page.tab}</span>
+  </div>`;
+}
+
+document.getElementById('app').innerHTML = SCHEMES.map(s=>`
+  <section class="scheme ${s.cls}" data-key="${s.key}">
+    <div class="scheme-head">
+      <div>
+        <h2><span class="tagno">${s.no}</span>${s.name}</h2>
+        <p>${s.desc}</p>
+      </div>
+      <div class="specimen">
+        <div class="box"><span class="big title">账户</span><span class="capp">2 字</span></div>
+        <div class="box"><span class="big title multi">日常账本</span><span class="capp">4 字</span></div>
+      </div>
+    </div>
+    <div class="screens">${PAGES.map(p=>phoneHtml(p,s)).join('')}</div>
+  </section>
+`).join('');
+
+// 选中
+document.querySelectorAll('section.scheme').forEach(el=>{
+  el.addEventListener('click',()=>{
+    const was = el.classList.contains('picked');
+    document.querySelectorAll('section.scheme').forEach(x=>x.classList.remove('picked'));
+    if(!was) el.classList.add('picked');
+  });
+});
+
+// 深色
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.addEventListener('click',()=>{
+  const dark = document.body.getAttribute('data-theme')==='dark';
+  document.body.setAttribute('data-theme', dark? 'light':'dark');
+  themeBtn.textContent = dark? '切到深色':'切到浅色';
+});
+
+// 模糊开关
+document.getElementById('blurToggle').addEventListener('change',e=>{
+  document.querySelectorAll('.phone').forEach(p=>p.classList.toggle('no-blur', !e.target.checked));
+});
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ import android.net.Uri
 import com.qingjizhang.app.data.*
 import com.qingjizhang.app.ui.autoIconKeyFor
 import com.qingjizhang.app.ui.theme.ThemeColor
+import com.qingjizhang.app.ui.theme.TitleStyle
 import com.qingjizhang.app.ui.theme.ThemeMode
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
@@ -60,6 +61,12 @@ fun AppViewModel.setThemeMode(mode: ThemeMode) {
 fun AppViewModel.setThemeColor(color: ThemeColor) {
         _themeColor.value = color
         prefs.edit().putInt("theme_color", color.ordinal).apply()
+    }
+
+/** 顶栏标题字体（v2.58.0）。纯外观偏好，不碰数据、不动数据库 */
+fun AppViewModel.setTitleStyle(style: TitleStyle) {
+        _titleStyle.value = style
+        prefs.edit().putInt("title_style", style.ordinal).apply()
     }
 
     // ---------------- 账户记忆（最近这个分类用过的账户） ----------------

@@ -1,17 +1,27 @@
 package com.qingjizhang.app.ui.components
 
+import android.os.Build
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.qingjizhang.app.ui.theme.GlassArea
 import com.qingjizhang.app.ui.theme.GlassLevel
+import com.qingjizhang.app.ui.theme.GlassPerf
 import com.qingjizhang.app.ui.theme.InteractiveGlassState
 import com.qingjizhang.app.ui.theme.LocalAppColors
+import com.qingjizhang.app.ui.theme.LocalGlassBar
+import com.qingjizhang.app.ui.theme.LocalGlassEnabled
+import com.qingjizhang.app.ui.theme.LocalGlassPerf
 import com.qingjizhang.app.ui.theme.liquidGlass
 
 /**
@@ -77,6 +87,46 @@ fun Modifier.barGlass(
             Color(0xFF161C24).copy(alpha = 0.62f)
         } else {
             Color.White.copy(alpha = alpha)
+        }
+    )
+}
+
+/**
+ * v2.58.0 · **顶栏的真模糊**（不是胶囊，是整条背景带）。
+ *
+ * 为什么需要它：顶栏以前只有一层同色渐变雾（`drawBehind` 白雾），内容是**被刷白**而不是被模糊 ——
+ * 字形轮廓还在，滚到标题旁边就和标题糊在一起。用户看到的「首页 / 账户 / 总览 和底下内容混在一起」
+ * 就是这个。
+ *
+ * 和底栏的玻璃共用同一个采样源（[LocalBarGlassBackdrop]），但**不画折射、不铺色膜、不描边**：
+ * 顶栏要的只是「把背后的东西弄糊」，多余的材质会把它读成一块大玻璃板。
+ *
+ * 三条退化路径（都返回原 Modifier，调用点的雾照样生效）：
+ * 1. 没有采样源（其它页面）—— 那些页面首屏内容不会从顶栏下穿过，没有模糊的必要；
+ * 2. API < 31 —— 没有 RenderEffect，Backdrop 会把「清晰复制」的背景画上去，比不糊更丑；
+ * 3. 关掉液态玻璃 / 底栏玻璃被关 / 性能降档到 Fake。
+ *
+ * @param radius 模糊半径。13dp 是「看得出被糊掉、但还认得出色块」的档位：
+ *   再小等于没糊，再大（底栏的 22dp）会糊成一片纯色，反而看不出后面有东西经过。
+ */
+@Composable
+fun Modifier.topBarBlur(radius: Dp = 13.dp): Modifier {
+    val src = LocalBarGlassBackdrop.current ?: return this
+    if (Build.VERSION.SDK_INT < 31) return this
+    val perf = LocalGlassPerf.current
+    if (!LocalGlassEnabled.current || !LocalGlassBar.current || perf == GlassPerf.Fake) return this
+    val dark = LocalAppColors.current.isDark
+    return this.drawBackdrop(
+        backdrop = src,
+        shape = { RectangleShape },
+        effects = {
+            // 饱和度只抬 1.18：这是「背景」不是玻璃。抬到 1.45（玻璃档位）会把页面上的
+            // 彩色分类图标糊成一片荧光色，比不糊还乱
+            colorControls(
+                brightness = if (dark) -0.04f else 0.02f,
+                saturation = 1.18f
+            )
+            blur(radius.toPx())
         }
     )
 }

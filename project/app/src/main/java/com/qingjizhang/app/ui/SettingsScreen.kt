@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.qingjizhang.app.data.Seed
 import com.qingjizhang.app.ui.components.*
+import com.qingjizhang.app.ui.theme.TitleStyle
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
@@ -54,6 +55,7 @@ import com.qingjizhang.app.vm.iaMoveHintPending
 import com.qingjizhang.app.vm.markIaMoveHintShown
 import com.qingjizhang.app.vm.setReminderEnabled
 import com.qingjizhang.app.vm.setThemeColor
+import com.qingjizhang.app.vm.setTitleStyle
 import com.qingjizhang.app.vm.setThemeMode
 import com.qingjizhang.app.vm.setVibrateFeedback
 import com.qingjizhang.app.vm.switchLedger
@@ -86,6 +88,8 @@ fun SettingsScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
     val themeColor by vm.themeColor.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    // v2.58.0：顶栏标题字体
+    val titleStyle by vm.titleStyle.collectAsStateWithLifecycle()
     // v2.16.0（P0-3）：总览分类图样式（0 环形 / 1 气泡）
     val chartStyle by vm.chartStyle.collectAsStateWithLifecycle()
     // v2.15.25：记一笔分类选择样式（0 胶囊 / 1 圆形网格）
@@ -801,6 +805,62 @@ fun SettingsScreen(
         },
 
         // v2.15.2：卡面颜色是否映射到列表
+        // v2.58.0：顶栏标题字体。放在「界面细节」最前面 —— 它是一天里第一眼看到的东西。
+        // 四行都渲染真实标题（用 PageTitle 而不是截图文案），改样式时这里立刻就能看出差别
+        SettingItem(
+            "外观", "顶栏标题",
+            "顶栏 标题 字体 艺术字 首页 账户 总览 墨阶 流光 书刊 经典 字重 字距 样式",
+            sub = "界面细节"
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 8.dp)) {
+                TitleStyle.values().forEach { st ->
+                    val on = st == titleStyle
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.md))
+                            .clickable { vm.setTitleStyle(st) }
+                            .background(if (on) PrimaryBg else Color.Transparent)
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 样品区固定宽度：四行左端对齐，才比得出字重 / 字距的差别
+                        Box(Modifier.width(94.dp), contentAlignment = Alignment.CenterStart) {
+                            PageTitle("账户", style = st, fontSize = 19.sp)
+                        }
+                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                            Text(
+                                st.label,
+                                fontSize = TypeScale.body,
+                                color = Ink,
+                                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
+                            )
+                            Text(
+                                st.desc,
+                                fontSize = TypeScale.caption,
+                                color = Sub,
+                                lineHeight = 15.sp
+                            )
+                        }
+                        if (on) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = Primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "只换顶栏那一行标题的写法，不改任何数据。标题下面的模糊带也跟着开，内容从下面滚过时会被糊掉，不会和标题叠在一起",
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(top = 6.dp, start = 2.dp)
+                )
+            }
+        },
         SettingItem("外观", "卡面颜色同步到列表", "账户颜色 卡面 映射 列表 徽标", sub = "界面细节") {
             AdvSwitchRow(
                 label = "卡面颜色同步到列表",
