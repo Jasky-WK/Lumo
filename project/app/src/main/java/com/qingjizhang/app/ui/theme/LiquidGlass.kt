@@ -227,7 +227,19 @@ fun Modifier.liquidGlass(
      * 对应设置里的两个独立开关，默认 [GlassArea.Card]——绝大多数调用点都是弹窗 / 按钮。
      * 底栏那三个调用点（胶囊底、悬浮加号、选中珠）显式传 [GlassArea.Bar]。
      */
-    area: GlassArea = GlassArea.Card
+    area: GlassArea = GlassArea.Card,
+    /**
+     * **只覆盖仿制路径**的底色（v2.54.0）。
+     *
+     * 为什么需要：没有真折射源的控件（页面内的顶栏 / 页签条 —— 采样自己所在的图层会崩）
+     * 走的是仿制路径，而仿制路径的兜底色是 90% 白 —— 因为它默认背后是「清晰的内容」。
+     * 但顶栏这类控件背后只有页面渐变底色，没有任何会透出细节的东西，90% 白只会让它
+     * 看起来像一块**实心白片**，跟底栏那块真玻璃完全不搭。
+     *
+     * 传一个更透的色（≈55% 白）就能让「底栏 / 顶栏」读成同一种材料。
+     * 真折射路径不受影响（那里的透明度由 [GlassSpec.tintLight] 决定）。
+     */
+    fallbackTint: Color? = null
 ): Modifier {
     val c = LocalAppColors.current
     val dark = c.isDark
@@ -356,9 +368,12 @@ fun Modifier.liquidGlass(
     // ---------------- 路径 2：仿制玻璃（弹窗 / 低版本） ----------------
     // 纯透明在仿制路径上没有模糊兜底，背后的内容会「清晰地」透出来（比不透明还难看），
     // 所以这里退成一层很淡的白（深色下很淡的黑），只保证「有个东西在」。
-    val fallbackTint = when {
+    val tintFill = when {
         clear -> if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.30f)
-        else -> accent ?: if (dark) spec.tintFallbackDark else spec.tintFallbackLight
+        // v2.54.0：accent（品牌色小控件）优先，其次是调用方给的「顶栏玻璃」透底色，
+        // 都没有才回落到档位默认的 90% 白
+        else -> accent ?: fallbackTint
+            ?: if (dark) spec.tintFallbackDark else spec.tintFallbackLight
     }
     val highTop = Color.White.copy(alpha = spec.highlight)
     val sheenBottom = Color.White.copy(alpha = if (dark) 0.03f else 0.05f)
@@ -374,12 +389,12 @@ fun Modifier.liquidGlass(
             .shadow(spec.shadowNear, shape, clip = false)
     }
     // 圆形底色交给 drawCircle（下面），矩形/胶囊用 background
-    if (!round) m = m.clip(shape).background(fallbackTint)
+    if (!round) m = m.clip(shape).background(tintFill)
 
     m = m.drawWithContent {
         val w = 1.dp.toPx()
         if (round) {
-            drawCircle(color = fallbackTint)
+            drawCircle(color = tintFill)
             // v2.11.3：圆形只用一条「从上到下」的渐变收尾，不再叠第二层径向柔光。
             drawCircle(
                 brush = Brush.verticalGradient(

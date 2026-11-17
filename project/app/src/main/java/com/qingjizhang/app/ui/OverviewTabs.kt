@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -13,6 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -30,6 +34,7 @@ import com.qingjizhang.app.ui.components.GravityBubbleChart
 import com.qingjizhang.app.ui.components.IconBadge
 import com.qingjizhang.app.ui.components.SectionTitle
 import com.qingjizhang.app.ui.components.SegSmall
+import com.qingjizhang.app.ui.components.barGlass
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.util.ReportCat
@@ -67,26 +72,54 @@ enum class OverviewTab(val label: String) {
 }
 
 /**
- * 页签条（厘米同款）：白色容器里的浅色胶囊，选中填主色浅底 + 主色粗体。
+ * 页签条（v2.54.0：液态玻璃胶囊，和底栏同一族材质）。
  *
- * 6 个等分，34dp 高 —— 比原来的「范围切换」矮一截，页签上方还有顶栏的区间胶囊，
- * 两条控制条叠在一起时 34dp 才不至于把首屏吃掉。
+ * 之前是「白色容器 + 浅色胶囊」的实心条（厘米的做法），但我们的页面本身就是浅色，
+ * 一条实心白条贴在上面会读成「给页签画了个框」，和底栏那颗浮起来的玻璃胶囊完全是两种东西。
+ * 现在改成同一族的玻璃：**一颗浮在页面上的胶囊**，选中项是里面一颗玻璃珠。
+ *
+ * 高度 44dp（底栏约 58dp、右上角图标胶囊 40dp、区间胶囊 32dp）——
+ * 一屏里四条玻璃，用高度差表达重要性：页签 > 图标 > 区间。
+ *
+ * ⚠️ 不能传 backdrop：页签条画在页面图层内部，采样自己所在的图层会让 RenderThread 递归崩掉
+ * （v2.22.0 的教训）。走仿制路径，靠 [barGlass] 压低底色的透明度来贴近真玻璃。
  */
 @Composable
-internal fun SegTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun SegTabs(
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val motion = LocalAppMotion.current
+    // 跟手高光：按住页签条时亮斑落在手指下面，和底栏胶囊同一手感（不消费事件）
+    val touch = rememberInteractiveGlass()
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
-            .background(CardWhite)
+            .height(44.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    touch.down(down.position)
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        touch.move(ch.position)
+                    }
+                    touch.release()
+                }
+            }
+            // 面积大，透一点更像玻璃；圆角是 stadium（CircleShape 在长条上按短边取半径）
+            .barGlass(pointer = touch, pointerLight = 0.22f, alpha = 0.52f)
             .padding(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         labels.forEachIndexed { index, label ->
             val on = index == selected
             val bg by animateColorAsState(
-                targetValue = if (on) PrimaryBg else Color.Transparent,
+                targetValue = if (on) Primary.copy(alpha = 0.16f) else Color.Transparent,
                 animationSpec = motion.quick(160),
                 label = "segTabBg$index"
             )
@@ -98,8 +131,8 @@ internal fun SegTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Uni
             Box(
                 Modifier
                     .weight(1f)
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(Radius.sm))
+                    .fillMaxHeight()
+                    .clip(CircleShape)
                     .background(bg)
                     .clickable { onSelect(index) },
                 contentAlignment = Alignment.Center

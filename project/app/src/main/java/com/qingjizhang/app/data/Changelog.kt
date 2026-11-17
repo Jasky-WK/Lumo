@@ -19,6 +19,15 @@ object Changelog {
     /** 按版本从新到旧 */
     val entries: List<Entry> = listOf(
         Entry(
+            version = "2.54.0",
+            status = "顶栏改用液态玻璃 · 已打包 APK（R8）",
+            items = listOf(
+                "总览的六个页签变成一条浮在页面上的玻璃胶囊，钉在顶栏下面不再跟着内容滚走",
+                "总览顶栏的时间切换、以及首页 / 账户 / 总览右上角那几颗按钮，都换成和底栏同一族的液态玻璃",
+                "四条玻璃按高度分主次：页签 44、图标 40、时间 32，一眼能看出谁更常用"
+            )
+        ),
+        Entry(
             version = "2.53.0",
             status = "总览改成六个页签 + 删掉的账户能认出来了 · 已打包 APK（R8）",
             items = listOf(

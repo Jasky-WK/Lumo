@@ -196,11 +196,12 @@ fun OverviewScreen(
             // 「最近 7 天 / 按周 / 按月 / 按年 / 自定义」，不再单独占一行 SegSmall。
             // 厘米也只有一条「2026年11月」，换区间是点标题而不是再铺一排按钮。
             titleTrailing = {
+                // v2.54.0：区间胶囊也换成液态玻璃 —— 和底栏、页签条、右上角同一族材质。
+                // 32dp 是四条玻璃里最矮的一条：区间一个月只改一两次，靠高度差把重要性压下去。
                 Row(
                     Modifier
-                        .clip(RoundedCornerShape(Radius.pill))
-                        .background(CardWhite)
-                        .height(30.dp),
+                        .height(32.dp)
+                        .barGlass(alpha = 0.58f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -289,6 +290,19 @@ fun OverviewScreen(
                 }
             }
         )
+        // v2.54.0：页签条**钉在顶栏下面**，不再跟着内容滚走。
+        // 玻璃胶囊只有常驻才读得出「浮在页面上」；跟着滚走就退回成普通的一行按钮。
+        SegTabs(
+            labels = OverviewTab.all.map { it.label },
+            selected = tabIndex,
+            onSelect = { index ->
+                tabIndex = index
+                scope.launch { scrollState.scrollTo(0) }
+            },
+            // 底部留 4dp：滚动区就在胶囊下面开始裁，紧贴着胶囊底边会像「内容被切了一刀」，
+            // 留一点页面底色再接内容，胶囊才是浮在上面的
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)
+        )
         Column(
             Modifier
                 .fillMaxSize()
@@ -301,11 +315,7 @@ fun OverviewScreen(
                 .padding(bottom = 96.dp)
         ) {
             Column(Modifier.padding(horizontal = 14.dp)) {
-                SegTabs(OverviewTab.all.map { it.label }, tabIndex) { index ->
-                    tabIndex = index
-                    scope.launch { scrollState.scrollTo(0) }
-                }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
 
                 when (OverviewTab.of(tabIndex)) {
                     OverviewTab.OVERVIEW -> {

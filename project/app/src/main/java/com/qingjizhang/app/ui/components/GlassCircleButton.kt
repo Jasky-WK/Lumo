@@ -179,18 +179,15 @@ fun GlassPillGroup(
                     touch.release()
                 }
             }
-            .liquidGlass(
-                level = GlassLevel.Regular,
-                // CircleShape 在长方形上按短边算半径 → 标准胶囊（stadium）
+            // v2.54.0：改走「顶栏玻璃」——和底栏同一族材质（Regular + Bar 面），
+            // 只是把仿制路径的 90% 白压到 55%，否则读起来是一块实心白片，
+            // 跟页面底下那颗玻璃胶囊像两种东西。
+            // ⚠️ round 必须留 false：round = true 是给**正圆**用的径向高光，
+            // 套到长胶囊上会变成中间一坨亮斑；胶囊要的是上沿高光 + 底边反射。
+            .barGlass(
                 shape = CircleShape,
-                // ⚠️ round 必须留 false：round = true 是给**正圆**用的径向高光，
-                // 套到长胶囊上会变成中间一坨亮斑；胶囊要的是上沿高光 + 底边反射。
-                round = false,
                 pointer = touch,
-                pointerLight = 0.28f,
-                // 不做 Modifier.shadow：和圆钮同一理由（圆形/胶囊 outline 离散化会出灰边）
-                showShadow = false,
-                area = GlassArea.Card
+                pointerLight = 0.28f
             ),
         verticalAlignment = Alignment.CenterVertically,
         content = content
