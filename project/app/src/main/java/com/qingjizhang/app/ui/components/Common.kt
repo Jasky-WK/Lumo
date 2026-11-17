@@ -428,6 +428,11 @@ fun TopBar(
     // v2.11.5：顶栏不再用「矩形玻璃」（一条直角白条，比页面亮一截、瞬间出现，很突兀）。
     // 改成与页面背景同色的纵向渐变：顶部压住内容、底部自然消失，
     // 既没有边界也没有色差，滚上来的内容像被轻轻擦掉。
+    //
+    // v2.55.0：浓度从 0.99/0.93/0.55 降到 0.72/0.58/0.22。
+    // 首页 / 账户 / 总览改成「内容从顶栏下面穿过」之后，99% 的雾会把整条顶栏压成纯底色，
+    // 而旁边那颗玻璃胶囊采的是**没被雾遮住**的内容 —— 一个清楚一个死白，玻璃立刻穿帮。
+    // 留 28% 让内容隐约透上来，胶囊里的模糊内容才和周围是同一件事。
     val collapsed by LocalChromeCollapsed.current
     val glassAlpha by animateFloatAsState(
         targetValue = if (collapsed) 1f else 0f,
@@ -449,9 +454,9 @@ fun TopBar(
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                veil.copy(alpha = 0.99f * glassAlpha),
-                                veil.copy(alpha = 0.93f * glassAlpha),
-                                veil.copy(alpha = 0.55f * glassAlpha),
+                                veil.copy(alpha = 0.72f * glassAlpha),
+                                veil.copy(alpha = 0.58f * glassAlpha),
+                                veil.copy(alpha = 0.22f * glassAlpha),
                                 Color.Transparent
                             )
                         )
@@ -464,8 +469,8 @@ fun TopBar(
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                veil.copy(alpha = 0.55f * glassAlpha),
                                 veil.copy(alpha = 0.22f * glassAlpha),
+                                veil.copy(alpha = 0.08f * glassAlpha),
                                 Color.Transparent
                             )
                         ),

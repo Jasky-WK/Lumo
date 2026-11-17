@@ -187,7 +187,10 @@ fun GlassPillGroup(
             .barGlass(
                 shape = CircleShape,
                 pointer = touch,
-                pointerLight = 0.28f
+                pointerLight = 0.28f,
+                // 40dp 高的胶囊：圆角半径只有 20dp，18dp 的折射带会吃掉整个圆角
+                // （整块面积都在变形 = 像放大镜）。按短边的 30% 给，边缘只折一圈。
+                refractionHeight = height * 0.30f
             ),
         verticalAlignment = Alignment.CenterVertically,
         content = content

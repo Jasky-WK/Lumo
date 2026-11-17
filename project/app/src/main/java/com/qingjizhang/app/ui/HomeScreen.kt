@@ -32,8 +32,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.zIndex
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -214,7 +219,23 @@ fun HomeScreen(
     Box(
         Modifier.fillMaxSize()
     ) {
-    Column(Modifier.fillMaxSize()) {
+    // v2.55.0 · 内容层与顶栏层并列：顶栏那颗玻璃胶囊要有真折射可采。
+    // ① 列表自己录一块 backdrop（不含顶栏）；② 顶栏浮在上面，列表滚动时内容从玻璃下面穿过。
+    // ⚠️ LocalBarGlassBackdrop 只 provide 给顶栏那一层 —— provide 到列表所在子树就是自己采自己（native 崩）。
+    val bgColor = Bg
+    val pageBackdrop = rememberLayerBackdrop {
+        drawRect(bgColor)
+        drawContent()
+    }
+    var chromeHeight by remember { mutableStateOf(56.dp) }
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalBarGlassBackdrop provides pageBackdrop) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .zIndex(1f)
+            .onSizeChanged { chromeHeight = with(density) { it.height.toDp() } }
+    ) {
     TopBar(
         title = ledger?.name ?: "账本",
         // 标题就是账本名 + ∨（唯一切换入口），长按回顶
@@ -265,6 +286,8 @@ fun HomeScreen(
             }
         }
     )
+    }
+    }
     // v2.15.19：列表首屏逐条淡入的触发。只在这里（Composable 作用域）能声明状态，
     // 放进 LazyColumn 的 content 里会报「@Composable 只能在 Composable 里调用」
     var listIntro by remember { mutableStateOf(false) }
@@ -299,13 +322,19 @@ fun HomeScreen(
         // v2.11.0：滚动驱动底栏收缩与顶栏玻璃浮现
         modifier = Modifier
             .fillMaxSize()
+            // 列表内容录成一层：顶栏那颗玻璃胶囊的采样源（v2.55.0）
+            .layerBackdrop(pageBackdrop)
             .chromeCollapseOnScroll()
             .graphicsLayer {
                 alpha = 0.35f + 0.65f * swapIn.value
                 scaleX = 0.985f + 0.015f * swapIn.value
                 scaleY = scaleX
             },
-        contentPadding = PaddingValues(bottom = if (multi.active) 200.dp else 140.dp)
+        // 首屏让开顶栏高度；滚动之后内容画进这段留白 = 从玻璃下面穿过
+        contentPadding = PaddingValues(
+            top = chromeHeight,
+            bottom = if (multi.active) 200.dp else 140.dp
+        )
     ) {
         // v2.39.0 · §9：原来这里堆着三块全宽卡片（周期补记 / 未选账户 / 异常账单），
         // 启动后第一眼看到的是它们，结余被推到两屏以下。现在统一收进右上角铃铛的面板里，
@@ -534,7 +563,6 @@ fun HomeScreen(
                 }
             }
         }
-    }
     }
         // N28：多选操作栏 + 批量弹窗（未进入多选时不渲染）
         TxnBatchHost(

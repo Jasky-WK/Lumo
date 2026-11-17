@@ -24,11 +24,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.qingjizhang.app.data.*
 import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
@@ -115,8 +120,26 @@ fun AccountsScreen(
     // F20：左滑展开项由本页列表统一托管 —— 列表一滚动、点别处或别的行滑开，就自动收起
     val swipe = rememberSwipeOpenState(scrollState.isScrollInProgress)
 
-    // 顶栏固定不随内容滚动；长按标题回到顶部
-    Column(Modifier.fillMaxSize()) {
+    // v2.55.0 · 和总览页同一套：内容层与顶栏层并列，顶栏里的玻璃才有真折射可采。
+    // ① 内容层自己录一块 backdrop（不含顶栏）；② 顶栏盖在上面，内容滚动时从玻璃下面穿过。
+    // ⚠️ LocalBarGlassBackdrop 只能 provide 给顶栏那一层，provide 到内容层就是自己采自己（native 崩）。
+    val bgColor = Bg
+    val pageBackdrop = rememberLayerBackdrop {
+        drawRect(bgColor)
+        drawContent()
+    }
+    var chromeHeight by remember { mutableStateOf(56.dp) }
+    val density = LocalDensity.current
+
+    Box(Modifier.fillMaxSize()) {
+        // 顶栏固定不随内容滚动；长按标题回到顶部
+        CompositionLocalProvider(LocalBarGlassBackdrop provides pageBackdrop) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .zIndex(1f)
+                    .onSizeChanged { chromeHeight = with(density) { it.height.toDp() } }
+            ) {
         TopBar(
             title = "账户",
             // v2.44.0 · IA：抽屉删除，左侧不再有 ≡。
@@ -151,16 +174,20 @@ fun AccountsScreen(
             }
         )
 
+            }
+        }
         Column(
             Modifier
                 .fillMaxSize()
+                // 内容录成一层：顶栏那块玻璃的采样源
+                .layerBackdrop(pageBackdrop)
                 // ⚠️ 顺序不能反：nestedScroll 必须包在 verticalScroll **外层**，
                 // 反了就成了 scrollable 的子节点，永远收不到滚动（v2.11.1 修复账户/总览不收缩）
                 .chromeCollapseOnScroll()
                 .verticalScroll(scrollState)
-                // P1：底栏改成悬浮胶囊后不再占位，页面自己留出底部空间，
-                // 内容滚动时仍会从胶囊底下穿过（毛玻璃取样）
-                .padding(bottom = 96.dp)
+                // 首屏让开顶栏高度；滚动之后内容画进这段留白 = 从玻璃下面穿过。
+                // 底部 96dp：底栏是悬浮胶囊不占位，内容仍要从它底下穿过（毛玻璃取样）
+                .padding(top = chromeHeight, bottom = 96.dp)
         ) {
         Column(Modifier.padding(horizontal = 14.dp)) {
             // 净资产卡：长按显示 / 隐藏隐藏账户

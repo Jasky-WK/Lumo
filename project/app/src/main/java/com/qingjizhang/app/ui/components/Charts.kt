@@ -344,7 +344,20 @@ fun CompareBars(
     }
 }
 
-/** 面积折线趋势图 */
+/**
+ * 面积折线趋势图。
+ *
+ * v2.55.0：**支持负值**。「每日净消费」是「支出 − 收入」，有收入的日子是负数；
+ * 老版本按 `v / max * usableH` 算 y，负值直接落到画布外面被裁掉 ——
+ * 折线冲出去再从底下钻回来，看着就是**断层/断线**。
+ *
+ * 现在按 `[min, max]` 的真实区间线性映射，零线在中间：
+ * - 全正 → 区间 `[0, max]`，行为与以前完全一致；
+ * - 有负 → 区间 `[min, max]`，零线画一条淡基准线，面积填到零线而不是画布底。
+ *
+ * 这样每个点都落在画布内，曲线自然连续；也不做任何「按最大值压扁其它点」的处理 ——
+ * 比例是线性的，一个月里哪天花得多一眼就能比出来。
+ */
 @Composable
 fun TrendChart(
     values: List<Long>,
@@ -354,6 +367,7 @@ fun TrendChart(
 ) {
     // 折线末端圆点用卡片底色镂空：深色下不能写死白色，否则卡片上会冒出一个亮斑
     val dotFill = com.qingjizhang.app.ui.theme.colors.card
+    val zeroLine = com.qingjizhang.app.ui.theme.colors.line
     val trendDesc = if (values.isEmpty()) "趋势图，暂无数据" else buildString {
         append("趋势图，共 ").append(values.size).append(" 个数据点")
         append("，最高 ").append(Money.withSymbol(values.max()))
@@ -361,12 +375,20 @@ fun TrendChart(
     }
     Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = trendDesc }) {
         if (values.size < 2) return@Canvas
-        val maxV = (values.maxOrNull() ?: 0L).toFloat().coerceAtLeast(1f) * 1.15f
+        val maxRaw = values.maxOrNull() ?: 0L
+        val minRaw = values.minOrNull() ?: 0L
+        // 上限 / 下限各自留 15% 余量；全正时下限就是 0（零线贴底，和旧版一致）
+        val hi = if (maxRaw > 0L) maxRaw.toFloat() * 1.15f else 1f
+        val lo = if (minRaw < 0L) minRaw.toFloat() * 1.15f else 0f
+        val span = (hi - lo).coerceAtLeast(1f)
         val padX = 6.dp.toPx()
-        val usableH = size.height - 22.dp.toPx()
+        val top = 8.dp.toPx()
+        val usableH = (size.height - 22.dp.toPx()).coerceAtLeast(1f)
         val step = (size.width - padX * 2) / (values.size - 1)
+        fun yOf(v: Float): Float = top + (hi - v) / span * usableH
+        val zeroY = yOf(0f)
         val pts = values.mapIndexed { i, v ->
-            Offset(padX + i * step, usableH - v / maxV * usableH + 8.dp.toPx())
+            Offset(padX + i * step, yOf(v.toFloat()))
         }
         val path = Path().apply {
             moveTo(pts[0].x, pts[0].y)
@@ -382,22 +404,32 @@ fun TrendChart(
                 )
             }
         }
+        // 面积填到**零线**：有负值时零线在中间，填到画布底会把负区间涂成一片，看不出正负
         val area = Path().apply {
             addPath(path)
-            lineTo(pts.last().x, size.height)
-            lineTo(pts.first().x, size.height)
+            lineTo(pts.last().x, zeroY)
+            lineTo(pts.first().x, zeroY)
             close()
         }
         drawPath(
             path = area,
             brush = Brush.verticalGradient(
                 listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0f)),
-                startY = pts.minOf { it.y },
-                endY = size.height
+                startY = if (lo < 0f) pts.minOf { it.y } else zeroY,
+                endY = if (lo < 0f) zeroY else size.height
             )
         )
+        // 有负值才需要基准线，否则它就是画布下沿，画了也是多余的一条
+        if (lo < 0f) {
+            drawLine(
+                zeroLine,
+                Offset(0f, zeroY),
+                Offset(size.width, zeroY),
+                strokeWidth = 1.dp.toPx()
+            )
+        }
         drawPath(path = path, color = lineColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
-        if (values.last() > 0L) {
+        if (values.last() != 0L) {
             drawCircle(dotFill, radius = 4.dp.toPx(), center = pts.last())
             drawCircle(
                 lineColor,

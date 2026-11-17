@@ -17,10 +17,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.qingjizhang.app.data.StatsPeriod
 import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
@@ -186,8 +191,34 @@ fun OverviewScreen(
     var showPeriodPicker by remember { mutableStateOf(false) }
     val bundle by vm.statsBundle.collectAsStateWithLifecycle()
 
-    // 顶栏固定不随内容滚动；长按标题回到顶部
-    Column(Modifier.fillMaxSize()) {
+    // v2.55.0 · **内容层与顶栏层改成并列的两个兄弟**，顶栏里的玻璃才有真折射可采。
+    //
+    //   ① 内容层自己录一块 backdrop（只录滚动内容，**不含**顶栏/页签条）；
+    //   ② 顶栏 + 页签条盖在内容上面，首屏内容靠 padding 让开它们，
+    //      滚动之后内容画进那块留白 —— 也就是**从玻璃下面穿过**，
+    //      有东西从底下过，blur + lens 才看得出来；否则背后永远是纯底色，玻璃跟白片没区别。
+    //
+    //   ⚠️ 千万不要把 `LocalBarGlassBackdrop` provide 到内容层所在的子树：
+    //   那是「图层里的控件采自己所在图层」，RenderThread 在 native 层递归崩（v2.22.0）。
+    val bgColor = Bg
+    val pageBackdrop = rememberLayerBackdrop {
+        drawRect(bgColor)
+        drawContent()
+    }
+    // 顶栏 + 页签条的实际高度，量出来给内容层让位（顶栏高度会随滚动 44↔40 变，不能写死）
+    var chromeHeight by remember { mutableStateOf(104.dp) }
+    val density = LocalDensity.current
+
+    Box(Modifier.fillMaxSize()) {
+        // 顶栏固定不随内容滚动；长按标题回到顶部
+        CompositionLocalProvider(LocalBarGlassBackdrop provides pageBackdrop) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    // zIndex 让这一层后绘制：声明顺序在内容之前，绘制顺序在内容之后
+                    .zIndex(1f)
+                    .onSizeChanged { chromeHeight = with(density) { it.height.toDp() } }
+            ) {
         TopBar(
             title = "总览",
             // v2.44.0 · IA：抽屉删除，左侧不再有 ≡
@@ -201,7 +232,8 @@ fun OverviewScreen(
                 Row(
                     Modifier
                         .height(32.dp)
-                        .barGlass(alpha = 0.58f),
+                        // 32dp 的小胶囊，折射带按短边 30% 给（≈10dp），否则整块都在变形
+                        .barGlass(alpha = 0.58f, refractionHeight = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -303,16 +335,20 @@ fun OverviewScreen(
             // 留一点页面底色再接内容，胶囊才是浮在上面的
             modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)
         )
+            }
+        }
         Column(
             Modifier
                 .fillMaxSize()
+                // 内容录成一层：顶栏那几块玻璃的采样源
+                .layerBackdrop(pageBackdrop)
                 // ⚠️ 顺序不能反：nestedScroll 必须包在 verticalScroll **外层**，
                 // 反了就成了 scrollable 的子节点，永远收不到滚动（v2.11.1 修复账户/总览不收缩）
                 .chromeCollapseOnScroll()
                 .verticalScroll(scrollState)
-                // P1：底栏改成悬浮胶囊后不再占位，页面自己留出底部空间，
-                // 内容滚动时仍会从胶囊底下穿过（毛玻璃取样）
-                .padding(bottom = 96.dp)
+                // 首屏内容让开顶栏 + 页签条；滚动之后会画进这段留白 = 从玻璃下面穿过。
+                // 底部 96dp：底栏是悬浮胶囊不占位，内容仍要从它底下穿过（毛玻璃取样）
+                .padding(top = chromeHeight, bottom = 96.dp)
         ) {
             Column(Modifier.padding(horizontal = 14.dp)) {
                 Spacer(Modifier.height(10.dp))
