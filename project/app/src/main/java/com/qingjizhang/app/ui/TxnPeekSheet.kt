@@ -62,7 +62,8 @@ internal fun TxnPeekBody(
     val tagMap by vm.txnTagMap.collectAsStateWithLifecycle()
 
     val catById = remember(categories) { categories.associateBy { it.id } }
-    val accById = remember(accounts) { accounts.associateBy { it.id } }
+    // v2.53.0：含回收站账户，已删账户显示「名字（已删除）」而不是一句「已删除账户」
+    val accById by vm.accountById.collectAsStateWithLifecycle()
 
     // 与明细页同一套谓词（matchesSpec），保证「面板里看到的就是整页里看到的」
     val list = remember(txns, spec, catById, tagMap) {
@@ -144,7 +145,8 @@ internal fun TxnPeekBody(
     // ---- 前 N 笔 ----
     list.take(PEEK_LIMIT).forEachIndexed { index, t ->
         val catName = catTitleName(catById[t.categoryId], catById) ?: "未分类"
-        val accName = accById[t.accountId]?.name.orEmpty()
+        // v2.53.0：走统一解析，已删账户显示「名字（已删除）」而不是空白
+        val accName = accountLabel(accById, t.accountId)
         val tail = listOfNotNull(
             t.merchant.takeIf { it.isNotBlank() },
             t.note.takeIf { it.isNotBlank() },

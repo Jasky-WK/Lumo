@@ -181,16 +181,20 @@ fun OverviewScreen(
         }
     }
 
+    // v2.53.0 · 六页签。切页签回到顶部，否则从「趋势」切到「总览」会停在半路
+    var tabIndex by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    var showPeriodPicker by remember { mutableStateOf(false) }
+    val bundle by vm.statsBundle.collectAsStateWithLifecycle()
+
     // 顶栏固定不随内容滚动；长按标题回到顶部
     Column(Modifier.fillMaxSize()) {
         TopBar(
             title = "总览",
             // v2.44.0 · IA：抽屉删除，左侧不再有 ≡
             onTitleLongPress = { scope.launch { scrollState.animateScrollTo(0) } },
-            // v2.49.0：区间条从滚动区搬到**标题右边**。
-            // 以前它长在内容第一行，往下看排行 / 账户 / 日历的时候就滑没了，
-            // 想换个月得先滑回顶部 —— 而「换时间」是这个页面最高频的动作。
-            // 顶栏是唯一不随内容滚动的一行，放在这里随时可点，还省掉 38dp 一条横条。
+            // v2.53.0：区间条本身就是**选择器入口** —— 点中间的文字弹出
+            // 「最近 7 天 / 按周 / 按月 / 按年 / 自定义」，不再单独占一行 SegSmall。
+            // 厘米也只有一条「2026年11月」，换区间是点标题而不是再铺一排按钮。
             titleTrailing = {
                 Row(
                     Modifier
@@ -201,7 +205,7 @@ fun OverviewScreen(
                 ) {
                     Box(
                         Modifier
-                            .size(28.dp)
+                            .size(26.dp)
                             .clip(CircleShape)
                             .clickable { shift(-1) },
                         contentAlignment = Alignment.Center
@@ -210,22 +214,36 @@ fun OverviewScreen(
                             Icons.Rounded.ChevronLeft,
                             contentDescription = "上一个区间",
                             tint = Sub2,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                    Text(
-                        periodLabel,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Ink,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.widthIn(max = 132.dp)
-                    )
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(Radius.sm))
+                            .clickable { showPeriodPicker = true }
+                            .padding(horizontal = 3.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            periodLabel,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Ink,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.widthIn(max = 100.dp)
+                        )
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "切换区间",
+                            tint = Sub,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                     Box(
                         Modifier
-                            .size(28.dp)
+                            .size(26.dp)
                             .clip(CircleShape)
                             .clickable { shift(1) },
                         contentAlignment = Alignment.Center
@@ -234,12 +252,11 @@ fun OverviewScreen(
                             Icons.Rounded.ChevronRight,
                             contentDescription = "下一个区间",
                             tint = Sub2,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
                 // 翻到过去时给一条「回到现在」的回头路（文案随模式变：今天 / 本周 / 本月 / 今年）。
-                // 以前它在区间条右侧，现在跟着区间条一起上来了。
                 if (!atNow) {
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -256,13 +273,20 @@ fun OverviewScreen(
                 }
             },
             actions = {
-                // 导出跟随当前区间，不属于任何一个视图段，所以常驻顶栏。
-                // v2.45.0：与首页 / 账户页统一换成玻璃圆钮
-                GlassCircleButton(
-                    Icons.Rounded.FileDownload,
-                    { showExport = true },
-                    contentDescription = "导出"
-                )
+                // v2.53.0：右上角统一成首页 / 账户页那套**椭圆胶囊**
+                // （洞察 + 导出）。单个圆钮和别处不一致，两个圆钮又各飘各的。
+                GlassPillGroup {
+                    GlassPillItem(
+                        icon = Icons.Rounded.AutoAwesome,
+                        onClick = { onOpenInsight() },
+                        contentDescription = "本期洞察"
+                    )
+                    GlassPillItem(
+                        icon = Icons.Rounded.FileDownload,
+                        onClick = { showExport = true },
+                        contentDescription = "导出"
+                    )
+                }
             }
         )
         Column(
@@ -277,104 +301,196 @@ fun OverviewScreen(
                 .padding(bottom = 96.dp)
         ) {
             Column(Modifier.padding(horizontal = 14.dp)) {
-                // v2.49.0：区间条已经搬到顶栏（见 TopBar 的 titleTrailing），
-                // 这里只剩「范围」这一段。少了一条 38dp 的横条，首屏多出半张卡的位置。
-
-                // 范围（次切换）：按日 = 最近 7 天，文案要在段上写清楚而不是只写「按日」。
-                // v2.40.0：加「按周」——StatsPeriod 早就能表达周区间（趋势图会画近 4 周），
-                // 只是区间条上一直没有入口。
-                //
-                // v2.48.0 · **删掉「构成 / 日历 / 排行 / 趋势」那一排视图段**。
-                // 那是我们自己的信息架构：一页四屏，切一次等于换一个页面。
-                // 厘米记账的总览是**一条纵向叙事** —— 金额、去向、趋势、排行、账户，
-                // 往下滚着看就行，不用先选「我要看哪一种」。
-                // 四个视图的内容现在全部摊在同一页里（日历改成最后一块可折叠内容），一个都不少。
-                SegSmall(
-                    listOf("最近 7 天", "按周", "按月", "按年", "自定义"),
-                    when (kind) {
-                        StatsPeriod.DAY -> 0
-                        StatsPeriod.WEEK -> 1
-                        StatsPeriod.MONTH -> 2
-                        StatsPeriod.YEAR -> 3
-                        else -> 4
-                    }
-                ) {
-                    when (it) {
-                        0 -> vm.setPeriodKind(StatsPeriod.DAY)
-                        1 -> vm.setPeriodKind(StatsPeriod.WEEK)
-                        2 -> vm.setPeriodKind(StatsPeriod.MONTH)
-                        3 -> vm.setPeriodKind(StatsPeriod.YEAR)
-                        else -> showRange = true
-                    }
+                SegTabs(OverviewTab.all.map { it.label }, tabIndex) { index ->
+                    tabIndex = index
+                    scope.launch { scrollState.scrollTo(0) }
                 }
                 Spacer(Modifier.height(12.dp))
 
-                // ① 金额（支出为主角）+ 口径 + 预算 + 洞察 + 分类图表
-                OverviewPane(
-                    vm = vm,
-                    onDrillDown = ::drill,
-                    onOpenRecurring = onOpenRecurring,
-                    onOpenInsight = onOpenInsight
-                )
-                // ② 趋势：区间折线 / 本月累计 / 环比 / 月度收支 / 分类逐月
-                TrendPane(vm = vm, onDrillDown = ::drill)
-                // ③ 分类排行 TOP 6，展开即四维度完整排行
-                RankTopSection(vm = vm, onDrillDown = ::drill)
-                // ④ 账户流入流出
-                AccountFlowSection(vm = vm, onDrillDown = ::drill)
+                when (OverviewTab.of(tabIndex)) {
+                    OverviewTab.OVERVIEW -> {
+                        // ① 金额（支出 hero）+ 预算 + 口径
+                        OverviewPane(
+                            vm = vm,
+                            onDrillDown = ::drill,
+                            onOpenRecurring = onOpenRecurring
+                        )
+                        // ② 每日净消费（厘米总览那条线）：支出 − 收入，按日
+                        if (bundle.netTrendValues.size > 1) {
+                            SectionTitle(
+                                "每日净消费",
+                                trailing = "支出 − 收入 · 点标题右边 ✨ 看完整洞察"
+                            )
+                            CardBox {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                    TrendChart(
+                                        values = bundle.netTrendValues,
+                                        lineColor = Primary
+                                    )
+                                    val labels = bundle.netTrendLabels
+                                    XAxis(
+                                        listOfNotNull(
+                                            labels.firstOrNull(),
+                                            labels.getOrNull(labels.size / 2),
+                                            labels.lastOrNull()
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        // ③ 排行四连（分类明细 → 大类支出 → 大类收入 → 商家）
+                        CategoryRankSection(
+                            vm = vm, onDrillDown = ::drill, subLevel = true,
+                            title = "分类排行"
+                        )
+                        CategoryRankSection(
+                            vm = vm, onDrillDown = ::drill, subLevel = false,
+                            title = "大类支出排行"
+                        )
+                        CategoryRankSection(
+                            vm = vm, onDrillDown = ::drill, subLevel = false,
+                            income = true, title = "大类收入排行"
+                        )
+                        MerchantRankSection(vm = vm, onDrillDown = ::drill)
 
-                // ⑤ 收支日历：默认收起。它回答的是「这个月哪天花得多」，属于**回头查**的需求，
-                // 常驻页尾会白占一屏；给一行入口，要看的点开。
-                SectionTitle(
-                    "收支日历",
-                    trailing = if (calendarOpen) "点月份翻页" else "每天花了多少"
-                )
-                CardBox {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { calendarOpen = !calendarOpen }
-                            .padding(horizontal = 15.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Rounded.CalendarMonth,
-                            contentDescription = null,
-                            tint = Primary,
-                            modifier = Modifier.size(18.dp)
+                        // ④ 收支日历：默认收起。它回答的是「这个月哪天花得多」，
+                        // 属于**回头查**的需求，常驻页尾会白占一屏。
+                        SectionTitle(
+                            "收支日历",
+                            trailing = if (calendarOpen) "点月份翻页" else "每天花了多少"
                         )
-                        Spacer(Modifier.width(9.dp))
-                        Text(
-                            if (calendarOpen) "收起收支日历" else "展开收支日历",
-                            fontSize = TypeScale.sub,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Ink
-                        )
-                        Spacer(Modifier.weight(1f))
-                        val arrow by animateFloatAsState(
-                            targetValue = if (calendarOpen) 180f else 0f,
-                            animationSpec = motion.rotate(),
-                            label = "calArrow"
-                        )
-                        Icon(
-                            Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = Sub,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .graphicsLayer { rotationZ = arrow }
-                        )
+                        CardBox {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { calendarOpen = !calendarOpen }
+                                    .padding(horizontal = 15.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Rounded.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = Primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(9.dp))
+                                Text(
+                                    if (calendarOpen) "收起收支日历" else "展开收支日历",
+                                    fontSize = TypeScale.sub,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Ink
+                                )
+                                Spacer(Modifier.weight(1f))
+                                val arrow by animateFloatAsState(
+                                    targetValue = if (calendarOpen) 180f else 0f,
+                                    animationSpec = motion.rotate(),
+                                    label = "calArrow"
+                                )
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = Sub,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .graphicsLayer { rotationZ = arrow }
+                                )
+                            }
+                        }
+                        if (calendarOpen) {
+                            Spacer(Modifier.height(10.dp))
+                            CalendarPane(vm = vm, onDrillDown = ::drill)
+                        }
                     }
-                }
-                if (calendarOpen) {
-                    Spacer(Modifier.height(10.dp))
-                    CalendarPane(vm = vm, onDrillDown = ::drill)
+
+                    OverviewTab.CATEGORY -> CategoryTab(vm = vm, onDrillDown = ::drill)
+                    OverviewTab.MERCHANT -> MerchantTab(vm = vm, onDrillDown = ::drill)
+                    OverviewTab.ACCOUNT -> AccountTab(vm = vm, onDrillDown = ::drill)
+                    OverviewTab.TAG -> TagTab(vm = vm, onDrillDown = ::drill)
+                    OverviewTab.TREND -> TrendPane(vm = vm, onDrillDown = ::drill)
                 }
 
                 Spacer(Modifier.height(100.dp))
             }
         }
     }
+
+    if (showPeriodPicker) {
+        PeriodPickerDialog(
+            kind = kind,
+            onDismiss = { showPeriodPicker = false },
+            onPick = { k ->
+                showPeriodPicker = false
+                if (k == StatsPeriod.CUSTOM) showRange = true else vm.setPeriodKind(k)
+            }
+        )
+    }
+}
+
+/**
+ * v2.53.0 · 区间选择器（点顶栏那串「2026年11月」弹出）。
+ *
+ * 以前是页签上方一条 SegSmall（最近 7 天 / 按周 / 按月 / 按年 / 自定义），
+ * 常驻占掉一行 —— 但它一个月只改一两次，把高频位置让给页签更划算。
+ */
+@Composable
+private fun PeriodPickerDialog(
+    kind: Int,
+    onDismiss: () -> Unit,
+    onPick: (Int) -> Unit
+) {
+    val options = listOf(
+        Triple(StatsPeriod.DAY, "最近 7 天", "按天看这一周的起伏"),
+        Triple(StatsPeriod.WEEK, "按周", "周一算起，一整周"),
+        Triple(StatsPeriod.MONTH, "按月", "整月合计，最常用"),
+        Triple(StatsPeriod.YEAR, "按年", "全年 12 个月"),
+        Triple(StatsPeriod.CUSTOM, "自定义", "自己选起止日期")
+    )
+    AppDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardWhite,
+        shape = RoundedCornerShape(Radius.pill),
+        title = {
+            Text("统计区间", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
+        },
+        text = {
+            Column {
+                options.forEach { (k, title, desc) ->
+                    val on = k == kind
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.md))
+                            .then(if (on) Modifier.background(PrimaryBg) else Modifier)
+                            .clickable { onPick(k) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                title,
+                                fontSize = TypeScale.body,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (on) Primary else Ink
+                            )
+                            Text(desc, fontSize = TypeScale.caption, color = Sub)
+                        }
+                        if (on) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = Primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭", color = Sub) }
+        }
+    )
 }
 
 // ---------------- 自定义时间跨度（N5） ----------------

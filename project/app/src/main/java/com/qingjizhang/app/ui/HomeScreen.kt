@@ -91,7 +91,6 @@ fun HomeScreen(
     // v2.49.0：首页只订阅最近 8 笔（以前订阅全量），见 AppViewModel.homeRecentTxns
     val txns by vm.homeRecentTxns.collectAsStateWithLifecycle()
     val txnCount by vm.txnCount.collectAsStateWithLifecycle()
-    val accounts by vm.accounts.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val monthStats by vm.monthStats.collectAsStateWithLifecycle()
     val budgetUsed by vm.budgetUsedCents.collectAsStateWithLifecycle()
@@ -110,7 +109,8 @@ fun HomeScreen(
     val motion = LocalAppMotion.current
 
     val catById = remember(categories) { categories.associateBy { it.id } }
-    val accById = remember(accounts) { accounts.associateBy { it.id } }
+    // v2.53.0：含回收站账户，已删账户显示「名字（已删除）」而不是一句「已删除账户」
+    val accById by vm.accountById.collectAsStateWithLifecycle()
 
     var pendingDelete by remember { mutableStateOf<Txn?>(null) }
     var editing by remember { mutableStateOf<Txn?>(null) }
@@ -826,10 +826,15 @@ internal fun txnSubtitle(
 /**
  * 账户名占位（N35）：账户被删除但账单选择「保留」时，账单里的 accountId 仍然保留，
  * 这时查不到账户对象，统一显示「已删除账户」而不是空白，避免看起来像「凭空消失」。
+ *
+ * v2.53.0：账户是软删，名字其实一直在库里 —— 传入的 [accById] 现在含回收站账户
+ * （`vm.accountsWithDeleted`），命中软删的渲染成「工资卡（已删除）」。
+ * 只有 id 真的悬空（老数据 / 手工改库）才落回「已删除账户」。
  */
 internal fun accountLabel(accById: Map<Long, Account>, id: Long): String = when {
     id == 0L -> ""
-    else -> accById[id]?.name ?: "已删除账户"
+    else -> accById[id]?.let { if (it.deletedAt > 0L) it.name + "（已删除）" else it.name }
+        ?: "已删除账户"
 }
 
 internal fun txnBottomRight(t: Txn, accById: Map<Long, Account>): String = when (t.type) {

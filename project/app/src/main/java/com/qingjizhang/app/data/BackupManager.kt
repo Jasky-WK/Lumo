@@ -251,7 +251,15 @@ object BackupManager {
         val receivables: Int = 0,
         val transferKinds: Int = 0,
         val settings: List<String>,
-        val warnings: List<String>
+        val warnings: List<String>,
+        /* ---- v2.53.0：备份可信度 ----
+         * 只报「账户 12 个」看不出里面有什么。恢复是不可撤销的覆盖操作，
+         * 用户至少要能确认「我那张工资卡在这份备份里」以及「哪些账户是被删过的」。
+         */
+        val ledgerNames: List<String> = emptyList(),
+        val accountNames: List<String> = emptyList(),
+        /** 备份里 deletedAt > 0 的账户名（回收站账户），恢复后仍处于已删除状态 */
+        val deletedAccountNames: List<String> = emptyList()
     )
 
     /** 导入结果：成功 / 失败都带明细，失败时说明为什么回滚了 */
@@ -536,7 +544,18 @@ object BackupManager {
             receivables = tables["receivables"]?.rows?.size ?: 0,
             transferKinds = tables["transfer_kinds"]?.rows?.size ?: 0,
             settings = settingsSummary(root, ledger),
-            warnings = warnings
+            warnings = warnings,
+            ledgerNames = ledger?.rows.orEmpty()
+                .map { ledger!!.text(it, "name") }
+                .filter { it.isNotBlank() },
+            accountNames = account?.rows.orEmpty()
+                .filter { account!!.long(it, "deletedAt") == 0L }
+                .map { account!!.text(it, "name") }
+                .filter { it.isNotBlank() },
+            deletedAccountNames = account?.rows.orEmpty()
+                .filter { account!!.long(it, "deletedAt") > 0L }
+                .map { account!!.text(it, "name") }
+                .filter { it.isNotBlank() }
         )
     }
 

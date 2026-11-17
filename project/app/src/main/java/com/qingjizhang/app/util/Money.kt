@@ -23,6 +23,22 @@ object Money {
     /** 分 -> 带符号："+1,234.56" / "-1,234.56" */
     fun signed(cents: Long): String = (if (cents < 0) "-" else "+") + text(Math.abs(cents))
 
+    /**
+     * 分 -> 紧凑金额（图表柱顶、账户行小字用）。
+     *
+     * ≥ 1 万写「1.3万」，≥ 1 亿写「1.2亿」，其余保留两位小数。
+     * 柱顶那种 40dp 宽的位置放不下「¥13,345.20」，只能给一个近似值。
+     */
+    fun short(cents: Long): String {
+        val yuan = Math.abs(cents) / 100.0
+        val sign = if (cents < 0) "-" else ""
+        return when {
+            yuan >= 100_000_000 -> sign + String.format(java.util.Locale.CHINA, "%.1f亿", yuan / 100_000_000)
+            yuan >= 10_000 -> sign + String.format(java.util.Locale.CHINA, "%.1f万", yuan / 10_000)
+            else -> text(cents)
+        }
+    }
+
     /** "1234.5" / "1234" -> 分；非法输入返回 null */
     fun parse(input: String): Long? {
         val s = input.trim().replace(",", "").replace("¥", "")

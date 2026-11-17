@@ -61,7 +61,8 @@ fun TxnListScreen(
     val swipe = rememberSwipeOpenState(listState.isScrollInProgress)
 
     val catById = remember(categories) { categories.associateBy { it.id } }
-    val accById = remember(accounts) { accounts.associateBy { it.id } }
+    // v2.53.0：含回收站账户，已删账户显示「名字（已删除）」而不是一句「已删除账户」
+    val accById by vm.accountById.collectAsStateWithLifecycle()
     // N38：标签名（txnId -> 标签），列表副标题里展示
     val tagMap by vm.txnTagMap.collectAsStateWithLifecycle()
 

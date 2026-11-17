@@ -71,7 +71,8 @@ fun ArApScreen(
 
     val list = arAps.filter { it.direction == direction }
     val catById = remember(categories) { categories.associateBy { it.id } }
-    val accById = remember(accounts) { accounts.associateBy { it.id } }
+    // v2.53.0：含回收站账户，已删账户显示「名字（已删除）」而不是一句「已删除账户」
+    val accById by vm.accountById.collectAsStateWithLifecycle()
     val selectedItems = list.filter { it.id in selected }
     val selectedTotal = selectedItems.sumOf { it.remainCents }
 

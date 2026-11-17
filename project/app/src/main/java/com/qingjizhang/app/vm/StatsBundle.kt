@@ -57,11 +57,17 @@ internal data class StatsBundle(
     /** 排行用的完整分类列表（一级分类，子分类上卷） */
     val expenseCats: List<ReportCat> = emptyList(),
     val incomeCats: List<ReportCat> = emptyList(),
+    /** v2.53.0：二级分类（明细）排行，厘米的「分类排行」就是这一层 */
+    val expenseSubCats: List<ReportCat> = emptyList(),
+    val incomeSubCats: List<ReportCat> = emptyList(),
 
     /* ---------------- 趋势 ---------------- */
     val trendValues: List<Long> = emptyList(),
     val trendLabels: List<String> = emptyList(),
     val trendTitle: String = "支出趋势",
+    /** v2.53.0：每日净消费（支出 − 收入）与它自己的标签，总览那条线用 */
+    val netTrendValues: List<Long> = emptyList(),
+    val netTrendLabels: List<String> = emptyList(),
 
     /* ---------------- 月度视图 ---------------- */
     /** 按年 12 个桶；其余区间合成 1 个桶（报表柱状图 / 导出图用） */
@@ -109,6 +115,13 @@ internal data class StatsBundle(
     val accountIncomeCats: List<ReportCat> = emptyList(),
     val merchantCats: List<ReportCat> = emptyList(),
     val merchantIncomeCats: List<ReportCat> = emptyList(),
+
+    /* ---------------- 标签页的三张卡（v2.53.0） ----------------
+     * 标签是一对多：`tagCats` 的合计会大于总支出，不能直接拿来当「已标记支出」。
+     * 这两项按**账单**去重算：一笔挂了标签就算进 tagged，没挂就算进 untagged。
+     */
+    val taggedExpenseCents: Long = 0L,
+    val untaggedExpenseCents: Long = 0L,
 
     /* ---------------- 口径透明化（v2.39.0 · §5.1） ---------------- */
     /** 本期支出账单上带的退款合计（不管口径开关怎么设，都是原始值，供说明文字用） */
@@ -229,6 +242,15 @@ internal fun buildStatsBundle(
     val endMs = period.endMs
     val inRange = list.filter { it.dateMillis in startMs until endMs }
     val counted = inRange.filter { Repository.countsInStats(it) }
+
+    // v2.53.0 · 标签页：按账单去重算「已标记 / 未标记」。
+    // 不能用 tagCats 求和 —— 标签是一对多，一笔挂两个标签会被计两次。
+    var taggedExpense = 0L
+    var untaggedExpense = 0L
+    counted.filter { it.type == TxnType.EXPENSE }.forEach { t ->
+        val c = caliber.cents(t)
+        if (tagMap[t.id].orEmpty().any { it.isNotBlank() }) taggedExpense += c else untaggedExpense += c
+    }
     // 「退款计入收入」口径：退款不进支出，改加到收入里（结余恒等，见 StatsCaliber 注释）
     val refundToIncome = if (caliber.refundAsIncome) {
         counted.filter { it.type == TxnType.EXPENSE }.sumOf { it.refundCents }
@@ -269,6 +291,19 @@ internal fun buildStatsBundle(
             }
             .sortedByDescending { it.cents }
 
+    fun rankSub(type: TxnType): List<ReportCat> =
+        counted.filter { it.type == type }
+            .groupBy { nameOf(it.categoryId) }
+            .map { (name, ts) ->
+                ReportCat(
+                    name = name,
+                    cents = ts.sumOf { caliber.cents(it) },
+                    count = ts.size,
+                    id = ts.firstOrNull()?.categoryId ?: 0L
+                )
+            }
+            .sortedByDescending { it.cents }
+
     /**
      * 通用维度排行（§5.3）：一笔账单可以落到多个键上（标签是一对多），
      * 所以用 `flatMap` 展开而不是 `groupBy`。键的第二个值是「下钻用的真实 id」，
@@ -291,9 +326,19 @@ internal fun buildStatsBundle(
     val tagKeys = { t: Txn ->
         tagMap[t.id].orEmpty().filter { it.isNotBlank() }.map { it to 0L }
     }
+    /**
+     * v2.53.0：账户名带「（已删除）」标记。
+     *
+     * [accs] 现在含回收站里的账户（软删，名字还在），所以大部分情况能取到真名；
+     * 万一 id 真的悬空（老数据/手工改库），才落回「已删除账户」。
+     * 以前这里一律 `?: "未知账户"`，几个已删账户会被 groupBy 并成同一个桶。
+     */
+    fun accountNameOf(id: Long): String =
+        accs.firstOrNull { it.id == id }?.let {
+            if (it.deletedAt > 0L) it.name + "（已删除）" else it.name
+        } ?: "已删除账户"
     val accKeys = { t: Txn ->
-        val name = accs.firstOrNull { it.id == t.accountId }?.name ?: "未知账户"
-        listOf(name to t.accountId)
+        listOf(accountNameOf(t.accountId) to t.accountId)
     }
     val merchantKeys = { t: Txn ->
         listOf(t.merchant.trim().ifBlank { "未填商家" } to 0L)
@@ -309,7 +354,7 @@ internal fun buildStatsBundle(
             // 而报表的分类表格是对的 —— 这也是「总览和报表数字对不上」的一个来源。
             0 -> parentOf(t.categoryId).takeIf { it != 0L }?.let { p -> nameOf(p) } ?: nameOf(t.categoryId)
             1 -> if (t.categoryId != 0L) nameOf(t.categoryId) else "未分类"
-            else -> accs.firstOrNull { it.id == t.accountId }?.name ?: "未知账户"
+            else -> accountNameOf(t.accountId)
         }
         val bucketId = when (catMode) {
             // v2.31.0：一级分类的 parentId 是 0，以前这里就取到 0 —— 图例点「餐饮」会被当成
@@ -344,6 +389,14 @@ internal fun buildStatsBundle(
 
     // ---------------- 趋势（窗口以这一期为基准） ----------------
     val (trendValues, trendLabels, trendTitle) = buildTrend(list, flowType, flowLabel, period, caliber)
+
+    /**
+     * v2.53.0 · 总览的「每日净消费趋势」（厘米同款）。
+     *
+     * 净消费 = 当日支出 − 当日收入。两条线用**同一个** buildTrend 分桶，
+     * 所以点位与标签必然对齐，不会出现一条 30 个点、另一条 31 个点。
+     */
+    val (netTrend, netLabels) = buildNetTrend(list, period, caliber)
 
     // ---------------- 月度柱 / 月内累计 ----------------
     val months: List<ReportMonth> = if (period.kind == StatsPeriod.YEAR) {
@@ -427,8 +480,12 @@ internal fun buildStatsBundle(
         slices = slices,
         expenseCats = rank(TxnType.EXPENSE),
         incomeCats = rank(TxnType.INCOME),
+        expenseSubCats = rankSub(TxnType.EXPENSE),
+        incomeSubCats = rankSub(TxnType.INCOME),
         trendValues = trendValues,
         trendLabels = trendLabels,
+        netTrendValues = netTrend,
+        netTrendLabels = netLabels,
         trendTitle = trendTitle,
         months = months,
         cumIncome = cum.income,
@@ -452,6 +509,8 @@ internal fun buildStatsBundle(
         accountIncomeCats = rankBy(TxnType.INCOME, accKeys),
         merchantCats = rankBy(TxnType.EXPENSE, merchantKeys),
         merchantIncomeCats = rankBy(TxnType.INCOME, merchantKeys),
+        taggedExpenseCents = taggedExpense,
+        untaggedExpenseCents = untaggedExpense,
         refundCents = refundCents,
         discountCents = discountCents,
         feeCents = feeCents,
@@ -571,4 +630,45 @@ internal fun buildDayStats(
         }
     }
     return arr
+}
+
+/**
+ * v2.53.0 · 总览那条「每日净消费」的分桶。
+ *
+ * **不能复用 [buildTrend]**：那个函数按月给的是「近 6 个月」的月度桶（给月度柱图用的），
+ * 拿它当「每日」会得到 6 个点、还标着「6月/7月…」。
+ *
+ * 规则按区间长度分：
+ * - 2~62 天（一周 / 一个月 / 自定义的短区间）→ **按天**，标签 `M/D`；
+ * - 更长（按年 / 跨月自定义）→ **按月**，标签 `M月`。
+ */
+private fun buildNetTrend(
+    list: List<Txn>,
+    period: StatsPeriod,
+    caliber: StatsCaliber
+): Pair<List<Long>, List<String>> {
+    fun netOf(range: Pair<Long, Long>): Long {
+        var expense = 0L
+        var income = 0L
+        list.filter {
+            Repository.countsInStats(it) && it.dateMillis in range.first until range.second
+        }.forEach { t ->
+            val c = caliber.cents(t)
+            when (t.type) {
+                TxnType.EXPENSE -> expense += c
+                TxnType.INCOME -> income += c
+                else -> Unit
+            }
+        }
+        return expense - income
+    }
+    return if (period.dayCount in 2..62) {
+        val days = (0 until period.dayCount).map { period.start.plusDays(it.toLong()) }
+        days.map { netOf(DateFmt.dayRange(it)) } to days.map { "${it.monthValue}/${it.dayOfMonth}" }
+    } else {
+        val months = generateSequence(period.start.withDayOfMonth(1)) { it.plusMonths(1) }
+            .takeWhile { !it.isAfter(period.lastDay) }
+            .toList()
+        months.map { netOf(DateFmt.monthRange(it)) } to months.map { "${it.monthValue}月" }
+    }
 }

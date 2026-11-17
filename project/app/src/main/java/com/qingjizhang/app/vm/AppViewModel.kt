@@ -536,6 +536,29 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     val accountsUnfiltered: StateFlow<List<Account>> =
         dbReady.flatMapLatest { it.accountDao().observeAll() }.stateInShared(emptyList())
 
+    /**
+     * v2.53.0：**含回收站**的全量账户，只给「显示名字」用。
+     *
+     * 账户删除是软删（`deletedAt`），名字一直在库里；但所有常规查询都带 `deletedAt = 0`，
+     * 于是被删账户的账单只能显示「已删除账户」—— 名字明明在，只是没去取。
+     * 现在统一走这份列表：`accountLabel` 命中软删账户时渲染成「工资卡（已删除）」。
+     *
+     * ⚠️ 只读用途：别拿它做选择器 / 余额 / 统计口径，那些仍走 [accounts]。
+     */
+    val accountsWithDeleted: StateFlow<List<Account>> =
+        dbReady.flatMapLatest { db ->
+            combine(db.accountDao().observeAll(), db.accountDao().observeTrash()) { live, trash ->
+                live + trash
+            }
+        }.stateInShared(emptyList())
+
+    /**
+     * v2.53.0：`id → 账户`（含回收站），列表行 / 下钻 / 备份预览统一读这份做名字解析。
+     * 与 [accountsWithDeleted] 同一份数据，只是预先建成 Map，省掉每个屏各自 associateBy。
+     */
+    val accountById: StateFlow<Map<Long, Account>> =
+        accountsWithDeleted.map { list -> list.associateBy { it.id } }.stateInShared(emptyMap())
+
     /** 账户页显示用：默认过滤掉隐藏账户 */
     val visibleAccounts: StateFlow<List<Account>> =
         combine(accounts, _showHiddenAccounts) { list, show ->
@@ -789,7 +812,9 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      */
     internal val statsBundle: StateFlow<StatsBundle> =
         combine(
-            combine(statsTxns, categories, accounts) { t, c, a -> Triple(t, c, a) },
+            // v2.53.0：名字查询用「含回收站」的全量账户，否则已删账户会被并成同一个
+            // 「未知账户」—— 排行里几个已删账户的金额挤在一起，还分不清是哪个
+            combine(statsTxns, categories, accountsWithDeleted) { t, c, a -> Triple(t, c, a) },
             // v2.39.0：标签排行要标签映射，口径开关要一起参与重组
             combine(statsPeriod, _flowMode, _catMode, txnTagMap) { p, f, m, tags ->
                 Triple(p, f, m) to tags

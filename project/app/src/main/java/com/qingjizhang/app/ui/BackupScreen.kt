@@ -683,8 +683,23 @@ private fun FullBackupPreviewDialog(
                 PreviewLine("生成时间", preview.createdAtText)
                 PreviewLine("来源版本", "App ${preview.appVersion} · 库结构 v${preview.schemaVersion} · 格式 v${preview.formatVersion}")
                 Spacer(Modifier.height(8.dp))
-                PreviewLine("账本", "${preview.ledgers} 个")
+                PreviewLine(
+                    "账本",
+                    "${preview.ledgers} 个" +
+                        (if (preview.ledgerNames.isEmpty()) "" else "：" + preview.ledgerNames.joinToString("、"))
+                )
                 PreviewLine("账户", "${preview.accounts} 个（含账户类型 ${preview.accountTypes} 条）")
+                // v2.53.0：只报个数看不出「我那张卡在不在」，把名字摊开；
+                // 已删除的账户单独一行 —— 恢复后它们仍在回收站，账单会显示「名字（已删除）」
+                if (preview.accountNames.isNotEmpty()) {
+                    PreviewLine("账户明细", preview.accountNames.joinToString("、"))
+                }
+                if (preview.deletedAccountNames.isNotEmpty()) {
+                    PreviewLine(
+                        "已删除账户",
+                        preview.deletedAccountNames.joinToString("、") + "（在回收站里，恢复后仍是删除状态）"
+                    )
+                }
                 PreviewLine("分类", "${preview.categories} 个")
                 PreviewLine("账单", "${preview.txns} 笔，其中借贷 ${preview.lends} 笔、还款流水 ${preview.settlements} 笔")
                 PreviewLine("周期规则", "${preview.rules} 条")
@@ -800,6 +815,14 @@ private fun FullImportResultDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 if (result.success) {
+                    // v2.53.0：回执第一行给出「这份备份到底变成了什么」，不用用户自己去对数
+                    val rowsOf = result.tableRows.toMap()
+                    fun rowCount(table: String) = rowsOf[table] ?: 0
+                    PreviewLine(
+                        "恢复结果",
+                        "${rowCount("ledger")} 个账本 · ${rowCount("account")} 个账户 · " +
+                            "${rowCount("category")} 个分类 · ${rowCount("txn")} 笔账单"
+                    )
                     PreviewLine("写入", result.tableRows.joinToString("、") { "${it.first} ${it.second} 行" })
                     if (result.filledColumns.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))

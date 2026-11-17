@@ -48,7 +48,6 @@ fun RecycleBinScreen(
     val txns by vm.trashTxns.collectAsStateWithLifecycle()
     val accounts by vm.trashAccounts.collectAsStateWithLifecycle()
     val ledgers by vm.trashLedgers.collectAsStateWithLifecycle()
-    val allAccounts by vm.accounts.collectAsStateWithLifecycle()
 
     var purgeTxn by remember { mutableStateOf<Txn?>(null) }
     var purgeAccount by remember { mutableStateOf<Account?>(null) }
@@ -99,7 +98,8 @@ fun RecycleBinScreen(
         )
     }
 
-    val accById = remember(allAccounts) { allAccounts.associateBy { it.id } }
+    // v2.53.0：含回收站账户，已删账户显示「名字（已删除）」而不是一句「已删除账户」
+    val accById by vm.accountById.collectAsStateWithLifecycle()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -149,7 +149,7 @@ fun RecycleBinScreen(
                             tint = txnTint(t),
                             title = txnTitle(t),
                             subtitle = DateFmt.isoDate(t.dateMillis) + " · " +
-                                (accById[t.accountId]?.name ?: "已删除账户"),
+                                accountLabel(accById, t.accountId),
                             amountText = txnAmountText(t),
                             amountColor = txnAmountColor(t),
                             daysLeft = daysLeft(t.deletedAt),

@@ -219,7 +219,8 @@ fun AppViewModel.exportCsv() {
                     _snack.emit("当前账本还没有账单")
                     return@runCatching
                 }
-                val accs = accounts.value
+                // v2.53.0：含回收站的账户，已删账户写成「名字（已删除）」，不再一律「未知账户」
+                val accs = accountsWithDeleted.value
                 val cats = categories.value
                 // v2.24：标签也要导出，否则「导出 → 换机 → 导入」标签全丢
                 val tagsByTxn = runCatching {
@@ -228,7 +229,7 @@ fun AppViewModel.exportCsv() {
                 }.getOrDefault(emptyMap())
                 val content = CsvManager.buildCsv(
                     txns = list,
-                    accountName = { id -> accs.firstOrNull { it.id == id }?.name ?: "未知账户" },
+                    accountName = { id -> exportAccountName(accs, id) },
                     categoryName = { id -> cats.firstOrNull { it.id == id }?.name ?: "" },
                     parentName = { id ->
                         val c = cats.firstOrNull { it.id == id }
@@ -268,7 +269,8 @@ fun AppViewModel.exportExcel() {
                     _snack.emit("当前账本还没有账单")
                     return@runCatching
                 }
-                val accs = accounts.value
+                // v2.53.0：含回收站的账户，已删账户写成「名字（已删除）」，不再一律「未知账户」
+                val accs = accountsWithDeleted.value
                 val cats = categories.value
                 val tagsByTxn = runCatching {
                     repo().txnTagNames(_currentLedgerId.value).first()
@@ -276,7 +278,7 @@ fun AppViewModel.exportExcel() {
                 }.getOrDefault(emptyMap())
                 val bytes = XlsxExporter.build(
                     txns = list,
-                    accountName = { id -> accs.firstOrNull { it.id == id }?.name ?: "未知账户" },
+                    accountName = { id -> exportAccountName(accs, id) },
                     categoryName = { id -> cats.firstOrNull { it.id == id }?.name ?: "" },
                     parentName = { id ->
                         val c = cats.firstOrNull { it.id == id }
@@ -518,16 +520,32 @@ fun AppViewModel.confirmCsvImport() {
     }
 
 internal suspend fun AppViewModel.ensureAccount(ledgerId: Long, name: String): Long {
+        // v2.53.0：导出时给已删账户的名字带了「（已删除）」标注，导入要摘掉，
+        // 否则会凭空多出一个叫「工资卡（已删除）」的账户
+        val clean = name.removeSuffix("（已删除）").trim()
         val accs = repo().accounts(ledgerId).first()
-        accs.firstOrNull { it.name == name }?.let { return it.id }
+        accs.firstOrNull { it.name == clean }?.let { return it.id }
         return repo().addAccount(
             Account(
                 ledgerId = ledgerId,
-                name = name.ifBlank { "导入账户" },
+                name = clean.ifBlank { "导入账户" },
                 type = AccountType.OTHER,
                 sortOrder = accs.size
             )
         )
+    }
+
+    /**
+     * v2.53.0：导出 CSV / Excel 时的账户名。
+     *
+     * 以前查不到就写「未知账户」，用户分不清是哪个账户、也判断不出这份导出到底全不全。
+     * 现在先查含回收站的全量账户：已删账户写成「工资卡（已删除）」（导入侧会摘掉这个后缀），
+     * 只有 id 真的悬空才写「已删除账户」。
+     */
+private fun exportAccountName(accs: List<Account>, id: Long): String {
+        if (id == 0L) return ""
+        val a = accs.firstOrNull { it.id == id } ?: return "已删除账户"
+        return if (a.deletedAt > 0L) a.name + "（已删除）" else a.name
     }
 
 internal suspend fun AppViewModel.ensureCategory(

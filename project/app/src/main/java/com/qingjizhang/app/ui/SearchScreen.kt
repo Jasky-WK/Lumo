@@ -78,7 +78,8 @@ fun SearchScreen(
     val swipe = rememberSwipeOpenState(scrollState.isScrollInProgress)
 
     val catById = remember(categories) { categories.associateBy { it.id } }
-    val accById = remember(accounts) { accounts.associateBy { it.id } }
+    // v2.53.0：含回收站账户，已删账户显示「名字（已删除）」而不是一句「已删除账户」
+    val accById by vm.accountById.collectAsStateWithLifecycle()
     // N38：标签名（txnId -> 标签），搜索结果副标题里展示
     val tagMap by vm.txnTagMap.collectAsStateWithLifecycle()
     // N54：标签搜索——命中的标签单独列出来，点进去看该标签下的全部账单

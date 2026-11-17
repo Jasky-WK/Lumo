@@ -184,11 +184,15 @@ fun AppViewModel.balanceOfAccount(account: Account): Long = repo().balanceOf(acc
 
     /**
      * 账户名。N35：账户被软删除但账单被保留时，账单的 accountId 依然指向这个已删账户，
-     * 这里统一给出「已删除账户」占位，避免界面拿到空串看不出原因（id = 0 是「无账户」，返回空）。
+     * 这里统一给出占位，避免界面拿到空串看不出原因（id = 0 是「无账户」，返回空）。
+     *
+     * v2.53.0：先查回收站（名字还在）→「工资卡（已删除）」；真的悬空才叫「已删除账户」。
      */
 fun AppViewModel.accountName(id: Long): String = when (id) {
         0L -> ""
-        else -> accounts.value.firstOrNull { it.id == id }?.name ?: "已删除账户"
+        else -> accounts.value.firstOrNull { it.id == id }?.name
+            ?: trashAccounts.value.firstOrNull { it.id == id }?.let { it.name + "（已删除）" }
+            ?: "已删除账户"
     }
 
     // ---------------- 账户类型（N19：按账本自定义分组） ----------------
