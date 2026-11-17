@@ -128,18 +128,22 @@ fun AccountsScreen(
         drawRect(bgColor)
         drawContent()
     }
-    var chromeHeight by remember { mutableStateOf(56.dp) }
+    // v2.59.0：chrome 层含一段 [TopChromeFade] 透明渐隐带（56 + 20）
+    var chromeHeight by remember { mutableStateOf(76.dp) }
     val density = LocalDensity.current
 
     Box(Modifier.fillMaxSize()) {
         // 顶栏固定不随内容滚动；长按标题回到顶部
         CompositionLocalProvider(LocalBarGlassBackdrop provides pageBackdrop) {
-            Column(
+            // 模糊带整条盖住 chrome（含下沿渐隐带）；顶栏自己不再画模糊
+            Box(
                 Modifier
                     .fillMaxWidth()
                     .zIndex(1f)
                     .onSizeChanged { chromeHeight = with(density) { it.height.toDp() } }
             ) {
+            Box(Modifier.matchParentSize().topBarBlur())
+            Column(Modifier.fillMaxWidth()) {
         TopBar(
             title = "账户",
             // v2.44.0 · IA：抽屉删除，左侧不再有 ≡。
@@ -174,6 +178,9 @@ fun AccountsScreen(
             }
         )
 
+        // 渐隐带：透明留白，模糊与雾在这里线性淡出（高度必须 = [TopChromeFade]）
+        Spacer(Modifier.height(TopChromeFade))
+            }
             }
         }
         Column(

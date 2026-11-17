@@ -2,10 +2,15 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.54.0（versionCode 156，数据库 v27）**，产物 `Lumo-v2.54.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.59.0（versionCode 161，数据库 v27）**，产物 `Lumo-v2.59.0.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.59**：**顶栏模糊上下沿去掉硬边**（数据库不动）
+>   - **状态栏那道横线**：`colorControls(brightness = ±0.02)` 把模糊带整体抬了 2% 亮度（243 → 248），而模糊带上沿正好压在状态栏下边缘，同一条底色被画成两个明度。`brightness` 归 0，饱和度 1.18 → 1.12。
+>   - **标题与正文那道横线**：模糊带原来 56dp 一整块、下沿直接切断。现在 chrome 层末尾加 `TopChromeFade = 20.dp` 透明留白（照厘米 `LedgerTopBarFadeHeight`），模糊与雾在这段里线性淡到 0；内容层 `padding top` 用含这 20dp 的 `chromeHeight`，首屏永远不糊。
+>   - **实现关键**：`graphicsLayer { compositingStrategy = Offscreen }` + `drawWithContent { drawContent(); drawRect(竖向 alpha 渐变, BlendMode.DstIn) }`，且 `drawBackdrop` 必须放链尾（最内层）。缺了离屏层，`DstIn` 会把同一画布上已经画好的页面内容一起擦掉。
+>   - **模糊带改挂整条 chrome**：`TopBar` 不再自己画模糊，改由页面 `Box(matchParentSize())` 覆盖「顶栏 + 页签条 + 渐隐带」——总览页签条后面那 48dp 内容不再清晰穿行。`chromeHeight` 起点：首页 / 账户 56 → **76dp**，总览 104 → **124dp**。
 > - **v2.54**：**顶栏换成液态玻璃**（数据库不动）
 >   - 总览页签条：实心白条 → **44dp stadium 玻璃胶囊**，从滚动区提到顶栏下面**钉住**，选中项是 `Primary 16%` 圆角珠，按压有跟手高光。
 >   - 时间胶囊 → 玻璃 32dp；首页 / 账户 / 总览右上角 `GlassPillGroup` → `GlassArea.Bar`（跟随底栏玻璃开关）。
@@ -220,6 +225,7 @@
 自上而下：
 
 1. **顶栏**：标题（账本名，**21sp 加粗、带 ∨，点它切账本 —— 全 App 唯一的账本切换入口**）、右上角**一颗玻璃椭圆胶囊**，里面并排 ⚙ 设置 / 🔔 通知 / 🔍 搜索（v2.47；点 ⚙ 先弹锚点菜单，不直接跳页）。**左上角不放按钮** —— 那点空白靠标题字号撑住
+   - v2.58：顶栏背后是一层**真模糊**（`Modifier.topBarBlur`，13dp）。v2.59 起模糊挂在**整条 chrome** 上（`Box(matchParentSize())`），并在末尾留 `TopChromeFade = 20dp` 的透明渐隐带：模糊与雾在那段线性淡到 0，内容滚过时是「越往上越糊」，上下都没有硬边。首屏内容靠 `chromeHeight`（首页 / 账户 76dp、总览 124dp）让开这段
 2. **渐变结余卡**（蓝 #5B8DEF → #7FA8F5）：
    - 本月结余（收入 − 支出）
    - 本月收入（绿）、本月支出（红）

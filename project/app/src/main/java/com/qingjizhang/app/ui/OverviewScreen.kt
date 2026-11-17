@@ -206,19 +206,25 @@ fun OverviewScreen(
         drawContent()
     }
     // 顶栏 + 页签条的实际高度，量出来给内容层让位（顶栏高度会随滚动 44↔40 变，不能写死）
-    var chromeHeight by remember { mutableStateOf(104.dp) }
+    // v2.59.0：末尾多一段 [TopChromeFade] 透明渐隐带，所以初始值 = 104 + 20
+    var chromeHeight by remember { mutableStateOf(124.dp) }
     val density = LocalDensity.current
 
     Box(Modifier.fillMaxSize()) {
         // 顶栏固定不随内容滚动；长按标题回到顶部
         CompositionLocalProvider(LocalBarGlassBackdrop provides pageBackdrop) {
-            Column(
+            Box(
                 Modifier
                     .fillMaxWidth()
                     // zIndex 让这一层后绘制：声明顺序在内容之前，绘制顺序在内容之后
                     .zIndex(1f)
                     .onSizeChanged { chromeHeight = with(density) { it.height.toDp() } }
             ) {
+            // v2.59.0：模糊带盖住**整条 chrome**（顶栏 + 页签条 + 渐隐带）。
+            // 只盖顶栏那 56dp 的话，页签条后面那 48dp 内容一直是清晰的 ——
+            // 页签一滚就有一行字从胶囊缝里清清楚楚地穿过去。
+            Box(Modifier.matchParentSize().topBarBlur())
+            Column(Modifier.fillMaxWidth()) {
         TopBar(
             title = "总览",
             // v2.44.0 · IA：抽屉删除，左侧不再有 ≡
@@ -335,6 +341,9 @@ fun OverviewScreen(
             // 留一点页面底色再接内容，胶囊才是浮在上面的
             modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)
         )
+        // 渐隐带：透明留白，模糊与雾在这里线性淡出（高度必须 = [TopChromeFade]）
+        Spacer(Modifier.height(TopChromeFade))
+            }
             }
         }
         Column(

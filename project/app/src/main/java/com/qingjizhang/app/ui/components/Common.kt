@@ -446,30 +446,31 @@ fun TopBar(
     )
     val veil = Bg
 
-    // v2.58.0：顶栏从「一条 Row」改成「Box + 三层」。
+    // v2.58.0：顶栏从「一条 Row」改成「Box + 两层」。
     //
     // 起因：以前顶栏只有一层同色渐变雾（drawBehind 白雾），内容是**被刷白**而不是被模糊 ——
     // 字形轮廓全在，滚到标题旁边就和标题糊在一起。用户的原话是「和底下的内容混在一起很混乱」。
     //
-    // 三层从下往上：
-    //   ① 真模糊（采样页面自己的 backdrop，见 [topBarBlur]）
-    //   ② 同色渐变雾（压住模糊、保证文字对比）
-    //   ③ 文字
-    // 雾必须画在模糊**之上**：反过来的话 84% 的白膜会被模糊层再糊一次，整条顶栏发灰。
+    // 两层从下往上：
+    //   ① 同色渐变雾（压住模糊、保证文字对比）
+    //   ② 文字
+    //
+    // ⚠️ v2.59.0：**模糊层搬到了页面的 chrome 层**（`Box(matchParentSize().topBarBlur())`），
+    // 不再由顶栏自己画。原因有两个：
+    // 1. 总览页的 chrome 是「顶栏 + 页签条」，模糊只盖 56dp 的话，页签条后面那 48dp 内容还是清晰的；
+    // 2. 模糊必须在下沿渐隐（[TopChromeFade]），渐隐带要跨到 chrome 之外，
+    //    顶栏自己没有这段厚度，画出去就会被页签条盖住。
     //
     // 雾的浓度从 v2.55 的 0.72/0.58/0.22 提到 0.84/0.76/0.58：
     // 模糊把内容打散之后，单靠 72% 压不住，会透出一层「花底」，读起来比不糊还累。
-    // 底部不再降到 0（原来第 4 个 stop 是透明）—— 模糊层到 56dp 就结束，
-    // 那里如果雾是 0，就会出现一条「模糊突然变清晰」的接缝。
+    // 底部不再降到 0（原来第 4 个 stop 是透明）—— 这里如果雾是 0，
+    // 就会出现一条「模糊突然变清晰」的接缝。
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(barHeight + 12.dp)
     ) {
-        // ① 真模糊。没有折射源 / 关掉玻璃 / API<31 时它返回原 Modifier，雾照样生效
-        Box(Modifier.matchParentSize().topBarBlur())
-
-        // ② 同色渐变雾；栏外再铺 18dp 渐隐，让内容是被「渐渐吃掉」而不是被一刀切
+        // ① 同色渐变雾；栏外再铺一段渐隐（长度 = 模糊的渐隐带），让内容是被「渐渐吃掉」而不是被一刀切
         Box(
             Modifier
                 .matchParentSize()
@@ -491,13 +492,13 @@ fun TopBar(
                                 )
                             ),
                             topLeft = Offset(0f, size.height),
-                            size = Size(size.width, 18.dp.toPx())
+                            size = Size(size.width, TopChromeFade.toPx())
                         )
                     }
                 }
         )
 
-        // ③ 内容行
+        // ② 内容行
         Row(
             modifier = Modifier
                 .fillMaxSize()

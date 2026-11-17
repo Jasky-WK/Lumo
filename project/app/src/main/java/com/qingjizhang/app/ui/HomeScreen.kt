@@ -227,15 +227,20 @@ fun HomeScreen(
         drawRect(bgColor)
         drawContent()
     }
-    var chromeHeight by remember { mutableStateOf(56.dp) }
+    // v2.59.0：chrome 层多出一段 [TopChromeFade] 的透明渐隐带 —— 模糊和雾在那一段淡到 0，
+    // 内容从「糊」到「清」是渐变。所以初始值要比可见的顶栏高度多一段（56 + 20）。
+    var chromeHeight by remember { mutableStateOf(76.dp) }
     val density = LocalDensity.current
     CompositionLocalProvider(LocalBarGlassBackdrop provides pageBackdrop) {
-    Column(
+    // 模糊带整条盖住 chrome（含下沿渐隐带）；顶栏自己不再画模糊，见 TopBar 注释
+    Box(
         Modifier
             .fillMaxWidth()
             .zIndex(1f)
             .onSizeChanged { chromeHeight = with(density) { it.height.toDp() } }
     ) {
+    Box(Modifier.matchParentSize().topBarBlur())
+    Column(Modifier.fillMaxWidth()) {
     TopBar(
         title = ledger?.name ?: "账本",
         // 标题就是账本名 + ∨（唯一切换入口），长按回顶
@@ -286,6 +291,11 @@ fun HomeScreen(
             }
         }
     )
+    // 渐隐带：顶栏下面这段是**透明留白**，模糊与雾在这里线性淡出。
+    // 高度必须等于 [TopChromeFade]，否则模糊带和内容层的留白对不上，
+    // 下沿又会切出一条线（v2.59.0）
+    Spacer(Modifier.height(TopChromeFade))
+    }
     }
     }
     // v2.15.19：列表首屏逐条淡入的触发。只在这里（Composable 作用域）能声明状态，

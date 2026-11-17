@@ -5,9 +5,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -108,25 +114,61 @@ fun Modifier.barGlass(
  *
  * @param radius 模糊半径。13dp 是「看得出被糊掉、但还认得出色块」的档位：
  *   再小等于没糊，再大（底栏的 22dp）会糊成一片纯色，反而看不出后面有东西经过。
+ * @param fade 下沿渐隐带高度（v2.59.0）。见 [TopChromeFade]。
  */
 @Composable
-fun Modifier.topBarBlur(radius: Dp = 13.dp): Modifier {
+fun Modifier.topBarBlur(radius: Dp = 13.dp, fade: Dp = TopChromeFade): Modifier {
     val src = LocalBarGlassBackdrop.current ?: return this
     if (Build.VERSION.SDK_INT < 31) return this
     val perf = LocalGlassPerf.current
     if (!LocalGlassEnabled.current || !LocalGlassBar.current || perf == GlassPerf.Fake) return this
-    val dark = LocalAppColors.current.isDark
-    return this.drawBackdrop(
-        backdrop = src,
-        shape = { RectangleShape },
-        effects = {
-            // 饱和度只抬 1.18：这是「背景」不是玻璃。抬到 1.45（玻璃档位）会把页面上的
-            // 彩色分类图标糊成一片荧光色，比不糊还乱
-            colorControls(
-                brightness = if (dark) -0.04f else 0.02f,
-                saturation = 1.18f
-            )
-            blur(radius.toPx())
+    val fadePx = with(LocalDensity.current) { fade.toPx() }
+    return this
+        // v2.59.0：模糊层要能**半透明**地盖在清晰内容上，下沿才不会切出一条横线。
+        // Offscreen 把这一层先离屏画好，再用 DstIn 的竖向 alpha 渐变把它「擦淡」，
+        // 上沿实心、下沿归零 —— 内容从「糊」到「清」是一条渐变，不是一个台阶。
+        // 少了这个离屏层，DstIn 会作用到同一块画布上已经画好的页面内容，把它一起擦掉。
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            if (fadePx > 0f) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Black,
+                        1f to Color.Transparent,
+                        startY = size.height - fadePx,
+                        endY = size.height
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
         }
-    )
+        .drawBackdrop(
+            backdrop = src,
+            shape = { RectangleShape },
+            effects = {
+                // 饱和度只抬 1.12：这是「背景」不是玻璃。抬到 1.45（玻璃档位）会把页面上的
+                // 彩色分类图标糊成一片荧光色，比不糊还乱。
+                //
+                // ⚠️ brightness 必须留在 0（v2.58 是 ±0.02/-0.04）。
+                // 顶栏模糊带的上沿就压在状态栏下边缘：只要带内整体抬/压 2% 亮度，
+                // 状态栏那一条底色就和标题栏差 5 个色阶，交界处立刻是一条横线。
+                // 用户看到的「状态栏和标题之间有横线」就是这 5 个色阶。
+                colorControls(brightness = 0f, saturation = 1.12f)
+                blur(radius.toPx())
+            }
+        )
 }
+
+/**
+ * v2.59.0 · **顶栏下沿的渐隐带高度**。
+ *
+ * 模糊带必须有厚度才能模糊，而有厚度就一定有「下沿」。下沿如果是硬边，
+ * 就会看到「上面一团糊、下面突然清晰」的接缝（用户反馈的第二条横线）。
+ *
+ * 做法照厘米记账（`LedgerTopBarFadeHeight = 28`）：chrome 层最底部空出这一段**透明**的带子，
+ * 模糊 + 雾在这段里线性淡到 0；内容层再靠 `chromeHeight` 把首屏让开同样高度。
+ * 于是首屏永远不糊，滚动时内容先进渐隐带（越往上越糊）、再进标题栏，
+ * 中间没有一条能看见的边界。
+ */
+val TopChromeFade: Dp = 20.dp

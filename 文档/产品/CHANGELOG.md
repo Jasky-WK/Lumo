@@ -8,6 +8,69 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.59 · 2026-11-17
+
+### 2.59.0 · 顶栏模糊的上下两条硬边
+
+用户发来截图：状态栏和标题栏之间、标题栏和正文之间，各有一条能看见的横线。
+
+两条线是两个不同的原因，都不在「雾」上，都在那层模糊带身上。
+
+#### 一、上边那条：`brightness = +0.02`
+
+`colorControls(brightness = 0.02)` 把整条模糊带抬了 2% 亮度 —— 243 → 248。
+模糊带的上沿正好压在状态栏下边缘，而状态栏那一条是纯 `Bg`（没有内容可以糊，
+模糊对纯色是恒等变换），于是**同一条背景被画成了两种明度**，交界就是一条 5 个色阶的横线。
+
+改法是 `brightness = 0f`，饱和度 1.18 → 1.12（抬饱和度对纯底色的影响只有不到 1 个色阶）。
+顶栏想要的那点「提亮感」交给雾去做，模糊层只负责糊。
+
+#### 二、下边那条：模糊带没有厚度收尾
+
+模糊带原来就是 56dp 一整块，下沿直接切断：上一行是糊的、下一行是清晰的，
+中间没有任何过渡。首屏第一张卡正好卡在这个高度上，于是卡片的虚影在带内、实体在带外，
+看着就是一条硬边。
+
+改成厘米记账的做法（`LedgerTopBarFadeHeight = 28`）：
+
+- chrome 层末尾多一段 `TopChromeFade = 20.dp` 的**透明留白**；
+- 模糊与雾在这 20dp 里线性淡到 0；
+- 内容层的 `padding top` 用 `chromeHeight`（已含这 20dp），首屏因此永远不糊。
+
+模糊层要能「半透明地盖在清晰内容上」才有渐变，所以加了一层 `CompositingStrategy.Offscreen`，
+再用 `BlendMode.DstIn` 的竖向 alpha 渐变把它擦淡：
+
+```kotlin
+this.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color.Black, 1f to Color.Transparent,
+                startY = size.height - fadePx, endY = size.height
+            ),
+            blendMode = BlendMode.DstIn
+        )
+    }
+    .drawBackdrop(...)   // 必须放最后 = 最内层，先被画、再被擦
+```
+
+⚠️ 离屏层是**必须**的。少了它，`DstIn` 作用到同一块画布上已经画好的页面内容，
+会把那一段内容一起擦掉（露出更下面的一层）。
+
+#### 三、顺手：模糊带改成盖整条 chrome
+
+原来模糊只盖顶栏那 56dp。总览页的 chrome 是「顶栏 56 + 页签条 48」，
+所以页签条后面那 48dp 内容一直是清晰的，滚起来会有一行字从胶囊缝里穿过去。
+
+现在模糊带挂在 chrome 的 `Box(matchParentSize())` 上，顶栏自己不再画模糊：
+`总览` 的起点从 104dp 变成 124dp，首页 / 账户从 56dp 变成 76dp（都含渐隐带）。
+
+三条退化路径照旧（没有采样源 / API<31 / 关玻璃或降档到 Fake）：
+返回原 Modifier，雾仍然生效。
+
+---
+
 ## v2.58 · 2026-11-17
 
 ### 2.58.0 · 顶栏真模糊 + 标题字体四选一
