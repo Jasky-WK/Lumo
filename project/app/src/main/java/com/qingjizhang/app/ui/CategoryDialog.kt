@@ -216,3 +216,105 @@ private fun IconTile(
         }
     }
 }
+
+/**
+ * 记一笔面板里「＋ 新建分类」的轻量对话框（v2.57.0）。
+ *
+ * 和 [CategoryDialog] 的区别：
+ * - 只有「新建」语义，没有重命名 / 修改图标；
+ * - 多一个**位置切换**：挂到当前选中的一级分类下，还是直接建一个新的一级分类；
+ * - 图标选择只在「建一级」时出现 —— 二级分类在列表里显示的是父级图标，选图标没有意义。
+ *
+ * 为什么要这个入口：以前加分类必须退出记账、去「设置 → 分类管理」，再回来重开面板。
+ * 记账时发现「这个月多了一类开销」是最需要新增分类的时刻，偏偏那时候最难加。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun QuickAddCategoryDialog(
+    /** 「支出」/「收入」，只用于文案 */
+    typeLabel: String,
+    /** 当前已选的一级分类名；null = 还没选，只能建一级 */
+    currentTopName: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, asTopLevel: Boolean, iconKey: String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    // 已经选着一级分类时，默认挂到它下面 —— 绝大多数新增都是「再细分一类」
+    var asTop by remember { mutableStateOf(currentTopName == null) }
+    var iconKey by remember { mutableStateOf("") }
+    var submitted by remember { mutableStateOf(false) }
+    val canSave = name.isNotBlank() && !submitted
+
+    AppDialog(
+        keyboard = true,
+        onDismissRequest = onDismiss,
+        containerColor = CardWhite,
+        confirmButton = {
+            TextButton(
+                enabled = canSave,
+                onClick = {
+                    submitted = true
+                    onConfirm(name.trim(), asTop, iconKey)
+                }
+            ) {
+                Text(
+                    "添加",
+                    color = if (canSave) Primary else Muted,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消", color = Sub) }
+        },
+        title = { Text("新建${typeLabel}分类", fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("分类名称") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (currentTopName != null) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        PlaceChip("加到「${currentTopName}」下", !asTop) { asTop = false }
+                        PlaceChip("建为一级分类", asTop) { asTop = true }
+                    }
+                }
+                if (asTop) {
+                    Spacer(Modifier.height(14.dp))
+                    IconPicker(selected = iconKey, onSelect = { iconKey = it })
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    if (asTop) "会建在「${typeLabel}分类」的顶层，并自动挂一个「无」子分类"
+                    else "会挂在「${currentTopName}」下面，和它的其它二级分类并列",
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    lineHeight = 16.sp
+                )
+            }
+        }
+    )
+}
+
+/** 位置切换的一枚小胶囊：选中 = 品牌色实心 */
+@Composable
+private fun PlaceChip(text: String, on: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.clip(RoundedCornerShape(Radius.lg)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(Radius.lg),
+        color = if (on) Primary else FieldBg
+    ) {
+        Text(
+            text,
+            fontSize = TypeScale.caption,
+            color = if (on) androidx.compose.material3.MaterialTheme.colorScheme.onPrimary else Sub2,
+            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
+}

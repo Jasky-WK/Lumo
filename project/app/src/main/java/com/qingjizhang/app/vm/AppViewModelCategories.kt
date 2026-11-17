@@ -29,33 +29,50 @@ import java.time.LocalTime
      * @param iconKey 一级分类图标；留空表示自动按现有数量分配一个预设图标，"none" 表示不显示图标。
      */
 fun AppViewModel.addCategory(name: String, type: CategoryType, parentId: Long, iconKey: String = "") {
-        scope.launch {
-            runCatching {
-                val lid = _currentLedgerId.value
-                val existing = repo().categories(lid).first()
-                val count = existing.count { it.type == type && it.parentId == parentId }
-                val key = when {
-                    parentId != 0L -> ""
-                    iconKey.isNotEmpty() -> iconKey
-                    else -> autoIconKeyFor(count)
-                }
-                repo().addCategory(
-                    Category(
-                        ledgerId = lid,
-                        name = name,
-                        type = type,
-                        isPreset = false,
-                        sortOrder = count,
-                        parentId = parentId,
-                        iconKey = key
-                    )
-                )
-                // v2.15.25：新建的一级分类自动带一个「无」二级，保证它随时能被记账选中
-                if (parentId == 0L) repo().ensurePlaceholderChildren(lid)
-                _snack.emit("已添加分类：$name")
-            }.onFailure { _snack.emit(UserError.text("添加失败", it)) }
-        }
+        scope.launch { addCategoryAwait(name, type, parentId, iconKey) }
     }
+
+    /**
+     * 新建分类并**返回新 id**（v2.57.0）。
+     *
+     * 为什么要一个 suspend 版本：记一笔面板里新加的「＋」胶囊建完要**立刻选中**它，
+     * 否则用户点了新建、回到面板发现选择没变，还得再点一次。
+     * 旧的 fire-and-forget 版本拿不到 id，只能靠 Flow 回来之后猜「哪个是新的」——
+     * 同名分类存在时会猜错。
+     *
+     * 失败返回 null（错误提示已经由 [_snack] 发出，调用方只需判断非空）。
+     */
+    suspend fun AppViewModel.addCategoryAwait(
+        name: String,
+        type: CategoryType,
+        parentId: Long,
+        iconKey: String = ""
+    ): Long? = runCatching {
+        val lid = _currentLedgerId.value
+        val existing = repo().categories(lid).first()
+        val count = existing.count { it.type == type && it.parentId == parentId }
+        val key = when {
+            parentId != 0L -> ""
+            iconKey.isNotEmpty() -> iconKey
+            else -> autoIconKeyFor(count)
+        }
+        val newId = repo().addCategory(
+            Category(
+                ledgerId = lid,
+                name = name,
+                type = type,
+                isPreset = false,
+                // +1 预留给「无」占位（它固定 -1），新建的排在同级最后
+                sortOrder = count,
+                parentId = parentId,
+                iconKey = key
+            )
+        )
+        // v2.15.25：新建的一级分类自动带一个「无」二级，保证它随时能被记账选中
+        if (parentId == 0L) repo().ensurePlaceholderChildren(lid)
+        _snack.emit("已添加分类：$name")
+        newId
+    }.getOrNull()
 
     /** 事后更换一级分类图标 */
 fun AppViewModel.setCategoryIcon(category: Category, iconKey: String) {

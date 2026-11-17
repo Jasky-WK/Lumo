@@ -4,6 +4,7 @@ import com.qingjizhang.app.ui.components.AppDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -52,6 +53,7 @@ import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.util.Money
+import com.qingjizhang.app.vm.addCategoryAwait
 import com.qingjizhang.app.vm.bumpTemplateUse
 import com.qingjizhang.app.vm.ensureLoanAccount
 import com.qingjizhang.app.vm.rememberAccountFor
@@ -298,6 +300,9 @@ fun AddEntrySheet(
     var showNoteSettings by remember { mutableStateOf(false) }
     // 分类胶囊默认展开（记一笔的第一步通常就是选分类），点分类行可收起腾出空间
     var catsExpanded by remember { mutableStateOf(true) }
+    // v2.57.0：分类区末尾那颗「＋」打开的新建对话框。
+    // 记账时最需要「多一类开销」的时候恰恰在这里，让他退出去设置页再回来太重。
+    var showAddCat by remember { mutableStateOf(false) }
     // v2.30.0：展开 / 收起不再硬跳。箭头转 180°、内容高度走弹簧
     val catsArrow by animateFloatAsState(
         targetValue = if (catsExpanded) 180f else 0f,
@@ -1277,7 +1282,7 @@ fun AddEntrySheet(
                                 Spacer(Modifier.height(10.dp))
                                 if (catPickStyle == 1) {
                                     // v2.15.25：圆形网格（默认）。图标 22dp，是胶囊里 13dp 的近 3 倍
-                                    CategoryGrid(level1, parentId) { id ->
+                                    CategoryGrid(level1, parentId, onAdd = { showAddCat = true }) { id ->
                                         amountReplacePending = false
                                         // 换一级分类时，二级默认落到「无」（不细分）
                                         if (parentId != id) childId = noChildOf(id)
@@ -1289,7 +1294,8 @@ fun AddEntrySheet(
                                         SubCategoryPanel(
                                             title = level1.firstOrNull { it.id == parentId }?.name ?: "二级分类",
                                             list = level2,
-                                            selectedId = childId
+                                            selectedId = childId,
+                                            onAdd = { showAddCat = true }
                                         ) { picked ->
                                             amountReplacePending = false
                                             childId = picked
@@ -1298,7 +1304,7 @@ fun AddEntrySheet(
                                     }
                                 } else {
                                     // 旧版胶囊：一级带小图标、二级只有名称，选中 = 品牌色实心
-                                    CategoryChips(level1, parentId, showIcon = true) { id ->
+                                    CategoryChips(level1, parentId, showIcon = true, onAdd = { showAddCat = true }) { id ->
                                         // F18：切换分类也放弃「整体替换旧金额」的语义
                                         amountReplacePending = false
                                         parentId = id
@@ -1307,7 +1313,7 @@ fun AddEntrySheet(
                                     }
                                     if (level2.isNotEmpty()) {
                                         Spacer(Modifier.height(7.dp))
-                                        CategoryChips(level2, childId, showIcon = false) {
+                                        CategoryChips(level2, childId, showIcon = false, onAdd = { showAddCat = true }) {
                                             amountReplacePending = false
                                             childId = it
                                             catTouched = true   // P0-1：同上
@@ -1999,6 +2005,39 @@ fun AddEntrySheet(
         // 这里才是 CompositionLocalProvider 的收口（见上面 v2.36.0 的注释）
         }
     }
+    // v2.57.0：分类区末尾的「＋」→ 新建分类。
+    //
+    // 放在 ModalBottomSheet **外面**：`keyboard = true` 让它走系统 Dialog（独立 Window），
+    // 而面板本身也是一个独立 Window —— 画在面板内部的那层浮层会被面板自己的窗口裁掉。
+    // 独立 Dialog 天然在面板之上，输入法也算得准。
+    if (showAddCat) {
+        QuickAddCategoryDialog(
+            typeLabel = if (catType == CategoryType.INCOME) "收入" else "支出",
+            currentTopName = level1.firstOrNull { it.id == parentId }?.name,
+            onDismiss = { showAddCat = false }
+        ) { newName, asTop, icon ->
+            showAddCat = false
+            scope.launch {
+                // asTop = 建一级；否则挂到当前选中的一级分类下
+                val target = if (asTop) 0L else parentId
+                val newId = vm.addCategoryAwait(newName, catType, target, icon)
+                if (newId != null) {
+                    // 建完立刻选中，否则用户还得再点一次才知道生效了
+                    if (target == 0L) {
+                        parentId = newId
+                        // 新一级会自动带一个「无」二级，但这里拿不到它的 id；
+                        // 落 0 时保存逻辑会退回用 parentId（一级），不会丢分类
+                        childId = 0L
+                    } else {
+                        childId = newId
+                    }
+                    catsExpanded = true
+                    catTouched = true
+                }
+            }
+        }
+    }
+
 }
 
 
@@ -2031,34 +2070,94 @@ private fun CategoryGrid(
     columns: Int = 4,
     circle: Dp = 48.dp,
     iconSize: Dp = 22.dp,
+    /** 传了就多渲染一格「＋」，位置在最后一个分类之后（v2.57.0） */
+    onAdd: (() -> Unit)? = null,
     onPick: (Long) -> Unit
 ) {
     val haptic = LocalKeyHaptic.current
     val sound = LocalKeySound.current
+    // 把「＋」当成一个占位格子拼进同一张网格 —— 它要跟分类圆严格同尺寸、同一列宽，
+    // 单独摆在网格外面会错位（尤其最后一行不满时）
+    val total = list.size + if (onAdd != null) 1 else 0
+    val cells: List<Category?> = List(total) { i -> list.getOrNull(i) }
     Column(Modifier.fillMaxWidth()) {
-        list.chunked(columns).forEachIndexed { rowIndex, row ->
+        cells.chunked(columns).forEachIndexed { rowIndex, row ->
             if (rowIndex > 0) Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth()) {
                 row.forEach { c ->
-                    CategoryGridItem(
-                        c = c,
-                        on = c.id == selectedId,
-                        circle = circle,
-                        iconSize = iconSize,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        haptic()
-                        sound(KeySound.Scene.CATEGORY)
-                        onPick(c.id)
+                    if (c == null) {
+                        CategoryAddTile(circle = circle, iconSize = iconSize, modifier = Modifier.weight(1f)) {
+                            haptic()
+                            onAdd?.invoke()
+                        }
+                    } else {
+                        CategoryGridItem(
+                            c = c,
+                            on = c.id == selectedId,
+                            circle = circle,
+                            iconSize = iconSize,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            haptic()
+                            sound(KeySound.Scene.CATEGORY)
+                            onPick(c.id)
+                        }
                     }
                 }
                 // 最后一行不满时补空位，保证每一列的圆上下对齐
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        if (list.isEmpty()) {
+        if (list.isEmpty() && onAdd == null) {
             Text("还没有分类，请到「设置 → 分类管理」添加", fontSize = TypeScale.sub, color = Sub)
         }
+    }
+}
+
+/**
+ * 网格末尾的「＋」格子（v2.57.0）。
+ *
+ * 视觉上刻意跟分类格不一样：**虚线边框 + 空心圆**，一眼看出「这不是一个分类」。
+ * 尺寸、基线、下方文字的字号全部沿用 [CategoryGridItem]，否则这一格会矮一截。
+ */
+@Composable
+private fun CategoryAddTile(
+    circle: Dp,
+    iconSize: Dp,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(Radius.md))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier
+                .size(circle)
+                .clip(CircleShape)
+                .background(FieldBg)
+                .border(1.dp, Line, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.Add,
+                contentDescription = "新建分类",
+                tint = Sub2,
+                modifier = Modifier.size(iconSize * 0.72f)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "新建",
+            fontSize = TypeScale.caption,
+            color = Sub2,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -2122,6 +2221,8 @@ private fun SubCategoryPanel(
     title: String,
     list: List<Category>,
     selectedId: Long,
+    /** 传了就在胶囊末尾多一颗「＋」（v2.57.0） */
+    onAdd: (() -> Unit)? = null,
     onPick: (Long) -> Unit
 ) {
     val haptic = LocalKeyHaptic.current
@@ -2178,6 +2279,31 @@ private fun SubCategoryPanel(
                         )
                     }
                 }
+                if (onAdd != null) {
+                    // 与这里的二级胶囊同形（CardWhite 底 + 细边框），只是内容换成「＋ 新建」
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .clickable { haptic(); onAdd() },
+                        shape = RoundedCornerShape(Radius.pill),
+                        color = CardWhite,
+                        border = BorderStroke(1.dp, Line)
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = Primary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text("新建", fontSize = TypeScale.caption, color = Sub2, maxLines = 1)
+                        }
+                    }
+                }
             }
         }
     }
@@ -2193,6 +2319,8 @@ private fun CategoryChips(
     list: List<Category>,
     selectedId: Long,
     showIcon: Boolean,
+    /** 传了就多渲染一颗「＋ 新建」胶囊，尺寸与分类胶囊一致（v2.57.0） */
+    onAdd: (() -> Unit)? = null,
     onPick: (Long) -> Unit
 ) {
     // N37：选分类时轻振一下（开关关闭时是空实现）
@@ -2240,7 +2368,32 @@ private fun CategoryChips(
                 }
             }
         }
-        if (list.isEmpty()) {
+        if (onAdd != null) {
+            // 与分类胶囊同高同圆角：同样是 FieldBg 底 + caption 字号，
+            // 只是文字换成「＋ 新建」。看起来就是「这一排的最后一颗」。
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(Radius.lg))
+                    .clickable { haptic(); onAdd() },
+                shape = RoundedCornerShape(Radius.lg),
+                color = FieldBg
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = Primary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("新建", fontSize = TypeScale.caption, color = Sub2, maxLines = 1)
+                }
+            }
+        }
+        if (list.isEmpty() && onAdd == null) {
             Text("还没有分类，请到「设置 → 分类管理」添加", fontSize = TypeScale.sub, color = Sub)
         }
     }

@@ -54,6 +54,8 @@ import com.qingjizhang.app.ui.theme.Sub
 import com.qingjizhang.app.ui.theme.Sub2
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.changeTxnsAccount
+import com.qingjizhang.app.util.categoryPathLabel
+import com.qingjizhang.app.util.orderedCategories
 import com.qingjizhang.app.vm.changeTxnsCategory
 import com.qingjizhang.app.vm.changeTxnsRefund
 import com.qingjizhang.app.vm.changeTxnsStats
@@ -513,8 +515,13 @@ fun TxnBatchHost(
             title = "改成哪个分类",
             subtitle = "隐藏的分类不会出现在这里",
             impact = impactOf(selectedTxns()),
-            options = categories.filter { !it.hidden }
-                .map { it.id to (if (it.parentId == 0L) it.name else "　└ " + it.name) },
+            // v2.57.0：**必须先按父子归组再平铺**。
+            // 以前直接用 Dao 的 `type, sortOrder, id` 顺序 —— sortOrder 是全局自增流水号，
+            // 父子在真实数据里是交错的，于是「└ 午餐」会出现在「交通出行」下面
+            // （用户截图里就是这样，看着像选错了分类）。
+            // 归组之后再带父级路径：同名分类（一级「午餐」与「餐饮美食/午餐」）必须能分开
+            options = orderedCategories(categories.filter { !it.hidden })
+                .map { it.id to categoryPathLabel(categories, it) },
             onPick = { id ->
                 categories.firstOrNull { it.id == id }?.let { vm.changeTxnsCategory(selectedTxns(), it) }
                 pick = BATCH_PICK_NONE

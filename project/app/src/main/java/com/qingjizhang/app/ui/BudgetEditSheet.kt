@@ -1,5 +1,7 @@
 package com.qingjizhang.app.ui
 
+import com.qingjizhang.app.util.categoryPathLabel
+import com.qingjizhang.app.util.orderedCategories
 import com.qingjizhang.app.ui.components.AppDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
@@ -385,7 +387,9 @@ internal fun BudgetEditSheet(
         BudgetOptionDialog(
             title = "绑定分类",
             emptyLabel = "不限（统计全部分类的账）",
-            options = categories.filter { !it.hidden }.map { it.id to catLabel(categories, it) },
+            // v2.57.0：同样要按父子归组（见 [orderedCategories]）
+            options = orderedCategories(categories.filter { !it.hidden })
+                .map { it.id to categoryPathLabel(categories, it) },
             current = categoryId,
             onPick = { categoryId = it; showsCategory = false },
             onDismiss = { showsCategory = false }
