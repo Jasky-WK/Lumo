@@ -16,7 +16,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
@@ -254,9 +258,12 @@ fun Modifier.liquidGlass(
     //
     // 必须放在「减弱视觉效果」提前 return **之前**：Compose 要求 composable 的调用顺序
     // 在重组之间保持稳定，不能只在某条分支里调 animateFloatAsState。
+    // v2.56.0：改用全局唯一的按压进度曲线（[AppMotion.pressProgress] = spring(ζ=1, K=1000)）。
+    // 以前这里自己写了一个 1200 —— 和 PressLens 光斑、按钮缩放用的不是同一条曲线，
+    // 于是「按下去」这件事在同一屏上有多套节奏。厘米全局只有一条 `pressProgress`。
     val press by animateFloatAsState(
         targetValue = if (pointer?.pressed == true) 1f else 0f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 1200f),
+        animationSpec = LocalAppMotion.current.pressProgress(),
         label = "glassPress"
     )
 
@@ -311,8 +318,11 @@ fun Modifier.liquidGlass(
                     brightness = if (dark) -0.04f else 0.02f,
                     saturation = if (dark) 1.15f else 1.45f
                 )
-                // 按下变清澈：模糊退到 40%（v2.22.0）
-                blur(((blurOverride ?: spec.blur) * (1f - 0.6f * press)).toPx())
+                // 按下变清澈：模糊退到 15%（v2.56.0 从 40% 再压）。
+                // 厘米的公式是 `blur = (1 - p) × 基准`，也就是**按到底就完全不糊** ——
+                // 手指压着的那块玻璃贴脸清晰，抬起来才恢复磨砂。以前只退 60%，
+                // 手感和静置差别不大，等于白做。
+                blur(((blurOverride ?: spec.blur) * (1f - 0.85f * press)).toPx())
                 if (Build.VERSION.SDK_INT >= 33 && perf.allowLens) {
                     lens(
                         // 折射带加宽 25%、位移加深 20%：按下时「玻璃长厚了」
@@ -362,7 +372,39 @@ fun Modifier.liquidGlass(
         )
         // 圆形不加整圈描边：边界由 shape 的裁剪表达，再描一圈浅色边反而显脏。
         // 纯透明玻璃同理——描边会把「透明的珠子」框成一块有边界的色块。
-        return if (round || clear) m else m.border(1.dp, borderColor, shape)
+        //
+        // v2.56.0 · 双层 rim（厘米同款）。他们那条玻璃边是两个 `smoothstep`：
+        // 外圈 1.4px 硬边 + 内圈 0.8px 指数衰减。单层描边读起来是「一条白线」（像贴纸），
+        // 两层才有玻璃的厚度。内圈用**路径等比缩放**实现，不依赖圆角半径数值 ——
+        // 任何 shape（stadium / 圆 / 圆角矩形）都能贴着边画一圈。
+        return if (round || clear) m
+        else m
+            .border(1.4.dp, borderColor, shape)
+            .drawWithContent {
+                drawContent()
+                val inset = 2.2.dp.toPx()
+                val sx = 1f - 2f * inset / size.width
+                val sy = 1f - 2f * inset / size.height
+                if (sx <= 0.2f || sy <= 0.2f) return@drawWithContent
+                val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithContent)) }
+                    .also { p ->
+                        p.transform(
+                            Matrix().apply {
+                                this[0, 0] = sx
+                                this[1, 1] = sy
+                                this[0, 2] = size.width / 2f * (1f - sx)
+                                this[1, 2] = size.height / 2f * (1f - sy)
+                            }
+                        )
+                    }
+                drawPath(
+                    path = path,
+                    // 内圈故意很淡：它的作用是「有一点点光在玻璃里侧积住」，
+                    // 浓度一上去就变成第二道描边，比单层更脏
+                    color = Color.White.copy(alpha = if (dark) 0.06f else 0.22f),
+                    style = Stroke(width = 2.4.dp.toPx())
+                )
+            }
     }
 
     // ---------------- 路径 2：仿制玻璃（弹窗 / 低版本） ----------------

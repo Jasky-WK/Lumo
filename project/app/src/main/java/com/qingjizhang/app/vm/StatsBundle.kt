@@ -6,6 +6,7 @@ import com.qingjizhang.app.data.Repository
 import com.qingjizhang.app.data.StatsPeriod
 import com.qingjizhang.app.data.Txn
 import com.qingjizhang.app.data.TxnType
+import com.qingjizhang.app.ui.components.DONUT_MAX_SLICES
 import com.qingjizhang.app.ui.components.DonutSlice
 import com.qingjizhang.app.ui.theme.Palette
 import com.qingjizhang.app.util.DateFmt
@@ -368,11 +369,16 @@ internal fun buildStatsBundle(
         grouped[key] = (grouped[key] ?: 0L) + caliber.cents(t)
     }
     val entries = grouped.entries.sortedByDescending { it.value }
-    val shown: List<Pair<String, Long>> = if (entries.size <= 6) {
+    // v2.56.0：截断口径对齐厘米（`ReportScreenKt.DonutChartSection`）
+    // —— 最多 8 段 = **Top7 + 其他**。以前是 Top5，原因是怕图例太长；
+    // 但 Top5 会把第 6、7 名（往往正是「想看看有没有异常」的那几类）糊进「其他」里。
+    // 调色板正好 8 色，不会出现相邻同色。
+    val shown: List<Pair<String, Long>> = if (entries.size <= DONUT_MAX_SLICES) {
         entries.map { it.key to it.value }
     } else {
-        entries.take(5).map { it.key to it.value } +
-            ("其他（${entries.size - 5} 类）" to entries.drop(5).sumOf { it.value })
+        val head = DONUT_MAX_SLICES - 1
+        entries.take(head).map { it.key to it.value } +
+            ("其他（${entries.size - head} 类）" to entries.drop(head).sumOf { it.value })
     }
     val slices = shown.mapIndexed { i, p ->
         DonutSlice(

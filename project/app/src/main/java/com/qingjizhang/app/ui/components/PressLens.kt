@@ -1,7 +1,7 @@
 package com.qingjizhang.app.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import com.qingjizhang.app.ui.theme.AppMotionLevel
 import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.LocalReduceEffects
 import com.qingjizhang.app.ui.theme.Radius
+import kotlinx.coroutines.launch
 import kotlin.math.min
 
 /**
@@ -84,11 +86,32 @@ fun PressLens(
     val reduce = LocalReduceEffects.current
     val animate = motion.level != AppMotionLevel.Off && !reduce
 
-    var center by remember { mutableStateOf(Offset.Unspecified) }
     var pressed by remember { mutableStateOf(false) }
     // 0 = 无按压，1 = 完全展开。用 Animatable 而不是 animateFloatAsState，
-    // 因为「按下立刻长、松手慢慢收」两段时长不一样，需要分别控制
+    // 因为关闭档要能「立刻归零」，animateFloatAsState 拿不到这个控制权。
+    //
+    // v2.56.0：时长改走 [AppMotion.pressProgress]（厘米 `pressProgress` = spring(ζ=1, K=1000)）。
+    // 以前按下 120ms tween / 松手 220ms tween，是两条**线性**曲线：长出来没有加速度、
+    // 收回去也不会「先快后慢」，所以看着像一块不透明色片在淡入淡出，而不是玻璃被压出凸起。
     val glow = remember { Animatable(0f) }
+    /**
+     * 光斑中心的平滑跟随（v2.56.0）。
+     *
+     * 以前 `center` 是直接写 state 的 —— 手指抖一下光斑就跳一下，高光像贴纸贴在指腹上。
+     * 厘米把 pressed 位置过一层 `spring(ζ=0.5, K=300)` 才拿去当 uniform，
+     * 光斑会微微滞后、抬手时略微过冲，才像一块有黏性的玻璃。
+     *
+     * 这里用 Animatable 而不是派生 state：连续手指事件会**互相取消**目标
+     * （Animatable 的语义是「转向新目标」），不会像 launch + 锁那样排队 —— 那是
+     * v2.52.0 左滑卡顿的病根。事件频率只有 60~120Hz，单值动画的开销可以忽略。
+     */
+    val spot = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    // ⚠️ 必须用外部 scope：`awaitEachGesture` 的 lambda 是 RestrictedSuspending 作用域，
+    // 里面不能调 `Animatable.snapTo`（只能调该作用域自己声明的 suspend 扩展），
+    // 也不能直接 `launch`（它不是 CoroutineScope）。
+    // 每个事件 launch 一次是安全的：`Animatable.animateTo` 同优先级会**取消**上一次，
+    // 语义就是「转向新目标」，不会排队 —— v2.52.0 左滑卡顿的根因是排队，不是 launch 本身。
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(pressed) {
         if (!animate) {
@@ -96,11 +119,9 @@ fun PressLens(
             return@LaunchedEffect
         }
         if (pressed) {
-            // 按下：120ms 长出来。比松手快一档 —— 长慢了会「点了没反应」
-            glow.animateTo(1f, tween(durationMillis = 120))
+            glow.animateTo(1f, motion.pressProgress())
         } else {
-            // 松手：220ms 收回，收得比长得慢，尾巴才自然
-            glow.animateTo(0f, tween(durationMillis = 220))
+            glow.animateTo(0f, motion.pressProgress())
         }
     }
 
@@ -111,7 +132,7 @@ fun PressLens(
         modifier
             .clip(shape)
             .then(
-                if (interactive) Modifier.pointerInput(onClick) {
+                if (interactive) Modifier.pointerInput(onClick, animate) {
                     // ⚠️ 这里**不能**用 detectTapGestures：
                     // 它在按下时就会 `down.consume()`，把事件吃掉，同一片区域上层
                     // 那些「长按看小票」之类的 pointerInput 就再也收不到 —— 外观是好的，
@@ -119,7 +140,8 @@ fun PressLens(
                     // 手写一遍、全程不消费，才能和别人的手势共存。
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        center = down.position
+                        // 按下那一刻光斑要**立刻**落在指尖，不能从上一个位置飘过来
+                        scope.launch { spot.snapTo(down.position) }
                         pressed = true
                         var moved = 0f
                         var dropped = false
@@ -137,6 +159,8 @@ fun PressLens(
                                 dropped = true
                                 break
                             }
+                            // 指尖在动 → 光斑慢半拍追上去（厘米同款 spring(0.5, 300)）
+                            if (animate) scope.launch { spot.animateTo(ch.position, motion.track()) }
                         }
                         pressed = false
                         // 滑走 / 被系统收走都不算点击；只有「按下没动就抬起」才触发
@@ -153,9 +177,7 @@ fun PressLens(
                 Modifier
                     .matchParentSize()
                     .drawBehind {
-                        val c = if (center == Offset.Unspecified) {
-                            Offset(size.width / 2f, size.height / 2f)
-                        } else center
+                        val c = spot.value
                         val maxR = min(size.width, size.height) * radiusRatio / 0.62f
                         val r = (maxR * p).coerceAtLeast(1f)
                         // 中心提亮：模拟「玻璃变厚 → 透光更多」

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.GlassLevel
 import com.qingjizhang.app.ui.theme.LocalAppColors
 import com.qingjizhang.app.ui.theme.TypeScale
@@ -103,7 +104,8 @@ fun GlassSlider(
 
     val pressScale by animateFloatAsState(
         targetValue = if (dragValue != null) 1.14f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
+        // v2.56.0：统一按压曲线
+        animationSpec = LocalAppMotion.current.press(),
         label = "sliderThumbScale"
     )
     val labelText = valueLabel?.invoke(shown)

@@ -151,6 +151,53 @@ class AppMotion(val level: AppMotionLevel) {
     }
 
     /**
+     * 按压进度（v2.56.0）：厘米 `DampedDragAnimation.pressProgressAnimationSpec`
+     * = `spring(ζ=1.0, K=1000)`。
+     *
+     * 为什么单独给一条而不是复用 [press]：这条是**唯一标量** —— 缩放、模糊、透镜半径、
+     * 高光、边缘光全部由它线性插值（厘米 `n21.J(a, b, p)`）。所以它必须临界阻尼：
+     * 一旦回弹，六个视觉量会一起抖，整块控件像果冻。
+     *
+     * [press] 仍然管「按压态回弹」（scale 有回弹才跟手），两者不是一回事。
+     */
+    fun <T> pressProgress(): AnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        // 精简档不留弹簧：按压进度直接线性到位，低端机上不额外跑物理
+        AppMotionLevel.Lite -> tween(durationMillis = 90)
+        else -> spring(dampingRatio = 1f, stiffness = 1000f)
+    }
+
+    /**
+     * 位置平滑跟随（v2.56.0）：厘米按压光斑 / 滑块的指针位置用 `spring(ζ=0.5, K=300)`。
+     *
+     * 直接把手指标位画出来是「硬跟」—— 手指抖一下光斑就抖一下，高光像贴纸。
+     * 过一层欠阻尼弹簧之后，光斑会微微滞后、抬手时略微过冲，才像一块有黏性的玻璃。
+     */
+    fun <T> track(): AnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 80)
+        else -> spring(dampingRatio = 0.5f, stiffness = 300f)
+    }
+
+    /**
+     * 弹层 / 浮层（v2.56.0）：**按「收敛时长」反解刚度**。
+     *
+     * 厘米 `AppModalSheetKt` 的写法是 `K = (4.744 / t)²`、`ζ = 1` ——
+     * 4.744 是临界阻尼下 99% 沉降时间常数（`t ≈ 4.744/ω`，`ω = √K`）。
+     * 好处是「我要它 300ms 收完」这句话可以直接写进代码，不用反复试 spring 参数。
+     *
+     * 关闭档 0ms，精简档封顶 220ms（厘米自己的「精简」档也是 220）。
+     */
+    fun <T> sheet(millis: Int): FiniteAnimationSpec<T> {
+        val target = when (level) {
+            AppMotionLevel.Off -> 0
+            AppMotionLevel.Lite -> millis.coerceAtMost(220)
+            else -> millis
+        }
+        return if (target <= 0) snap() else spring(dampingRatio = 1f, stiffness = stiffnessFor(target))
+    }
+
+    /**
      * 金额滚动（v2.48.0）：厘米是 **1000ms + `CubicBezier(0.34, 1.56, 0.64, 1.0)`**。
      * 曲线末段会冲过终点再弹回来 —— 数字「落定」的那一下就是从这里来的。
      * 以前我们用 620ms `FastOutSlowIn`，永远匀速刹停，看着像进度条。
@@ -186,6 +233,21 @@ class AppMotion(val level: AppMotionLevel) {
 
 /** 厘米记账金额滚动用的缓冲曲线：末段冲过 1 再回来 */
 private val RollEasing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+
+/**
+ * 由「收敛时长（ms）」反解临界阻尼弹簧刚度（v2.56.0）。
+ *
+ * 临界阻尼下 99% 沉降时间 `t ≈ 4.744 / ω`，而 Compose 的 `ω = √stiffness`，
+ * 所以 `stiffness = (4.744 / t)²`。4.744 是厘米 `AppModalSheetKt` 里的常数。
+ *
+ * 夹在 `[20, 12000]`：60ms 以下刚度会飙到几万（弹簧退化成 snap），
+ * 1.2s 以上刚度只剩个位数（像在糖浆里移动）。
+ */
+internal fun stiffnessFor(millis: Int): Float {
+    val seconds = millis.coerceAtLeast(60) / 1000f
+    val omega = 4.744f / seconds
+    return (omega * omega).coerceIn(20f, 12000f)
+}
 
 /** 默认标准档。设置页改了之后由 AppRoot 用 `CompositionLocalProvider` 下发 */
 val LocalAppMotion = staticCompositionLocalOf { AppMotion(AppMotionLevel.Standard) }

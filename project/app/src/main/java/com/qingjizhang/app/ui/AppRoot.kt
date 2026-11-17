@@ -851,9 +851,12 @@ private fun BottomBar(
     // ⚠️ 名字**不能**叫 stretch：BoxWithConstraints 内还有一个同名 `stretch`
     // （珠子的横向拉长，静止时是 1.0），内层会遮蔽外层 —— v2.44.0 就因为这里被遮蔽，
     // scaleX 被算成 1+1=2、scaleY 被算成 1−1×0.7=0.3，整条底栏被拉宽压扁成一条灰线。
+    // v2.56.0：追踪速度的弹簧改厘米同款 `spring(ζ=0.5, K=300)`（欠阻尼「速度通道」）。
+    // 以前是 0.72 / 1500 —— 太硬，拖动一开始拉伸就到位、松手立刻归零，
+    // 读起来像「突然变宽又突然变窄」，没有惯性。
     val barStretch = animateFloatAsState(
         targetValue = if (dragging.value && barMotionEnabled) stretchRaw.floatValue else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = 300f),
         label = "barStretch"
     )
 
@@ -1014,9 +1017,13 @@ private fun BottomBar(
                 // v2.44.0：惯性拉伸。原点放**底部中心** —— 胶囊贴着屏幕下沿，
                 // 以中心为原点缩放会在上下各留一条缝，看起来整条飘起来了
                 .graphicsLayer {
-                    val s = barStretch.value
-                    scaleX = 1f + s
-                    scaleY = 1f - s * 0.7f
+                    // v2.56.0：非对称映射（厘米 `LiquidBottomTabsKt:394-412`）
+                    // X 用**除法**、Y 用**乘法**，且 X 幅度是 Y 的 3 倍 ——
+                    // 于是不管往哪个方向甩，都有一股「被甩出去」的方向感；
+                    // 而线性映射（1±s）在任何方向上读起来都是「同时变宽了一点」。
+                    val (sx, sy) = barStretchAxes(barStretch.value)
+                    scaleX = sx
+                    scaleY = sy
                     transformOrigin = TransformOrigin(0.5f, 1f)
                 }
                 // 只负责「横向拖动换页」；点击仍交给每格的 clickable（那条路最稳，
@@ -1045,7 +1052,8 @@ private fun BottomBar(
                                 val dx = x - lastX
                                 val dt = (ch.uptimeMillis - lastT).coerceAtLeast(1L)
                                 vel = vel * 0.7f + (dx / dt) * 0.3f
-                                stretchRaw.floatValue = (vel * 0.055f).coerceIn(-0.07f, 0.07f)
+                                // 0.09 而不是 0.055：X 走除法，同样的输入会再被放大一点
+                                stretchRaw.floatValue = (vel * 0.09f).coerceIn(-0.09f, 0.09f)
                                 touch.move(ch.position)
                                 // 零延迟贴住手指：拖动路径不走动画，直接写实时位置
                                 dragXPx.value = (x - insetPx - slotPx / 2f)
@@ -1213,4 +1221,27 @@ private fun BottomBar(
             }
         }
     }
+}
+
+/**
+ * 底栏拖动时的惯性拉伸（v2.56.0），照厘米 `LiquidBottomTabsKt:394-412`。
+ *
+ * 输入 `s` 是归一化速度（-0.09 ~ 0.09，由横向拖动位移低通得到）。
+ *
+ * 关键在于**两条轴用不同的运算**：
+ * - X：`1 / (1 - 0.75s)` —— 除法，越接近 1 放得越猛，是「被甩出去」的加速感；
+ * - Y：`1 - 0.25s` —— 乘法，反向收一点，制造体积守恒的错觉。
+ *
+ * 系数 0.75 vs 0.25 是 3:1（厘米原值）：底栏主要横向滑动，拉伸就该主要发生在横向。
+ * 以前两条轴都是线性 `1±s`，方向感出不来 —— 因为「变宽」和「压扁」的速率一样，
+ * 读起来只是「整体放大了一点」。
+ *
+ * 提取成纯函数是为了能单测：返回的两条轴在任何输入下都必须为正
+ * （`scaleX <= 0` 会让整个底栏消失，`scaleY` 为负会上下翻转）。
+ */
+internal fun barStretchAxes(s: Float): Pair<Float, Float> {
+    val v = s.coerceIn(-0.2f, 0.2f)
+    val sx = 1f / (1f - 0.75f * v)
+    val sy = 1f - 0.25f * v
+    return sx to sy
 }

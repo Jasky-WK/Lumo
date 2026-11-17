@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Expense
 import com.qingjizhang.app.ui.theme.GlassArea
 import com.qingjizhang.app.ui.theme.GlassLevel
@@ -80,7 +81,8 @@ fun GlassCircleButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 1100f),
+        // v2.56.0：统一按压曲线（见 GlassButton 同处说明）
+        animationSpec = LocalAppMotion.current.press(),
         label = "glassCircleScale"
     )
     val touch = rememberInteractiveGlass()
@@ -219,7 +221,8 @@ fun RowScope.GlassPillItem(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.88f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 1100f),
+        // v2.56.0：统一按压曲线（见 GlassButton 同处说明）
+        animationSpec = LocalAppMotion.current.press(),
         label = "glassPillItemScale"
     )
     Box(

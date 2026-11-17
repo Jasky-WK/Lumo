@@ -27,6 +27,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.GlassLevel
 import com.qingjizhang.app.ui.theme.GlassShapes
 import com.qingjizhang.app.ui.theme.LocalAppColors
@@ -75,7 +76,9 @@ fun GlassButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) 0.965f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 1100f),
+        // v2.56.0：按压曲线统一走 [AppMotion.press]（厘米 scaleX 的 ζ=0.6 / K=250）。
+        // 原来写死 1100 刚度 —— 几乎一帧到位，看起来是「突然变小」而不是被按下去。
+        animationSpec = LocalAppMotion.current.press(),
         label = "glassButtonScale"
     )
     val touch = rememberInteractiveGlass()

@@ -332,13 +332,10 @@ fun GlassOverlay(
             enter.snapTo(1f)
             return@LaunchedEffect
         }
-        enter.animateTo(
-            1f,
-            when (motion.level) {
-                AppMotionLevel.Lite -> tween(durationMillis = 150)
-                else -> spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
-            }
-        )
+        // v2.56.0：改「按收敛时长反解刚度」（厘米 `K = (4.744/t)²`）。
+        // 300ms 是给大浮层的量：它比原来 StiffnessMediumLow（实际 ≈237ms）
+        // 慢一点点，目的是让浮层读起来「有重量」，而不是弹出来。
+        enter.animateTo(1f, motion.sheet(300))
     }
 
     // 返回键等同于点遮罩

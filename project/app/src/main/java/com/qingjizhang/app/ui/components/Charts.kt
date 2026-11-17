@@ -71,6 +71,22 @@ data class DonutSlice(
 internal const val DONUT_MIN_DEG = 6f
 
 /**
+ * 环形图相邻两片之间的**间隙**（度）。v2.56.0，照厘米 `reportDonutSegments(gap = 4f)`。
+ *
+ * 没有间隙时，两个同色系的相邻分类会连成一片，边界只能靠颜色差分辨 ——
+ * 4° 在 118dp 的环上约 4dp 弧长，看着像被切开，又不至于把环打散。
+ */
+internal const val DONUT_GAP_DEG = 4f
+
+/**
+ * 环形图最多画几段（v2.56.0）。超过就截成「Top（n-1）+ 其他」，厘米是 8。
+ *
+ * 定这个数不是随便取的：调色板 [com.qingjizhang.app.ui.theme.Palette] 正好 8 色，
+ * 第 9 段开始循环取色，相邻两段会同色 —— 看图的人会以为是一块。
+ */
+internal const val DONUT_MAX_SLICES = 8
+
+/**
  * v2.44.0：把各片金额换算成**角度**，保证每片能吃到的都至少 [minDeg] 度。
  *
  * 为什么需要：以前是 `value/total*360` 直接算。一个占比 0.5% 的「话费」只有 1.8°，
@@ -93,7 +109,8 @@ internal const val DONUT_MIN_DEG = 6f
 internal fun donutSweepAngles(
     values: List<Long>,
     totalDeg: Float = 360f,
-    minDeg: Float = DONUT_MIN_DEG
+    minDeg: Float = DONUT_MIN_DEG,
+    gapDeg: Float = DONUT_GAP_DEG
 ): List<Float> {
     val n = values.size
     if (n == 0) return emptyList()
@@ -101,8 +118,16 @@ internal fun donutSweepAngles(
     // 全是 0：平分（调用方通常不会走到，但不留 NaN）
     if (alive.isEmpty()) return List(n) { totalDeg / n }
 
+    // 只有一片时独占整圈、不留缝（厘米同款特判 `if (size == 1) return [0f, 360f]`）。
+    // 少了这条，单分类的月份会在环上留一个 4° 的缺口，看着像「还有一块没画出来」。
+    if (alive.size == 1) return List(n) { if (values[it] > 0L) totalDeg else 0f }
+
+    // 间隙先扣掉（厘米 `remaining = 360 - n * gap`）：剩下来的才是分给扇区的额度。
+    // 用 alive.size 而不是 values.size —— 0 金额的片不画，也就不占缝。
+    val usableDeg = (totalDeg - gapDeg * alive.size).coerceAtLeast(0f)
+
     // 片多到放不下保底角度时，保底角度退化为「平分」
-    val floorDeg = minDeg.coerceAtMost(totalDeg / alive.size)
+    val floorDeg = minDeg.coerceAtMost(usableDeg / alive.size)
     val pinned = BooleanArray(n)
     val out = FloatArray(n)
 
@@ -116,7 +141,7 @@ internal fun donutSweepAngles(
                 else -> freeValue += values[i].toDouble()
             }
         }
-        val remain = (totalDeg - fixedSum).coerceAtLeast(0f)
+        val remain = (usableDeg - fixedSum).coerceAtLeast(0f)
         var newlyPinned = false
         for (i in 0 until n) {
             if (values[i] <= 0L) {
@@ -138,12 +163,12 @@ internal fun donutSweepAngles(
         if (!newlyPinned) break
     }
 
-    // 浮点尾差补到最大片，保证「角度和恒等于一圈」
+    // 浮点尾差补到最大片，保证「角度和恒等于一圈（减去间隙）」
     val sum = out.sum()
-    val gap = totalDeg - sum
-    if (kotlin.math.abs(gap) > 0.001f) {
+    val tail = usableDeg - sum
+    if (kotlin.math.abs(tail) > 0.001f) {
         val big = out.indices.maxByOrNull { out[it] } ?: 0
-        out[big] = (out[big] + gap).coerceAtLeast(0f)
+        out[big] = (out[big] + tail).coerceAtLeast(0f)
     }
     return out.toList()
 }
@@ -200,7 +225,9 @@ fun DonutChart(
                         style = Stroke(width = stroke, cap = StrokeCap.Butt)
                     )
                 }
-                start += sweep
+                // v2.56.0：片与片之间留一道缝（厘米 4°）。间隙也乘进度 ——
+                // 不然动画刚开始时缝已经是满的，扇区还没长出来就先「断开」了
+                start += sweep + DONUT_GAP_DEG * donutProgress.value
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
