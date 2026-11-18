@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.qingjizhang.app.data.StatsPeriod
 import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
@@ -201,10 +200,8 @@ fun OverviewScreen(
     //   ⚠️ 千万不要把 `LocalBarGlassBackdrop` provide 到内容层所在的子树：
     //   那是「图层里的控件采自己所在图层」，RenderThread 在 native 层递归崩（v2.22.0）。
     val bgColor = Bg
-    val pageBackdrop = rememberLayerBackdrop {
-        drawRect(bgColor)
-        drawContent()
-    }
+    // v2.60.0：玻璃关掉 / 性能降档时返回 null —— 这层全屏离屏图层就不录了
+    val pageBackdrop = rememberPageGlassBackdrop(bgColor)
     // 顶栏 + 页签条的实际高度，量出来给内容层让位（顶栏高度会随滚动 44↔40 变，不能写死）
     // v2.59.0：末尾多一段 [TopChromeFade] 透明渐隐带，所以初始值 = 104 + 20
     var chromeHeight by remember { mutableStateOf(124.dp) }
@@ -238,8 +235,9 @@ fun OverviewScreen(
                 Row(
                     Modifier
                         .height(32.dp)
-                        // 32dp 的小胶囊，折射带按短边 30% 给（≈10dp），否则整块都在变形
-                        .barGlass(alpha = 0.58f, refractionHeight = 10.dp),
+                        // v2.60.0：只报高度。32dp 是最矮的一条玻璃，
+                        // 令牌会给它最实的膜（0.58）和最窄的折射带（10dp = 短边 30%）
+                        .barGlass(height = 32.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -350,7 +348,7 @@ fun OverviewScreen(
             Modifier
                 .fillMaxSize()
                 // 内容录成一层：顶栏那几块玻璃的采样源
-                .layerBackdrop(pageBackdrop)
+                .pageBackdropLayer(pageBackdrop)
                 // ⚠️ 顺序不能反：nestedScroll 必须包在 verticalScroll **外层**，
                 // 反了就成了 scrollable 的子节点，永远收不到滚动（v2.11.1 修复账户/总览不收缩）
                 .chromeCollapseOnScroll()

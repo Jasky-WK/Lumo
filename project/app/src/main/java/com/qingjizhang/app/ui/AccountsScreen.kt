@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.qingjizhang.app.data.*
 import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
@@ -124,10 +123,8 @@ fun AccountsScreen(
     // ① 内容层自己录一块 backdrop（不含顶栏）；② 顶栏盖在上面，内容滚动时从玻璃下面穿过。
     // ⚠️ LocalBarGlassBackdrop 只能 provide 给顶栏那一层，provide 到内容层就是自己采自己（native 崩）。
     val bgColor = Bg
-    val pageBackdrop = rememberLayerBackdrop {
-        drawRect(bgColor)
-        drawContent()
-    }
+    // v2.60.0：玻璃关掉 / 性能降档时返回 null —— 这层全屏离屏图层就不录了
+    val pageBackdrop = rememberPageGlassBackdrop(bgColor)
     // v2.59.0：chrome 层含一段 [TopChromeFade] 透明渐隐带（56 + 20）
     var chromeHeight by remember { mutableStateOf(76.dp) }
     val density = LocalDensity.current
@@ -187,7 +184,7 @@ fun AccountsScreen(
             Modifier
                 .fillMaxSize()
                 // 内容录成一层：顶栏那块玻璃的采样源
-                .layerBackdrop(pageBackdrop)
+                .pageBackdropLayer(pageBackdrop)
                 // ⚠️ 顺序不能反：nestedScroll 必须包在 verticalScroll **外层**，
                 // 反了就成了 scrollable 的子节点，永远收不到滚动（v2.11.1 修复账户/总览不收缩）
                 .chromeCollapseOnScroll()

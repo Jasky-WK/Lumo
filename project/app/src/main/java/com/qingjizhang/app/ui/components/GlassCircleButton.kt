@@ -184,16 +184,11 @@ fun GlassPillGroup(
             // v2.54.0：改走「顶栏玻璃」——和底栏同一族材质（Regular + Bar 面），
             // 只是把仿制路径的 90% 白压到 55%，否则读起来是一块实心白片，
             // 跟页面底下那颗玻璃胶囊像两种东西。
+            // v2.60.0：膜浓度与折射带都由 height 算（[barGlassToken]），
+            // 40dp → 0.55 白 / 12dp 折射带，和原来手调的值一样。
             // ⚠️ round 必须留 false：round = true 是给**正圆**用的径向高光，
             // 套到长胶囊上会变成中间一坨亮斑；胶囊要的是上沿高光 + 底边反射。
-            .barGlass(
-                shape = CircleShape,
-                pointer = touch,
-                pointerLight = 0.28f,
-                // 40dp 高的胶囊：圆角半径只有 20dp，18dp 的折射带会吃掉整个圆角
-                // （整块面积都在变形 = 像放大镜）。按短边的 30% 给，边缘只折一圈。
-                refractionHeight = height * 0.30f
-            ),
+            .barGlass(height = height, shape = CircleShape, pointer = touch),
         verticalAlignment = Alignment.CenterVertically,
         content = content
     )

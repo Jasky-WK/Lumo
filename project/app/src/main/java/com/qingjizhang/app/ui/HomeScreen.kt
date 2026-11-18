@@ -38,7 +38,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.zIndex
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -223,10 +222,8 @@ fun HomeScreen(
     // ① 列表自己录一块 backdrop（不含顶栏）；② 顶栏浮在上面，列表滚动时内容从玻璃下面穿过。
     // ⚠️ LocalBarGlassBackdrop 只 provide 给顶栏那一层 —— provide 到列表所在子树就是自己采自己（native 崩）。
     val bgColor = Bg
-    val pageBackdrop = rememberLayerBackdrop {
-        drawRect(bgColor)
-        drawContent()
-    }
+    // v2.60.0：玻璃关掉 / 性能降档时返回 null —— 这层全屏离屏图层就不录了
+    val pageBackdrop = rememberPageGlassBackdrop(bgColor)
     // v2.59.0：chrome 层多出一段 [TopChromeFade] 的透明渐隐带 —— 模糊和雾在那一段淡到 0，
     // 内容从「糊」到「清」是渐变。所以初始值要比可见的顶栏高度多一段（56 + 20）。
     var chromeHeight by remember { mutableStateOf(76.dp) }
@@ -333,7 +330,7 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             // 列表内容录成一层：顶栏那颗玻璃胶囊的采样源（v2.55.0）
-            .layerBackdrop(pageBackdrop)
+            .pageBackdropLayer(pageBackdrop)
             .chromeCollapseOnScroll()
             .graphicsLayer {
                 alpha = 0.35f + 0.65f * swapIn.value

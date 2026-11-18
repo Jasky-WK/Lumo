@@ -28,6 +28,7 @@ import com.qingjizhang.app.ui.theme.LocalAppColors
 import com.qingjizhang.app.ui.theme.LocalGlassBar
 import com.qingjizhang.app.ui.theme.LocalGlassEnabled
 import com.qingjizhang.app.ui.theme.LocalGlassPerf
+import com.qingjizhang.app.ui.theme.barGlassToken
 import com.qingjizhang.app.ui.theme.liquidGlass
 
 /**
@@ -65,34 +66,37 @@ val LocalBarGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
  *    「背后有清晰内容」准备的，顶栏背后常常只有页面渐变，90% 白会把胶囊读成一块**实心白片**，
  *    所以这里显式压到 ~55%，让它和底栏那块真玻璃在观感上接得住。
  *
- * @param alpha 仿制路径下浅色模式的底色浓度。越大的控件可以越淡（面积大，透一点更像玻璃）。
+ * v2.60.0：**只收一个 `height`**。膜浓度、折射带、跟手光斑全部由 [barGlassToken] 从这个高度
+ * 算出来（越矮越实 / 折射带 = 短边 30%）。以前三个调用点各写一套数，改一个控件要先把另外两个
+ * 翻出来对，现在只需要报高度 —— 高度是控件自己的事实，不是材质的旋钮。
+ *
+ * @param height 控件高度（stadium 的短边）。折射带的硬约束看的是圆角半径，非 stadium 也传短边。
  */
 @Composable
 fun Modifier.barGlass(
+    height: Dp,
     shape: Shape = CircleShape,
     pointer: InteractiveGlassState? = null,
-    pointerLight: Float = 0.28f,
-    alpha: Float = 0.55f,
-    /** 折射带宽度：必须 ≤ 控件最小圆角半径，圆角小的控件要显式给小数 */
-    refractionHeight: Dp? = null
 ): Modifier {
     val c = LocalAppColors.current
     val sourced = LocalBarGlassBackdrop.current
+    val token = barGlassToken(height)
     return liquidGlass(
         level = GlassLevel.Regular,
         shape = shape,
         // 胶囊 outline 离散化会砸出一圈灰边（底栏同款教训），阴影一律不画
         showShadow = false,
         pointer = pointer,
-        pointerLight = pointerLight,
+        pointerLight = token.pointerLight,
         area = GlassArea.Bar,
-        refractionHeightOverride = refractionHeight,
+        refractionHeightOverride = token.refraction,
         // null 时 liquidGlass 自己会退回仿制路径
         backdrop = sourced,
+        // 深色比浅色多 6 个点：深底上的半透明膜更容易糊成「灰片」，要更实一点才立得住
         fallbackTint = if (c.isDark) {
-            Color(0xFF161C24).copy(alpha = 0.62f)
+            Color(0xFF161C24).copy(alpha = token.alpha + 0.06f)
         } else {
-            Color.White.copy(alpha = alpha)
+            Color.White.copy(alpha = token.alpha)
         }
     )
 }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -380,14 +381,23 @@ fun Modifier.liquidGlass(
         return if (round || clear) m
         else m
             .border(1.4.dp, borderColor, shape)
-            .drawWithContent {
-                drawContent()
+            // v2.60.0：内圈路径挪进 drawWithCache。
+            //
+            // 原来这段每帧都在 `new Path` + `createOutline` + `Matrix.transform`：
+            // 按压时（press 动画、跟手光斑）每帧重算，一屏四块玻璃就是每帧四次路径分配
+            // 加四次 4×4 变换 —— 全是跟尺寸/形状有关、跟颜色无关的工作。
+            // 现在只在尺寸或形状变化时算一次；颜色仍写在 onDrawWithContent 里，
+            // 深浅色切换照样即时生效。
+            .drawWithCache {
                 val inset = 2.2.dp.toPx()
                 val sx = 1f - 2f * inset / size.width
                 val sy = 1f - 2f * inset / size.height
-                if (sx <= 0.2f || sy <= 0.2f) return@drawWithContent
-                val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithContent)) }
-                    .also { p ->
+                val rimPath: Path? = if (sx <= 0.2f || sy <= 0.2f) {
+                    null
+                } else {
+                    Path().apply {
+                        addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache))
+                    }.also { p ->
                         p.transform(
                             Matrix().apply {
                                 this[0, 0] = sx
@@ -397,13 +407,20 @@ fun Modifier.liquidGlass(
                             }
                         )
                     }
-                drawPath(
-                    path = path,
-                    // 内圈故意很淡：它的作用是「有一点点光在玻璃里侧积住」，
-                    // 浓度一上去就变成第二道描边，比单层更脏
-                    color = Color.White.copy(alpha = if (dark) 0.06f else 0.22f),
-                    style = Stroke(width = 2.4.dp.toPx())
-                )
+                }
+                val rimStroke = Stroke(width = 2.4.dp.toPx())
+                onDrawWithContent {
+                    drawContent()
+                    if (rimPath != null) {
+                        drawPath(
+                            path = rimPath,
+                            // 内圈故意很淡：它的作用是「有一点点光在玻璃里侧积住」，
+                            // 浓度一上去就变成第二道描边，比单层更脏
+                            color = Color.White.copy(alpha = if (dark) 0.06f else 0.22f),
+                            style = rimStroke
+                        )
+                    }
+                }
             }
     }
 

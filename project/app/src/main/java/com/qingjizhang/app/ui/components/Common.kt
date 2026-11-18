@@ -122,6 +122,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import com.qingjizhang.app.ui.theme.Bg
 import androidx.compose.animation.core.animateDpAsState
@@ -471,29 +472,37 @@ fun TopBar(
             .height(barHeight + 12.dp)
     ) {
         // ① 同色渐变雾；栏外再铺一段渐隐（长度 = 模糊的渐隐带），让内容是被「渐渐吃掉」而不是被一刀切
+        //
+        // v2.60.0：`drawBehind` 换成 `drawWithCache`。两条渐变只跟尺寸和主题色有关，
+        // 以前却是每帧新建两个 Brush（滚动时每帧都在建）。浓度动画改走 `drawRect(alpha=)`，
+        // 于是玻璃浓度的变化不进缓存、在 draw 阶段直接生效。
         Box(
             Modifier
                 .matchParentSize()
-                .drawBehind {
-                    if (glassAlpha > 0.01f) {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0f to veil.copy(alpha = 0.84f * glassAlpha),
-                                0.45f to veil.copy(alpha = 0.76f * glassAlpha),
-                                1f to veil.copy(alpha = 0.58f * glassAlpha)
+                .drawWithCache {
+                    val mainBrush = Brush.verticalGradient(
+                        0f to veil.copy(alpha = 0.84f),
+                        0.45f to veil.copy(alpha = 0.76f),
+                        1f to veil.copy(alpha = 0.58f)
+                    )
+                    val tailBrush = Brush.verticalGradient(
+                        colors = listOf(
+                            veil.copy(alpha = 0.58f),
+                            veil.copy(alpha = 0.22f),
+                            Color.Transparent
+                        )
+                    )
+                    val tailHeight = TopChromeFade.toPx()
+                    onDrawBehind {
+                        if (glassAlpha > 0.01f) {
+                            drawRect(brush = mainBrush, alpha = glassAlpha)
+                            drawRect(
+                                brush = tailBrush,
+                                topLeft = Offset(0f, size.height),
+                                size = Size(size.width, tailHeight),
+                                alpha = glassAlpha
                             )
-                        )
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    veil.copy(alpha = 0.58f * glassAlpha),
-                                    veil.copy(alpha = 0.22f * glassAlpha),
-                                    Color.Transparent
-                                )
-                            ),
-                            topLeft = Offset(0f, size.height),
-                            size = Size(size.width, TopChromeFade.toPx())
-                        )
+                        }
                     }
                 }
         )

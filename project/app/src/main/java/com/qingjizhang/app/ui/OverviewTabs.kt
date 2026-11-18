@@ -112,13 +112,8 @@ internal fun SegTabs(
                 }
             }
             // 面积大，透一点更像玻璃；圆角是 stadium（CircleShape 在长条上按短边取半径）
-            // 44dp 高：折射带 13dp（短边 30%），留得住 stadium 的圆角
-            .barGlass(
-                pointer = touch,
-                pointerLight = 0.22f,
-                alpha = 0.52f,
-                refractionHeight = 13.dp
-            )
+            // v2.60.0：只报高度，膜浓度 / 折射带 / 跟手光斑全交给 [barGlassToken]
+            .barGlass(height = 44.dp, pointer = touch)
             .padding(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

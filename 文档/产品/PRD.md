@@ -2,10 +2,15 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.59.0（versionCode 161，数据库 v27）**，产物 `Lumo-v2.59.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.60.0（versionCode 162，数据库 v27）**，产物 `Lumo-v2.60.0.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.60**：**玻璃材质令牌 + 三处白做的绘制**（数据库不动，观感不变）
+>   - `ui/theme/GlassBarTokens.kt`：`barGlassToken(height)`。两条规律 —— 折射带 = 短边 30%（硬约束 ≤ 圆角半径）、膜浓度随高度单调递减；跟手光斑反向（小控件亮、长条暗）。`Modifier.barGlass(height)` 只收高度，三档实测值（0.58/0.55/0.52、10/12/13dp）与原手调值一致，`GlassBarTokenTest` 钉死。
+>   - ⚠️ 令牌只管**仿制路径**；真折射路径的膜色统一由 `RegularSpec` 给（0.46 白），所有高度一样 —— 差别该来自背后的内容，不是控件高度。
+>   - `rememberPageGlassBackdrop(bg)` + `pageBackdropLayer(bd)`：玻璃关掉或降档到 `GlassPerf.Fake` 时返回 null，**不再白付一张全屏离屏图层**（以前无条件付）。
+>   - `liquidGlass` 内圈路径挪进 `drawWithCache`（原来按压时每帧 new Path + Matrix.transform）；顶栏雾的两条 Brush 同样缓存，浓度走 `drawRect(alpha=)`。
 > - **v2.59**：**顶栏模糊上下沿去掉硬边**（数据库不动）
 >   - **状态栏那道横线**：`colorControls(brightness = ±0.02)` 把模糊带整体抬了 2% 亮度（243 → 248），而模糊带上沿正好压在状态栏下边缘，同一条底色被画成两个明度。`brightness` 归 0，饱和度 1.18 → 1.12。
 >   - **标题与正文那道横线**：模糊带原来 56dp 一整块、下沿直接切断。现在 chrome 层末尾加 `TopChromeFade = 20.dp` 透明留白（照厘米 `LedgerTopBarFadeHeight`），模糊与雾在这段里线性淡到 0；内容层 `padding top` 用含这 20dp 的 `chromeHeight`，首屏永远不糊。
@@ -309,6 +314,10 @@
 
 **四条玻璃的高度梯次**（一屏出现四块浮起材料，没有梯次就互相打架）：
 底栏胶囊 ≈58dp ｜ 页签条 44dp ｜ 右上角图标胶囊 40dp ｜ 时间胶囊 32dp。
+
+> **v2.60**：这个梯次不再只是「高度不同」，而是由 `barGlassToken(height)` 一并决定膜浓度
+> （0.52 / 0.55 / 0.58，越矮越实）、折射带（短边 30%：13 / 12 / 10dp）和跟手光斑
+> （0.22 / 0.28 / 0.30，越矮越亮）。改高度就自动换了整套材质，不用再手调另外三项。
 
 | 页签 | 区块（自上而下） |
 |---|---|
