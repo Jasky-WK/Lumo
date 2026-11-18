@@ -89,7 +89,9 @@ fun HomeScreen(
     /** v2.39.0 · §10：通知面板里的「看洞察」 */
     onOpenInsight: () -> Unit = {},
     /** v2.49.0：通知里「往来款挂太久」→ 应收应付列表 */
-    onOpenArAp: () -> Unit = {}
+    onOpenArAp: () -> Unit = {},
+    /** v2.62.0：首页预算卡 → 预算中心 */
+    onOpenBudget: () -> Unit = {}
 ) {
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
     // v2.49.0：首页只订阅最近 8 笔（以前订阅全量），见 AppViewModel.homeRecentTxns
@@ -472,7 +474,8 @@ fun HomeScreen(
                     monthUsed = budgetUsed,
                     customs = customs,
                     // 预算中心还没单独成页，先落到设置的预算项
-                    onOpenBudget = onOpenSettings,
+                    // v2.62.0：点预算卡进预算中心（总预算 / 分类预算 / 时段预算三层都在那）
+                    onOpenBudget = onOpenBudget,
                     onOpenSaving = { showSavingInfo = true }
                 )
 

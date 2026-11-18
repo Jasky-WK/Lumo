@@ -57,16 +57,16 @@ private val CARD_H = 104.dp
  * 不用 Money.text 是因为它带两位小数（¥1,890.00），9 个字符在 19sp 下正好顶到卡边；
  * 也不直接全用 Money.short，因为 3,200 会原样输出成带小数的长串。
  */
-private fun amountText(cents: Long): String {
+internal fun amountText(cents: Long): String {
     val yuan = Math.abs(cents) / 100
     return if (yuan >= 10_000) Money.short(cents)
     else String.format(java.util.Locale.CHINA, "%,d", yuan)
 }
 
 /** 预算三档色。**不用主题色**：主题可选黄色，黄底压白字读不出来 */
-private val BudgetOk = listOf(Color(0xFF3D74E8), Color(0xFF6390F0))
-private val BudgetWarn = listOf(Color(0xFFD08F1E), Color(0xFFE9B84A))
-private val BudgetOver = listOf(Color(0xFFD3543F), Color(0xFFEB7C67))
+internal val BudgetOk = listOf(Color(0xFF3D74E8), Color(0xFF6390F0))
+internal val BudgetWarn = listOf(Color(0xFFD08F1E), Color(0xFFE9B84A))
+internal val BudgetOver = listOf(Color(0xFFD3543F), Color(0xFFEB7C67))
 
 /** 攒钱固定绿：钱在攒起来，和被花掉是两件事 */
 private val SavingGreen = listOf(Color(0xFF2B8F62), Color(0xFF4BB684))

@@ -76,6 +76,8 @@ fun SettingsScreen(
     onOpenRecycle: () -> Unit,
     onOpenImportPreview: () -> Unit,
     onOpenHelp: () -> Unit,
+    /** v2.62.0：预算中心（总预算 / 分类预算 / 时段预算） */
+    onOpenBudget: () -> Unit = {},
     /** N54：从标签管理点标签后跳到「该标签的账单列表」 */
     /** v2.7.0：二级页的区段 key（null = 设置首页菜单） */
     section: String? = null,
@@ -151,7 +153,6 @@ fun SettingsScreen(
     val allTxns by vm.txns.collectAsStateWithLifecycle()
     val txnCount = allTxns.size
 
-    var showBudget by remember { mutableStateOf(false) }
     // N33：删除全部账单分两步 —— 先红色危险警示（含「去备份」入口），再二次确认才执行
     var showClear by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -170,19 +171,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showBudget) {
-        InputDialog(
-            title = "设置月度预算",
-            initial = if ((ledger?.monthlyBudgetCents ?: 0L) > 0L) Money.text(ledger!!.monthlyBudgetCents) else "",
-            label = "预算金额（元），留空表示不设预算",
-            numberOnly = true,
-            onConfirm = { text ->
-                val cents = if (text.isBlank()) 0L else (Money.parse(text) ?: 0L)
-                vm.setBudget(cents)
-            },
-            onDismiss = { showBudget = false }
-        )
-    }
     // 第一步：红色危险警示 + 强制提醒先备份，并提供「去备份」直达备份页
     if (showClear) {
         AppDialog(
@@ -312,14 +300,17 @@ fun SettingsScreen(
                 colorBlindOn
             ) { vm.setColorBlind(it) }
         },
-        SettingItem("记账偏好", "月度预算", "预算 金额 上限 flag") {
+        // v2.62.0：月度预算挪进「预算中心」独立页 —— 这里只留一个入口，
+        // 不再原地弹输入框。改额度只是预算中心里的一件事（还有分类预算、时段预算），
+        // 在设置里弹个小窗改完就回不去，用户根本不知道别处还有什么
+        SettingItem("记账偏好", "预算中心", "预算 金额 上限 分类预算 时段 月度 flag") {
             SettingRow(
-                label = "月度预算",
+                label = "预算中心",
                 value = if ((ledger?.monthlyBudgetCents ?: 0L) > 0L)
-                    "¥" + Money.text(ledger!!.monthlyBudgetCents) else "未设置",
+                    "本月 ¥" + Money.text(ledger!!.monthlyBudgetCents) else "未设总预算",
                 icon = Icons.Rounded.Flag,
                 iconTint = Teal,
-                onClick = { showBudget = true }
+                onClick = onOpenBudget
             )
         },
         // v2.26.0：从「弹窗里选 80 / 90 / 不预警」改成内嵌玻璃滑块（50~100，步进 5）。

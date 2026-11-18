@@ -348,8 +348,10 @@ fun AccountsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            collapsed[group] = isOpen
-                            vm.setAccountGroupCollapsed(group, isOpen)
+                            // ⚠️ v2.61.1：这里原来写的是 `= isOpen`（把当前状态又写了一遍），
+                            // 点下去状态不变 → 分组完全点不动。必须是取反后的值
+                            collapsed[group] = !isOpen
+                            vm.setAccountGroupCollapsed(group, !isOpen)
                         }
                         // v2.13.1step2：分组标题合成一句（原来会被读成四段）
                         .semantics(mergeDescendants = true) {}
@@ -514,42 +516,45 @@ private fun LendCard(
     val summary = if (lendIn + lendOut + arPending + apPending == 0L) "暂无" else
         "待收 " + Money.text(lendIn) + " · 待还 " + Money.text(lendOut)
 
+    // v2.61.1：箭头方向和账户分组统一 —— 展开朝上（180）、收起朝下（0）
     val arrow by animateFloatAsState(
-        targetValue = if (expanded) 0f else -90f,
+        targetValue = if (expanded) 180f else 0f,
         animationSpec = motion.rotate(),
         label = "lendArrow"
     )
 
-    Spacer(Modifier.height(14.dp))
-    // 标题行整行可点：只让箭头可点的话，命中区太小，用户会以为没反应
-    Row(
-        Modifier
+    Spacer(Modifier.height(2.dp))
+    // v2.61.1：标题改用和账户分组同一套小标题（SubtitleTitle），
+    // 以前这里自己写 15sp 加粗，和下面「网络账户」那排长得不一样，一屏两种标题
+    SubtitleTitle(
+        text = "往来款",
+        modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radius.sm))
+            // 标题行整行可点：只让箭头可点的话，命中区太小，用户会以为没反应
             .clickable {
                 expanded = !expanded
                 onExpandedChange(expanded)
             }
-            .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("往来款", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
-        Spacer(Modifier.weight(1f))
-        Text(
-            if (expanded) "点任意一格看明细 ›" else summary,
-            fontSize = TypeScale.caption,
-            color = Sub
-        )
-        Spacer(Modifier.width(2.dp))
-        Icon(
-            Icons.Rounded.KeyboardArrowDown,
-            contentDescription = if (expanded) "收起往来款" else "展开往来款",
-            tint = Sub,
-            modifier = Modifier
-                .size(18.dp)
-                .rotate(arrow)
-        )
-    }
+            .semantics(mergeDescendants = true) {}
+            .padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
+        trailing = {
+            Text(
+                if (expanded) "点任意一格看明细 ›" else summary,
+                fontSize = TypeScale.caption,
+                color = Sub,
+                maxLines = 1
+            )
+            Icon(
+                Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (expanded) "收起往来款" else "展开往来款",
+                tint = Sub,
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(arrow)
+            )
+        }
+    )
 
     // v2.48.0：Column 必须留在 `if` 外面。
     // 以前它写在 `if (expanded)` 里 —— 展开那一刻容器自己才被创建，
