@@ -71,84 +71,17 @@ enum class OverviewTab(val label: String) {
     }
 }
 
-/**
- * 页签条（v2.54.0：液态玻璃胶囊，和底栏同一族材质）。
+/*
+ * v2.70.0：这里的 `SegTabs` 删掉了。
  *
- * 之前是「白色容器 + 浅色胶囊」的实心条（厘米的做法），但我们的页面本身就是浅色，
- * 一条实心白条贴在上面会读成「给页签画了个框」，和底栏那颗浮起来的玻璃胶囊完全是两种东西。
- * 现在改成同一族的玻璃：**一颗浮在页面上的胶囊**，选中项是里面一颗玻璃珠。
+ * 它原本是「玻璃胶囊 + 44dp 自绘跟手光斑」，和 `components.SegTabs` 是两套实现；
+ * 现在统一成 [com.qingjizhang.app.ui.components.GlassSegBar]（底栏同款：珠子会滑、
+ * 拖动时整条拉长压扁）。总览六页签直接调那个，字号传 13sp。
  *
- * 高度 44dp（底栏约 58dp、右上角图标胶囊 40dp、区间胶囊 32dp）——
- * 一屏里四条玻璃，用高度差表达重要性：页签 > 图标 > 区间。
- *
- * ⚠️ 不能传 backdrop：页签条画在页面图层内部，采样自己所在的图层会让 RenderThread 递归崩掉
- * （v2.22.0 的教训）。走仿制路径，靠 [barGlass] 压低底色的透明度来贴近真玻璃。
+ * 原来那段长注释里的约束仍然成立 —— 页签条画在页面图层内部时**不能**拿自己所在
+ * 的图层当 backdrop，会 RenderThread 递归崩（v2.22.0）。[GlassSegBar] 走的是
+ * `barGlass`，只在页面上游提供了 `LocalBarGlassBackdrop` 时才真采样。
  */
-@Composable
-internal fun SegTabs(
-    labels: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val motion = LocalAppMotion.current
-    // 跟手高光：按住页签条时亮斑落在手指下面，和底栏胶囊同一手感（不消费事件）
-    val touch = rememberInteractiveGlass()
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    touch.down(down.position)
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!ch.pressed) break
-                        touch.move(ch.position)
-                    }
-                    touch.release()
-                }
-            }
-            // 面积大，透一点更像玻璃；圆角是 stadium（CircleShape 在长条上按短边取半径）
-            // v2.60.0：只报高度，膜浓度 / 折射带 / 跟手光斑全交给 [barGlassToken]
-            .barGlass(height = 44.dp, pointer = touch)
-            .padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        labels.forEachIndexed { index, label ->
-            val on = index == selected
-            val bg by animateColorAsState(
-                targetValue = if (on) Primary.copy(alpha = 0.16f) else Color.Transparent,
-                animationSpec = motion.quick(160),
-                label = "segTabBg$index"
-            )
-            val fg by animateColorAsState(
-                targetValue = if (on) Primary else Sub,
-                animationSpec = motion.quick(160),
-                label = "segTabFg$index"
-            )
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(bg)
-                    .clickable { onSelect(index) },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    label,
-                    fontSize = 13.sp,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                    color = fg,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
 
 /** 三张彩卡里的一张（厘米叫 SummaryCard） */
 internal data class StatCard(

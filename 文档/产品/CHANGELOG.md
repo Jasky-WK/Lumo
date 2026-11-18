@@ -8,6 +8,43 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.70 · 2026-11-18
+
+**报销页不再卡 + 时间段可自选 + 分段切换统一成底栏手感（数据库不动）**
+
+- **卡顿根因**（`ui/ReimburseScreen.kt`）
+  - 「待报销」以前是**一个 `item {}` + `forEach`**：LazyColumn 只对 `items()` 生效，
+    同一个 item 里的几百行会在首次组合时一次画完 —— 进页面直接卡住。
+    现在逐行 `items(pending, key = { it.first.id })`，滑到哪组合到哪。
+  - 行样式改**一行一张卡**（`padding(horizontal = 14.dp, bottom = 5.dp)`），与账单列表同构；
+    原来「一张大卡装所有行」的写法天生和懒加载冲突。
+  - 底部合计 `draft.sumOf { id -> txns.firstOrNull { ... } }`（每帧 O(draft × txns)）→ 预建 `txnById`。
+
+- **时间段**（v2.69 只有 本月/上月/近三月/全部）
+  - 加「**自选**」：起止两个日期，`android.app.DatePickerDialog`，口径 `[from, to)` ——
+    上界取**结束日次日 0 点**，否则「11-01 至 11-18」会把 18 号整天切掉。
+    两头取 `min/max`：用户可能先点后面的日期。
+  - 「报销记录」也吃同一条时间段（按**报销日期**筛，不是原账单日期）；汇总卡仍是全量口径。
+  - `rangeBounds` 提成 `internal` + `ReimburseRangeTest` 7 例（本月/上月/近三月/全部/跨日/单日/反序）。
+
+- **`GlassSegBar`**（新，`ui/components/GlassSegBar.kt`）—— 把底栏的手感抽成通用分段条
+  - 选中珠：`Animatable` 管位置；拖动时**直接写实时位置**（零延迟跟手），松手 `spring(ζ=0.78)`
+    吸附，点击走 `tween(260)`；拖动中珠子 `scaleX = 1.03`。
+  - 惯性拉伸：横向速度 0.7/0.3 低通 → `barStretchAxes`（X 除法、Y 乘法，幅度 3:1）→
+    `graphicsLayer` 缩放整条，原点取**中心**（底栏取底边，因为它贴着屏幕下沿）。
+  - 材质：`barGlass(height, CircleShape, pointer = touch)` —— 和顶栏/底栏同一族令牌，
+    跟手高光直接用 `rememberInteractiveGlass`。
+  - 手势只接管 `|dx| > |dy| × 1.2` 的横向位移，其余交给列表滚动 —— 否则报销页、
+    应收应付这类放在 `LazyColumn` 里的条会把上下滑吃掉。
+  - 珠子是浅色玻璃片（白 92% + 6% 品牌色 + 上亮下暗），**不采 backdrop**：页面内控件采样自己所在
+    图层会让 RenderThread 递归崩（v2.22 的教训）。
+
+- **替换范围**：`components.SegTabs`（报销 / 应收应付 / 周期 / 分类 / 全额-部分）、
+  总览六页签（原 `ui.SegTabs`，已删）、报销时间段那排小胶囊。
+  两处旧实现保留签名，内部全部委托 `GlassSegBar`。
+
+---
+
 ## v2.69 · 2026-11-18
 
 **报销管理：多选账单一起报，到账记一笔收入（DB v28 → v29）**

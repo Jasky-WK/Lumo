@@ -709,7 +709,15 @@ fun IconAction(
     }
 }
 
-/** 分段切换（支出/收入/互转 这类主切换） */
+/**
+ * 分段切换（支出/收入/互转 这类主切换）。
+ *
+ * v2.70.0：实现整个换成 [GlassSegBar] —— 底栏同款玻璃胶囊 + 会滑的珠子 + 拖动惯性拉伸。
+ * 以前这里是「玻璃底 + PrimaryBg 色块」，色块是**瞬间出现**的，点一下只是颜色跳变；
+ * 现在是一颗珠子滑过去，和底栏切换 Tab 是同一个手感。
+ *
+ * 保留旧签名（`selectedIndex` 而不是 `selected`）是为了不动那 6 个调用点。
+ */
 @Composable
 fun SegTabs(
     items: List<String>,
@@ -717,51 +725,14 @@ fun SegTabs(
     modifier: Modifier = Modifier,
     onSelect: (Int) -> Unit
 ) {
-    // v2.22.0：轨道从实心 CardWhite 换成玻璃材质。
-    //
-    // v2.22.1 修正：**不采真折射**，走材质路径。
-    // v2.22.0 曾让它采 NavHost 那块 layer 做真透镜，结果页面内控件采样到包含自己的图层，
-    // RenderThread 崩（切页闪退、无 Java 堆栈）。而且就算不崩，分段控件背后就是页面背景色，
-    // 采回来还是那片颜色 —— 多一次全屏采样换零观感，本来就是负收益。
-    // 现在保留的是「受光渐变 + 边光 + 内阴影」的材质感，静态零成本。
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .liquidGlass(
-                level = GlassLevel.Regular,
-                shape = ContShapes.card(Radius.lg),
-                // 嵌入式控件不要 28dp 的悬浮落影，否则分段块像浮在页面上
-                showShadow = false,
-                refractionHeightOverride = Radius.lg
-            )
-            .padding(4.dp)
-    ) {
-            items.forEachIndexed { i, label ->
-                val on = i == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        // v2.30.0：分段块也接统一按压反馈（缩放 + 压暗，关波纹）
-                        .pressable(
-                            onClick = { onSelect(i) },
-                            shape = RoundedCornerShape(Radius.md),
-                            background = if (on) PrimaryBg else Color.Unspecified,
-                            scale = true,
-                            ripple = false,
-                            tintAmount = 0.05f
-                        )
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        label,
-                        fontSize = TypeScale.body,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                        color = if (on) Primary else Sub
-                    )
-                }
-            }
-    }
+    GlassSegBar(
+        items = items,
+        selected = selectedIndex,
+        onSelect = onSelect,
+        modifier = modifier,
+        height = 44.dp,
+        fontSize = TypeScale.body
+    )
 }
 
 /** 次级分段（大类/小类/标签/账户） */

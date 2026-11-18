@@ -331,13 +331,15 @@ fun OverviewScreen(
         )
         // v2.54.0：页签条**钉在顶栏下面**，不再跟着内容滚走。
         // 玻璃胶囊只有常驻才读得出「浮在页面上」；跟着滚走就退回成普通的一行按钮。
-        SegTabs(
-            labels = OverviewTab.all.map { it.label },
+        GlassSegBar(
+            items = OverviewTab.all.map { it.label },
             selected = tabIndex,
             onSelect = { index ->
                 tabIndex = index
                 scope.launch { scrollState.scrollTo(0) }
             },
+            height = 44.dp,
+            fontSize = 13.sp,
             // 底部留 4dp：滚动区就在胶囊下面开始裁，紧贴着胶囊底边会像「内容被切了一刀」，
             // 留一点页面底色再接内容，胶囊才是浮在上面的
             modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)

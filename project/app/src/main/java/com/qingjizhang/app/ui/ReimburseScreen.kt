@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,12 +46,19 @@ import com.qingjizhang.app.vm.toggleReimburseDraft
 import java.time.LocalDate
 
 /**
- * 报销管理（v2.69.0）。
+ * 报销管理（v2.69.0，v2.70.0 重做列表与筛选）。
  *
  * ## 它跟记一笔里那个「报销 / 退款」不是一回事
  * 记一笔那个是**当场冲减**：金额 100、报销 30，这笔账从一开始就只算 70。
  * 这里是**事后归集**：支出照旧算 100，报销到账再记一笔 30 的收入，
  * 净支出 70。前者适合「下单时就知道能退多少」，后者适合「先垫钱、月底一起交上去」。
+ *
+ * ## v2.70.0 三处返工
+ * 1. **列表不再卡**：以前「待报销」整段是一个 `item {}` + `forEach`，
+ *    几百行在第一次组合时全部渲染（LazyColumn 救不了它 —— 它们本来就是同一个 item）。
+ *    现在每笔账单是独立的 `items()`，滑到哪组合到哪；卡片改成一行一张，和账单列表同构。
+ * 2. **时间段可自选**：本月 / 上月 / 近三月 / 全部 / 自选，自选给起止两个日期。
+ * 3. **两个分段共用时间段**：报销记录也按报销日期筛，不然「上个月报了多少」只能翻到底。
  *
  * ## 为什么不做「标记待报销」
  * 那等于给每一笔日常消费加一道「这笔要不要报」的判断题。用户真正想要的是
@@ -71,8 +79,12 @@ internal fun ReimburseScreen(
     val draft by vm.reimburseDraft.collectAsStateWithLifecycle()
     val justDone by vm.reimburseDone.collectAsStateWithLifecycle()
 
+    val today = remember { LocalDate.now() }
     var tab by rememberSaveable { mutableStateOf(0) }
     var range by rememberSaveable { mutableStateOf(0) }
+    // 自定义区间：默认落成「本月」。用 rememberSaveable 存毫秒，转屏 / 从确认页返回都还在
+    var customFrom by rememberSaveable { mutableStateOf(DateFmt.toMillis(today.withDayOfMonth(1))) }
+    var customTo by rememberSaveable { mutableStateOf(DateFmt.toMillis(today)) }
     var query by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf<Reimburse?>(null) }
     var deleting by remember { mutableStateOf<Reimburse?>(null) }
@@ -96,13 +108,15 @@ internal fun ReimburseScreen(
     }
 
     val catById = remember(categories) { categories.associateBy { it.id } }
+    val txnById = remember(txns) { txns.associateBy { it.id } }
     val itemCount = remember(recordItems) { recordItems.groupingBy { it.reimburseId }.eachCount() }
 
-    val today = LocalDate.now()
-    val (from, to) = remember(range, today) { rangeBounds(range, today) }
+    val (from, to) = remember(range, today, customFrom, customTo) {
+        rangeBounds(range, today, customFrom, customTo)
+    }
 
     // 待报销 = 支出里还有可报额度的那些（已报满 / 没有额度的一律不出现）
-    val pending = remember(txns, range, query, catById, accById) {
+    val pending = remember(txns, from, to, query, catById, accById) {
         val q = query.trim()
         txns.asSequence()
             .filter { it.type == TxnType.EXPENSE }
@@ -124,7 +138,12 @@ internal fun ReimburseScreen(
             .toList()
     }
 
-    // 汇总：本月已报 / 累计已报（记录按日期倒序，直接按月筛）
+    // 报销记录也吃同一条时间段：按**报销日期**筛，不是原账单日期
+    val shownRecords = remember(records, from, to) {
+        records.filter { it.dateMillis >= from && it.dateMillis < to }
+    }
+
+    // 汇总：本月已报 / 累计已报 —— 这两个数字**不吃**筛选，是全量口径
     val monthStart = remember(today) { DateFmt.monthRange(today).first }
     val monthEnd = remember(today) { DateFmt.monthRange(today).second }
     val monthReported = records.filter { it.dateMillis >= monthStart && it.dateMillis < monthEnd }
@@ -181,11 +200,28 @@ internal fun ReimburseScreen(
                     }
                 }
 
-                if (tab == 0) {
-                    item {
-                        Spacer(Modifier.height(12.dp))
-                        RangeRow(range = range, onSelect = { range = it })
+                // 时间段两个分段共用：待报销筛账单日期，报销记录筛报销日期
+                item {
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.padding(horizontal = 14.dp)) {
+                        RangeBar(range = range, onSelect = { range = it })
                     }
+                }
+                if (range == 4) {
+                    item {
+                        Spacer(Modifier.height(8.dp))
+                        CustomRangeRow(
+                            fromMillis = customFrom,
+                            toMillis = customTo,
+                            onChange = { a, b ->
+                                customFrom = a
+                                customTo = b
+                            }
+                        )
+                    }
+                }
+
+                if (tab == 0) {
                     item {
                         Spacer(Modifier.height(10.dp))
                         SearchField(query = query, onChange = { query = it })
@@ -212,42 +248,47 @@ internal fun ReimburseScreen(
                             }
                         }
                     } else {
-                        item {
-                            Box(Modifier.padding(horizontal = 14.dp)) {
+                        // v2.70.0：一行一个 item。以前整段是同一个 item，几百行一次组合完，
+                        // 进页面就卡住 —— LazyColumn 对它无效，除非拆成 items()。
+                        items(pending, key = { it.first.id }) { (t, room) ->
+                            Box(
+                                Modifier
+                                    .padding(horizontal = 14.dp)
+                                    .padding(bottom = 5.dp)
+                            ) {
                                 CardBox {
-                                    pending.forEachIndexed { i, (t, room) ->
-                                        if (i > 0) RowDivider(Modifier.padding(start = 60.dp))
-                                        PendingTxnRow(
-                                            txn = t,
-                                            cat = catById[t.categoryId],
-                                            catById = catById,
-                                            accountName = accById[t.accountId]?.let { accountLabel(it, it.deletedAt > 0) }.orEmpty(),
-                                            room = room,
-                                            checked = t.id in draft,
-                                            onToggle = { vm.toggleReimburseDraft(t.id) }
-                                        )
-                                    }
+                                    PendingTxnRow(
+                                        txn = t,
+                                        cat = catById[t.categoryId],
+                                        catById = catById,
+                                        accountName = accById[t.accountId]?.let { accountLabel(it, it.deletedAt > 0) }.orEmpty(),
+                                        room = room,
+                                        checked = t.id in draft,
+                                        onToggle = { vm.toggleReimburseDraft(t.id) }
+                                    )
                                 }
                             }
                         }
                     }
                 } else {
-                    item { Spacer(Modifier.height(12.dp)) }
-                    if (records.isEmpty()) {
+                    item { Spacer(Modifier.height(8.dp)) }
+                    if (shownRecords.isEmpty()) {
                         item {
                             Box(Modifier.padding(horizontal = 14.dp)) {
                                 CardBox {
                                     InlineEmpty(
                                         icon = Icons.Rounded.Receipt,
-                                        title = "还没有报销记录",
-                                        hint = "去「待报销」勾几笔账单，报销到账后会在这里留一张单"
+                                        title = if (records.isEmpty()) "还没有报销记录" else "这个时间段没有报销记录",
+                                        hint = if (records.isEmpty())
+                                            "去「待报销」勾几笔账单，报销到账后会在这里留一张单"
+                                        else "换个时间段，或者点上面的「全部」"
                                     )
                                 }
                             }
                         }
                     } else {
-                        items(records, key = { it.id }) { r ->
-                            Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                        items(shownRecords, key = { it.id }) { r ->
+                            Box(Modifier.padding(horizontal = 14.dp, vertical = 3.dp)) {
                                 CardBox {
                                     RecordRow(
                                         reimburse = r,
@@ -268,7 +309,7 @@ internal fun ReimburseScreen(
                     // 合计从全量账单算：切了时间段之后，选中项可能已经不在当前列表里，
                     // 用 pending 求和会算出 0，而「去报销」还能把那几笔带过去
                     totalCents = draft.sumOf { id ->
-                        txns.firstOrNull { it.id == id }?.let { Repository.reimburseableCents(it) } ?: 0L
+                        txnById[id]?.let { Repository.reimburseableCents(it) } ?: 0L
                     },
                     onCreate = onCreate,
                     modifier = Modifier.align(Alignment.BottomCenter)
@@ -319,33 +360,72 @@ private fun SummaryCard(monthReported: Long, totalReported: Long, count: Int) {
 
 // ---------------- 筛选 ----------------
 
+/**
+ * 时间段（v2.70.0）：横向五个胶囊改成底栏同款的玻璃分段条 —— 会滑的珠子 + 拖动惯性拉伸。
+ *
+ * 五项而不是原来的四项：多了「自选」，别再让人只能在本月 / 上月 / 近三月里挑。
+ * 单项宽度约 64dp，三字 13sp 正好放得下，所以字号比别处小一档。
+ */
 @Composable
-private fun RangeRow(range: Int, onSelect: (Int) -> Unit) {
-    val labels = listOf("本月", "上月", "近三月", "全部")
+private fun RangeBar(range: Int, onSelect: (Int) -> Unit) {
+    GlassSegBar(
+        items = listOf("本月", "上月", "近三月", "全部", "自选"),
+        selected = range,
+        onSelect = onSelect,
+        height = 40.dp,
+        fontSize = TypeScale.sub
+    )
+}
+
+/** 自定义区间：两个可点的日期，各自弹系统日期选择 */
+@Composable
+private fun CustomRangeRow(fromMillis: Long, toMillis: Long, onChange: (Long, Long) -> Unit) {
+    val ctx = LocalContext.current
+    fun pick(initial: Long, apply: (Long) -> Unit) {
+        val d = DateFmt.dateOf(initial)
+        android.app.DatePickerDialog(
+            ctx,
+            { _, y, m, day -> apply(DateFmt.toMillis(LocalDate.of(y, m + 1, day))) },
+            d.year,
+            d.monthValue - 1,
+            d.dayOfMonth
+        ).show()
+    }
     Row(
         Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        labels.forEachIndexed { i, label ->
-            val on = i == range
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(Radius.pill))
-                    .background(if (on) PrimaryBg else FieldBg)
-                    .pressable(onClick = { onSelect(i) }, shape = RoundedCornerShape(Radius.pill), scale = false, ripple = false)
-                    .padding(horizontal = 13.dp, vertical = 7.dp)
-            ) {
-                Text(
-                    label,
-                    fontSize = TypeScale.sub,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                    color = if (on) Primary else Sub
-                )
-            }
-        }
+        DateChip(
+            text = DateFmt.isoDate(fromMillis),
+            modifier = Modifier.weight(1f)
+        ) { pick(fromMillis) { onChange(it, toMillis) } }
+        Text(
+            "至",
+            fontSize = TypeScale.caption,
+            color = Muted,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        DateChip(
+            text = DateFmt.isoDate(toMillis),
+            modifier = Modifier.weight(1f)
+        ) { pick(toMillis) { onChange(fromMillis, it) } }
+    }
+}
+
+@Composable
+private fun DateChip(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(Radius.md))
+            .background(FieldBg)
+            .pressable(onClick = onClick, shape = RoundedCornerShape(Radius.md), scale = false, ripple = false)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text, fontSize = TypeScale.sub, color = Ink, modifier = Modifier.weight(1f))
+        Text("›", fontSize = TypeScale.title, color = Chevron)
     }
 }
 
@@ -642,12 +722,29 @@ private fun DetailLine(
 
 // ---------------- 过滤与区间 ----------------
 
-/** 时间区间：[from, to) */
-private fun rangeBounds(range: Int, today: LocalDate): Pair<Long, Long> = when (range) {
+/**
+ * 时间区间：[from, to)
+ *
+ * 自选第 5 项（index 4）：起点取 `fromMillis` 那一天 0 点、终点取 `toMillis` **次日** 0 点，
+ * 这样「11-01 至 11-18」包含 18 号一整天（而不是把它切成 0 点那一刻）。
+ * 用户可能先点后面的日期再改前面的，所以两头都取 min/max 兜一下。
+ */
+internal fun rangeBounds(
+    range: Int,
+    today: LocalDate,
+    fromMillis: Long,
+    toMillis: Long
+): Pair<Long, Long> = when (range) {
     0 -> DateFmt.monthRange(today)
     1 -> DateFmt.monthRange(today.minusMonths(1))
     2 -> DateFmt.monthRange(today.minusMonths(2).withDayOfMonth(1)).first to
         DateFmt.monthRange(today).second
+    4 -> {
+        val lo = minOf(fromMillis, toMillis)
+        val hi = maxOf(fromMillis, toMillis)
+        DateFmt.toMillis(DateFmt.dateOf(lo)) to
+            DateFmt.toMillis(DateFmt.dateOf(hi).plusDays(1))
+    }
     else -> 0L to Long.MAX_VALUE
 }
 
