@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lumo · 首页四模块预览</title>
+<title>Lumo · 首页模块带预览</title>
 <style>
   :root{
     --bg:#F4F6FB; --card:#fff; --ink:#1B2430; --sub:#8A93A5; --sub2:#5C6577;
@@ -28,12 +28,12 @@
     box-shadow:0 30px 70px rgba(27,36,48,.20),0 2px 8px rgba(27,36,48,.10);
     overflow:hidden;flex:none;
   }
-  .phone::after{ /* 屏外圈 */
+  .phone::after{
     content:"";position:absolute;inset:0;border-radius:44px;pointer-events:none;
     box-shadow:inset 0 0 0 1px rgba(27,36,48,.06);
   }
 
-  /* 状态栏：和页面同底色 —— 真实 App 也是 Scaffold 的 containerColor 铺到状态栏下 */
+  /* 状态栏 */
   .statusbar{
     position:absolute;left:0;top:0;width:100%;height:32px;z-index:40;
     display:flex;align-items:center;justify-content:space-between;
@@ -47,10 +47,9 @@
   .sb-icons .bat::before{content:"";position:absolute;inset:1.6px;width:12px;border-radius:1px;background:var(--ink)}
   .sb-icons .bat::after{content:"";position:absolute;right:-3.4px;top:3px;width:2px;height:5px;border-radius:0 1px 1px 0;background:var(--ink)}
 
-  /* ---------------- 顶栏（v2.66 两端渐隐） ---------------- */
+  /* ---------------- 顶栏（两端渐隐，无接缝） ---------------- */
   .glassband{
     position:absolute;left:0;top:32px;width:100%;height:76px;z-index:30;pointer-events:none;
-    /* 上沿 16px 渐入、下沿 20px 淡出 —— 这两段就是这次修掉的「两条横线」 */
     -webkit-mask-image:linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,1) 16px,rgba(0,0,0,1) 56px,rgba(0,0,0,0) 76px);
     mask-image:linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,1) 16px,rgba(0,0,0,1) 56px,rgba(0,0,0,0) 76px);
   }
@@ -89,21 +88,8 @@
   .scroll::-webkit-scrollbar{display:none}
   .pad{padding:0 14px}
 
-  /* 半宽预算 / 攒钱卡（现有） */
-  .halfrow{display:flex;gap:10px;margin-top:2px}
-  .half{flex:1;height:114px;border-radius:16px;padding:13px 14px;color:#fff;position:relative;overflow:hidden;display:flex;flex-direction:column}
-  .half.b{background:linear-gradient(140deg,#4278EA,#3567D8)}
-  .half.g{background:linear-gradient(140deg,#2B8F62,#3FA875)}
-  .hname{font-size:11.5px;font-weight:600;opacity:.92;display:flex;align-items:center;gap:4px}
-  .hnum{font-size:25px;font-weight:800;letter-spacing:-.6px;margin-top:6px;font-variant-numeric:tabular-nums}
-  .hmeta{font-size:10.5px;opacity:.86;margin-top:auto;line-height:1.5}
-  .hbar{height:3px;border-radius:2px;background:rgba(255,255,255,.28);margin-top:7px;overflow:hidden}
-  .hbar i{display:block;height:100%;background:rgba(255,255,255,.92);border-radius:2px}
-  .dots{position:absolute;right:12px;top:13px;display:flex;gap:3px}
-  .dots i{width:4px;height:4px;border-radius:2px;background:rgba(255,255,255,.5)}
-
-  /* ---------------- 我的模块 ---------------- */
-  .msec{margin-top:18px}
+  /* ---------------- 模块带（v2.67：六个一格） ---------------- */
+  .msec{margin-top:2px}
   .mhead{display:flex;align-items:center;height:32px}
   .mtitle{font-size:15px;font-weight:700;letter-spacing:-.2px}
   .beta{margin-left:6px;font-size:9px;font-weight:800;letter-spacing:.4px;color:var(--purple);
@@ -114,7 +100,7 @@
   .mchev svg{transition:transform .34s cubic-bezier(.34,1.3,.5,1)}
   .msec.collapsed .mchev svg{transform:rotate(180deg)}
 
-  /* 横向卡片条：一屏露出 2 张 + 两侧探出 */
+  /* 一条带子装六张卡：一屏正好两张 + 第三张探边 */
   .strip-wrap{overflow:hidden;transition:max-height .42s cubic-bezier(.32,.72,0,1),opacity .26s ease,margin .42s}
   .strip-wrap.open{max-height:200px;opacity:1;margin-top:10px}
   .strip-wrap.shut{max-height:0;opacity:0;margin-top:0}
@@ -125,24 +111,38 @@
     -webkit-overflow-scrolling:touch;scroll-behavior:smooth;
   }
   .strip::-webkit-scrollbar{display:none}
+
+  /* 卡：统一 160×118，六张同尺寸同结构 */
   .mcard{
     flex:0 0 160px;height:118px;border-radius:18px;padding:12px 13px;position:relative;overflow:hidden;
     color:#fff;scroll-snap-align:start;cursor:pointer;user-select:none;
     transition:transform .18s ease;display:flex;flex-direction:column;
   }
   .mcard:active{transform:scale(.965)}
-  .mcard .glow{position:absolute;inset:0;background:radial-gradient(120% 80% at 88% 8%,rgba(255,255,255,.28),transparent 60%)}
-  .c1{background:linear-gradient(145deg,#4A7DF0,#2F5FD1)}
-  .c2{background:linear-gradient(145deg,#DDA13A,#B87B12)}
-  .c3{background:linear-gradient(145deg,#8D7CF5,#6350D8)}
-  .c4{background:linear-gradient(145deg,#DE6852,#BC4531)}
-  .mtop{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;opacity:.95;position:relative}
-  .mtop .tag{margin-left:auto;font-size:8.5px;font-weight:800;letter-spacing:.4px;opacity:.72;
-    border:.8px solid rgba(255,255,255,.55);border-radius:4px;padding:1px 4px}
-  .mnum{font-size:23px;font-weight:800;letter-spacing:-.7px;margin-top:auto;position:relative;font-variant-numeric:tabular-nums}
+  .mcard .glow{position:absolute;inset:0;background:radial-gradient(120% 80% at 88% 8%,rgba(255,255,255,.26),transparent 60%)}
+
+  /* 六张的色相：前两张是真数据（蓝/绿），后四张 β */
+  .c1{background:linear-gradient(145deg,#4A7DF0,#2F5FD1)}  /* 本月预算 */
+  .c2{background:linear-gradient(145deg,#3AA97C,#21845C)}  /* 攒钱计划 */
+  .c3{background:linear-gradient(145deg,#8D7CF5,#6350D8)}  /* 周期记账 */
+  .c4{background:linear-gradient(145deg,#DDA13A,#B87B12)}  /* 报销管理 */
+  .c5{background:linear-gradient(145deg,#3FA3B5,#26808F)}  /* 应收应付 */
+  .c6{background:linear-gradient(145deg,#DE6852,#BC4531)}  /* 借贷账户 */
+
+  .mtop{display:flex;align-items:center;gap:3px;font-size:11.5px;font-weight:600;opacity:.95;position:relative}
+  .mtop svg{opacity:.72}
+  .mnum{font-size:22px;font-weight:800;letter-spacing:-.7px;margin-top:auto;position:relative;font-variant-numeric:tabular-nums}
   .msub{font-size:10.5px;opacity:.82;margin-top:3px;position:relative;letter-spacing:-.1px;padding-right:30px;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* 右下角装饰：圆角方块阵列（照厘米的卡面纹样） */
+  /* 有进度条的两张：副文案不需要给纹样让位 */
+  .mcard.hasbar .msub{padding-right:0}
+  .mcard.hasbar .mnum{font-size:23px}
+  /* 没有进度条的四张：在底部补出进度条的位置，大数字才和左右两张同一基线 */
+  .mcard:not(.hasbar) .msub{margin-bottom:10px}
+  .hbar{height:3px;border-radius:2px;background:rgba(255,255,255,.28);margin-top:7px;overflow:hidden;position:relative}
+  .hbar i{display:block;height:100%;background:rgba(255,255,255,.92);border-radius:2px}
+
+  /* β 卡右下角纹样 */
   .art{position:absolute;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(2,12px);gap:4px;opacity:.16}
   .art i{width:13px;height:13px;border-radius:4px;background:#fff}
   .art i:nth-child(2),.art i:nth-child(3){opacity:.55}
@@ -153,10 +153,10 @@
     background:var(--card);box-shadow:0 1px 2px rgba(27,36,48,.05);
   }
   .msec.collapsed .shutrow{display:flex}
-  .shutrow .ldots{display:flex;gap:4px}
-  .shutrow .ldots i{width:7px;height:7px;border-radius:4px}
+  .shutrow .ldots{display:flex;gap:3.5px}
+  .shutrow .ldots i{width:6.5px;height:6.5px;border-radius:4px}
   .shutxt{font-size:12.5px;color:var(--sub2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .shutrow .cnt{margin-left:auto;font-size:11px;color:var(--muted);font-weight:600}
+  .shutrow .cnt{margin-left:auto;font-size:11px;color:var(--muted);font-weight:600;flex:none}
 
   /* ---------------- 账单列表 ---------------- */
   .dayrow{display:flex;align-items:center;margin:16px 2px 8px;font-size:11.5px;color:var(--sub)}
@@ -205,9 +205,9 @@
 <body>
 
 <div class="lead">
-  <h1>首页 · 四个模块（Beta 预览）</h1>
-  <p>照厘米记账「电子账户」的做法：<b>一条可左右滑的卡片带</b>，一屏露出两张、两侧各探出一点，右上角箭头整条收纳成一行。
-     模块只有壳，点进去提示「Beta」，不做功能。</p>
+  <h1>首页 · 六个模块同一条带子（Beta 预览）</h1>
+  <p>预算中心、攒钱计划 + 周期记账 / 报销管理 / 应收应付 / 借贷账户，<b>六张同尺寸卡片排在同一条横向滑动的带子里</b>。
+     一屏露两张、第三张探边；右上角箭头整条收纳成一行。四张新卡只有壳，点了提示 Beta。</p>
 </div>
 
 <div class="phone">
@@ -228,7 +228,7 @@
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1B2430" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
     </div>
     <div class="tb-actions">
-      <div class="ic" data-toast="设置：首页长按标题也能回到顶部">
+      <div class="ic" data-toast="设置">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.56V21a2 2 0 11-4 0v-.09a1.7 1.7 0 00-1.1-1.56 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.7 1.7 0 00.34-1.87 1.7 1.7 0 00-1.56-1H3a2 2 0 110-4h.09a1.7 1.7 0 001.56-1.1 1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06a1.7 1.7 0 001.87.34H9a1.7 1.7 0 001-1.56V3a2 2 0 114 0v.09a1.7 1.7 0 001 1.56 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06a1.7 1.7 0 00-.34 1.87V9a1.7 1.7 0 001.56 1H21a2 2 0 110 4h-.09a1.7 1.7 0 00-1.56 1z"/></svg>
       </div>
       <div class="ic" data-toast="通知：周期补记 3 条待确认">
@@ -244,31 +244,12 @@
   <!-- 内容 -->
   <div class="scroll" id="scroll">
     <div class="pad">
-      <!-- 现有：预算 / 攒钱 半宽卡 -->
-      <div class="halfrow">
-        <div class="half b">
-          <div class="hname">本月预算 <span style="opacity:.7">›</span></div>
-          <div class="hnum">¥643</div>
-          <div class="hmeta">21% · 剩 2,356</div>
-          <div class="hbar"><i style="width:21%"></i></div>
-        </div>
-        <div class="half g">
-          <div class="hname">攒钱计划 <span style="opacity:.7">›</span></div>
-          <div class="hnum">¥0</div>
-          <div class="hmeta">目标 1,800 · 0%</div>
-          <div class="hbar"><i style="width:0%"></i></div>
-        </div>
-      </div>
-
-      <!-- 新增：我的模块 -->
+      <!-- 一条带子装六个模块 -->
       <div class="msec" id="msec">
         <div class="mhead">
           <span class="mtitle">我的模块</span>
           <span class="beta">BETA</span>
           <span class="grow"></span>
-          <div class="micon" data-toast="编辑：排序 / 隐藏模块（Beta 不做）">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
-          </div>
           <div class="micon mchev" id="chev" data-toggle="1">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
           </div>
@@ -276,44 +257,75 @@
 
         <div class="strip-wrap open" id="stripWrap">
           <div class="strip" id="strip">
-            <div class="mcard c1" data-toast="周期记账 · Beta：先占个位，功能还没做">
+
+            <!-- 1 本月预算（真实数据 · 带进度） -->
+            <div class="mcard c1 hasbar" data-toast="预算中心">
+              <div class="glow"></div>
+              <div class="mtop">本月预算
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+              </div>
+              <div class="mnum">¥643</div>
+              <div class="msub">21% · 剩 2,356</div>
+              <div class="hbar"><i style="width:21%"></i></div>
+            </div>
+
+            <!-- 2 攒钱计划（真实数据 · 带进度） -->
+            <div class="mcard c2 hasbar" data-toast="攒钱计划">
+              <div class="glow"></div>
+              <div class="mtop">攒钱计划
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+              </div>
+              <div class="mnum">¥450</div>
+              <div class="msub">25% · 目标 1,800</div>
+              <div class="hbar"><i style="width:25%"></i></div>
+            </div>
+
+            <!-- 3 周期记账 -->
+            <div class="mcard c3" data-toast="周期记账 · Beta：先占个位，功能还没做">
               <div class="glow"></div>
               <div class="mtop">周期记账</div>
               <div class="mnum">¥4,860</div>
               <div class="msub">3 条规则 · 下次 11-20</div>
               <div class="art"><i></i><i></i><i></i><i></i></div>
             </div>
-            <div class="mcard c2" data-toast="报销管理 · Beta：先占个位，功能还没做">
+
+            <!-- 4 报销管理 -->
+            <div class="mcard c4" data-toast="报销管理 · Beta：先占个位，功能还没做">
               <div class="glow"></div>
               <div class="mtop">报销管理</div>
               <div class="mnum">¥1,280</div>
               <div class="msub">2 笔 · 最久 12 天</div>
               <div class="art"><i></i><i></i><i></i><i></i></div>
             </div>
-            <div class="mcard c3" data-toast="应收应付 · Beta：先占个位，功能还没做">
+
+            <!-- 5 应收应付 -->
+            <div class="mcard c5" data-toast="应收应付 · Beta：先占个位，功能还没做">
               <div class="glow"></div>
               <div class="mtop">应收应付</div>
               <div class="mnum">¥3,500</div>
               <div class="msub">应收 3 笔 · 应付 800</div>
               <div class="art"><i></i><i></i><i></i><i></i></div>
             </div>
-            <div class="mcard c4" data-toast="借贷账户 · Beta：先占个位，功能还没做">
+
+            <!-- 6 借贷账户 -->
+            <div class="mcard c6" data-toast="借贷账户 · Beta：先占个位，功能还没做">
               <div class="glow"></div>
               <div class="mtop">借贷账户</div>
               <div class="mnum">¥2,000</div>
               <div class="msub">待收 2 人 · 待还 500</div>
               <div class="art"><i></i><i></i><i></i><i></i></div>
             </div>
+
           </div>
         </div>
 
         <div class="shutrow" id="shutrow" data-toggle="1">
           <div class="ldots">
-            <i style="background:#4A7DF0"></i><i style="background:#DDA13A"></i>
-            <i style="background:#8D7CF5"></i><i style="background:#DE6852"></i>
+            <i style="background:#4A7DF0"></i><i style="background:#3AA97C"></i><i style="background:#8D7CF5"></i>
+            <i style="background:#DDA13A"></i><i style="background:#3FA3B5"></i><i style="background:#DE6852"></i>
           </div>
-          <span class="shutxt">周期记账 · 报销 · 应收应付 · 借贷</span>
-          <span class="cnt">4 个</span>
+          <span class="shutxt">预算 · 攒钱 · 周期 · 报销 · 应收应付 · 借贷</span>
+          <span class="cnt">6 个</span>
         </div>
       </div>
 
@@ -356,10 +368,11 @@
 <div class="notes">
   <h2>看这几件事</h2>
   <ul>
-    <li><b>左右滑</b>：卡片条吸顶对齐（scroll-snap），一屏正好两张，第三张露出一点边当提示。</li>
-    <li><b>右上角 ⌃</b>：整条收纳成一行白色摘要（“4 个”+ 四个色点），再点展开；箭头会转 180°。</li>
-    <li><b>顶栏</b>：上下两条横线一起修了 —— 模糊带上沿渐入 16px、下沿 20px 淡出，滚动时不再有接缝。</li>
-    <li><b>模块卡</b>：只做壳（名称 / 一个大数字 / 一句状态 / 右下角纹样），点了只弹“Beta”。</li>
+    <li><b>六个一格</b>：预算中心 + 攒钱计划搬到原来「我的模块」那条带子里，和四张新卡同尺寸（160×118）、同结构（名称 / 大数字 / 一句状态）。原来那对半宽卡取消。</li>
+    <li><b>两张真数据有进度条</b>：预算和攒钱底部一条 3px 进度，其余四张右下角放纹样占位 —— 一眼能分出「能用」和「Beta」。</li>
+    <li><b>左右滑</b>：scroll-snap，一屏两张 + 第三张探边示意外面还有；带子宽度正好 6 张，滑到底会停在第六张。</li>
+    <li><b>右上角 ⌃</b>：整条收纳成一行白色摘要（六个色点 + 名称 + “6 个”），再点展开。</li>
+    <li><b>顶栏</b>：上沿 16px 渐入、下沿 20px 淡出，滚动时上下都没有硬边。</li>
   </ul>
 </div>
 

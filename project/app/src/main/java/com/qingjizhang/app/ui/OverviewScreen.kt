@@ -204,7 +204,10 @@ fun OverviewScreen(
     val pageBackdrop = rememberPageGlassBackdrop(bgColor)
     // 顶栏 + 页签条的实际高度，量出来给内容层让位（顶栏高度会随滚动 44↔40 变，不能写死）
     // v2.59.0：末尾多一段 [TopChromeFade] 透明渐隐带，所以初始值 = 104 + 20
-    var chromeHeight by remember { mutableStateOf(124.dp) }
+    // v2.67.0：页面从屏幕顶起笔，chrome 含状态栏高度 —— 初始值直接算上它，
+    // 否则第一帧内容会少让 32dp、被 onSizeChanged 修正时抖一下
+    val statusInsets = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var chromeHeight by remember { mutableStateOf(statusInsets + 124.dp) }
     val density = LocalDensity.current
 
     Box(Modifier.fillMaxSize()) {

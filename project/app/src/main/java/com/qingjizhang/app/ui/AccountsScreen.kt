@@ -133,7 +133,10 @@ fun AccountsScreen(
     // v2.60.0：玻璃关掉 / 性能降档时返回 null —— 这层全屏离屏图层就不录了
     val pageBackdrop = rememberPageGlassBackdrop(bgColor)
     // v2.59.0：chrome 层含一段 [TopChromeFade] 透明渐隐带（56 + 20）
-    var chromeHeight by remember { mutableStateOf(76.dp) }
+    // v2.67.0：页面从屏幕顶起笔，chrome 含状态栏高度 —— 初始值直接算上它，
+    // 否则第一帧内容会少让 32dp、被 onSizeChanged 修正时抖一下
+    val statusInsets = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var chromeHeight by remember { mutableStateOf(statusInsets + 76.dp) }
     val density = LocalDensity.current
 
     Box(Modifier.fillMaxSize()) {

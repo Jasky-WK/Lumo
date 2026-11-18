@@ -986,10 +986,24 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     internal val _lendCardOpen = MutableStateFlow(true)
     val lendCardOpen: StateFlow<Boolean> = _lendCardOpen
 
+    /**
+     * v2.67.0 · **首页模块带**的顺序与显隐。
+     *
+     * 和 [accountGroupsOpen] 同一套思路：只有这一份真相，UI 只读、操作只改它，落盘是副产物。
+     * 存的是模块 id 字符串而不是下标 —— 以后加模块、删模块，老数据不会错位。
+     */
+    internal val _homeModuleOrder = MutableStateFlow(HOME_MODULE_DEFAULT)
+    val homeModuleOrder: StateFlow<List<String>> = _homeModuleOrder
+
+    internal val _homeModuleHidden = MutableStateFlow<Set<String>>(emptySet())
+    val homeModuleHidden: StateFlow<Set<String>> = _homeModuleHidden
+
     // v2.39.0：口径开关的真实值只能在这里读（prefs 刚初始化完），见 _refundAsIncome 的注释
     init {
         _accountGroupsOpen.value = readAccountGroupsOpen()
         _lendCardOpen.value = prefs.getBoolean("lend_card_expanded", true)
+        _homeModuleOrder.value = readHomeModuleOrder()
+        _homeModuleHidden.value = readHomeModuleHidden()
         _refundAsIncome.value = prefs.getBoolean("refund_as_income", false)
         // v2.49.0：色弱配色要在第一帧之前生效，否则冷启动会先闪一下红绿再变蓝橙
         val cb = prefs.getBoolean("color_blind", false)

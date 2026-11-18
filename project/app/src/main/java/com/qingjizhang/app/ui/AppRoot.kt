@@ -39,6 +39,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.graphicsLayer
@@ -365,6 +369,17 @@ fun AppRoot(
         // 末尾留白交给各页面自己的 contentPadding / 底部 Spacer。
         Scaffold(
             containerColor = Bg,
+            // v2.67.0 · **内容从屏幕最顶上开始（edge-to-edge 沉浸）**。
+            //
+            // 以前用默认的 systemBars 内边距，页面内容从状态栏下沿（32dp）才起笔：
+            // 状态栏那 32dp 是 Scaffold 的纯底色，顶栏那一段是「模糊 + 雾」。
+            // 两块即使同一个色值，模糊和雾的透明度差别也会在 32dp 处留一条横向接缝
+            // —— 前两版一直在调雾的浓度 / 渐入曲线，方向就错了：**只要那里存在一个"交界"，
+            // 就永远能调出一条线**。厘米记账的做法是不存在交界：顶栏材质从屏幕第一行就开始了。
+            //
+            // 所以这里只保留底部 inset（悬浮底栏 + FAB 要坐在导航栏上方，那块不能丢），
+            // 顶部交给 [TopBar] / [BackTopBar] 自己吃状态栏高度（它们把雾和模糊一起铺到 y=0）。
+            contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
             // 全 App 统一的自定义提示条：容器/文字都取主题语义色，深浅两套主题下都不会再出现系统默认的黑底。
             // 浅色下 = 深墨底 + 白字；深色下 = 浅底 + 深墨字，两种都保证对比度，不会「黑底黑字」。
             snackbarHost = {
@@ -485,7 +500,9 @@ fun AppRoot(
                             onOpenArAp = { nav.navigate(Routes.AR_AP) { launchSingleTop = true } },
                             // v2.62.0：首页预算卡点进来是预算中心，不再直接跳设置
                             onOpenBudget = { nav.navigate(Routes.BUDGET) { launchSingleTop = true } },
-                            onOpenSaving = { nav.navigate(Routes.SAVING) { launchSingleTop = true } }
+                            onOpenSaving = { nav.navigate(Routes.SAVING) { launchSingleTop = true } },
+                            // v2.67.0：模块带里的借贷卡 → 借贷明细（和账户页往来款卡同一个下钻）
+                            onOpenLend = { vm.openTxnList(TxnListSpecs.lendAll()) }
                         )
                     }
                     composable(Routes.BUDGET) {

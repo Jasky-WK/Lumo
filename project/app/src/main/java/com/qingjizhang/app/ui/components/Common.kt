@@ -441,6 +441,14 @@ fun TopBar(
     )
     val veil = Bg
 
+    // v2.67.0 · 顶栏和状态栏必须是**同一块材料**。
+    //
+    // 以前页面从状态栏下沿起笔（Scaffold 的 systemBars 内边距），顶栏的雾从那一行才开始：
+    // 上面 32dp 是纯底色、下面 84% 雾，交界处就有一条能看见的横线（用户反馈了三版）。
+    // 现在 Scaffold 顶部不再吃内边距，这层雾**从屏幕第一行**铺下来，状态栏也在雾里 ——
+    // 不存在交界，也就不存在接缝。标题行自己往下让出状态栏高度。
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
     // v2.58.0：顶栏从「一条 Row」改成「Box + 两层」。
     //
     // 起因：以前顶栏只有一层同色渐变雾（drawBehind 白雾），内容是**被刷白**而不是被模糊 ——
@@ -463,7 +471,7 @@ fun TopBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(barHeight + 12.dp)
+            .height(statusTop + barHeight + 12.dp)
     ) {
         // ① 同色渐变雾；栏外再铺一段渐隐（长度 = 模糊的渐隐带），让内容是被「渐渐吃掉」而不是被一刀切
         //
@@ -474,9 +482,13 @@ fun TopBar(
             Modifier
                 .matchParentSize()
                 .drawWithCache {
+                    // 主雾从屏幕最顶一直实到标题栏底：状态栏那一段和标题栏是连续的同一渐变，
+                    // 只在最后 12dp 里收尾。stop 必须按高度算，不能写死 0/0.45/1。
+                    val mainEnd = ((statusTop + barHeight).toPx() / size.height).coerceIn(0.05f, 1f)
                     val mainBrush = Brush.verticalGradient(
-                        0f to veil.copy(alpha = 0.84f),
-                        0.45f to veil.copy(alpha = 0.76f),
+                        0f to veil.copy(alpha = 0.86f),
+                        mainEnd * 0.55f to veil.copy(alpha = 0.80f),
+                        mainEnd to veil.copy(alpha = 0.58f),
                         1f to veil.copy(alpha = 0.58f)
                     )
                     val tailBrush = Brush.verticalGradient(
@@ -507,6 +519,8 @@ fun TopBar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
+                // 状态栏高度让给系统图标，标题从它下面开始 —— 但雾没有让，所以看不出一条边
+                .padding(top = statusTop)
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -566,6 +580,9 @@ fun BackTopBar(
 ) {
     // Bg 是 @Composable getter，不能在 drawBehind 的 lambda 里读，先取出来
     val veilColor = Bg
+    // v2.67.0：页面从屏幕顶起笔（见 AppRoot 的 contentWindowInsets），返回栏自己让出状态栏高度。
+    // 渐隐（scrim）连状态栏一起铺，所以二级页顶部也没有色块边界。
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -585,6 +602,7 @@ fun BackTopBar(
                     }
                 } else Modifier
             )
+            .padding(top = statusTop)
             .padding(horizontal = 6.dp, vertical = 6.dp)
             .heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically

@@ -55,6 +55,9 @@ import com.qingjizhang.app.vm.deleteTxn
 import com.qingjizhang.app.vm.dismissCatchUpNotice
 import com.qingjizhang.app.vm.openTxnList
 import com.qingjizhang.app.vm.switchLedger
+import com.qingjizhang.app.vm.moveHomeModule
+import com.qingjizhang.app.vm.setHomeModuleVisible
+import com.qingjizhang.app.vm.toast
 import com.qingjizhang.app.vm.undoCatchUp
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -93,7 +96,9 @@ fun HomeScreen(
     /** v2.62.0：首页预算卡 → 预算中心 */
     onOpenBudget: () -> Unit = {},
     /** v2.64.0：首页攒钱卡 → 攒钱计划页 */
-    onOpenSaving: () -> Unit = {}
+    onOpenSaving: () -> Unit = {},
+    /** v2.67.0：首页模块带里的借贷卡 → 借贷明细列表 */
+    onOpenLend: () -> Unit = {}
 ) {
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
     // v2.49.0：首页只订阅最近 8 笔（以前订阅全量），见 AppViewModel.homeRecentTxns
@@ -102,10 +107,19 @@ fun HomeScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
     val monthStats by vm.monthStats.collectAsStateWithLifecycle()
     val budgetUsed by vm.budgetUsedCents.collectAsStateWithLifecycle()
-    // v2.61.0：自定义预算（首页预算卡翻页用）
-    val customs by vm.budgetProgress.collectAsStateWithLifecycle()
+    // v2.67.0：首页不再订阅 customs —— 六模块带里的预算卡只讲本月总额，
+    // 分类 / 时段预算的进度只在预算中心用（那边自己订阅）。多订阅一次 = 每次改预算全首页重组。
     // v2.64.0：攒钱计划（首页那张绿卡显示所有进行中计划的合计）
     val saving by vm.savingProgress.collectAsStateWithLifecycle()
+    // v2.67.0：模块带要画六张卡，数据分别来自周期 / 往来款 / 借贷 / 预算 / 攒钱
+    val rules by vm.rules.collectAsStateWithLifecycle()
+    val lendSummary by vm.lendSummary.collectAsStateWithLifecycle()
+    val arAps by vm.arAps.collectAsStateWithLifecycle()
+    val advLend by vm.advLend.collectAsStateWithLifecycle()
+    val advArAp by vm.advArAp.collectAsStateWithLifecycle()
+    val moduleOrder by vm.homeModuleOrder.collectAsStateWithLifecycle()
+    val moduleHidden by vm.homeModuleHidden.collectAsStateWithLifecycle()
+    var moduleEditing by remember { mutableStateOf(false) }
     val pending by vm.pendingRecurring.collectAsStateWithLifecycle()
     // N20：不计入净资产的账户不参与统计口径（列表照常展示，只是表头汇总不含它们）
     val statsExcluded by vm.statsExcludedAccountIds.collectAsStateWithLifecycle()
@@ -237,7 +251,10 @@ fun HomeScreen(
     val pageBackdrop = rememberPageGlassBackdrop(bgColor)
     // v2.59.0：chrome 层多出一段 [TopChromeFade] 的透明渐隐带 —— 模糊和雾在那一段淡到 0，
     // 内容从「糊」到「清」是渐变。所以初始值要比可见的顶栏高度多一段（56 + 20）。
-    var chromeHeight by remember { mutableStateOf(76.dp) }
+    // v2.67.0：页面从屏幕顶起笔，chrome 含状态栏高度 —— 初始值直接算上它，
+    // 否则第一帧内容会少让 32dp、被 onSizeChanged 修正时抖一下
+    val statusInsets = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var chromeHeight by remember { mutableStateOf(statusInsets + 76.dp) }
     val density = LocalDensity.current
     CompositionLocalProvider(LocalBarGlassBackdrop provides pageBackdrop) {
     // 模糊带整条盖住 chrome（含下沿渐隐带）；顶栏自己不再画模糊，见 TopBar 注释
@@ -443,20 +460,123 @@ fun HomeScreen(
                     }
                 }
 
-                // v2.61.0：预算卡减半 + 右侧攒钱入口。
-                // 预算卡**常驻**：没设预算时显示「设置本月预算」，不再整张消失 ——
-                // 以前首页连预算入口都没有，想设预算得先摸进设置
+                // v2.67.0：**六个模块一条带子**（预算 / 攒钱 / 周期 / 应收应付 / 借贷 / 报销 Beta）。
+                //
+                // 以前是「预算半宽卡 + 攒钱半宽卡」并排，剩下的模块只能在别处找；
+                // 现在照厘米「电子账户」的做法横着滑，一屏两张、第三张探边。
+                // 顺序和显隐由用户自己定（编辑按钮进编辑态，长按卡片可拖），存在 prefs 里。
                 val budget = ledger?.monthlyBudgetCents ?: 0L
-                Spacer(Modifier.height(11.dp))
-                HomeCardsRow(
-                    monthBudget = budget,
-                    monthUsed = budgetUsed,
-                    customs = customs,
-                    saving = saving,
-                    // 预算中心还没单独成页，先落到设置的预算项
-                    // v2.62.0：点预算卡进预算中心（总预算 / 分类预算 / 时段预算三层都在那）
-                    onOpenBudget = onOpenBudget,
-                    onOpenSaving = onOpenSaving
+                val moduleCards = buildList {
+                    // ① 本月预算。分类预算 / 时段预算的细节回预算中心看 ——
+                    // 带子里再套一层 pager 会和外层横滑抢手势（见 HomeModuleStrip 的注释）
+                    add(
+                        ModuleCard(
+                            module = HomeModule.BUDGET,
+                            amount = if (budget > 0L) "¥" + amountText(budgetUsed) else "未设置",
+                            sub = if (budget > 0L) {
+                                val pct = ((budgetUsed.toFloat() / budget) * 100).toInt()
+                                pct.coerceAtLeast(0).toString() + "% · 剩 " +
+                                    amountText((budget - budgetUsed).coerceAtLeast(0L))
+                            } else "点这里设个月度上限",
+                            progress = if (budget > 0L) (budgetUsed.toFloat() / budget) else null,
+                            over = budget > 0L && budgetUsed > budget
+                        )
+                    )
+                    // ② 攒钱计划：所有进行中计划的合计进度
+                    run {
+                        val active = saving.filter { !it.plan.done }
+                        val target = active.sumOf { it.targetCents }
+                        val saved = active.sumOf { it.savedCents }
+                        add(
+                            ModuleCard(
+                                module = HomeModule.SAVING,
+                                amount = "¥" + amountText(saved),
+                                sub = if (target > 0L) {
+                                    (saved * 100 / target).toString() + "% · 目标 " + amountText(target)
+                                } else "开始攒第一笔",
+                                progress = if (target > 0L) (saved.toFloat() / target) else null
+                            )
+                        )
+                    }
+                    // ③ 周期记账：规则条数 + 最近一次的日期
+                    run {
+                        val live = rules.filter { it.enabled }
+                        val now = System.currentTimeMillis()
+                        val next = live.mapNotNull { RecurringEngine.nextRun(it, now) }.minOrNull()
+                        add(
+                            ModuleCard(
+                                module = HomeModule.RECURRING,
+                                amount = "¥" + amountText(live.sumOf { it.amountCents }),
+                                sub = when {
+                                    live.isEmpty() -> "还没有周期规则"
+                                    next == null -> live.size.toString() + " 条规则 · 已全部结束"
+                                    else -> live.size.toString() + " 条 · 下次 " +
+                                        DateFmt.dayHeader(next).substringBefore(" ")
+                                }
+                            )
+                        )
+                    }
+                    // ④ 应收应付 / ⑤ 借贷：功能关掉就整块不出现（不是显示 0）
+                    if (advArAp) {
+                        val recv = arAps.filter { it.direction == ArApDirection.RECEIVABLE }
+                        val pay = arAps.filter { it.direction == ArApDirection.PAYABLE }
+                        val recvPending = recv.sumOf { (it.amountCents - it.settledCents).coerceAtLeast(0L) }
+                        val payPending = pay.sumOf { (it.amountCents - it.settledCents).coerceAtLeast(0L) }
+                        add(
+                            ModuleCard(
+                                module = HomeModule.ARAP,
+                                amount = "¥" + amountText(recvPending),
+                                sub = "应收 " + recv.size + " 笔 · 应付 " + amountText(payPending)
+                            )
+                        )
+                    }
+                    if (advLend) {
+                        add(
+                            ModuleCard(
+                                module = HomeModule.LEND,
+                                amount = "¥" + amountText(lendSummary.first),
+                                sub = "待还 " + amountText(lendSummary.second)
+                            )
+                        )
+                    }
+                    // ⑥ 报销管理：只有壳。点进去弹一句提示，不做台账
+                    add(
+                        ModuleCard(
+                            module = HomeModule.REIMBURSE,
+                            amount = "—",
+                            sub = "报销台账 · 还没做",
+                            beta = true
+                        )
+                    )
+                }
+                val shownModules = sortModuleCards(moduleOrder, moduleCards)
+
+                Spacer(Modifier.height(13.dp))
+                HomeModuleStrip(
+                    cards = shownModules,
+                    hidden = moduleHidden,
+                    editing = moduleEditing,
+                    onEditChange = { moduleEditing = it },
+                    // 拖动给的是「带子里的下标」，而持久化的是模块 id 顺序 ——
+                    // 中间可能夹着「功能关掉所以没画出来」的模块，必须换回 id 再挪
+                    onMove = { from, to ->
+                        val fromId = shownModules.getOrNull(from)?.module?.id
+                        val toId = shownModules.getOrNull(to)?.module?.id
+                        val fi = moduleOrder.indexOf(fromId)
+                        val ti = moduleOrder.indexOf(toId)
+                        if (fi >= 0 && ti >= 0) vm.moveHomeModule(fi, ti)
+                    },
+                    onToggleVisible = { id, wasHidden -> vm.setHomeModuleVisible(id, wasHidden) },
+                    onOpen = { m ->
+                        when (m) {
+                            HomeModule.BUDGET -> onOpenBudget()
+                            HomeModule.SAVING -> onOpenSaving()
+                            HomeModule.RECURRING -> onOpenRecurring()
+                            HomeModule.ARAP -> onOpenArAp()
+                            HomeModule.LEND -> onOpenLend()
+                            HomeModule.REIMBURSE -> vm.toast("报销管理还在做，先占个位")
+                        }
+                    }
                 )
 
                 // 周期账单待生成

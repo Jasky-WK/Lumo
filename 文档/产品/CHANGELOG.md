@@ -8,6 +8,37 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.67 · 2026-11-18
+
+**首页六模块合并成一条横滑带（可排序 / 可隐藏）+ 顶栏与状态栏连成一块**
+
+- **顶栏接缝：这次不是调参数，是把「交界」去掉**（`ui/AppRoot.kt` / `ui/components/Common.kt` / `ui/components/BarGlass.kt` / `ui/components/GlassPage.kt`）
+  - 根因：`Scaffold` 默认吃 `systemBars` 顶部内边距，页面从状态栏下沿（32dp）才起笔 ——
+    那 32dp 是纯底色，顶栏那一段是「模糊 + 雾」。两块即使同色值，模糊与透明度的差别也会在
+    32dp 那一行留一条线。v2.66 一直在调雾的浓度和上沿渐入，方向就错了：**只要那里存在一个交界，
+    就永远能调出一条线**（用户连着三版反馈「依旧没解决」）。
+  - 现在 `contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Bottom)`：
+    页面从屏幕第一行开始画，状态栏区域也由页面自己绘制。`TopBar` / `BackTopBar` 内部
+    读 `WindowInsets.statusBars` 自己让出高度，**雾与模糊从 y=0 一铺到底**；标题行只是往下挪。
+  - `TopChromeRamp` 置 0：模糊层顶边被屏幕裁掉后，渐入反而会在材质内部造出「越往下越糊」的分界。
+  - `chromeHeight` 的初始值改成 `statusTop + 76`（原来写死 76），否则第一帧内容会少让 32dp、再被 `onSizeChanged` 修正，冷启动抖一下。
+  - 底部 inset 保留：悬浮底栏 / FAB 仍坐在导航栏上方。
+
+- **首页六模块带**（新 `ui/HomeModuleStrip.kt`，状态在 `vm/AppViewModelHome.kt`）
+  - 一张带子装六张卡：**本月预算 / 攒钱计划 / 周期记账 / 应收应付 / 借贷 / 报销管理**。
+    160×114，一屏两张 + 第三张探边，横向滑动。
+  - 数据全部接现有来源：预算 `ledger.monthlyBudgetCents + budgetUsedCents`、攒钱 `savingProgress`、
+    周期 `rules + RecurringEngine.nextRun`、应收应付 `arAps`（仅 `advArAp` 开）、借贷 `lendSummary`（仅 `advLend` 开）。
+    **报销管理是 Beta**：只占位，点击给一句提示。
+  - 顺序 / 显隐存 `home_module_order` / `home_module_hidden`（CSV + `commit`），
+    `normalizeModuleOrder()` 兜住「未知 id / 重复 id / 老数据缺新模块」三种脏数据（6 例单测）。
+  - 编辑态：长按卡片拖动（松手才落位，拖动过程不写盘）+ 右下角圆钮切显示 / 隐藏；
+    隐藏的卡在编辑态以 42% 透明度摆着，所以永远拿得回来。
+  - **预算卡不再内嵌 `HorizontalPager`**：带子里再套一层横向翻页会和横滑抢手势。
+    分类 / 时段预算的进度回预算中心看；`HomeBudgetCards.kt` 只剩共享令牌（`amountText` 与三档色）。
+
+---
+
 ## v2.66 · 2026-11-18
 
 **账户折叠记忆修好 + 设置页按「一组一件事」重排 + 顶栏两条横线**

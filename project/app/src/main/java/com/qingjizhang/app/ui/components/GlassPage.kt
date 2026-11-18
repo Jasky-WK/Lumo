@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,7 +63,10 @@ fun GlassPageScaffold(
 ) {
     val bg = Bg
     val backdrop = rememberPageGlassBackdrop(bg)
-    var chromeHeight by remember { mutableStateOf(76.dp) }
+    // v2.67.0：页面从屏幕顶起笔，chrome 含状态栏高度 —— 初始值直接算上它，
+    // 否则第一帧内容会少让 32dp、被 onSizeChanged 修正时抖一下
+    val statusInsets = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var chromeHeight by remember { mutableStateOf(statusInsets + 76.dp) }
     val density = LocalDensity.current
     val fadePx = with(density) { TopChromeFade.toPx() }
 
@@ -85,10 +91,12 @@ fun GlassPageScaffold(
                     Modifier
                         .matchParentSize()
                         .drawBehind {
+                            // v2.67.0：chrome 从屏幕第一行开始（状态栏也在里面），
+                            // 所以这层雾是「状态栏 → 标题 → 渐隐」一条连续渐变，中间没有交界。
                             val barH = (size.height - fadePx).coerceAtLeast(0f)
                             drawRect(
                                 brush = Brush.verticalGradient(
-                                    0f to bg.copy(alpha = 0.84f),
+                                    0f to bg.copy(alpha = 0.86f),
                                     0.45f to bg.copy(alpha = 0.76f),
                                     1f to bg.copy(alpha = 0.58f)
                                 ),
