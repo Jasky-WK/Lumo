@@ -630,36 +630,19 @@ private fun MonthRow(
  *
  * 只做筛选，不承担记账入口——点了不会跳去记一笔。
  * 「全部」是额外加的：只有三个按钮时，用户一进来看到的不是完整流水，容易以为漏了数据。
+ *
+ * v2.71.0：整条换成 [GlassSegBar]（底栏同款玻璃 + 会滑的珠子 + 拖拽惯性拉伸）。
+ * 以前是 `FieldBg` 槽 + `CardWhite` 色块，切换只是颜色跳一下。
+ * 这页背后是页面底色（不是白卡），所以槽色仍传 `FieldBg`，让「槽」的轮廓和原来一致。
  */
 @Composable
 private fun AccountFilterBar(current: Int, onSelect: (Int) -> Unit) {
-    val items = listOf("全部", "支出", "收入", "转账")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
-            .background(FieldBg)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        items.forEachIndexed { i, label ->
-            val on = current == i
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(Radius.sm))
-                    .background(if (on) CardWhite else Color.Transparent)
-                    .clickable { onSelect(i) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    label,
-                    fontSize = TypeScale.sub,
-                    color = if (on) Ink else Sub,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal
-                )
-            }
-        }
-    }
+    GlassSegBar(
+        items = listOf("全部", "支出", "收入", "转账"),
+        selected = current.coerceIn(0, 3),
+        onSelect = onSelect,
+        height = 36.dp,
+        fontSize = TypeScale.sub,
+        slot = FieldBg
+    )
 }

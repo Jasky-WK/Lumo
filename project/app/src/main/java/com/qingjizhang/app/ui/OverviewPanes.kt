@@ -320,9 +320,19 @@ internal fun OverviewPane(
     )
     CardBox {
         Column(Modifier.padding(14.dp)) {
+            // v2.71.0：这两条从 `SegSmall` 换成 [GlassSegBar]（底栏同款玻璃 + 会滑的珠子 +
+            // 拖拽惯性拉伸）。卡片是白底，槽色必须传 FieldBg —— 不传的话玻璃白膜和白卡
+            // 差不到几个色阶，整条会读成「什么都没有」。
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(148.dp)) {
-                    SegSmall(listOf("支出", "收入"), flowMode) { vm.setFlowMode(it) }
+                    GlassSegBar(
+                        items = listOf("支出", "收入"),
+                        selected = flowMode,
+                        onSelect = { vm.setFlowMode(it) },
+                        height = 32.dp,
+                        fontSize = TypeScale.sub,
+                        slot = FieldBg
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -340,11 +350,15 @@ internal fun OverviewPane(
                 if (catMode > 1) {
                     LaunchedEffect(Unit) { vm.setCatMode(0) }
                 }
-                SegSmall(
-                    listOf("大类", "小类"),
-                    catMode.coerceIn(0, 1),
-                    Modifier.weight(1f)
-                ) { vm.setCatMode(it) }
+                GlassSegBar(
+                    items = listOf("大类", "小类"),
+                    selected = catMode.coerceIn(0, 1),
+                    onSelect = { vm.setCatMode(it) },
+                    modifier = Modifier.weight(1f),
+                    height = 32.dp,
+                    fontSize = TypeScale.sub,
+                    slot = FieldBg
+                )
                 Spacer(Modifier.width(8.dp))
                 ChartIcon(Icons.Rounded.DonutLarge, catChart == 0, "环形图") { vm.setChartStyle(0) }
                 Spacer(Modifier.width(6.dp))

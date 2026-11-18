@@ -77,10 +77,19 @@ fun Modifier.barGlass(
     height: Dp,
     shape: Shape = CircleShape,
     pointer: InteractiveGlassState? = null,
+    /**
+     * v2.71.0：压淡仿制路径的白膜（null = 用 [barGlassToken] 算出来的值）。
+     *
+     * 给「底下自己铺了一层浅色槽」的分段条用（[com.qingjizhang.app.ui.components.GlassSegBar]
+     * 的 `slot`）：0.58 白的膜会把槽的灰盖掉，玻璃和卡片背景差不到 4 个色阶，
+     * 整条读成「什么都没有」。压到 0.30 让槽透出来，同时保留描边与跟手光斑。
+     */
+    fallbackAlpha: Float? = null,
 ): Modifier {
     val c = LocalAppColors.current
     val sourced = LocalBarGlassBackdrop.current
     val token = barGlassToken(height)
+    val alpha = fallbackAlpha ?: token.alpha
     return liquidGlass(
         level = GlassLevel.Regular,
         shape = shape,
@@ -94,9 +103,9 @@ fun Modifier.barGlass(
         backdrop = sourced,
         // 深色比浅色多 6 个点：深底上的半透明膜更容易糊成「灰片」，要更实一点才立得住
         fallbackTint = if (c.isDark) {
-            Color(0xFF161C24).copy(alpha = token.alpha + 0.06f)
+            Color(0xFF161C24).copy(alpha = alpha + 0.06f)
         } else {
-            Color.White.copy(alpha = token.alpha)
+            Color.White.copy(alpha = alpha)
         }
     )
 }

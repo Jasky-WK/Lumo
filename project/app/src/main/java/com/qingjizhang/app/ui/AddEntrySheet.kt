@@ -1,6 +1,7 @@
 package com.qingjizhang.app.ui
 
 import com.qingjizhang.app.ui.components.AppDialog
+import com.qingjizhang.app.ui.components.GlassSegBar
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -1004,36 +1005,29 @@ fun AddEntrySheet(
                 .fillMaxHeight(0.93f)
         ) {
             // 1) 类型 Tab 固定在面板顶部
-            Row(Modifier.fillMaxWidth()) {
-                visibleTabs.forEach { t ->
-                    val on = t == type
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable {
-                                // F18：切换收支类型即放弃「整体替换旧金额」的语义
-                                amountReplacePending = false
-                                tap()
-                                type = t
-                            }
-                            .padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            typeLabel(t),
-                            fontSize = TypeScale.body,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                            color = if (on) Primary else Sub
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Box(
-                            Modifier
-                                .size(width = 26.dp, height = 3.dp)
-                                .clip(RoundedCornerShape(Radius.xs))
-                                .background(if (on) Primary else Color.Transparent)
-                        )
-                    }
-                }
+            //
+            // v2.71.0：文字 + 3dp 下划线 → 底栏同款的玻璃分段条。
+            // 原来选中只靠「字变粗变蓝 + 底下一条短线」，切换是**瞬间跳变**；
+            // 现在是一颗珠子滑过去，和底栏切 Tab 是同一个手感。
+            // 面板本身是白底，必须传 slot（FieldBg），否则玻璃的白膜和背景差不到几个色阶，
+            // 整条会读成「什么都没有」。
+            run {
+                val tabIdx = visibleTabs.indexOf(type).coerceAtLeast(0)
+                GlassSegBar(
+                    items = visibleTabs.map { typeLabel(it) },
+                    selected = tabIdx,
+                    onSelect = { i ->
+                        val t = visibleTabs.getOrNull(i) ?: return@GlassSegBar
+                        // F18：切换收支类型即放弃「整体替换旧金额」的语义
+                        amountReplacePending = false
+                        tap()
+                        type = t
+                    },
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    height = 38.dp,
+                    fontSize = TypeScale.body,
+                    slot = FieldBg
+                )
             }
             HorizontalDivider(color = Line)
 

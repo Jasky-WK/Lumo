@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -16,10 +17,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -69,6 +73,9 @@ import kotlin.math.roundToInt
  *
  * @param height 控件高度（= 玻璃短边，材质浓度由 [barGlass] 从这个值算）
  * @param fontSize 文字字号。6 页签那种窄段传 13sp，2 段传 14sp。
+ * @param slot v2.71.0：**底下的槽色**。白卡 / 白色弹窗里必须传（一般是 `FieldBg`），
+ *   否则玻璃的白膜和背景差不到 4 个色阶，整条读成「什么都没有」。传了之后白膜自动压淡到 0.30。
+ *   页面灰底上可以不传。
  */
 @Composable
 fun GlassSegBar(
@@ -78,7 +85,8 @@ fun GlassSegBar(
     modifier: Modifier = Modifier,
     height: Dp = 44.dp,
     fontSize: TextUnit = 13.sp,
-    shape: Shape = CircleShape
+    shape: Shape = CircleShape,
+    slot: Color? = null
 ) {
     if (items.isEmpty()) return
     val motion = LocalAppMotion.current
@@ -175,6 +183,11 @@ fun GlassSegBar(
                     scaleY = sy
                     transformOrigin = TransformOrigin(0.5f, 0.5f)
                 }
+                // v2.71.0：槽画在 graphicsLayer **之后** —— 这样它和玻璃一起被拉伸，
+                // 不会出现「珠子在动、槽不动」的穿帮
+                .then(
+                    if (slot != null) Modifier.background(slot, shape) else Modifier
+                )
                 .pointerInput(items.size, slotPx) {
                     if (slotPx <= 0f) return@pointerInput
                     awaitEachGesture {
@@ -229,7 +242,13 @@ fun GlassSegBar(
                         }
                     }
                 }
-                .barGlass(height = height, shape = shape, pointer = touch)
+                .barGlass(
+                    height = height,
+                    shape = shape,
+                    pointer = touch,
+                    // 有槽时把白膜压淡，否则槽的灰被盖掉、整条消失在卡片里
+                    fallbackAlpha = if (slot != null && !dark) 0.30f else null
+                )
         ) {
             // ① 选中珠
             Box(
@@ -241,10 +260,22 @@ fun GlassSegBar(
                     .graphicsLayer { scaleX = pillStretch }
                     .drawBehind {
                         val r = CornerRadius(size.height / 2f)
+                        // v2.71.0：白珠压在浅灰槽上只差三四个色阶，读出来是「槽里有个白点」。
+                        // 垫一层内缩的软影 + 一圈 0.6dp 细边，珠子才真的浮起来 ——
+                        // 底栏那颗珠子靠真折射和挤压表达形状，页面里没有折射源，只能靠影子补。
+                        if (!dark) {
+                            val inset = 0.8.dp.toPx()
+                            drawRoundRect(
+                                color = Color.Black.copy(alpha = 0.05f),
+                                topLeft = Offset(inset, inset * 2f),
+                                size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                                cornerRadius = r
+                            )
+                        }
                         drawRoundRect(pillFill, cornerRadius = r)
                         // 品牌色薄薄一层，让「选中」在四种主题下都能读出来
                         drawRoundRect(accent.copy(alpha = if (dark) 0.10f else 0.07f), cornerRadius = r)
-                        // 上亮下暗 = 一颗凸起的片子；不描边（描边会把它读成贴纸）
+                        // 上亮下暗 = 一颗凸起的片子
                         drawRoundRect(
                             brush = Brush.verticalGradient(
                                 0f to pillSheen,
@@ -252,6 +283,15 @@ fun GlassSegBar(
                                 1f to pillEdge
                             ),
                             cornerRadius = r
+                        )
+                        drawRoundRect(
+                            color = if (dark) {
+                                Color.White.copy(alpha = 0.10f)
+                            } else {
+                                Color.Black.copy(alpha = 0.05f)
+                            },
+                            cornerRadius = r,
+                            style = Stroke(width = 0.6.dp.toPx())
                         )
                     }
             )

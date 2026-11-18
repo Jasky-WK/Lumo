@@ -8,6 +8,28 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.71 · 2026-11-18
+
+**分段切换继续收口：记一笔 / 钱包详情 / 总览两处切换条全部换成底栏材质（数据库不动）**
+
+- **`GlassSegBar` 加 `slot`**（`ui/components/GlassSegBar.kt` / `BarGlass.kt`）
+  - 白卡、白色弹窗里玻璃白膜（0.58）会把背景一起刷白，整条和卡片差不到 4 个色阶 —— 读成「什么都没有」。
+    传 `slot = FieldBg` 后先铺一层浅色槽，并把仿制路径的白膜压到 0.30（`barGlass(fallbackAlpha = …)`），
+    槽的灰透出来，描边与跟手光斑保留。
+  - 槽画在 `graphicsLayer` **之后**：和玻璃一起被惯性拉伸缩放，不会出现「珠子在动、槽不动」。
+- **选中珠可辨识度**：加 0.6dp 细边（浅色黑 5% / 深色白 10%）+ 内缩 1dp 软影（只在浅色主题）。
+  页面内没有可采样的 backdrop，珠子只能靠边和影表达「浮起来」；底栏那颗靠的是真折射。
+- **替换范围**
+  - `ui/AddEntrySheet.kt`：顶部「支出 / 收入 / 互转 / 借贷」原来是文字 + 3dp 下划线，切换是瞬间跳变；
+    现在 38dp 玻璃条 + 珠子滑行（`slot = FieldBg`）。
+  - `ui/AccountMonthlyScreen.kt` 的 `AccountFilterBar`：原来是 `FieldBg` 槽 + `CardWhite` 色块的手写 Row，
+    整条换成 36dp `GlassSegBar`。
+  - `ui/OverviewPanes.kt`（总览 · 资金去向）：支出/收入（148dp）+ 大类/小类（weight）32dp 玻璃条。
+  - `ui/OverviewTabs.kt`（总览 · 类别 · 资金来源分布）：支出/收入 + 大类/明细，同上；
+    `SegSmall` 的 import 换掉，两条中间补 8dp 间距（原来靠 fillMaxWidth 顶满）。
+
+---
+
 ## v2.70 · 2026-11-18
 
 **报销页不再卡 + 时间段可自选 + 分段切换统一成底栏手感（数据库不动）**

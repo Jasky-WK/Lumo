@@ -33,7 +33,7 @@ import com.qingjizhang.app.ui.components.CardBox
 import com.qingjizhang.app.ui.components.GravityBubbleChart
 import com.qingjizhang.app.ui.components.IconBadge
 import com.qingjizhang.app.ui.components.SectionTitle
-import com.qingjizhang.app.ui.components.SegSmall
+import com.qingjizhang.app.ui.components.GlassSegBar
 import com.qingjizhang.app.ui.components.barGlass
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.Money
@@ -480,12 +480,28 @@ internal fun CategoryTab(vm: AppViewModel, onDrillDown: (TxnListSpec) -> Unit) {
     )
     CardBox {
         Column(Modifier.padding(14.dp)) {
+            // v2.71.0：同上，换成 [GlassSegBar]（白卡里必须传 slot 才有「槽」的轮廓）。
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(148.dp)) {
-                    SegSmall(listOf("支出", "收入"), flowMode) { vm.setFlowMode(it) }
+                    GlassSegBar(
+                        items = listOf("支出", "收入"),
+                        selected = flowMode,
+                        onSelect = { vm.setFlowMode(it) },
+                        height = 32.dp,
+                        fontSize = TypeScale.sub,
+                        slot = FieldBg
+                    )
                 }
-                Spacer(Modifier.weight(1f))
-                SegSmall(listOf("大类", "明细"), catMode) { vm.setCatMode(it) }
+                Spacer(Modifier.width(8.dp))
+                GlassSegBar(
+                    items = listOf("大类", "明细"),
+                    selected = catMode.coerceIn(0, 1),
+                    onSelect = { vm.setCatMode(it) },
+                    modifier = Modifier.weight(1f),
+                    height = 32.dp,
+                    fontSize = TypeScale.sub,
+                    slot = FieldBg
+                )
             }
             Spacer(Modifier.height(12.dp))
             if (bundle.slices.isEmpty()) {
