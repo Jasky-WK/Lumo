@@ -165,15 +165,16 @@ internal fun HomeModuleStrip(
                 color = Ink
             )
             Spacer(Modifier.width(8.dp))
+            // 提示占满中间那段（weight），「编辑」始终贴右 —— 用两个 weight 平分的话
+            // 提示只能拿一半宽度，编辑态那句长文案会被切成一截
             Text(
-                if (editing) "长按卡片拖动排序 · 点右上角圆钮隐藏" else "左右滑动",
+                if (editing) "长按拖动排序 · 圆钮隐藏" else "左右滑动",
                 fontSize = 11.sp,
                 color = Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.weight(1f))
             Text(
                 if (editing) "完成" else "编辑",
                 fontSize = 12.sp,
