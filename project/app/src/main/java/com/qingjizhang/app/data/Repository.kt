@@ -277,6 +277,135 @@ class Repository(private val db: AppDatabase) {
 
     suspend fun deleteSavingPlan(plan: SavingPlan) = db.savingPlanDao().delete(plan)
 
+    // ---------------- 报销管理（v2.69.0） ----------------
+
+    fun reimbursements(ledgerId: Long): Flow<List<Reimburse>> =
+        db.reimburseDao().observeByLedger(ledgerId)
+
+    /** 全部报销成员明细：列表页显示「N 笔」时一次性取完，别逐单查 */
+    fun reimburseItems(): Flow<List<ReimburseItem>> = db.reimburseDao().observeAllItems()
+
+    suspend fun reimburseItemsOf(reimburseId: Long): List<ReimburseItem> =
+        db.reimburseDao().itemsOf(reimburseId)
+
+    /**
+     * 「报销款」收入分类：**懒创建**。
+     *
+     * 不在迁移里给每个账本播种 —— 从不报销的人不该平白多一个分类。
+     * 第一次真正生成报销收入时建一个一级分类 + 一个「无」二级占位，
+     * 结构与预设分类保持一致（这样记一笔里能正常选到它）。
+     * 用户删掉它也没关系，下次报销会重新建。
+     */
+    suspend fun ensureReimburseCategory(ledgerId: Long): Long = db.withTransaction {
+        db.categoryDao().findByName(ledgerId, CategoryType.INCOME, REIMBURSE_CATEGORY, 0L)?.id
+            ?: run {
+                val order = db.categoryDao().byLedger(ledgerId)
+                    .filter { it.parentId == 0L && it.type == CategoryType.INCOME }
+                    .maxOfOrNull { it.sortOrder }?.plus(1) ?: 0
+                val id = db.categoryDao().insert(
+                    Category(
+                        ledgerId = ledgerId,
+                        name = REIMBURSE_CATEGORY,
+                        type = CategoryType.INCOME,
+                        isPreset = false,
+                        sortOrder = order,
+                        parentId = 0L,
+                        iconKey = "reimburse"
+                    )
+                )
+                db.categoryDao().insert(
+                    Category(
+                        ledgerId = ledgerId,
+                        name = PLACEHOLDER_CHILD,
+                        type = CategoryType.INCOME,
+                        isPreset = false,
+                        sortOrder = -1,
+                        parentId = id
+                    )
+                )
+                id
+            }
+    }
+
+    /**
+     * 创建报销单：**在同一事务里**写收入流水 + 报销单 + 成员明细 + 累加各账单已报金额。
+     *
+     * @param items 账单 id to 本次报销金额（分）。界面已经校验过，这里再按剩余额度封顶一次，
+     *              避免编辑过账单金额后把额度报成负数。
+     * @return 报销单 id；没有可报金额 / 收款账户无效时返回 0
+     */
+    suspend fun createReimbursement(
+        ledgerId: Long,
+        title: String,
+        accountId: Long,
+        dateMillis: Long,
+        items: List<Pair<Long, Long>>
+    ): Long {
+        if (items.isEmpty() || accountId == 0L) return 0L
+        return db.withTransaction {
+            val rows = items.mapNotNull { (txnId, cents) ->
+                val t = db.txnDao().byId(txnId) ?: return@mapNotNull null
+                val room = reimburseableCents(t)
+                val amount = cents.coerceIn(0L, room)
+                if (amount <= 0L) null else Triple(t, amount, room)
+            }
+            if (rows.isEmpty()) return@withTransaction 0L
+
+            val total = rows.sumOf { it.second }
+            val categoryId = ensureReimburseCategory(ledgerId)
+            val incomeId = db.txnDao().insert(
+                Txn(
+                    ledgerId = ledgerId,
+                    accountId = accountId,
+                    categoryId = categoryId,
+                    type = TxnType.INCOME,
+                    amountCents = total,
+                    note = title.ifBlank { "报销到账" },
+                    dateMillis = dateMillis
+                )
+            )
+            val reimburseId = db.reimburseDao().insert(
+                Reimburse(
+                    ledgerId = ledgerId,
+                    title = title,
+                    accountId = accountId,
+                    amountCents = total,
+                    dateMillis = dateMillis,
+                    txnId = incomeId
+                )
+            )
+            db.reimburseDao().insertItems(
+                rows.map { (t, amount, room) ->
+                    ReimburseItem(
+                        reimburseId = reimburseId,
+                        txnId = t.id,
+                        amountCents = amount,
+                        sourceCents = room
+                    )
+                }
+            )
+            rows.forEach { db.txnDao().addReimbursedCents(it.first.id, it.second) }
+            reimburseId
+        }
+    }
+
+    /**
+     * 撤销报销单：删单 + 删明细 + 回滚每条账单的已报金额 + **硬删**那笔收入流水。
+     *
+     * 收入流水是报销单自动生成的，进回收站只会让人困惑（「我没删过收入啊」），
+     * 所以直接物理删除；原始支出账单从头到尾没被动过，也不受任何影响。
+     */
+    suspend fun deleteReimbursement(reimburse: Reimburse) {
+        db.withTransaction {
+            db.reimburseDao().itemsOf(reimburse.id).forEach { item ->
+                db.txnDao().addReimbursedCents(item.txnId, -item.amountCents)
+            }
+            db.reimburseDao().deleteItems(reimburse.id)
+            db.reimburseDao().deleteById(reimburse.id)
+            if (reimburse.txnId != 0L) db.txnDao().purgeById(reimburse.txnId)
+        }
+    }
+
     /** 删除预算定义：只删这一条预算，历史账单与收支统计完全不受影响 */
     suspend fun deleteBudget(budget: Budget) = db.budgetDao().delete(budget)
 
@@ -613,6 +742,10 @@ class Repository(private val db: AppDatabase) {
         db.templateDao().deleteByLedger(ledger.id)
         // N56：小票照片记录跟着账本一起清（文件由调用方按目录清理）
         db.receiptPhotoDao().deleteByLedger(ledger.id)
+        // v2.64.0 / v2.69.0：攒钱计划与报销单也是账本私有数据
+        db.savingPlanDao().deleteByLedger(ledger.id)
+        db.reimburseDao().deleteItemsByLedger(ledger.id)
+        db.reimburseDao().deleteByLedger(ledger.id)
         db.ledgerDao().purgeById(ledger.id)
         // P2-2：账户没了，关系表里的行交给同步清掉（悬空行无害，但顺手清干净）
         syncAccountLedgers()
@@ -753,6 +886,21 @@ class Repository(private val db: AppDatabase) {
     companion object {
         /** v2.15.25：「无」二级占位分类的名字（用户可删可改名，重建时仍用这个名字） */
         const val PLACEHOLDER_CHILD = "无"
+
+        /** v2.69.0：报销收入用的分类名（懒创建，见 [ensureReimburseCategory]） */
+        const val REIMBURSE_CATEGORY = "报销款"
+
+        /**
+         * 可报额度（v2.69.0）：`实计金额 − 累计已报`，不小于 0。
+         * 只有支出能报销；收入 / 互转 / 借贷恒为 0。
+         *
+         * 与 [effectiveCents] 的关系：用户在记一笔里填过「报销 / 退款」的那部分已被扣掉，
+         * 所以自动不会再出现在可报额度里，不会重复报销。
+         */
+        fun reimburseableCents(t: Txn): Long =
+            if (t.type == TxnType.EXPENSE) {
+                (effectiveCents(t) - t.reimbursedCents).coerceAtLeast(0L)
+            } else 0L
 
         /**
          * 一笔借贷的两端：返回 (转出账户 id, 转入账户 id)。

@@ -809,7 +809,6 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         }.stateInShared(emptyList())
 
     // ---------------- 攒钱计划（v2.64.0） ----------------
-
     /** 当前账本的攒钱计划（未完成在前） */
     val savingPlans: StateFlow<List<SavingPlan>> =
         key.flatMapLatest { (db, id) -> db.savingPlanDao().observeByLedger(id) }
@@ -825,6 +824,30 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         combine(savingPlans, txns, statsExcludedAccountIds, categories) { plans, all, excluded, cats ->
             SavingLogic.progressOf(plans, all, excluded, Repository.categoryParents(cats))
         }.stateInShared(emptyList())
+
+    // ---------------- 报销管理（v2.69.0） ----------------
+
+    /** 当前账本的报销单（按报销日期倒序） */
+    val reimbursements: StateFlow<List<Reimburse>> =
+        key.flatMapLatest { (db, id) -> db.reimburseDao().observeByLedger(id) }
+            .stateInShared(emptyList())
+
+    /** 全部报销成员明细：列表页显示「N 笔」时一次性取完，不逐单查 */
+    val reimburseItems: StateFlow<List<ReimburseItem>> =
+        dbReady.flatMapLatest { db -> db.reimburseDao().observeAllItems() }
+            .stateInShared(emptyList())
+
+    /** 要提交的报销草稿：勾选中的账单 id（跨「待报销列表 → 确认页」传参） */
+    internal val _reimburseDraft = MutableStateFlow<Set<Long>>(emptySet())
+    val reimburseDraft: StateFlow<Set<Long>> = _reimburseDraft
+
+    /** 刚提交成功：回到中心页时自动切到「报销记录」，不用用户自己去翻 */
+    internal val _reimburseDone = MutableStateFlow(false)
+    val reimburseDone: StateFlow<Boolean> = _reimburseDone
+
+    fun consumeReimburseDone() {
+        _reimburseDone.value = false
+    }
 
 
 

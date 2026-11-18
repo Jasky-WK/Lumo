@@ -437,6 +437,17 @@ data class Txn(
      */
     val discountCents: Long = 0L,
     /**
+     * 报销管理（v2.69.0）累计已报销金额（分）。
+     *
+     * 与 [refundCents] 是两条互不相干的路：
+     * - [refundCents] 是「这一笔当场就冲减」，实计金额直接变小，不产生任何流水；
+     * - 本字段是「事后把几笔账单一起交上去报销」，**不改原支出**，只记已报多少，
+     *   真正到账的钱由报销单生成的那笔收入流水表达（支出扣全额 + 收入加回来 = 净支出正确）。
+     *
+     * 可报额度 = [Repository.effectiveCents] − 本字段（见 `reimburseableCents`）。
+     */
+    val reimbursedCents: Long = 0L,
+    /**
      * 借贷还款流水（N7）：这笔借贷是「收回 / 还出」时，指向被偿还的那笔借贷账单 id。
      * 0 = 普通账单（含原始借贷）。
      */
@@ -586,4 +597,55 @@ data class SavingPlan(
     val doneAtMillis: Long = 0L,
     val sortOrder: Int = 0,
     val createdAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * 报销单（v2.69.0）。
+ *
+ * ## 它是「归集 + 一笔收入」，不是「改原账单」
+ * 用户把若干条支出勾在一起交上去报销，到账后：
+ * - 原支出**一分不改**（金额、退款、统计口径全都不动）；
+ * - 生成**一笔收入**（[txnId]），金额 = [amountCents]，记到 [accountId] 这个账户上，
+ *   分类用「报销款」（没有就现建）。
+ * 于是「支出 100 + 收入 80」在账上表现为净支出 20，跟直觉一致，历史账也不用回填。
+ *
+ * ## 部分报销
+ * 一条账单可以只报一部分：`reimburse_item.amountCents` 记本次报了多少，
+ * 账单自己的 `txn.reimbursedCents` 累加已报总额，剩余额度可以下次再报。
+ */
+@Entity(tableName = "reimburse", indices = [Index(value = ["ledgerId", "dateMillis"])])
+data class Reimburse(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val ledgerId: Long,
+    /** 报销事由（如「3 月差旅」「医保报销」），可空 */
+    val title: String = "",
+    /** 收款账户（默认取选中账单的原账户，可改） */
+    val accountId: Long,
+    /** 本次报销到账金额（分）= 成员明细金额之和 */
+    val amountCents: Long,
+    /** 报销日期（生成的收入流水用同一天） */
+    val dateMillis: Long,
+    /** 生成的那笔收入流水 id */
+    val txnId: Long = 0L,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * 报销单成员（v2.69.0）：报销单里的一条账单报了多少。
+ *
+ * [sourceCents] 存「加入这一单时它的可报额度」快照，只用于详情里显示 `报了 80 / 100`。
+ * 账单后续被编辑过也不影响这张单的金额 —— 报销单是已经发生的事实，不回写。
+ */
+@Entity(
+    tableName = "reimburse_item",
+    indices = [Index(value = ["reimburseId"]), Index(value = ["txnId"])]
+)
+data class ReimburseItem(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val reimburseId: Long,
+    val txnId: Long,
+    /** 这一条本次报了多少（分） */
+    val amountCents: Long,
+    /** 加入时的可报额度快照（分） */
+    val sourceCents: Long = 0L
 )

@@ -12,9 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Ledger::class, Account::class, Category::class, Txn::class, RecurringRule::class,
         AccountTypeEntity::class, TransferKindEntity::class, Budget::class,
         TagEntity::class, TxnTagEntity::class, ArAp::class, ReceiptPhoto::class,
-        AccountLedger::class, BillTemplate::class, SavingPlan::class
+        AccountLedger::class, BillTemplate::class, SavingPlan::class,
+        Reimburse::class, ReimburseItem::class
     ],
-    version = 28,
+    version = 29,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -31,6 +32,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun receiptPhotoDao(): ReceiptPhotoDao
     abstract fun templateDao(): TemplateDao
     abstract fun savingPlanDao(): SavingPlanDao
+    abstract fun reimburseDao(): ReimburseDao
     companion object {
         const val DB_NAME = "bookkeeping.db"
 
@@ -514,6 +516,53 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
+         * v28 -> v29：报销管理（v2.69.0）。
+         *
+         * 只建两张表 + 给 txn 加一列「累计已报金额」，不动任何已有数据。
+         * 老库升级后待报销列表就是「全部历史支出」，与从没报过销等价。
+         *
+         * 「报销款」这个收入分类**不在这里播种**：第一次真正报销时由
+         * `Repository.ensureReimburseCategory` 现建。给从不报销的人凭空多一个分类，
+         * 比省一次查询更讨嫌。
+         */
+        private val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE txn ADD COLUMN reimbursedCents INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS reimburse (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "ledgerId INTEGER NOT NULL, " +
+                        "title TEXT NOT NULL, " +
+                        "accountId INTEGER NOT NULL, " +
+                        "amountCents INTEGER NOT NULL, " +
+                        "dateMillis INTEGER NOT NULL, " +
+                        "txnId INTEGER NOT NULL, " +
+                        "createdAt INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_reimburse_ledgerId_dateMillis " +
+                        "ON reimburse (ledgerId, dateMillis)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS reimburse_item (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "reimburseId INTEGER NOT NULL, " +
+                        "txnId INTEGER NOT NULL, " +
+                        "amountCents INTEGER NOT NULL, " +
+                        "sourceCents INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_reimburse_item_reimburseId " +
+                        "ON reimburse_item (reimburseId)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_reimburse_item_txnId " +
+                        "ON reimburse_item (txnId)"
+                )
+            }
+        }
+
+        /**
          * 全部迁移（N60：迁移测试用）。
          * 与下面 [get] 里 addMigrations 的顺序、内容保持一致——测试靠它把库从旧版本
          * 一级级升到最新，任何一条手写 SQL 出错都会在测试里炸出来。
@@ -522,8 +571,9 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
             MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
-            MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
-            MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28
+            MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
+            MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27,
+            MIGRATION_27_28, MIGRATION_28_29
         )
 
         fun get(context: Context): AppDatabase =
@@ -547,7 +597,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_24_25,
                     MIGRATION_25_26,
                     MIGRATION_26_27,
-                    MIGRATION_27_28
+                    MIGRATION_27_28,
+                    MIGRATION_28_29
                 ).build()
                     .also { instance = it }
             }

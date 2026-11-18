@@ -142,6 +142,10 @@ object Routes {
 
     /** v2.64.0：攒钱计划页 */
     const val SAVING = "saving"
+
+    /** v2.69.0：报销管理（中心页 + 确认页） */
+    const val REIMBURSE = "reimburse"
+    const val REIMBURSE_NEW = "reimburse_new"
 }
 
 private val mainRoutes = setOf(Routes.HOME, Routes.ACCOUNTS, Routes.OVERVIEW)
@@ -502,7 +506,9 @@ fun AppRoot(
                             onOpenBudget = { nav.navigate(Routes.BUDGET) { launchSingleTop = true } },
                             onOpenSaving = { nav.navigate(Routes.SAVING) { launchSingleTop = true } },
                             // v2.67.0：模块带里的借贷卡 → 借贷明细（和账户页往来款卡同一个下钻）
-                            onOpenLend = { vm.openTxnList(TxnListSpecs.lendAll()) }
+                            onOpenLend = { vm.openTxnList(TxnListSpecs.lendAll()) },
+                            // v2.69.0：模块带里的报销卡 → 报销管理
+                            onOpenReimburse = { nav.navigate(Routes.REIMBURSE) { launchSingleTop = true } }
                         )
                     }
                     composable(Routes.BUDGET) {
@@ -515,6 +521,21 @@ fun AppRoot(
                     }
                     composable(Routes.SAVING) {
                         SavingScreen(vm = vm, onBack = { nav.popBackStack() })
+                    }
+                    composable(Routes.REIMBURSE) {
+                        ReimburseScreen(
+                            vm = vm,
+                            onBack = { nav.popBackStack() },
+                            onCreate = { nav.navigate(Routes.REIMBURSE_NEW) { launchSingleTop = true } },
+                            onOpenTxn = { nav.navigate(Routes.DETAIL + "/" + it) }
+                        )
+                    }
+                    composable(Routes.REIMBURSE_NEW) {
+                        ReimburseConfirmScreen(
+                            vm = vm,
+                            onBack = { nav.popBackStack() },
+                            onDone = { nav.popBackStack() }
+                        )
                     }
                     composable(Routes.AR_AP) {
                         // N43 / 修正 1：记账本图案直接进入应收应付（临时预算规划已下线）
@@ -632,6 +653,7 @@ fun AppRoot(
                             onOpenHelp = { nav.navigate(Routes.HELP) { launchSingleTop = true } },
                             onOpenBudget = { nav.navigate(Routes.BUDGET) { launchSingleTop = true } },
                             onOpenSaving = { nav.navigate(Routes.SAVING) { launchSingleTop = true } },
+                            onOpenReimburse = { nav.navigate(Routes.REIMBURSE) { launchSingleTop = true } },
                             // N54：标签管理里点标签 → 该标签的账单列表
                         )
                     }
@@ -660,6 +682,7 @@ fun AppRoot(
                             onOpenHelp = { nav.navigate(Routes.HELP) { launchSingleTop = true } },
                             onOpenBudget = { nav.navigate(Routes.BUDGET) { launchSingleTop = true } },
                             onOpenSaving = { nav.navigate(Routes.SAVING) { launchSingleTop = true } },
+                            onOpenReimburse = { nav.navigate(Routes.REIMBURSE) { launchSingleTop = true } },
                         )
                     }
                     composable(Routes.CATEGORIES) {

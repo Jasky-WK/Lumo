@@ -464,4 +464,48 @@ class MigrationTest {
                 assertEquals(1200L, c.getLong(2))
             }
     }
+
+    /**
+     * v2.69.0：报销管理（28 → 29）。
+     *
+     * 纯增量：txn 多一列「累计已报」，另建两张新表。钉住两件事：
+     * 1. **老账单的已报金额必须是 0** —— 否则升级后一堆历史支出会被当成「已经报过了」，
+     *    直接从待报销列表里消失，用户会以为数据坏了；
+     * 2. 两张新表与索引真的能写，明细能按 txnId 查回来。
+     */
+    @Test
+    fun migrate28To29_addsReimburseTables_keepsOldTxnsUntouched() {
+        helper.createDatabase(TEST_DB, 28).use { db ->
+            db.execSQL(
+                "INSERT INTO txn (id, ledgerId, accountId, transferToAccountId, toAmountCents, categoryId, " +
+                    "type, direction, amountCents, counterparty, note, dateMillis, createdAt, ruleId, " +
+                    "excludeFromStats, excludeFromBudget, refundCents, feeCents, discountCents, " +
+                    "settledTxnId, deletedAt, transferKind, merchant) " +
+                    "VALUES (1, 1, 1, 0, 0, 0, 'EXPENSE', 'NONE', 10000, '', '打车', 1727000000000, " +
+                    "1727000000000, 0, 0, 0, 0, 0, 0, 0, 0, '互转', '')"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 29, true, *migrations)
+
+        db.query("SELECT amountCents, reimbursedCents, note FROM txn WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("金额不能被迁移动", 10000L, c.getLong(0))
+            assertEquals("老账单不能凭空变成已报销", 0L, c.getLong(1))
+            assertEquals("打车", c.getString(2))
+        }
+
+        db.execSQL(
+            "INSERT INTO reimburse (id, ledgerId, title, accountId, amountCents, dateMillis, txnId, createdAt) " +
+                "VALUES (1, 1, '差旅', 1, 5000, 1727000000000, 2, 1727000000000)"
+        )
+        db.execSQL(
+            "INSERT INTO reimburse_item (id, reimburseId, txnId, amountCents, sourceCents) " +
+                "VALUES (1, 1, 1, 5000, 10000)"
+        )
+        db.query("SELECT COUNT(*), SUM(amountCents) FROM reimburse_item WHERE txnId = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(1, c.getInt(0))
+            assertEquals(5000L, c.getLong(1))
+        }
+    }
 }

@@ -99,7 +99,9 @@ fun HomeScreen(
     /** v2.64.0：首页攒钱卡 → 攒钱计划页 */
     onOpenSaving: () -> Unit = {},
     /** v2.67.0：首页模块带里的借贷卡 → 借贷明细列表 */
-    onOpenLend: () -> Unit = {}
+    onOpenLend: () -> Unit = {},
+    /** v2.69.0：首页报销卡 → 报销管理 */
+    onOpenReimburse: () -> Unit = {}
 ) {
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
     // v2.49.0：首页只订阅最近 8 笔（以前订阅全量），见 AppViewModel.homeRecentTxns
@@ -113,6 +115,8 @@ fun HomeScreen(
     val customs by vm.budgetProgress.collectAsStateWithLifecycle()
     // v2.64.0：攒钱计划（首页那张绿卡显示所有进行中计划的合计）
     val saving by vm.savingProgress.collectAsStateWithLifecycle()
+    // v2.69.0：报销管理（本月已报 + 累计）
+    val reimbursements by vm.reimbursements.collectAsStateWithLifecycle()
     // v2.67.0：模块带要画六张卡，数据分别来自周期 / 往来款 / 借贷 / 预算 / 攒钱
     val rules by vm.rules.collectAsStateWithLifecycle()
     val lendSummary by vm.lendSummary.collectAsStateWithLifecycle()
@@ -616,15 +620,21 @@ fun HomeScreen(
                             )
                         )
                     }
-                    // ⑥ 报销管理：只有壳。点进去弹一句提示，不做台账
-                    add(
-                        ModuleCard(
-                            module = HomeModule.REIMBURSE,
-                            amount = "—",
-                            sub = "报销台账 · 还没做",
-                            beta = true
+                    // ⑥ 报销管理（v2.69.0）：本月已报 + 累计。没报过就显示「—」，不编数字
+                    run {
+                        val (ms, me) = DateFmt.monthRange(java.time.LocalDate.now())
+                        val thisMonth = reimbursements.filter { it.dateMillis >= ms && it.dateMillis < me }
+                        add(
+                            ModuleCard(
+                                module = HomeModule.REIMBURSE,
+                                amount = if (reimbursements.isEmpty()) "—"
+                                else "¥" + amountText(thisMonth.sumOf { it.amountCents }),
+                                sub = if (reimbursements.isEmpty()) "勾几笔账单一起报"
+                                else thisMonth.size.toString() + " 单 · 累计 " +
+                                    amountText(reimbursements.sumOf { it.amountCents })
+                            )
                         )
-                    )
+                    }
                 }
                 val shownModules = sortModuleCards(moduleOrder, moduleCards)
 
@@ -643,7 +653,7 @@ fun HomeScreen(
                             HomeModule.RECURRING -> onOpenRecurring()
                             HomeModule.ARAP -> onOpenArAp()
                             HomeModule.LEND -> onOpenLend()
-                            HomeModule.REIMBURSE -> vm.toast("报销管理还在做，先占个位")
+                            HomeModule.REIMBURSE -> onOpenReimburse()
                         }
                     },
                     budgetPage = budgetPage,

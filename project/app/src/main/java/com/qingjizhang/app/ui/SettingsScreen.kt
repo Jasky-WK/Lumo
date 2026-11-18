@@ -80,6 +80,8 @@ fun SettingsScreen(
     onOpenBudget: () -> Unit = {},
     /** v2.64.0：攒钱计划独立页 */
     onOpenSaving: () -> Unit = {},
+    /** v2.69.0：报销管理独立页 */
+    onOpenReimburse: () -> Unit = {},
     /** N54：从标签管理点标签后跳到「该标签的账单列表」 */
     /** v2.7.0：二级页的区段 key（null = 设置首页菜单） */
     section: String? = null,
@@ -323,6 +325,16 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Savings,
                 iconTint = Teal,
                 onClick = onOpenSaving
+            )
+        },
+        // v2.69.0：报销管理同样是一个独立页（选账单 → 报销 → 生成收入）
+        SettingItem("预算与攒钱", "报销管理", "报销 发票 垫付 报销款 核销 reimburse") {
+            SettingRow(
+                label = "报销管理",
+                value = "多选账单一起报，到账记为收入",
+                icon = Icons.Rounded.Receipt,
+                iconTint = Teal,
+                onClick = onOpenReimburse
             )
         },
         // v2.26.0：从「弹窗里选 80 / 90 / 不预警」改成内嵌玻璃滑块（50~100，步进 5）。

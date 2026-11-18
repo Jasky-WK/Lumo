@@ -631,6 +631,13 @@ interface TxnDao {
     @Query("UPDATE txn SET refundCents = :cents WHERE id IN (:ids)")
     suspend fun setRefundByIds(ids: List<Long>, cents: Long)
 
+    /**
+     * 报销管理（v2.69.0）：累加「累计已报金额」。
+     * delta 可为负（撤销报销单时回滚），用 MAX(..., 0) 兜一手，避免脏数据把可报额度算成负数。
+     */
+    @Query("UPDATE txn SET reimbursedCents = MAX(reimbursedCents + :delta, 0) WHERE id = :id")
+    suspend fun addReimbursedCents(id: Long, delta: Long)
+
     /** 互转类型改名 / 删除时，把该账本下这个类型的历史账单一起换到新名称（N26） */
     @Query("UPDATE txn SET transferKind = :newName WHERE ledgerId = :ledgerId AND transferKind = :oldName")
     suspend fun renameTransferKindByLedger(ledgerId: Long, oldName: String, newName: String)
@@ -777,4 +784,54 @@ interface SavingPlanDao {
 
     @Query("DELETE FROM saving_plan WHERE ledgerId = :ledgerId")
     suspend fun deleteByLedger(ledgerId: Long)
+}
+
+/**
+ * 报销单（v2.69.0）。
+ *
+ * 报销单与成员明细都按账本隔离；成员明细不建外键，删除报销单时由 Repository 一并清掉。
+ * 列表页显示「N 笔」时用 [observeAllItems] 一次性取完，别逐单查。
+ */
+@Dao
+interface ReimburseDao {
+    @Query("SELECT * FROM reimburse WHERE ledgerId = :ledgerId ORDER BY dateMillis DESC, id DESC")
+    fun observeByLedger(ledgerId: Long): Flow<List<Reimburse>>
+
+    @Query("SELECT * FROM reimburse WHERE ledgerId = :ledgerId ORDER BY dateMillis DESC, id DESC")
+    suspend fun byLedger(ledgerId: Long): List<Reimburse>
+
+    @Query("SELECT * FROM reimburse WHERE ledgerId = :ledgerId ORDER BY dateMillis DESC, id DESC")
+    suspend fun allOfLedger(ledgerId: Long): List<Reimburse>
+
+    /** 全部成员明细（含已删报销单的残留也没关系：列表只按 reimburseId 匹配当前单） */
+    @Query("SELECT * FROM reimburse_item ORDER BY id ASC")
+    fun observeAllItems(): Flow<List<ReimburseItem>>
+
+    @Query("SELECT * FROM reimburse_item WHERE reimburseId = :reimburseId ORDER BY id ASC")
+    suspend fun itemsOf(reimburseId: Long): List<ReimburseItem>
+
+    @Insert
+    suspend fun insert(reimburse: Reimburse): Long
+
+    @Insert
+    suspend fun insertItems(items: List<ReimburseItem>)
+
+    @Query("DELETE FROM reimburse WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM reimburse_item WHERE reimburseId = :reimburseId")
+    suspend fun deleteItems(reimburseId: Long)
+
+    @Query("DELETE FROM reimburse WHERE ledgerId = :ledgerId")
+    suspend fun deleteByLedger(ledgerId: Long)
+
+    @Query("DELETE FROM reimburse_item WHERE reimburseId IN (SELECT id FROM reimburse WHERE ledgerId = :ledgerId)")
+    suspend fun deleteItemsByLedger(ledgerId: Long)
+
+    /**
+     * 某笔账单历史上被报过的总额。
+     * 正常路径直接读 `txn.reimbursedCents`，这个只在「对账 / 修数据」时用来重算。
+     */
+    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM reimburse_item WHERE txnId = :txnId")
+    suspend fun reportedOf(txnId: Long): Long
 }

@@ -8,6 +8,46 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.69 · 2026-11-18
+
+**报销管理：多选账单一起报，到账记一笔收入（DB v28 → v29）**
+
+- **数据**（`data/Entities.kt` / `data/AppDatabase.kt` / `data/Daos.kt`）
+  - 新表 `reimburse`（报销单）与 `reimburse_item`（成员明细：这条报了多少 + 加入时的额度快照）。
+  - `txn` 加 `reimbursedCents`（累计已报）。`MIGRATION_28_29` 纯增量：建两表 + 三索引 + 一列。
+  - 「报销款」收入分类**懒创建**（`Repository.ensureReimburseCategory`），不写进迁移与 `Seed`：
+    从不报销的人不该平白多一个分类。
+  - 备份：`reimburse` / `reimburse_item` 进 `laterTables` + `RefRule`；顺手补上 v2.64 漏登记的 `saving_plan`。
+    `purgeLedger` 也补了攒钱计划与报销单的级联清理。
+
+- **口径**（`Repository.reimburseableCents`，唯一入口）
+  - `可报额度 = effectiveCents − reimbursedCents`，下限 0，只有支出算。
+    记一笔里填过的「报销 / 退款」已在 `effectiveCents` 里扣掉，所以**不会重复报销**。
+  - **原支出不动**：不写 `refundCents`、不改金额、不动统计。到账靠一笔收入表达（支出 100 + 收入 80 = 净支出 20）。
+    这是整个设计的地基 —— 一旦回写原账单，撤销、编辑、历史口径三处都要跟着打补丁。
+  - 部分报销后剩余额度继续留在列表，`reimbursedCents` 逐次累加。
+
+- **事务**（`Repository.createReimbursement` / `deleteReimbursement`）
+  - 创建：校验并封顶额度 → 写收入流水 → 写报销单 → 写明细 → 逐条累加已报，全程一个 `withTransaction`。
+    入参金额是界面算好的，这里再 coerce 一次 —— 账单在确认页停留期间被改过金额也不会报超。
+  - 撤销：删明细 + 删单 + 回滚已报 + **硬删**那笔收入（`purgeById`）。自动生成的流水进回收站只会让人困惑。
+
+- **分摊**（`data/ReimburseLogic.kt`，纯函数 + 10 例单测）
+  - `allocate(total, rooms)`：按额度比例向下取整，余数按「余量最大」逐分补齐，余量相同按原序 → 结果确定；
+    总额超过额度之和时封顶到额度之和，**绝不超额**。比例取整的余数恒小于条数，循环最多 n−1 次。
+
+- **界面**
+  - `ui/ReimburseScreen.kt`：汇总卡（本月 / 累计 / 单数）+ 分段（待报销 / 报销记录）+ 时间 chips
+    （本月 / 上月 / 近三月 / 全部）+ 搜索（备注 / 商家 / 对方 / 分类 / 账户 / 金额，空格分词全命中）+
+    勾选 + 吸底「已选 N 笔 · ¥X」。报过一部分的行副标带「已报 ¥x」。明细弹窗可点进原账单、可撤销。
+  - `ui/ReimburseConfirmScreen.kt`：全额 / 部分两个分段；部分模式逐条改金额（默认满额）+ 顶部分摊输入；
+    事由、到账账户（`AccountPickerDialog`，默认取原账户）、到账日期；吸底确认条。
+  - 草稿 `_reimburseDraft` 存 VM（跨页传参），进中心页只清一次（`rememberSaveable clearedOnce`），
+    从确认页返回不会丢勾选；提交成功后 `_reimburseDone` 让中心页自动落到「报销记录」。
+  - 首页报销卡从 Beta 占位转正（本月已报 + 单数）；设置 → 预算与攒钱 → 报销管理。
+
+---
+
 ## v2.68 · 2026-11-18
 
 **预算卡恢复卡内翻页（点按）+ 首页模块可折叠 + 排序改面板**
