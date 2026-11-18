@@ -614,7 +614,15 @@ private fun SavingPlanSheet(
             Spacer(Modifier.height(14.dp))
             Text("统计时段", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
-            SegSmall(listOf("本月", "近三月", "今年", "不限", "自定义"), periodIndex) { applyPeriod(it) }
+            // v2.71.0：底栏同款分段条（面板是白底，必须给槽色）
+            GlassSegBar(
+                items = listOf("本月", "近三月", "今年", "不限", "自定义"),
+                selected = periodIndex.coerceIn(0, 4),
+                onSelect = { applyPeriod(it) },
+                height = 36.dp,
+                fontSize = TypeScale.sub,
+                slot = FieldBg
+            )
             if (periodIndex == PERIOD_CUSTOM) {
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

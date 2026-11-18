@@ -638,6 +638,15 @@ interface TxnDao {
     @Query("UPDATE txn SET reimbursedCents = MAX(reimbursedCents + :delta, 0) WHERE id = :id")
     suspend fun addReimbursedCents(id: Long, delta: Long)
 
+    /**
+     * 报销管理（v2.71.0）：待报销标记。
+     *
+     * 记一笔里那颗胶囊直接调这一条（改完就走，不重写整行）；报销事务里用它
+     * 做「报到账就清标记 / 撤销就放回待报销」，两者都不碰金额与统计口径。
+     */
+    @Query("UPDATE txn SET reimburseMarked = :marked WHERE id = :id")
+    suspend fun setReimburseMarked(id: Long, marked: Boolean)
+
     /** 互转类型改名 / 删除时，把该账本下这个类型的历史账单一起换到新名称（N26） */
     @Query("UPDATE txn SET transferKind = :newName WHERE ledgerId = :ledgerId AND transferKind = :oldName")
     suspend fun renameTransferKindByLedger(ledgerId: Long, oldName: String, newName: String)

@@ -412,10 +412,18 @@ fun RecurringEditScreen(
             SectionTitle("周期")
             CardBox {
                 Column(Modifier.padding(14.dp)) {
-                    SegSmall(
-                        listOf("每天", "每周", "每月", "每年"),
-                        listOf(Freq.DAILY, Freq.WEEKLY, Freq.MONTHLY, Freq.YEARLY).indexOf(freq)
-                    ) { freq = listOf(Freq.DAILY, Freq.WEEKLY, Freq.MONTHLY, Freq.YEARLY)[it] }
+                    // v2.71.0：底栏同款分段条
+                    GlassSegBar(
+                        items = listOf("每天", "每周", "每月", "每年"),
+                        selected = listOf(Freq.DAILY, Freq.WEEKLY, Freq.MONTHLY, Freq.YEARLY)
+                            .indexOf(freq).coerceAtLeast(0),
+                        onSelect = {
+                            freq = listOf(Freq.DAILY, Freq.WEEKLY, Freq.MONTHLY, Freq.YEARLY)[it]
+                        },
+                        height = 36.dp,
+                        fontSize = TypeScale.sub,
+                        slot = FieldBg
+                    )
                     Spacer(Modifier.height(12.dp))
                     Row(
                         Modifier

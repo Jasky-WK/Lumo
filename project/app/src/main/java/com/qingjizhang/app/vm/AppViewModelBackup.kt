@@ -498,7 +498,13 @@ fun AppViewModel.confirmCsvImport() {
                                 merchant = cell(CsvManager.Field.MERCHANT).trim(),
                                 transferKind = transferKind,
                                 // 只在互转、且确实小于转出金额时才落库（等额 = 0，与老账单同语义）
-                                toAmountCents = if (toAmount in 1L until cents) toAmount else 0L
+                                toAmountCents = if (toAmount in 1L until cents) toAmount else 0L,
+                                // v2.71.0：报销状态。只认「待报销」两个字：
+                                // 「已报 ¥x」是报销单派生出来的结果，导一笔账不该凭空造出「已经报过」，
+                                // 否则撤销报销单时找不到那张单，已报金额就永远挂着清不掉。
+                                // 只有支出能带标记 —— 收入 / 互转 / 借贷在报销中心没有去处。
+                                reimburseMarked = type == TxnType.EXPENSE &&
+                                    cell(CsvManager.Field.REIMBURSE).contains("待报销")
                             )
                         )
                         if (tagIds.isNotEmpty()) repo().setTxnTags(newId, tagIds)

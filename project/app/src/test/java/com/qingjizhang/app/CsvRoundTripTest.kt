@@ -64,10 +64,11 @@ class CsvRoundTripTest {
     fun `表头前八列顺序保持不变`() {
         val legacy = listOf("日期", "时间", "类型", "大类", "二级分类", "账户", "金额", "备注")
         assertEquals("老列顺序必须原样保留，否则老文件全部错位", legacy, CsvManager.HEADER.take(8))
-        assertEquals(18, CsvManager.HEADER.size)
-        // 新列只能往末尾追加：v2.37.0 的商家、v2.43.0 的到账金额
+        assertEquals(19, CsvManager.HEADER.size)
+        // 新列只能往末尾追加：v2.37.0 的商家、v2.43.0 的到账金额、v2.71.0 的报销状态
         assertEquals("商家", CsvManager.HEADER[16])
-        assertEquals("到账金额", CsvManager.HEADER.last())
+        assertEquals("到账金额", CsvManager.HEADER[17])
+        assertEquals("报销状态", CsvManager.HEADER.last())
     }
 
     @Test
@@ -75,7 +76,7 @@ class CsvRoundTripTest {
         val lines = csvOf(txn(1), tags = mapOf(1L to listOf("数码", "报销")))
             .lineSequence().filter { it.isNotBlank() }.toList()
         val cells = CsvManager.parseCsv(lines[1]).first()
-        assertEquals(18, cells.size)
+        assertEquals(19, cells.size)
         assertEquals("京东", cells[8])
         assertEquals("3.00", cells[9])
         assertEquals("5.00", cells[10])
@@ -114,6 +115,34 @@ class CsvRoundTripTest {
             csvOf(txn(4, type = TxnType.TRANSFER)).lineSequence().filter { it.isNotBlank() }.toList()[1]
         ).first()
         assertEquals(TransferKind.REPAY, transfer[12])
+    }
+
+    @Test
+    fun `报销状态导出三种写法与导入只认待报销`() {
+        // 没标记、没报过 → 空串（老文件也是空，语义一致）
+        assertEquals("", CsvManager.reimburseText(txn(1)))
+        // 打过标记
+        assertEquals("待报销", CsvManager.reimburseText(txn(1).copy(reimburseMarked = true)))
+        // 只报过一部分、没打标记
+        assertEquals("已报 30.00", CsvManager.reimburseText(txn(1).copy(reimbursedCents = 3000L)))
+        // 报了一半又打回标记（剩下的接着攒）
+        assertEquals(
+            "待报销（已报 30.00）",
+            CsvManager.reimburseText(txn(1).copy(reimburseMarked = true, reimbursedCents = 3000L))
+        )
+
+        // 导出再导入：只有「待报销」能被认回来，已报金额不跟着落库
+        val lines = csvOf(txn(1).copy(reimburseMarked = true))
+            .lineSequence().filter { it.isNotBlank() }.toList()
+        val cells = CsvManager.parseCsv(lines[1]).first()
+        assertEquals("待报销", cells.last())
+        // 老文件没有这一列 → 映射到 -1 → 空串 → 不标记
+        val legacy = CsvManager.autoMap(
+            listOf("日期", "时间", "类型", "大类", "二级分类", "账户", "金额", "备注"),
+            hasHeader = true
+        )
+        assertEquals("", CsvManager.cell(listOf("2026-03-10", "", "", "", "", "", "", ""), legacy, CsvManager.Field.REIMBURSE))
+        assertTrue(CsvManager.autoMap(CsvManager.HEADER, hasHeader = true)[CsvManager.Field.REIMBURSE]!! >= 0)
     }
 
     @Test

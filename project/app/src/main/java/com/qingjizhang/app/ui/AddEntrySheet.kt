@@ -276,6 +276,14 @@ fun AddEntrySheet(
             request.editing?.takeIf { it.refundCents > 0L }?.let { Money.text(it.refundCents) } ?: ""
         )
     }
+    /**
+     * v2.71.0：**待报销**标记（只对支出有意义）。
+     *
+     * 用户的原话是「攒一批月底一起交上去」，所以这个动作必须在记账当场就能按下 ——
+     * 事后再去报销中心翻找那笔账，等于让他把同一笔支出认两遍。
+     * 它不参与任何口径，纯粹是「先放这儿」的记号；报销成功后由报销事务自动摘掉。
+     */
+    var reimburseMarked by remember { mutableStateOf(request.editing?.reimburseMarked ?: false) }
     // 手续费 / 优惠（N40）：实计金额 = 原价 − 报销退款 − 优惠 + 手续费，只有支出 / 收入用得上
     var feeText by remember {
         mutableStateOf(
@@ -771,7 +779,9 @@ fun AddEntrySheet(
         // 互转子类型（N26）：只有互转才有；其它类型恒为「互转」，保证列非空且语义固定
         transferKind = if (type == TxnType.TRANSFER) transferKind else TransferKind.COMMON,
         // v2.43.0：到账金额只在两边不等时落库，相等 / 没填都存 0（与老账单同语义）
-        toAmountCents = if (type == TxnType.TRANSFER) transferToCents else 0L
+        toAmountCents = if (type == TxnType.TRANSFER) transferToCents else 0L,
+        // v2.71.0：待报销标记（只有支出能打；互转 / 借贷 / 收入一律 false）
+        reimburseMarked = type == TxnType.EXPENSE && reimburseMarked
     )
 
     /** 新建一条应收 / 应付备忘（编辑已有备忘走另一条更新分支） */
@@ -942,6 +952,8 @@ fun AddEntrySheet(
                 tagIds = emptyList()
                 // v2.37.0：商家同理 —— 下一笔多半是另一家店，留着容易记错
                 merchant = ""
+                // v2.71.0：待报销也一样 —— 上一笔要报不代表下一笔也要报
+                reimburseMarked = false
                 amountExpr = ""
                 // 下一笔默认回到今天（时间用当前时刻），避免连续记账时日期停留在上一次
                 dateTime = LocalDateTime.now()
@@ -1584,6 +1596,13 @@ fun AddEntrySheet(
                             merchantChipText,
                             highlighted = merchant.isNotBlank()
                         ) { openTextField(TextFieldKind.MERCHANT) }
+                        // 待报销（v2.71.0）：紧跟在商家后面 —— 都是「给这笔账打个记号」，
+                        // 记完账顺手按一下，月底在报销中心就排在最前面。
+                        // 只有支出能打：报销中心只收支出，收入 / 互转 / 借贷打了也没有去处。
+                        if (type == TxnType.EXPENSE) AttrChip(
+                            text = if (reimburseMarked) "待报销" else "无报销",
+                            highlighted = reimburseMarked
+                        ) { reimburseMarked = !reimburseMarked }
                         if (isIncomeType) {
                             // F51：应收 / 应付三档循环——不选中 / 应收款 / 应付款。
                             // 选应收款 → 收支自动切收入；选应付款 → 自动切支出

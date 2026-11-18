@@ -508,4 +508,40 @@ class MigrationTest {
             assertEquals(5000L, c.getLong(1))
         }
     }
+
+    /**
+     * v2.71.0：待报销标记（29 → 30）。
+     *
+     * 一条纯增量列。钉住两件事：
+     * 1. **老账单一律「没标记」** —— 若反过来把 `reimbursedCents > 0` 猜成已标记，
+     *    所有历史上报过的账会在升级后突然挤进「待报销」列表，用户会以为数据错乱；
+     * 2. 已报金额不能被这条迁移碰，它和标记是两件事（一个是结果、一个是意图）。
+     */
+    @Test
+    fun migrate29To30_addsReimburseMarked_keepsOldRowsUnmarked() {
+        helper.createDatabase(TEST_DB, 29).use { db ->
+            db.execSQL(
+                "INSERT INTO txn (id, ledgerId, accountId, transferToAccountId, toAmountCents, categoryId, " +
+                    "type, direction, amountCents, counterparty, note, dateMillis, createdAt, ruleId, " +
+                    "excludeFromStats, excludeFromBudget, refundCents, feeCents, discountCents, " +
+                    "reimbursedCents, settledTxnId, deletedAt, transferKind, merchant) " +
+                    "VALUES (1, 1, 1, 0, 0, 0, 'EXPENSE', 'NONE', 10000, '', '高铁', 1727000000000, " +
+                    "1727000000000, 0, 0, 0, 0, 0, 0, 8000, 0, 0, '互转', '')"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 30, true, *migrations)
+
+        db.query("SELECT amountCents, reimbursedCents, reimburseMarked FROM txn WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("金额不能被迁移动", 10000L, c.getLong(0))
+            assertEquals("已报金额不能被迁移动", 8000L, c.getLong(1))
+            assertEquals("老账单不能凭空变成待报销", 0, c.getInt(2))
+        }
+
+        db.execSQL("UPDATE txn SET reimburseMarked = 1 WHERE id = 1")
+        db.query("SELECT reimburseMarked FROM txn WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("标记能写能读", 1, c.getInt(0))
+        }
+    }
 }

@@ -66,7 +66,9 @@ object XlsxExporter {
                 // v2.37.0：商家（与 CsvManager.HEADER 最后一列对齐）
                 XlsxWriter.Cell.Text(t.merchant),
                 // v2.43.0：互转到账金额（与 CSV 不同，这里 0 也写 0，保持列齐、求和不漏）
-                XlsxWriter.Cell.Num(t.toAmountCents / 100.0)
+                XlsxWriter.Cell.Num(t.toAmountCents / 100.0),
+                // v2.71.0：报销状态（与 CSV 同一套文案：待报销 / 已报 ¥x / 空）
+                XlsxWriter.Cell.Text(CsvManager.reimburseText(t))
             )
         }
         // 列宽：内容最大宽度 + 2（中文按 2 个字符宽），夹在 8~40 之间

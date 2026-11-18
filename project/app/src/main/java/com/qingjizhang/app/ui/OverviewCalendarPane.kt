@@ -175,11 +175,16 @@ private fun HeatPane(vm: AppViewModel) {
         text = "近一年记账热力图",
         modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 7.dp),
         trailing = {
-            SegSmall(
-                listOf("金额", "笔数"),
-                if (heatMetric == HeatMetric.AMOUNT) 0 else 1,
-                Modifier.width(124.dp)
-            ) { idx -> heatMetric = if (idx == 0) HeatMetric.AMOUNT else HeatMetric.COUNT }
+            // v2.71.0：底栏同款分段条。只有 124dp 宽，字号压到 caption，
+            // 拉伸幅度在这个宽度上不明显，但材质和手感先跟全站统一。
+            GlassSegBar(
+                items = listOf("金额", "笔数"),
+                selected = if (heatMetric == HeatMetric.AMOUNT) 0 else 1,
+                onSelect = { idx -> heatMetric = if (idx == 0) HeatMetric.AMOUNT else HeatMetric.COUNT },
+                modifier = Modifier.width(124.dp),
+                height = 30.dp,
+                fontSize = TypeScale.caption
+            )
         }
     )
     CardBox {

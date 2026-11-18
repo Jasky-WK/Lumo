@@ -64,6 +64,7 @@ import com.qingjizhang.app.data.Repository
 import com.qingjizhang.app.data.Txn
 import com.qingjizhang.app.data.TxnType
 import com.qingjizhang.app.ui.components.CardBox
+import com.qingjizhang.app.ui.components.GlassSegBar
 import com.qingjizhang.app.ui.components.LocalKeyHaptic
 import com.qingjizhang.app.ui.components.LocalKeySound
 import com.qingjizhang.app.ui.components.TextInputSheet
@@ -388,17 +389,20 @@ private fun SimpleHeader(
             )
         }
 
-        // 中：分段控件（选中项是实心白胶囊，浮在浅灰槽里）
-        Row(
-            Modifier
+        // 中：分段控件
+        // v2.71.0：手写的「浅灰槽 + 白胶囊」换成 [GlassSegBar]（底栏同款材质 + 珠子滑行 + 拖拽拉伸）。
+        // 宽度给死 154dp：原来靠 wrap content，换成分段条之后要靠槽的边界把「这是一条切换」讲清楚。
+        GlassSegBar(
+            items = listOf("支出", "收入"),
+            selected = if (type == TxnType.INCOME) 1 else 0,
+            onSelect = { onType(if (it == 1) TxnType.INCOME else TxnType.EXPENSE) },
+            modifier = Modifier
                 .align(Alignment.Center)
-                .clip(ContShapes.pill())
-                .background(FieldBg)
-                .padding(3.dp)
-        ) {
-            SegTab("支出", type == TxnType.EXPENSE) { onType(TxnType.EXPENSE) }
-            SegTab("收入", type == TxnType.INCOME) { onType(TxnType.INCOME) }
-        }
+                .width(154.dp),
+            height = 34.dp,
+            fontSize = TypeScale.body,
+            slot = FieldBg
+        )
 
         // 右：日期胶囊
         // v2.43.0 无障碍：高度从固定 32dp 改成「至少 32dp + 上下内边距」——

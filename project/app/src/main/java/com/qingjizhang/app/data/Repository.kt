@@ -68,7 +68,22 @@ class Repository(private val db: AppDatabase) {
         db.withTransaction { list.forEach { db.txnDao().insert(it) } }
     }
 
-    suspend fun updateTxn(txn: Txn) = db.txnDao().update(txn)
+    /**
+     * 保存对已有账单的修改。
+     *
+     * v2.71.0：`reimbursedCents` 是**报销系统维护的结果字段**，记一笔面板不负责它 ——
+     * 面板构造 `Txn` 时那个字段是默认值 0，直接 update 会把「已报 ¥80」抹平，
+     * 于是同一笔账还能再报一次（v2.69 埋下的隐性重复报销）。
+     * 这里用库里那一行兜一手：调用方没带值（= 0）而库里有值，就保留库里的。
+     * 只有真正想把已报金额清零（撤销报销单）时才显式走报销事务，不走这里。
+     */
+    suspend fun updateTxn(txn: Txn) {
+        val old = db.txnDao().byId(txn.id)
+        val safe = if (old != null && txn.reimbursedCents == 0L && old.reimbursedCents != 0L) {
+            txn.copy(reimbursedCents = old.reimbursedCents)
+        } else txn
+        db.txnDao().update(safe)
+    }
 
     suspend fun deleteTxn(txn: Txn) = db.txnDao().delete(txn)
 
@@ -384,7 +399,12 @@ class Repository(private val db: AppDatabase) {
                     )
                 }
             )
-            rows.forEach { db.txnDao().addReimbursedCents(it.first.id, it.second) }
+            rows.forEach {
+                db.txnDao().addReimbursedCents(it.first.id, it.second)
+                // v2.71.0：报过就摘掉「待报销」标记 —— 攒着要报的东西已经交上去了，
+                // 还留着那颗绿标只会让人以为没报
+                db.txnDao().setReimburseMarked(it.first.id, false)
+            }
             reimburseId
         }
     }
@@ -399,6 +419,8 @@ class Repository(private val db: AppDatabase) {
         db.withTransaction {
             db.reimburseDao().itemsOf(reimburse.id).forEach { item ->
                 db.txnDao().addReimbursedCents(item.txnId, -item.amountCents)
+                // 撤销 = 「这笔还没报成」，放回待报销，用户不用再去记一笔里按一次
+                db.txnDao().setReimburseMarked(item.txnId, true)
             }
             db.reimburseDao().deleteItems(reimburse.id)
             db.reimburseDao().deleteById(reimburse.id)

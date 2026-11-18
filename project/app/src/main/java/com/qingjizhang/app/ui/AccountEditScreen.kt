@@ -579,7 +579,15 @@ fun AccountEditScreen(
             SectionTitle("卡面", trailing = if (cardMode == 0) "点颜色直接换 ›" else "用自己的卡面照片")
             CardBox {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    SegSmall(listOf("自己搭配", "用我的卡面"), cardMode) { cardMode = it }
+                    // v2.71.0：底栏同款分段条（卡片里是白底，给槽色）
+                    GlassSegBar(
+                        items = listOf("自己搭配", "用我的卡面"),
+                        selected = cardMode.coerceIn(0, 1),
+                        onSelect = { cardMode = it },
+                        height = 36.dp,
+                        fontSize = TypeScale.sub,
+                        slot = FieldBg
+                    )
                     Spacer(Modifier.height(12.dp))
                     if (cardMode == 1) {
                         CardImageSection(
@@ -696,10 +704,14 @@ fun AccountEditScreen(
                     Spacer(Modifier.height(14.dp))
                     Text("纹理", fontSize = TypeScale.caption, color = Sub)
                     Spacer(Modifier.height(6.dp))
-                    SegSmall(
-                        listOf("自动", "无", "斜纹", "网格", "波纹"),
-                        (cardTexture + 1).coerceIn(0, 4)
-                    ) { idx -> cardTexture = idx - 1 }
+                    GlassSegBar(
+                        items = listOf("自动", "无", "斜纹", "网格", "波纹"),
+                        selected = (cardTexture + 1).coerceIn(0, 4),
+                        onSelect = { idx -> cardTexture = idx - 1 },
+                        height = 34.dp,
+                        fontSize = TypeScale.sub,
+                        slot = FieldBg
+                    )
                     }
                 }
             }

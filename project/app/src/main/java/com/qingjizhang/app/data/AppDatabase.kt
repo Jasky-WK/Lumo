@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AccountLedger::class, BillTemplate::class, SavingPlan::class,
         Reimburse::class, ReimburseItem::class
     ],
-    version = 29,
+    version = 30,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -563,6 +563,18 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
+         * v2.71.0：`txn.reimburseMarked`（记一笔里那颗「待报销」胶囊）。
+         *
+         * 纯增量：老账单恒 0（从没打过标记）。**不要**把 `reimbursedCents > 0` 反推成
+         * 已标记 —— 那是「已经报过」的结果，标记是「还没报、先攒着」的意图，语义相反。
+         */
+        private val MIGRATION_29_30 = object : Migration(29, 30) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE txn ADD COLUMN reimburseMarked INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
          * 全部迁移（N60：迁移测试用）。
          * 与下面 [get] 里 addMigrations 的顺序、内容保持一致——测试靠它把库从旧版本
          * 一级级升到最新，任何一条手写 SQL 出错都会在测试里炸出来。
@@ -573,7 +585,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
             MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27,
-            MIGRATION_27_28, MIGRATION_28_29
+            MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30
         )
 
         fun get(context: Context): AppDatabase =
@@ -598,7 +610,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_25_26,
                     MIGRATION_26_27,
                     MIGRATION_27_28,
-                    MIGRATION_28_29
+                    MIGRATION_28_29,
+                    MIGRATION_29_30
                 ).build()
                     .also { instance = it }
             }

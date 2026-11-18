@@ -180,8 +180,16 @@ fun TxnListScreen(
 
             // 筛选
             if (!spec.lendOnly) {
-                SegSmall(listOf("全部", "支出", "收入", "互转"), filter) { filter = it }
-                Spacer(Modifier.height(4.dp))
+                // v2.71.0：换成底栏同款分段条（和钱包详情页那条长相一致）
+                GlassSegBar(
+                    items = listOf("全部", "支出", "收入", "互转"),
+                    selected = filter.coerceIn(0, 3),
+                    onSelect = { filter = it },
+                    height = 38.dp,
+                    fontSize = TypeScale.sub,
+                    slot = FieldBg
+                )
+                Spacer(Modifier.height(8.dp))
             }
 
             // 二级分类小计

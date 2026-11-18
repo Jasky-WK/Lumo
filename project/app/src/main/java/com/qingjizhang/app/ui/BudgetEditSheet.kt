@@ -39,6 +39,7 @@ import com.qingjizhang.app.data.BudgetDirection
 import com.qingjizhang.app.data.BudgetPeriod
 import com.qingjizhang.app.data.Category
 import com.qingjizhang.app.ui.components.CardBox
+import com.qingjizhang.app.ui.components.GlassSegBar
 import com.qingjizhang.app.ui.components.IconBadge
 import com.qingjizhang.app.ui.components.RowDivider
 import com.qingjizhang.app.ui.components.SegSmall
@@ -191,7 +192,15 @@ internal fun BudgetEditSheet(
             Spacer(Modifier.height(14.dp))
             Text("重复节奏", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
-            SegSmall(BudgetPeriod.labels, recurKind) { recurKind = it }
+            // v2.71.0：底栏同款分段条
+            GlassSegBar(
+                items = BudgetPeriod.labels,
+                selected = recurKind.coerceIn(0, BudgetPeriod.labels.lastIndex),
+                onSelect = { recurKind = it },
+                height = 36.dp,
+                fontSize = TypeScale.sub,
+                slot = FieldBg
+            )
             Spacer(Modifier.height(4.dp))
             Text(
                 if (recurKind == BudgetPeriod.NONE) "一次性预算，用下面的起止日期"
@@ -307,10 +316,14 @@ internal fun BudgetEditSheet(
             Spacer(Modifier.height(14.dp))
             Text("统计口径", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
-            SegSmall(
-                listOf("支出", "收入"),
-                if (direction == BudgetDirection.INCOME) 1 else 0
-            ) { direction = if (it == 1) BudgetDirection.INCOME else BudgetDirection.EXPENSE }
+            GlassSegBar(
+                items = listOf("支出", "收入"),
+                selected = if (direction == BudgetDirection.INCOME) 1 else 0,
+                onSelect = { direction = if (it == 1) BudgetDirection.INCOME else BudgetDirection.EXPENSE },
+                height = 36.dp,
+                fontSize = TypeScale.sub,
+                slot = FieldBg
+            )
 
             Spacer(Modifier.height(14.dp))
             Text("绑定条件（可选）", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)

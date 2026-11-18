@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qingjizhang.app.data.Account
 import com.qingjizhang.app.data.Category
@@ -137,6 +138,12 @@ internal fun ReimburseScreen(
             .sortedByDescending { it.first.dateMillis }
             .toList()
     }
+
+    // v2.71.0：撞了「待报销」标记的排最前面 —— 那是用户在记账当时主动认定
+    // 「这笔要交上去」的，回头找它们时不该还要在几百笔里翻。
+    // 其余可报销账单按原顺序垫在后面，两组内部都是日期倒序。
+    val markedPending = remember(pending) { pending.filter { it.first.reimburseMarked } }
+    val otherPending = remember(pending) { pending.filterNot { it.first.reimburseMarked } }
 
     // 报销记录也吃同一条时间段：按**报销日期**筛，不是原账单日期
     val shownRecords = remember(records, from, to) {
@@ -250,23 +257,31 @@ internal fun ReimburseScreen(
                     } else {
                         // v2.70.0：一行一个 item。以前整段是同一个 item，几百行一次组合完，
                         // 进页面就卡住 —— LazyColumn 对它无效，除非拆成 items()。
-                        items(pending, key = { it.first.id }) { (t, room) ->
-                            Box(
-                                Modifier
-                                    .padding(horizontal = 14.dp)
-                                    .padding(bottom = 5.dp)
-                            ) {
-                                CardBox {
-                                    PendingTxnRow(
-                                        txn = t,
-                                        cat = catById[t.categoryId],
-                                        catById = catById,
-                                        accountName = accById[t.accountId]?.let { accountLabel(it, it.deletedAt > 0) }.orEmpty(),
-                                        room = room,
-                                        checked = t.id in draft,
-                                        onToggle = { vm.toggleReimburseDraft(t.id) }
-                                    )
+                        //
+                        // v2.71.0：两组。第一组是记账时按过「待报销」的，第二组是其余可报的。
+                        // 每组前一条说明行只在组非空时出现，不占空白。
+                        if (markedPending.isNotEmpty()) {
+                            item {
+                                GroupLabel(
+                                    "记过「待报销」的 ${markedPending.size} 笔",
+                                    Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp)
+                                )
+                            }
+                            items(markedPending, key = { it.first.id }) { (t, room) ->
+                                PendingCard(t, room, catById, accById, t.id in draft) {
+                                    vm.toggleReimburseDraft(t.id)
                                 }
+                            }
+                            item {
+                                GroupLabel(
+                                    "其他可报销账单",
+                                    Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
+                                )
+                            }
+                        }
+                        items(otherPending, key = { it.first.id }) { (t, room) ->
+                            PendingCard(t, room, catById, accById, t.id in draft) {
+                                vm.toggleReimburseDraft(t.id)
                             }
                         }
                     }
@@ -469,6 +484,48 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
 
 // ---------------- 列表行 ----------------
 
+/** 待报销列表的一行（卡 + 行内勾选）。抽出来是因为 v2.71 起有两个分组共用它 */
+@Composable
+private fun PendingCard(
+    txn: Txn,
+    room: Long,
+    catById: Map<Long, Category>,
+    accById: Map<Long, Account>,
+    checked: Boolean,
+    onToggle: () -> Unit
+) {
+    Box(
+        Modifier
+            .padding(horizontal = 14.dp)
+            .padding(bottom = 5.dp)
+    ) {
+        CardBox {
+            PendingTxnRow(
+                txn = txn,
+                cat = catById[txn.categoryId],
+                catById = catById,
+                accountName = accById[txn.accountId]?.let { accountLabel(it, it.deletedAt > 0) }.orEmpty(),
+                room = room,
+                checked = checked,
+                marked = txn.reimburseMarked,
+                onToggle = onToggle
+            )
+        }
+    }
+}
+
+/** 分组说明行（「记过待报销的 N 笔」/「其他可报销账单」） */
+@Composable
+private fun GroupLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        fontSize = TypeScale.caption,
+        fontWeight = FontWeight.SemiBold,
+        color = Sub,
+        modifier = modifier
+    )
+}
+
 @Composable
 private fun PendingTxnRow(
     txn: Txn,
@@ -477,6 +534,8 @@ private fun PendingTxnRow(
     accountName: String,
     room: Long,
     checked: Boolean,
+    /** v2.71.0：记一笔里按过「待报销」的账单，标题后面挂一颗绿标 */
+    marked: Boolean,
     onToggle: () -> Unit
 ) {
     val catColor = categoryColor(cat)
@@ -504,14 +563,35 @@ private fun PendingTxnRow(
         IconBadge(icon, catColor, size = 34.dp, iconSize = 17.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                fontSize = TypeScale.body,
-                fontWeight = FontWeight.SemiBold,
-                color = Ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    fontSize = TypeScale.body,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    // fill = false：标题短的时候别把徽标推到右边去
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (marked) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(Radius.xs))
+                            .background(Income.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            "待报销",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Income,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(3.dp))
             Text(sub, fontSize = TypeScale.caption, color = Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

@@ -8,6 +8,37 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.72 · 2026-11-18
+
+**待报销标记 + 报销进导出/备份 + 六处旧分段条收口（DB v29 → v30）**
+
+- **数据**（`data/Entities.kt` / `AppDatabase.kt` / `Daos.kt`）
+  - `txn.reimburseMarked`（Boolean，默认 false）。`MIGRATION_29_30` 纯增量一条 ALTER。
+    **不要把 `reimbursedCents > 0` 反推成已标记** —— 结果与意图语义相反，升级后所有历史报过的账
+    会挤进待报销列表。`MigrationTest.migrate29To30_*` 钉住「老账单恒 0 + 已报金额不被迁移动」。
+  - `TxnDao.setReimburseMarked(id, marked)`：只改这一列，不重写整行。
+- **记一笔**（`ui/AddEntrySheet.kt`）：属性胶囊行里商家后面加一颗「无报销 / 待报销」，只有支出显示。
+  状态 `reimburseMarked` 编辑时从 `request.editing` 回显，落库时 `type == EXPENSE && reimburseMarked`。
+- **报销中心**（`ui/ReimburseScreen.kt`）
+  - 待报销分两组：`markedPending`（带绿标「待报销」）在前、`otherPending` 在后，组标题只在组非空时出现。
+    抽出 `PendingCard` 让两组共用，`PendingTxnRow` 加 `marked` 参数。
+  - 事务联动：`createReimbursement` 逐条 `setReimburseMarked(false)`；
+    `deleteReimbursement` 逐条 `setReimburseMarked(true)`（撤销 = 还没报成）。
+- **导出 / 导入 / 备份**
+  - CSV / Excel 末尾追加第 19 列「报销状态」，文案 `CsvManager.reimburseText`：
+    `待报销` / `已报 ¥x` / `待报销（已报 ¥x）` / 空。`buildTemplate` 示例行补到 19 列。
+  - 导入只认 `contains("待报销")`，**不导入已报金额**；只有支出能带标记。
+  - 备份按列动态枚举，新列自动带上（`reimburse` / `reimburse_item` 自 v2.69 已在清单里）。
+- **修 v2.69 的隐性重复报销**（`data/Repository.kt`）：`updateTxn` 前先读库里那行，
+  面板带来的 `reimbursedCents == 0` 而库里有值时保留库里的值。以前编辑一笔已报一半的账会把它清零。
+- **六处旧分段条统一为 `GlassSegBar`**：账单列表筛选、傻瓜模式顶部支出/收入、攒钱计划统计时段、
+  周期记账频率、预算编辑（节奏 + 收支口径）、账户编辑（卡面 + 纹理）、日历热力图金额/笔数。
+  白卡 / 白面板里的都传 `slot = FieldBg`。
+- **测试**：`MigrationTest` +1（29→30），`CsvRoundTripTest` +1（报销状态三种写法 + 老文件映射）。
+  583 例 0 失败。CSV/Excel 列数断言 18 → 19。
+
+---
+
 ## v2.71 · 2026-11-18
 
 **分段切换继续收口：记一笔 / 钱包详情 / 总览两处切换条全部换成底栏材质（数据库不动）**
