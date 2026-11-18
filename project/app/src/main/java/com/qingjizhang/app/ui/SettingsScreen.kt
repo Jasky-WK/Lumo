@@ -55,6 +55,7 @@ import com.qingjizhang.app.vm.iaMoveHintPending
 import com.qingjizhang.app.vm.markIaMoveHintShown
 import com.qingjizhang.app.vm.setReminderEnabled
 import com.qingjizhang.app.vm.setThemeColor
+import com.qingjizhang.app.vm.setSubtitleStyle
 import com.qingjizhang.app.vm.setTitleStyle
 import com.qingjizhang.app.vm.setThemeMode
 import com.qingjizhang.app.vm.setVibrateFeedback
@@ -90,6 +91,8 @@ fun SettingsScreen(
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     // v2.58.0：顶栏标题字体
     val titleStyle by vm.titleStyle.collectAsStateWithLifecycle()
+    // v2.61.0：小标题写法（区块 / 账户分组 / 设置分组）
+    val subtitleStyle by vm.subtitleStyle.collectAsStateWithLifecycle()
     // v2.16.0（P0-3）：总览分类图样式（0 环形 / 1 气泡）
     val chartStyle by vm.chartStyle.collectAsStateWithLifecycle()
     // v2.15.25：记一笔分类选择样式（0 胶囊 / 1 圆形网格）
@@ -861,6 +864,63 @@ fun SettingsScreen(
                 )
             }
         },
+        // v2.61.0：小标题四套。样品直接用真实的 SubtitleTitle 渲染（标题 + 计数），
+        // 不是截图文案 —— 改样式时这里立刻能看出差别
+        SettingItem(
+            "外观", "小标题",
+            "小标题 区块 分组 账户 标题 样式 竖线 小标 衬线 胶囊 账户页 总览 设置",
+            sub = "界面细节"
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 8.dp)) {
+                SubtitleStyle.values().forEach { st ->
+                    val on = st == subtitleStyle
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.md))
+                            .clickable { vm.setSubtitleStyle(st) }
+                            .background(if (on) PrimaryBg else Color.Transparent)
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.width(112.dp), contentAlignment = Alignment.CenterStart) {
+                            CompositionLocalProvider(LocalSubtitleStyle provides st) {
+                                SubtitleTitle(text = "网络账户", sup = "(3)")
+                            }
+                        }
+                        Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                            Text(
+                                st.label,
+                                fontSize = TypeScale.body,
+                                color = Ink,
+                                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
+                            )
+                            Text(
+                                st.desc,
+                                fontSize = TypeScale.caption,
+                                color = Sub,
+                                lineHeight = 15.sp
+                            )
+                        }
+                        if (on) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = Primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "管的是区块标题、账户页的分组名、设置页的分组名这类「小标题」，不影响账单和金额。四套只是写法不同，不改任何数据",
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(top = 6.dp, start = 2.dp)
+                )
+            }
+        },
         SettingItem("外观", "卡面颜色同步到列表", "账户颜色 卡面 映射 列表 徽标", sub = "界面细节") {
             AdvSwitchRow(
                 label = "卡面颜色同步到列表",
@@ -1155,13 +1215,13 @@ private fun themeSwatchCheck(c: ThemeColor): Color =
 
 @Composable
 fun SettingsGroupTitle(text: String) {
-    Text(
-        text,
-        fontSize = TypeScale.caption,
-        fontWeight = FontWeight.Bold,
-        color = Muted2,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp)
+    // v2.61.0：设置里的分组标题也跟「小标题」走，用紧凑档（四套各缩一档）
+    SubtitleTitle(
+        text = text,
+        dense = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp)
     )
 }
 

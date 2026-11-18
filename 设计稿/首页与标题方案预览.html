@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lumo · 首页布局与标题方案预览</title>
+<style>
+  :root{
+    --blue:#4C7DF0;
+    --blue-deep:#2F58BF;
+    --bg:#F4F6FB;
+    --card:#FFFFFF;
+    --ink:#1B2430;
+    --sub:#8A93A5;
+    --sub2:#5C6577;
+    --line:#EDF1F8;
+    --field:#F2F5FB;
+    --track:#E2E8F3;
+    --expense:#E87461;
+    --income:#2E9E6B;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-font-smoothing:antialiased}
+  body{
+    background:#E9EDF5;
+    font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+    color:var(--ink);
+    padding:44px 28px 70px;
+  }
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+  /* ---------- 顶部说明 ---------- */
+  .head{max-width:1180px;margin:0 auto 34px}
+  .head h1{font-size:22px;font-weight:800;letter-spacing:-.4px}
+  .head p{margin-top:8px;font-size:13px;line-height:1.7;color:var(--sub2);max-width:760px}
+  .head .kbd{background:#fff;border:1px solid #DDE4F0;border-radius:5px;padding:1px 6px;font-size:12px;color:var(--blue-deep)}
+
+  .stage{max-width:1180px;margin:0 auto;display:flex;gap:54px;align-items:flex-start;flex-wrap:wrap}
+
+  /* ---------- 手机 ---------- */
+  .phone{
+    position:relative;width:390px;height:844px;border-radius:46px;
+    background:var(--bg);overflow:hidden;flex:none;
+    box-shadow:0 2px 4px rgba(24,40,80,.06),0 30px 60px -18px rgba(24,40,80,.32),
+               0 0 0 10px #14171D,0 0 0 11.5px #3A404A;
+  }
+  .status{
+    position:relative;z-index:9;height:52px;display:flex;align-items:center;
+    justify-content:space-between;padding:0 26px;font-size:13px;font-weight:600;color:var(--ink);
+  }
+  .status .right{display:flex;align-items:center;gap:6px}
+  .bars{display:flex;align-items:flex-end;gap:2px;height:11px}
+  .bars i{width:3px;background:var(--ink);border-radius:1px;display:block}
+  .bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:6px}
+  .bars i:nth-child(3){height:8.5px}.bars i:nth-child(4){height:11px}
+  .batt{width:23px;height:11.5px;border:1.4px solid var(--ink);border-radius:3.5px;position:relative;opacity:.9}
+  .batt::before{content:"";position:absolute;left:1.2px;top:1.2px;bottom:1.2px;width:14px;background:var(--ink);border-radius:1.6px}
+  .batt::after{content:"";position:absolute;right:-3.4px;top:3px;width:2px;height:5px;background:var(--ink);border-radius:0 1px 1px 0;opacity:.55}
+
+  /* 顶栏：模糊层必须是独立背景层，文字在其上 */
+  .topbar{
+    position:relative;z-index:6;padding:0 18px;height:56px;
+    display:flex;align-items:center;justify-content:space-between;
+  }
+  .topbar::before{
+    content:"";position:absolute;inset:0;z-index:0;
+    background:rgba(255,255,255,.84);
+    backdrop-filter:blur(13px) saturate(1.12);
+    -webkit-backdrop-filter:blur(13px) saturate(1.12);
+  }
+  .topbar>*{position:relative;z-index:1}
+  .title-wrap{display:flex;align-items:baseline;gap:2px}
+  .page-title{
+    font-size:21px;font-weight:800;letter-spacing:-1.1px;color:var(--ink);
+    position:relative;padding-right:9px;
+  }
+  .page-title::after{
+    content:"";position:absolute;right:0;top:3px;width:5px;height:5px;border-radius:50%;
+    background:var(--blue);
+  }
+  .page-title::before{
+    content:"";position:absolute;left:1px;bottom:-4px;width:15px;height:2.5px;border-radius:2px;
+    background:linear-gradient(90deg,var(--blue),rgba(76,125,240,0));
+  }
+  .caret{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid #9AA3B4;margin-left:3px;align-self:center;margin-top:4px}
+  .pill{
+    height:40px;border-radius:999px;display:flex;align-items:center;gap:2px;padding:0 5px;
+    background:rgba(255,255,255,.55);
+    backdrop-filter:blur(13px) saturate(1.12);
+    -webkit-backdrop-filter:blur(13px) saturate(1.12);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),0 1px 2px rgba(30,50,90,.05);
+  }
+  .pill .ic{width:31px;height:31px;border-radius:50%;display:grid;place-items:center}
+  .pill svg{width:16px;height:16px;stroke:#4A5464;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+  /* 内容 */
+  .content{position:relative;z-index:1;padding:2px 14px 0;height:calc(844px - 52px - 56px - 104px);overflow:hidden}
+  .content::after{ /* 底部渐隐，模拟长列表滚出 */
+    content:"";position:absolute;left:0;right:0;bottom:0;height:76px;
+    background:linear-gradient(rgba(244,246,251,0),var(--bg));pointer-events:none;
+  }
+
+  /* hero */
+  .hero{
+    border-radius:20px;padding:18px;color:#fff;position:relative;overflow:hidden;
+    background:linear-gradient(135deg,#628DF2 0%,#82A4F5 100%);
+    box-shadow:0 10px 22px -12px rgba(60,100,220,.7);
+  }
+  .hero .dot{position:absolute;right:-38px;top:-52px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.13)}
+  .hero .row1{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:rgba(255,255,255,.9)}
+  .hero .amt{font-size:27px;font-weight:800;letter-spacing:-.6px;margin-top:6px}
+  .hero .hr{height:1px;background:rgba(255,255,255,.26);margin:14px 0 11px}
+  .hero .cols{display:flex;gap:34px}
+  .hero .cols .lbl{font-size:11px;color:rgba(255,255,255,.82)}
+  .hero .cols .val{font-size:14px;font-weight:700;margin-top:3px}
+
+  /* 半宽卡行 */
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:11px}
+  .mini{
+    background:var(--card);border-radius:16px;padding:13px 13px 12px;
+    box-shadow:0 1px 2px rgba(30,50,90,.045),0 6px 16px -12px rgba(30,50,90,.18);
+    border:1px solid var(--line);position:relative;
+  }
+  .mini .cap{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--sub);font-weight:600}
+  .mini .cap .r{display:flex;align-items:center;gap:3px}
+  .chev{width:6px;height:6px;border-right:1.4px solid #B4BDCC;border-top:1.4px solid #B4BDCC;transform:rotate(45deg)}
+  .mini .big{font-size:19px;font-weight:800;letter-spacing:-.4px;margin-top:9px}
+  .mini .big small{font-size:11.5px;font-weight:600;color:#6E7789;letter-spacing:0;margin-left:3px;vertical-align:-1px}
+  .bar{height:5px;border-radius:3px;background:var(--track);margin-top:9px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#5C89F3,#7CA2F6)}
+  .mini .foot{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:var(--sub);margin-top:7px}
+  .mini .foot b{color:var(--sub2);font-weight:700}
+  .beta{font-size:8.5px;font-weight:800;letter-spacing:.4px;color:var(--blue);background:rgba(76,125,240,.1);border-radius:4px;padding:1.5px 4px}
+  .dots{display:flex;gap:3px}
+  .dots i{width:4px;height:4px;border-radius:50%;background:#D5DCE8}
+  .dots i.on{background:var(--blue);width:10px;border-radius:2px}
+
+  /* 列表 */
+  .day{font-size:11px;font-weight:700;color:var(--sub);padding:16px 4px 7px;display:flex;justify-content:space-between}
+  .day span{font-weight:500}
+  .list{background:var(--card);border-radius:16px;border:1px solid var(--line);overflow:hidden}
+  .row{display:flex;align-items:center;gap:11px;padding:11px 14px;position:relative}
+  .row+.row::before{content:"";position:absolute;left:55px;right:0;top:0;height:1px;background:var(--line)}
+  .ico{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+  .row .mid{flex:1;min-width:0}
+  .row .n{font-size:14px;font-weight:600}
+  .row .m{font-size:11px;color:var(--sub);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .v{font-size:14px;font-weight:700}
+  .row .v.exp{color:var(--expense)}
+  .row .v.inc{color:var(--income)}
+
+  /* 底栏 */
+  .nav{
+    position:absolute;left:14px;right:14px;bottom:22px;height:58px;border-radius:999px;z-index:7;
+    background:rgba(255,255,255,.84);
+    backdrop-filter:blur(18px) saturate(1.12);
+    -webkit-backdrop-filter:blur(18px) saturate(1.12);
+    box-shadow:0 8px 24px -10px rgba(30,50,90,.28),inset 0 0 0 1px rgba(255,255,255,.85);
+    display:flex;align-items:center;justify-content:space-around;padding:0 12px;
+  }
+  .nav .tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:#9AA3B4;font-weight:600}
+  .nav .tab.on{color:var(--blue)}
+  .nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .fab{
+    position:absolute;right:26px;bottom:96px;width:56px;height:56px;border-radius:50%;z-index:8;
+    background:linear-gradient(160deg,#5C89F3,#3F6FE0);color:#fff;display:grid;place-items:center;
+    font-size:26px;font-weight:300;
+    box-shadow:0 10px 22px -8px rgba(63,111,224,.62),inset 0 0 0 1px rgba(255,255,255,.22);
+  }
+
+  /* 图注 */
+  .notes{flex:1;min-width:300px;max-width:520px;padding-top:6px}
+  .note{display:flex;gap:12px;padding:14px 0;border-bottom:1px dashed #D8DFEC}
+  .note:last-child{border-bottom:none}
+  .note .idx{
+    width:22px;height:22px;border-radius:50%;flex:none;background:var(--blue);color:#fff;
+    font-size:11px;font-weight:800;display:grid;place-items:center;margin-top:1px;
+  }
+  .note h4{font-size:14px;font-weight:700;margin-bottom:5px}
+  .note p{font-size:12.5px;line-height:1.75;color:var(--sub2)}
+  .note code{background:#fff;border:1px solid #DDE4F0;border-radius:4px;padding:0 4px;font-size:11.5px;color:var(--blue-deep)}
+
+  /* ---------- 放大卡 ---------- */
+  .sec{max-width:1180px;margin:64px auto 0}
+  .sec>.h{display:flex;align-items:baseline;gap:12px;margin-bottom:18px}
+  .sec>.h h2{font-size:16px;font-weight:800}
+  .sec>.h span{font-size:12px;color:var(--sub)}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .zoom{background:#fff;border-radius:16px;padding:14px;border:1px solid var(--line)}
+  .zoom .tag{font-size:10px;font-weight:700;color:var(--sub);letter-spacing:.4px;margin-bottom:10px}
+  .zoom .mini{box-shadow:none;background:var(--field);border-color:transparent}
+
+  /* ---------- 标题方案 ---------- */
+  .plans{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .plan{background:#fff;border-radius:18px;padding:22px 22px 18px;border:1px solid var(--line);box-shadow:0 1px 2px rgba(30,50,90,.04)}
+  .plan .ph{display:flex;align-items:center;gap:9px;margin-bottom:2px}
+  .plan .ph b{font-size:14px;font-weight:800}
+  .plan .ph .tagx{font-size:9.5px;font-weight:800;letter-spacing:.5px;color:var(--blue);background:rgba(76,125,240,.1);padding:2px 6px;border-radius:4px}
+  .plan .desc{font-size:12px;color:var(--sub);line-height:1.7;margin:6px 0 16px}
+  .demo{background:var(--bg);border-radius:12px;padding:6px 14px 10px}
+  .demo .item{padding:9px 0}
+  .demo .item+.item{border-top:1px solid rgba(0,0,0,.045)}
+  .lab{font-size:9.5px;color:#A6B0C3;letter-spacing:.5px;margin-top:14px;margin-bottom:-2px}
+  .line{display:flex;align-items:center;gap:7px}
+  .line .grow{flex:1}
+  .money{font-size:13px;font-weight:700;color:var(--ink)}
+  .cnt{font-size:11px;color:var(--sub);font-weight:600}
+  .arw{width:6px;height:6px;border-right:1.5px solid #C6CEDC;border-bottom:1.5px solid #C6CEDC;transform:rotate(45deg);margin-top:-3px}
+  .params{font-size:11px;line-height:1.9;color:var(--sub);margin-top:14px;border-top:1px dashed #E4EAF4;padding-top:10px}
+  .params b{color:var(--sub2);font-weight:600}
+
+  /* A 竖线 */
+  .A .t{display:flex;align-items:center;gap:9px}
+  .A .t::before{content:"";width:3px;height:15px;border-radius:2px;background:linear-gradient(180deg,var(--blue),rgba(76,125,240,.15))}
+  .A .t .tx{font-size:15px;font-weight:700;letter-spacing:-.2px}
+  /* B 小标 + 收尾线 */
+  .B .t{display:flex;flex:1;align-items:center;gap:9px;min-width:0}
+  .B .t .tx{font-size:12.5px;font-weight:600;letter-spacing:.1em;color:var(--sub2)}
+  .B .t .hr{flex:1;height:1px;background:linear-gradient(90deg,#DFE6F2,rgba(223,230,242,0))}
+  /* C 衬线 */
+  .C .t{display:flex;align-items:flex-start;gap:8px}
+  .C .t .tx{font-family:"Songti SC","Noto Serif SC","Source Han Serif SC",serif;font-size:16px;font-weight:600;letter-spacing:.03em}
+  .C .t .sup{font-size:9px;font-weight:700;color:var(--blue);margin-top:2px}
+  /* D 胶囊 */
+  .D .t{display:flex;align-items:center;gap:8px}
+  .D .t .chip{background:rgba(76,125,240,.09);color:var(--blue-deep);font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:999px}
+  /* 设置组行 */
+  .grp{font-size:11px;font-weight:700;color:var(--sub);letter-spacing:.05em}
+  .settrow{display:flex;align-items:center;justify-content:space-between;font-size:14px;padding:3px 0}
+  .settrow .rr{font-size:12px;color:var(--sub)}
+
+  @media (max-width:1100px){
+    .cards{grid-template-columns:repeat(2,1fr)}
+    .plans{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>首页布局 + 小标题方案</h1>
+  <p>左边是首页新排布：hero 里撤掉「预算」那一列，预算卡减半与「攒钱计划 BETA」并排。下面是小标题的四套做法，都按真实的「账户分组标题」形态演示（标题 + 计数 + 小计 + 箭头），可以直接对照选。</p>
+</div>
+
+<div class="stage">
+
+  <!-- ============ 手机 ============ -->
+  <div class="phone">
+    <div class="status">
+      <div class="num">9:41</div>
+      <div class="right">
+        <div class="bars"><i></i><i></i><i></i><i></i></div>
+        <svg width="15" height="12" viewBox="0 0 15 12" style="margin:0 2px"><path d="M1 4.2A9.6 9.6 0 0114 4.2" stroke="#1B2430" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M3.6 7A6 6 0 0111.4 7" stroke="#1B2430" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="7.5" cy="10" r="1.2" fill="#1B2430"/></svg>
+        <div class="batt"></div>
+      </div>
+    </div>
+
+    <div class="topbar">
+      <div class="title-wrap">
+        <div class="page-title">日常账本</div>
+        <div class="caret"></div>
+      </div>
+      <div class="pill">
+        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.55V21a2 2 0 11-4 0v-.09A1.7 1.7 0 008 19.4a1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 003.6 15a1.7 1.7 0 00-1.55-1H2a2 2 0 110-4h.09A1.7 1.7 0 003.6 8.9a1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 018 4.6 1.7 1.7 0 009 3.05V3a2 2 0 114 0v.09a1.7 1.7 0 001 1.55 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0020.4 9v.09a1.7 1.7 0 001.55 1H22a2 2 0 110 4h-.09a1.7 1.7 0 00-1.51 1z"/></svg></div>
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg></div>
+        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg></div>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="hero">
+        <div class="dot"></div>
+        <div class="row1"><span>本月结余</span><span>长按看小票</span></div>
+        <div class="amt num">¥4,320.50</div>
+        <div class="hr"></div>
+        <div class="cols">
+          <div><div class="lbl">本月收入</div><div class="val num">+8,600.00</div></div>
+          <div><div class="lbl">本月支出</div><div class="val num">-4,279.50</div></div>
+        </div>
+      </div>
+
+      <div class="duo">
+        <div class="mini">
+          <div class="cap"><span>本月预算</span><i class="chev"></i></div>
+          <div class="big num">1,890<small>/3,000</small></div>
+          <div class="bar"><i style="width:63%"></i></div>
+          <div class="foot"><b>63%</b><span class="dots"><i class="on"></i><i></i><i></i></span></div>
+        </div>
+        <div class="mini">
+          <div class="cap"><span>攒钱计划</span><span class="beta">BETA</span></div>
+          <div class="big num">3,200<small>/5,000</small></div>
+          <div class="bar"><i style="width:64%;background:linear-gradient(90deg,#2E9E6B,#5BC08F)"></i></div>
+          <div class="foot"><b>去三亚</b><span>还剩 82 天</span></div>
+        </div>
+      </div>
+
+      <div class="day">今天<span>支 128.50</span></div>
+      <div class="list">
+        <div class="row">
+          <div class="ico" style="background:rgba(232,116,97,.12);color:#D0563F">食</div>
+          <div class="mid"><div class="n">午餐</div><div class="m">公司楼下 · 支付宝</div></div>
+          <div class="v exp num">-32.00</div>
+        </div>
+        <div class="row">
+          <div class="ico" style="background:rgba(76,125,240,.1);color:#3D6FDB">交</div>
+          <div class="mid"><div class="n">地铁</div><div class="m">通勤 · 微信钱包</div></div>
+          <div class="v exp num">-6.00</div>
+        </div>
+        <div class="row">
+          <div class="ico" style="background:rgba(46,158,107,.12);color:#248A5A">工</div>
+          <div class="mid"><div class="n">工资</div><div class="m">8 月 · 银行卡</div></div>
+          <div class="v inc num">+8,600.00</div>
+        </div>
+      </div>
+
+      <div class="day">昨天<span>支 2,690.50</span></div>
+      <div class="list">
+        <div class="row">
+          <div class="ico" style="background:rgba(255,181,71,.16);color:#B77B22">超</div>
+          <div class="mid"><div class="n">超市</div><div class="m">日用品</div></div>
+          <div class="v exp num">-90.50</div>
+        </div>
+        <div class="row">
+          <div class="ico" style="background:rgba(120,140,175,.12);color:#5A6A85">住</div>
+          <div class="mid"><div class="n">房租</div><div class="m">9 月 · 银行卡</div></div>
+          <div class="v exp num">-2,600.00</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fab">+</div>
+
+    <div class="nav">
+      <div class="tab on"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>首页</div>
+      <div class="tab"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/></svg>账户</div>
+      <div class="tab"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 109 9h-9z"/></svg>总览</div>
+    </div>
+  </div>
+
+  <!-- ============ 图注 ============ -->
+  <div class="notes">
+    <div class="note">
+      <div class="idx">1</div>
+      <div>
+        <h4>预算卡减半，信息只留三层</h4>
+        <p>标题 + 已用/预算 + 进度条。剩余金额挪到 <code>63%</code> 那行右侧，跟圆点页码并排 —— 半宽卡放不下四行。<br>
+        有多个预算时，底部那三枚点就是分页指示，左右滑动切换。单预算时点自动隐藏，不占位。</p>
+      </div>
+    </div>
+    <div class="note">
+      <div class="idx">2</div>
+      <div>
+        <h4>攒钱计划跟预算同高、同宽、同一套骨</h4>
+        <p>两张卡用同样的行高和进度条，只是条色换成绿（钱在攒起来，不是被花掉）。<br>
+        「BETA」故意做得很小（8.5px，主色 10% 底），是个标记而不是卖点横幅 —— 功能没稳定前别把期待抬太高。</p>
+      </div>
+    </div>
+    <div class="note">
+      <div class="idx">3</div>
+      <div>
+        <h4>hero 里的「预算」那一列要撤</h4>
+        <p>现在 hero 底部是收入 / 支出 / 预算三列，预算卡减半后这一列和卡片重复，而且 hero 里只显示总额、不显示进度，信息量最低。<br>
+        撤掉后 hero 两列，间距从 30 放到 34，视觉上更松。</p>
+      </div>
+    </div>
+    <div class="note">
+      <div class="idx">4</div>
+      <div>
+        <h4>两张卡都不做「未设置」的空态</h4>
+        <p>没设预算 → 整张卡不出现（和现在一致）。没攒钱目标 → 卡变一行「开始攒钱 +」，只占半宽、不撑高度。<br>
+        这样首屏永远不会出现「空卡片 + 请设置」这种半成品感。</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 放大卡 ============ -->
+<div class="sec">
+  <div class="h"><h2>两张卡的四种状态</h2><span>放大 1.15 倍，看边界和层级</span></div>
+  <div class="cards">
+    <div class="zoom">
+      <div class="tag">预算 · 单个</div>
+      <div class="mini">
+        <div class="cap"><span>本月预算</span><i class="chev"></i></div>
+        <div class="big num">1,890<small>/3,000</small></div>
+        <div class="bar"><i style="width:63%"></i></div>
+        <div class="foot"><b>63%</b><span>剩 1,110</span></div>
+      </div>
+    </div>
+    <div class="zoom">
+      <div class="tag">预算 · 多个（可滑动）</div>
+      <div class="mini">
+        <div class="cap"><span>本月预算</span><i class="chev"></i></div>
+        <div class="big num">1,890<small>/3,000</small></div>
+        <div class="bar"><i style="width:63%"></i></div>
+        <div class="foot"><b>63%</b><span class="dots"><i class="on"></i><i></i><i></i></span></div>
+      </div>
+    </div>
+    <div class="zoom">
+      <div class="tag">预算 · 超支</div>
+      <div class="mini">
+        <div class="cap"><span>本月预算</span><i class="chev"></i></div>
+        <div class="big num" style="color:#D0563F">3,240<small>/3,000</small></div>
+        <div class="bar"><i style="width:100%;background:linear-gradient(90deg,#E87461,#F09280)"></i></div>
+        <div class="foot"><b style="color:#D0563F">超 240</b><span>已用 108%</span></div>
+      </div>
+    </div>
+    <div class="zoom">
+      <div class="tag">攒钱 · 没有目标</div>
+      <div class="mini" style="display:flex;flex-direction:column;justify-content:center;min-height:104px">
+        <div class="cap"><span>攒钱计划</span><span class="beta">BETA</span></div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:12px;color:var(--blue);font-size:13px;font-weight:700">
+          <span style="width:18px;height:18px;border-radius:50%;border:1.5px dashed rgba(76,125,240,.5);display:grid;place-items:center;font-size:13px;font-weight:400">+</span>
+          开始攒钱
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 标题方案 ============ -->
+<div class="sec">
+  <div class="h"><h2>小标题 · 四套</h2><span>每套都用账户页的真实一行演示：标题 + 计数 + 小计 + 箭头</span></div>
+  <div class="plans">
+
+    <!-- A -->
+    <div class="plan A">
+      <div class="ph"><b>方案 A · 竖线</b><span class="tagx">稳</span></div>
+      <div class="desc">左侧一道 3px 主色渐隐竖线，标题回到 15px/700。结构最清楚，跟现有排版骨架差得最少。</div>
+      <div class="demo">
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="tx">网络账户</span><span class="cnt num">(3)</span></div>
+            <div class="grow"></div>
+            <span class="money num">¥8,420</span><i class="arw"></i>
+          </div>
+        </div>
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="tx">银行卡</span><span class="cnt num">(2)</span></div>
+            <div class="grow"></div>
+            <span class="money num">¥12,300</span><i class="arw"></i>
+          </div>
+        </div>
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="tx">现金与储值</span><span class="cnt num">(1)</span></div>
+            <div class="grow"></div>
+            <span class="money num">¥350</span><i class="arw"></i>
+          </div>
+        </div>
+      </div>
+      <div class="lab">区块标题（总览 / 统计）</div>
+      <div class="demo">
+        <div class="item"><div class="line"><div class="t"><span class="tx">分类排行</span></div><div class="grow"></div><span class="cnt">查看全部</span></div></div>
+        <div class="item"><div class="line"><div class="t"><span class="tx">每日净消费</span></div></div></div>
+      </div>
+      <div class="params"><b>参数</b>　竖线 3×15dp，渐变主色→0；标题 15sp/700，字距 -0.2；计数 11sp/600 灰；行高 32dp</div>
+    </div>
+
+    <!-- B -->
+    <div class="plan B">
+      <div class="ph"><b>方案 B · 小标 + 收尾线</b><span class="tagx">最不像正文</span></div>
+      <div class="desc">标题压到 12.5px、加 0.1em 字距、换成灰，右侧一条渐隐细线接到金额。像杂志的分栏标记，一眼就知道这是"组"，不是一条账单。</div>
+      <div class="demo">
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="tx">网络账户</span><span class="cnt num">3</span><span class="hr"></span></div>
+            <span class="money num">¥8,420</span><i class="arw"></i>
+          </div>
+        </div>
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="tx">银行卡</span><span class="cnt num">2</span><span class="hr"></span></div>
+            <span class="money num">¥12,300</span><i class="arw"></i>
+          </div>
+        </div>
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="tx">现金与储值</span><span class="cnt num">1</span><span class="hr"></span></div>
+            <span class="money num">¥350</span><i class="arw"></i>
+          </div>
+        </div>
+      </div>
+      <div class="lab">区块标题</div>
+      <div class="demo">
+        <div class="item"><div class="line"><div class="t"><span class="tx">分类排行</span><span class="hr"></span></div><span class="cnt">查看全部</span></div></div>
+        <div class="item"><div class="line"><div class="t"><span class="tx">每日净消费</span><span class="hr"></span></div></div></div>
+      </div>
+      <div class="params"><b>参数</b>　标题 12.5sp/600，字距 +0.1em，色 #5C6577；细线 1dp，从 #DFE6F2 渐隐到透明；行高 30dp</div>
+    </div>
+
+    <!-- C -->
+    <div class="plan C">
+      <div class="ph"><b>方案 C · 衬线</b><span class="tagx">呼应书刊标题</span></div>
+      <div class="desc">细衬线 + 上标计数。跟你在设置里能选的「书刊」顶栏标题是一套语言，整机质感会统一，但会让界面偏"阅读物"。</div>
+      <div class="demo">
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="tx">网络账户</span><span class="sup num">3</span></div>
+            <div class="grow"></div>
+            <span class="money num">¥8,420</span><i class="arw"></i>
+          </div>
+        </div>
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="tx">银行卡</span><span class="sup num">2</span></div>
+            <div class="grow"></div>
+            <span class="money num">¥12,300</span><i class="arw"></i>
+          </div>
+        </div>
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="tx">现金与储值</span><span class="sup num">1</span></div>
+            <div class="grow"></div>
+            <span class="money num">¥350</span><i class="arw"></i>
+          </div>
+        </div>
+      </div>
+      <div class="lab">区块标题</div>
+      <div class="demo">
+        <div class="item"><div class="line"><div class="t"><span class="tx">分类排行</span></div><div class="grow"></div><span class="cnt">查看全部</span></div></div>
+        <div class="item"><div class="line"><div class="t"><span class="tx">每日净消费</span></div></div></div>
+      </div>
+      <div class="params"><b>参数</b>　衬线 16sp/600，字距 +0.03em；上标计数 9sp/700 主色，基线对齐标题顶部；行高 32dp</div>
+    </div>
+
+    <!-- D -->
+    <div class="plan D">
+      <div class="ph"><b>方案 D · 胶囊</b><span class="tagx">最跳</span></div>
+      <div class="desc">标题装进主色 9% 底的胶囊里。分组感最强，扫列表时边界特别清楚；缺点是每屏 4~5 个胶囊会显得热闹，且和筛选 chip 撞形状。</div>
+      <div class="demo">
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="chip">网络账户 · 3</span></div>
+            <div class="grow"></div>
+            <span class="money num">¥8,420</span><i class="arw"></i>
+          </div>
+        </div>
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="chip">银行卡 · 2</span></div>
+            <div class="grow"></div>
+            <span class="money num">¥12,300</span><i class="arw"></i>
+          </div>
+        </div>
+        <div class="item">
+          <div class="line">
+            <div class="t"><span class="chip">现金与储值 · 1</span></div>
+            <div class="grow"></div>
+            <span class="money num">¥350</span><i class="arw"></i>
+          </div>
+        </div>
+      </div>
+      <div class="lab">区块标题</div>
+      <div class="demo">
+        <div class="item"><div class="line"><div class="t"><span class="chip" style="background:rgba(27,36,48,.05);color:var(--ink)">分类排行</span></div><div class="grow"></div><span class="cnt">查看全部</span></div></div>
+        <div class="item"><div class="line"><div class="t"><span class="chip" style="background:rgba(27,36,48,.05);color:var(--ink)">每日净消费</span></div></div></div>
+      </div>
+      <div class="params"><b>参数</b>　胶囊 12.5sp/700，padding 3×10dp，圆角 999，底主色 9%，字用主色压黑版；行高 34dp</div>
+    </div>
+
+  </div>
+</div>
+
+<div class="sec" style="margin-top:34px">
+  <div class="h"><h2>设置页组标题</h2><span>跟着选（11sp 那一档，独立于上面四套也能混搭）</span></div>
+  <div class="cards" style="grid-template-columns:repeat(4,1fr)">
+    <div class="zoom">
+      <div class="tag">现状</div>
+      <div class="demo" style="padding:10px 12px;background:var(--bg);border-radius:10px">
+        <div class="grp" style="letter-spacing:0;font-size:11.5px">外观</div>
+        <div class="settrow" style="margin-top:6px">主题<span class="rr">浅色</span></div>
+        <div class="settrow">顶栏标题<span class="rr">墨阶</span></div>
+      </div>
+    </div>
+    <div class="zoom">
+      <div class="tag">A 竖线</div>
+      <div class="demo" style="padding:10px 12px;background:var(--bg);border-radius:10px">
+        <div class="grp" style="display:flex;align-items:center;gap:6px"><span style="width:2.5px;height:11px;border-radius:2px;background:linear-gradient(180deg,var(--blue),rgba(76,125,240,.15))"></span>外观</div>
+        <div class="settrow" style="margin-top:6px">主题<span class="rr">浅色</span></div>
+        <div class="settrow">顶栏标题<span class="rr">墨阶</span></div>
+      </div>
+    </div>
+    <div class="zoom">
+      <div class="tag">B 小标 + 线</div>
+      <div class="demo" style="padding:10px 12px;background:var(--bg);border-radius:10px">
+        <div class="grp" style="display:flex;align-items:center;gap:7px;font-size:10px;letter-spacing:.12em;color:#8A93A5">外观<span style="flex:1;height:1px;background:linear-gradient(90deg,#E1E8F3,transparent)"></span></div>
+        <div class="settrow" style="margin-top:6px">主题<span class="rr">浅色</span></div>
+        <div class="settrow">顶栏标题<span class="rr">墨阶</span></div>
+      </div>
+    </div>
+    <div class="zoom">
+      <div class="tag">C 衬线</div>
+      <div class="demo" style="padding:10px 12px;background:var(--bg);border-radius:10px">
+        <div class="grp" style="font-family:'Songti SC','Noto Serif SC',serif;font-size:12px;letter-spacing:.06em;color:#5C6577">外观</div>
+        <div class="settrow" style="margin-top:6px">主题<span class="rr">浅色</span></div>
+        <div class="settrow">顶栏标题<span class="rr">墨阶</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sec">
+  <div class="h"><h2>首页日期头</h2><span>同一套语言往下延一级，别让「今天」和「网络账户」像两个 App</span></div>
+  <div class="cards" style="grid-template-columns:repeat(4,1fr)">
+    <div class="zoom">
+      <div class="tag">现状</div>
+      <div class="demo" style="padding:8px 12px;background:var(--bg);border-radius:10px">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:#8A93A5;font-weight:700"><span>今天</span><span style="font-weight:500">支 128.50</span></div>
+        <div style="font-size:11.5px;color:#8A93A5;font-weight:700;margin-top:12px;display:flex;justify-content:space-between"><span>昨天</span><span style="font-weight:500">支 2,690.50</span></div>
+      </div>
+    </div>
+    <div class="zoom">
+      <div class="tag">A 竖线</div>
+      <div class="demo" style="padding:8px 12px;background:var(--bg);border-radius:10px">
+        <div style="display:flex;align-items:center;justify-content:space-between"><span style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#5C6577"><i style="width:2.5px;height:11px;border-radius:2px;background:linear-gradient(180deg,#4C7DF0,rgba(76,125,240,.15))"></i>今天</span><span class="num" style="font-size:11px;color:#8A93A5">支 128.50</span></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px"><span style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#5C6577"><i style="width:2.5px;height:11px;border-radius:2px;background:linear-gradient(180deg,#4C7DF0,rgba(76,125,240,.15))"></i>昨天</span><span class="num" style="font-size:11px;color:#8A93A5">支 2,690.50</span></div>
+      </div>
+    </div>
+    <div class="zoom">
+      <div class="tag">B 小标 + 线</div>
+      <div class="demo" style="padding:8px 12px;background:var(--bg);border-radius:10px">
+        <div style="display:flex;align-items:center;gap:7px"><span style="font-size:11px;font-weight:600;letter-spacing:.1em;color:#5C6577">今天</span><span style="flex:1;height:1px;background:linear-gradient(90deg,#DCE4F1,transparent)"></span><span class="num" style="font-size:11px;color:#8A93A5">支 128.50</span></div>
+        <div style="display:flex;align-items:center;gap:7px;margin-top:12px"><span style="font-size:11px;font-weight:600;letter-spacing:.1em;color:#5C6577">昨天</span><span style="flex:1;height:1px;background:linear-gradient(90deg,#DCE4F1,transparent)"></span><span class="num" style="font-size:11px;color:#8A93A5">支 2,690.50</span></div>
+      </div>
+    </div>
+    <div class="zoom">
+      <div class="tag">带日期（推荐）</div>
+      <div class="demo" style="padding:8px 12px;background:var(--bg);border-radius:10px">
+        <div style="display:flex;align-items:center;gap:7px"><span style="font-size:8.5px;font-weight:800;color:#4C7DF0;background:rgba(76,125,240,.1);border-radius:4px;padding:1.5px 4px">今天</span><span class="num" style="font-size:10.5px;color:#A6B0C3">11.18 周三</span><span style="flex:1;height:1px;background:linear-gradient(90deg,#E1E8F3,transparent)"></span><span class="num" style="font-size:11px;color:#8A93A5">-128.50</span></div>
+        <div style="display:flex;align-items:center;gap:7px;margin-top:12px"><span style="font-size:10.5px;color:#8A93A5;font-weight:600;width:21px;text-align:center">昨天</span><span class="num" style="font-size:10.5px;color:#A6B0C3">11.17 周二</span><span style="flex:1;height:1px;background:linear-gradient(90deg,#E1E8F3,transparent)"></span><span class="num" style="font-size:11px;color:#8A93A5">-2,690.50</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div style="max-width:1180px;margin:40px auto 0;font-size:12px;line-height:1.8;color:#8A93A5">
+  说明：预览里的模糊是 CSS <code style="background:#fff;border:1px solid #DDE4F0;border-radius:4px;padding:0 4px">backdrop-filter</code> 模拟，真机是 RenderEffect，颗粒会更细。数字用的是系统等宽数字（tnum），所以换字体也不会跳动。
+</div>
+
+</body>
+</html>

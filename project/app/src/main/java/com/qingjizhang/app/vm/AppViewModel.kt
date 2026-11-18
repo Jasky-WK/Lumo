@@ -10,6 +10,7 @@ import com.qingjizhang.app.ui.components.DonutSlice
 import com.qingjizhang.app.ui.theme.AppMotionLevel
 import com.qingjizhang.app.ui.theme.Palette
 import com.qingjizhang.app.ui.theme.ThemeColor
+import com.qingjizhang.app.ui.theme.SubtitleStyle
 import com.qingjizhang.app.ui.theme.TitleStyle
 import com.qingjizhang.app.ui.theme.ThemeMode
 import com.qingjizhang.app.ui.theme.resolveMotionLevel
@@ -1372,6 +1373,14 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         TitleStyle.of(prefs.getInt("title_style", TitleStyle.INK.ordinal))
     )
     val titleStyle: StateFlow<TitleStyle> = _titleStyle
+
+    // ---------------- 小标题样式（v2.61.0） ----------------
+    // 默认 LINE（竖线）：四套里和原来的「15sp 加粗」最接近，切过去只是多一道竖线，
+    // 不会让老用户觉得「App 变样了」。
+    internal val _subtitleStyle = MutableStateFlow(
+        SubtitleStyle.of(prefs.getInt("subtitle_style", SubtitleStyle.LINE.ordinal))
+    )
+    val subtitleStyle: StateFlow<SubtitleStyle> = _subtitleStyle
 
 
     // ---------------- 备注记忆开关（N22，默认开启） ----------------

@@ -305,24 +305,18 @@ fun TextBadge(text: String, color: Color, size: Dp = 36.dp, radius: Dp = 12.dp) 
  */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
-    Row(
+    // v2.61.0：四套小标题（设置 → 外观 → 小标题）。真正的排版在 SubtitleTitle 里，
+    // 这里只负责「整宽 + 外边距 + 右侧说明文字」这套区块标题的公共外壳。
+    val trailingSlot: (@Composable () -> Unit)? = trailing?.let { s ->
+        { Text(s, fontSize = TypeScale.caption, color = Sub) }
+    }
+    SubtitleTitle(
+        text = text,
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text,
-            fontSize = TypeScale.section,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.1).sp,
-            color = Ink
-        )
-        if (trailing != null) {
-            Spacer(Modifier.weight(1f))
-            Text(trailing, fontSize = TypeScale.caption, color = Sub)
-        }
-    }
+        trailing = trailingSlot
+    )
 }
 
 /** 设置/表单里的一行 */

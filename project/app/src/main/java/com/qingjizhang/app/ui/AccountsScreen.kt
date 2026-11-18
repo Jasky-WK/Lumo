@@ -38,6 +38,10 @@ import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.accountGroupCollapsed
+import com.qingjizhang.app.vm.lendCardExpanded
+import com.qingjizhang.app.vm.setAccountGroupCollapsed
+import com.qingjizhang.app.vm.setLendCardExpanded
 import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.deleteAccount
 import com.qingjizhang.app.vm.toggleHiddenAccounts
@@ -297,6 +301,9 @@ fun AccountsScreen(
                     arPending = arPendingCents,
                     apPending = apPendingCents,
                     showArAp = advArAp,
+                    // v2.61.0：展开状态跟着偏好走，不再每次进来都摊开
+                    initialExpanded = vm.lendCardExpanded(),
+                    onExpandedChange = { vm.setLendCardExpanded(it) },
                     onOpenLend = { onOpenLend(TxnListSpecs.lendAll()) },
                     onOpenArAp = onOpenArAp
                 )
@@ -325,36 +332,43 @@ fun AccountsScreen(
 
             sections.forEach { (group, items) ->
                 val subtotal = items.sumOf { it.balanceCents }
-                val isOpen = collapsed[group] != true
-                Row(
-                    Modifier
+                // v2.61.0：折叠状态存进偏好 —— 以前是 `mutableStateMapOf`，退出页面再回来全又展开了
+                val isOpen = collapsed[group] ?: !vm.accountGroupCollapsed(group)
+                // v2.61.0：箭头改成「展开朝上、收起朝下」。
+                // 以前是展开 0°（朝下）、收起 -90°（朝右），和「点标题展开」的直觉反着，
+                // 用户点完得愣一下才知道发生了什么
+                val arrow by animateFloatAsState(
+                    targetValue = if (isOpen) 180f else 0f,
+                    animationSpec = motion.quick(220),
+                    label = "groupArrow"
+                )
+                SubtitleTitle(
+                    text = group,
+                    sup = if (items.isNotEmpty()) "(${items.size})" else null,
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { collapsed[group] = isOpen }
+                        .clickable {
+                            collapsed[group] = isOpen
+                            vm.setAccountGroupCollapsed(group, isOpen)
+                        }
                         // v2.13.1step2：分组标题合成一句（原来会被读成四段）
                         .semantics(mergeDescendants = true) {}
                         .padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(group, fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
-                    if (items.isNotEmpty()) {
-                        Spacer(Modifier.width(4.dp))
-                        Text("(${items.size})", fontSize = TypeScale.caption, color = Sub)
+                    trailing = {
+                        Text(
+                            Money.text(subtotal),
+                            fontSize = TypeScale.body,
+                            fontWeight = FontWeight.Bold,
+                            color = Ink
+                        )
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            null,
+                            tint = Sub,
+                            modifier = Modifier.size(18.dp).rotate(arrow)
+                        )
                     }
-                    Spacer(Modifier.weight(1f))
-                    Text(Money.text(subtotal), fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
-                    // v2.30.0：一枚下箭头转 -90° 表示收起，不再切换两枚图标
-                    val arrow by animateFloatAsState(
-                        targetValue = if (isOpen) 0f else -90f,
-                        animationSpec = motion.quick(220),
-                        label = "groupArrow"
-                    )
-                    Icon(
-                        Icons.Rounded.KeyboardArrowDown,
-                        null,
-                        tint = Sub,
-                        modifier = Modifier.size(18.dp).rotate(arrow)
-                    )
-                }
+                )
                 // v2.30.0：分组折叠也走弹簧（原来是整组账户一瞬间消失 / 出现）
                 Column(
                     Modifier
@@ -486,13 +500,16 @@ private fun LendCard(
     arPending: Long,
     apPending: Long,
     showArAp: Boolean,
+    initialExpanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     onOpenLend: () -> Unit,
     onOpenArAp: () -> Unit
 ) {
     // v2.45.0：可折叠。往来款是大块头（两行四格 + 两行说明），天天看的人嫌它占地方，
     // 偶尔看的人又需要它显眼 —— 折叠起来只留标题行与摘要，两种人都照顾到。
-    // 默认展开：新用户第一次进账户页得先知道这里有东西。
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    // v2.61.0：默认值来自偏好（没存过 = 展开，新用户第一次进账户页得先知道这里有东西），
+    // 点击时回写 —— 否则 rememberSaveable 只在进程内有效，重启又摊开
+    var expanded by remember { mutableStateOf(initialExpanded) }
     val motion = LocalAppMotion.current
     val summary = if (lendIn + lendOut + arPending + apPending == 0L) "暂无" else
         "待收 " + Money.text(lendIn) + " · 待还 " + Money.text(lendOut)
@@ -509,7 +526,10 @@ private fun LendCard(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radius.sm))
-            .clickable { expanded = !expanded }
+            .clickable {
+                expanded = !expanded
+                onExpandedChange(expanded)
+            }
             .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

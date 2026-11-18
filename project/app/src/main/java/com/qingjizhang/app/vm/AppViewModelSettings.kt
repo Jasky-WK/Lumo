@@ -4,6 +4,7 @@ import android.net.Uri
 import com.qingjizhang.app.data.*
 import com.qingjizhang.app.ui.autoIconKeyFor
 import com.qingjizhang.app.ui.theme.ThemeColor
+import com.qingjizhang.app.ui.theme.SubtitleStyle
 import com.qingjizhang.app.ui.theme.TitleStyle
 import com.qingjizhang.app.ui.theme.ThemeMode
 import com.qingjizhang.app.util.DateFmt
@@ -67,6 +68,12 @@ fun AppViewModel.setThemeColor(color: ThemeColor) {
 fun AppViewModel.setTitleStyle(style: TitleStyle) {
         _titleStyle.value = style
         prefs.edit().putInt("title_style", style.ordinal).apply()
+    }
+
+/** 小标题写法（v2.61.0）。纯外观偏好，不碰数据 */
+fun AppViewModel.setSubtitleStyle(style: SubtitleStyle) {
+        _subtitleStyle.value = style
+        prefs.edit().putInt("subtitle_style", style.ordinal).apply()
     }
 
     // ---------------- 账户记忆（最近这个分类用过的账户） ----------------
@@ -207,4 +214,30 @@ internal fun AppViewModel.iaMoveHintPending(): Boolean =
 
 internal fun AppViewModel.markIaMoveHintShown() {
     prefs.edit().putBoolean("ia_move_hint_shown", true).apply()
+}
+
+// ---------------- 账户页的分组折叠（v2.61.0） ----------------
+//
+// 以前折叠状态是 `remember { mutableStateMapOf() }`，只活在这一次组合里：
+// 退出页面再回来，所有分组又全展开 —— 用户的原话是「有时候我不需要展开那么多账户」。
+//
+// 存分组**名字**而不是索引：类型列表跟着账本走，索引会错位；名字改名后这条记录自然失效，
+// 落回默认展开，也不会串到别的分组上。
+
+/** 这个分组上次是收起的吗。没存过 = 展开（新用户进来先得看见账户） */
+fun AppViewModel.accountGroupCollapsed(name: String): Boolean =
+    prefs.getStringSet("acct_groups_collapsed", emptySet())?.contains(name) == true
+
+fun AppViewModel.setAccountGroupCollapsed(name: String, collapsed: Boolean) {
+    val cur = prefs.getStringSet("acct_groups_collapsed", emptySet())?.toMutableSet()
+        ?: mutableSetOf()
+    if (collapsed) cur.add(name) else cur.remove(name)
+    prefs.edit().putStringSet("acct_groups_collapsed", cur).apply()
+}
+
+/** 往来款卡是否展开。默认展开：新用户得先知道这里有东西 */
+fun AppViewModel.lendCardExpanded(): Boolean = prefs.getBoolean("lend_card_expanded", true)
+
+fun AppViewModel.setLendCardExpanded(expanded: Boolean) {
+    prefs.edit().putBoolean("lend_card_expanded", expanded).apply()
 }

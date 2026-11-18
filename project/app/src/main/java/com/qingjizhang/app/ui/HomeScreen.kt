@@ -98,6 +98,10 @@ fun HomeScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
     val monthStats by vm.monthStats.collectAsStateWithLifecycle()
     val budgetUsed by vm.budgetUsedCents.collectAsStateWithLifecycle()
+    // v2.61.0：自定义预算（首页预算卡翻页用）
+    val customs by vm.budgetProgress.collectAsStateWithLifecycle()
+    // v2.61.0：攒钱计划还没做，点入口先给一页说明
+    var showSavingInfo by remember { mutableStateOf(false) }
     val pending by vm.pendingRecurring.collectAsStateWithLifecycle()
     // N20：不计入净资产的账户不参与统计口径（列表照常展示，只是表头汇总不含它们）
     val statsExcluded by vm.statsExcludedAccountIds.collectAsStateWithLifecycle()
@@ -173,6 +177,32 @@ fun HomeScreen(
     }
     if (showReceipt) {
         ReceiptSheet(vm = vm, onDismiss = { showReceipt = false })
+    }
+
+    // v2.61.0：攒钱计划的入口先立住，功能下个版本到。
+    // 不写成「敬请期待」而是把做法讲清楚 —— 用户点进去至少知道这东西要干什么
+    if (showSavingInfo) {
+        AppDialog(
+            onDismissRequest = { showSavingInfo = false },
+            title = {
+                Text("攒钱计划还在做", fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    "入口先放这儿，功能下个版本到。届时的做法是：设一个目标金额和日期，" +
+                        "存进去的钱可以选择从某个账户扣（真的转账，余额跟着变），" +
+                        "也可以只记进度、不动余额。\n\n现在点开不会记录任何东西。",
+                    fontSize = TypeScale.body,
+                    color = Ink,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showSavingInfo = false }) {
+                    Text("知道了", color = Primary, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
     if (editing != null) {
         AddEntrySheet(vm = vm, request = AddSheetRequest(editing = editing), onDismiss = { editing = null })
@@ -424,31 +454,27 @@ fun HomeScreen(
                                         color = OnHero
                                     )
                                 }
-                                val budget = ledger?.monthlyBudgetCents ?: 0L
-                                if (budget > 0) {
-                                    Spacer(Modifier.width(30.dp))
-                                    Column {
-                                        Text("预算", fontSize = TypeScale.caption, color = OnHero.copy(alpha = 0.85f))
-                                        Spacer(Modifier.height(3.dp))
-                                        Text(
-                                            Money.text(budget),
-                                            fontSize = TypeScale.body,
-                                            fontWeight = FontWeight.Bold,
-                                            color = OnHero
-                                        )
-                                    }
-                                }
+                                // v2.61.0：撤掉「预算」这一列。
+                                // 预算卡减半后挪到下面单独一张，hero 里只留总额不进步度，
+                                // 两处都写预算数字反而是重复信息
                             }
                         }
                     }
                 }
 
-                // 预算进度（不含「不计入预算」的账单）
+                // v2.61.0：预算卡减半 + 右侧攒钱入口。
+                // 预算卡**常驻**：没设预算时显示「设置本月预算」，不再整张消失 ——
+                // 以前首页连预算入口都没有，想设预算得先摸进设置
                 val budget = ledger?.monthlyBudgetCents ?: 0L
-                if (budget > 0L) {
-                    Spacer(Modifier.height(11.dp))
-                    CardBox { BudgetBar(used = budgetUsed, budget = budget) }
-                }
+                Spacer(Modifier.height(11.dp))
+                HomeCardsRow(
+                    monthBudget = budget,
+                    monthUsed = budgetUsed,
+                    customs = customs,
+                    // 预算中心还没单独成页，先落到设置的预算项
+                    onOpenBudget = onOpenSettings,
+                    onOpenSaving = { showSavingInfo = true }
+                )
 
                 // 周期账单待生成
                 if (pending > 0) {
