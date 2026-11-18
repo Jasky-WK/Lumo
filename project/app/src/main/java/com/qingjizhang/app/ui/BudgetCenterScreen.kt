@@ -140,13 +140,13 @@ internal fun BudgetCenterScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize()) {
-        BackTopBar(title = "预算中心", onBack = onBack)
-
+    // v2.64.0：顶栏钉住 + 模糊，内容从它下面穿过（与首页同一套骨架）
+    GlassPageScaffold(title = "预算中心", onBack = onBack) { top ->
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .padding(top = top)
                 .padding(horizontal = 14.dp)
                 .padding(bottom = 24.dp)
         ) {

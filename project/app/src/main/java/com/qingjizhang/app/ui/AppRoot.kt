@@ -135,6 +135,9 @@ object Routes {
     const val TEMPLATES = "templates"
     /** v2.62.0：预算中心（总预算 + 分类预算 + 时段预算） */
     const val BUDGET = "budget"
+
+    /** v2.64.0：攒钱计划页 */
+    const val SAVING = "saving"
 }
 
 private val mainRoutes = setOf(Routes.HOME, Routes.ACCOUNTS, Routes.OVERVIEW)
@@ -481,7 +484,8 @@ fun AppRoot(
                             // v2.49.0：通知里「往来款挂太久」直接进应收应付
                             onOpenArAp = { nav.navigate(Routes.AR_AP) { launchSingleTop = true } },
                             // v2.62.0：首页预算卡点进来是预算中心，不再直接跳设置
-                            onOpenBudget = { nav.navigate(Routes.BUDGET) { launchSingleTop = true } }
+                            onOpenBudget = { nav.navigate(Routes.BUDGET) { launchSingleTop = true } },
+                            onOpenSaving = { nav.navigate(Routes.SAVING) { launchSingleTop = true } }
                         )
                     }
                     composable(Routes.BUDGET) {
@@ -491,6 +495,9 @@ fun AppRoot(
                             // 预警线 / 超支提醒仍在设置里（它们属于提醒，不属于额度）
                             onOpenSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } }
                         )
+                    }
+                    composable(Routes.SAVING) {
+                        SavingScreen(vm = vm, onBack = { nav.popBackStack() })
                     }
                     composable(Routes.AR_AP) {
                         // N43 / 修正 1：记账本图案直接进入应收应付（临时预算规划已下线）
@@ -607,6 +614,7 @@ fun AppRoot(
                             },
                             onOpenHelp = { nav.navigate(Routes.HELP) { launchSingleTop = true } },
                             onOpenBudget = { nav.navigate(Routes.BUDGET) { launchSingleTop = true } },
+                            onOpenSaving = { nav.navigate(Routes.SAVING) { launchSingleTop = true } },
                             // N54：标签管理里点标签 → 该标签的账单列表
                         )
                     }
@@ -634,6 +642,7 @@ fun AppRoot(
                             onOpenImportPreview = { nav.navigate(Routes.CSV_IMPORT) { launchSingleTop = true } },
                             onOpenHelp = { nav.navigate(Routes.HELP) { launchSingleTop = true } },
                             onOpenBudget = { nav.navigate(Routes.BUDGET) { launchSingleTop = true } },
+                            onOpenSaving = { nav.navigate(Routes.SAVING) { launchSingleTop = true } },
                         )
                     }
                     composable(Routes.CATEGORIES) {

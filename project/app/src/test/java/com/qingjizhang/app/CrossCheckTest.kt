@@ -697,16 +697,26 @@ class CrossCheckTest {
 
         // ---- 自定义预算（Repository.budgetUsedCents vs 手写）----
         val budgets = db.budgetDao().byLedger(ledger1)
+        val parents = Repository.categoryParents(db.categoryDao().byLedger(ledger1))
         assertEquals("应有 2 条自定义预算", 2, budgets.size)
         budgets.forEach { b ->
-            val aUsed = Repository.budgetUsedCents(b, all1, excluded1)
-            val bUsed = Ref.budgetUsedCents(b, all1, bExcluded)
+            val aUsed = Repository.budgetUsedCents(b, all1, excluded1, TODAY, parents)
+            val bUsed = Ref.budgetUsedCents(b, all1, bExcluded, parents)
             assertEquals("自定义预算「${b.name}」已用", bUsed, aUsed)
         }
-        // 口径验证：餐饮预算只算直接挂「餐饮」一级的 #3（12000）+ #29（实计 0），
-        // 挂二级的 #1/#2/#20/#21/#23/#26 不命中（精确 id 绑定）
+        // v2.63.1 回归：绑**一级**分类必须把它下面的二级分类一起算进来。
+        // 旧实现是精确 id，餐饮预算只能命中直接挂「餐饮」的 #3（12000），
+        // 而真实用户几乎都记在二级分类上 —— 预算会一直显示 0。
         val foodBudget = budgets.first { it.name == "餐饮预算" }
-        assertEquals("餐饮预算已用（只算挂一级的）", 12000L, Repository.budgetUsedCents(foodBudget, all1, excluded1))
+        val foodUsed = Repository.budgetUsedCents(foodBudget, all1, excluded1, TODAY, parents)
+        assertTrue("餐饮预算必须包含二级分类的账单（旧实现在这里是 12000）", foodUsed > 12000L)
+        // 手写期望：餐饮 + 午餐 + 咖啡 三个 id 的同口径合计（不复用被测的匹配函数）
+        val foodIds = setOf(catFood, catLunch, catCoffee)
+        val expectFood = all1.filter {
+            it.dateMillis in ms until me && Ref.countsInBudget(it) &&
+                it.categoryId in foodIds && Ref.inStatsAccountScope(it, bExcluded)
+        }.sumOf { Ref.effectiveCents(it) }
+        assertEquals("餐饮预算已用 = 餐饮及其二级分类合计", expectFood, foodUsed)
         // 咖啡预算：备注含「咖啡」的 #2/#21/#23（#10 在排除账户，不命中）
         val coffeeBudget = budgets.first { it.name == "咖啡预算" }
         assertEquals("咖啡预算已用（关键词命中）", 5500L, Repository.budgetUsedCents(coffeeBudget, all1, excluded1))
@@ -965,17 +975,33 @@ class CrossCheckTest {
                 t.note.contains(keyword, ignoreCase = true) ||
                 t.counterparty.contains(keyword, ignoreCase = true)
 
-        /** 一笔账单是否算进这个预算：区间 + 绑定条件（分类 / 账户精确 id）+ 口径 + 账户范围 */
-        fun matchesBudget(budget: Budget, t: Txn, excludedIds: Set<Long>): Boolean =
+        /**
+         * 一笔账单是否算进这个预算：区间 + 绑定条件（分类 / 账户精确 id）+ 口径 + 账户范围。
+         * 分类绑一级时含其二级（[parents]：子 id -> 父 id），与 App 内口径一致。
+         */
+        fun matchesBudget(
+            budget: Budget,
+            t: Txn,
+            excludedIds: Set<Long>,
+            parents: Map<Long, Long> = emptyMap()
+        ): Boolean =
             countsInBudget(t, budget.direction) &&
                 inBudgetRange(budget, t.dateMillis) &&
-                (budget.categoryId == 0L || t.categoryId == budget.categoryId) &&
+                (
+                    budget.categoryId == 0L || t.categoryId == budget.categoryId ||
+                        parents[t.categoryId] == budget.categoryId
+                    ) &&
                 (budget.accountId == 0L || t.accountId == budget.accountId) &&
                 matchesBudgetKeyword(budget.keyword, t) &&
                 inStatsAccountScope(t, excludedIds)
 
         /** 预算已用 = 匹配账单的实计金额之和 */
-        fun budgetUsedCents(budget: Budget, txns: List<Txn>, excludedIds: Set<Long>): Long =
-            txns.filter { matchesBudget(budget, it, excludedIds) }.sumOf { effectiveCents(it) }
+        fun budgetUsedCents(
+            budget: Budget,
+            txns: List<Txn>,
+            excludedIds: Set<Long>,
+            parents: Map<Long, Long> = emptyMap()
+        ): Long = txns.filter { matchesBudget(budget, it, excludedIds, parents) }
+            .sumOf { effectiveCents(it) }
     }
 }

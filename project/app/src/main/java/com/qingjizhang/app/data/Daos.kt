@@ -742,3 +742,39 @@ interface TemplateDao {
     @Query("DELETE FROM bill_template WHERE ledgerId = :ledgerId")
     suspend fun deleteByLedger(ledgerId: Long)
 }
+
+/**
+ * 攒钱计划（v2.64.0）：按账本隔离。
+ *
+ * 排序：**未完成的在前**，再按 sortOrder、创建顺序 —— 已完成的计划属于「历史成绩」，
+ * 不该占着列表顶部。
+ */
+@Dao
+interface SavingPlanDao {
+    @Query(
+        "SELECT * FROM saving_plan WHERE ledgerId = :ledgerId " +
+            "ORDER BY done ASC, sortOrder ASC, createdAt ASC, id ASC"
+    )
+    fun observeByLedger(ledgerId: Long): Flow<List<SavingPlan>>
+
+    @Query(
+        "SELECT * FROM saving_plan WHERE ledgerId = :ledgerId " +
+            "ORDER BY done ASC, sortOrder ASC, createdAt ASC, id ASC"
+    )
+    suspend fun byLedger(ledgerId: Long): List<SavingPlan>
+
+    @Insert
+    suspend fun insert(plan: SavingPlan): Long
+
+    @Update
+    suspend fun update(plan: SavingPlan)
+
+    @Query("UPDATE saving_plan SET done = :done, doneAtMillis = :atMillis WHERE id = :id")
+    suspend fun setDone(id: Long, done: Boolean, atMillis: Long)
+
+    @Delete
+    suspend fun delete(plan: SavingPlan)
+
+    @Query("DELETE FROM saving_plan WHERE ledgerId = :ledgerId")
+    suspend fun deleteByLedger(ledgerId: Long)
+}

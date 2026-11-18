@@ -2,10 +2,17 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.63.0（versionCode 165，数据库 v27）**，产物 `Lumo-v2.63.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.64.0（versionCode 166，数据库 v28）**，产物 `Lumo-v2.64.0.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.64**：**攒钱计划 + 分类预算漏算二级分类修复 + 二级页顶栏统一**（数据库 v27 → v28）
+>   - 修 bug：`matchesBudget` 精确 id 匹配分类，而分类预算只能挂一级、账单多记在二级 → 已用恒 0。
+>     现在绑一级含其所有二级；判定抽成 `matchesBudgetFilters`（不含区间），结转与提醒同步。
+>   - 新增攒钱计划：`saving_plan` 表（纯新增，`MIGRATION_27_28`）。口径见 §4.37c —— 来源之间是「或」，
+>     收入分类绑一级含二级、**空集合 = 所有收入**；转入账户**空集合 = 不命中**。不动余额、不造流水。
+>   - 新增 `components/GlassPage.kt` 的 `GlassPageScaffold`（钉住玻璃顶栏 + 内容穿过），
+>     接入设置 / 预算中心 / 攒钱 / 账单列表；小标题样式补到账单列表与热力图两处；排序页边距 16 → 14。
 > - **v2.63**：**分类预算改为月度总额的拆分**（数据库不动）
 >   - 口径修正：分类预算**不是第二套预算**，而是从 `ledger.monthlyBudgetCents` 里划出去的份额。
 >     `总额 = Σ分类额度 + 未分配`；Σ 超过总额**不拦**，只标红提示（用户常常先拆类目再回头调总额）。
@@ -619,6 +626,7 @@
 - **自定义事项**：可新建并命名；可选绑定**分类**（精确 id，列出未隐藏分类）、**账户**（账单主账户）、**关键词**（匹配备注或对方，忽略大小写）；都不绑则统计全部
 - **时间段**：默认当前自然月，可改起止日期（含首尾两天），提供「本月 / 上月 / 最近 30 天」快捷
 - **口径**：预算金额上限 + 支出 / 收入口径（默认支出）；支出沿用 `countsInBudget`（与月度预算一致），收入为对称口径
+- **分类绑定（v2.64.0 更正）**：绑**一级分类**时包含它下面的所有二级分类（用户说「餐饮」就是整个餐饮）；绑二级分类只匹配它自己。账户绑定仍是精确 id。判定收在 `Repository.matchesBudgetFilters`，本期与结转共用同一套
 - **进度**：在 ViewModel 后台算「已用 / 剩余 / 进度比 / 是否超支 / 未开始·进行中·已结束」；预算页（设置 → 记账 → 自定义预算）与总览均展示进度条、已用 / 预算、剩余或超支提示（超支用支出色）
 - **生命周期**：编辑（保留 id / createdAt）、暂停 / 启用（只改 `enabled`）、删除（仅删预算定义，历史账单与统计不受影响，删除前二次确认）
 - **与月度预算并存**：两者互不影响；报表与首页结余统计不受自定义预算影响
@@ -664,6 +672,27 @@
 - **不变**：总预算「已用」仍是本月全部支出（`budgetUsedCents`，已排除「不计入预算」账单），
   分类只回答钱花在哪块；同一笔账单同时计入总额与所属分类，这是有意的。
   时段预算（自定义起止 / 每周 / 每年 / 不限分类）**不占**月度总额。
+
+### 4.37c 攒钱计划（v2.64.0，DB v28）
+- **定位**：给**已经发生的进账**打归类，看离目标还有多远。**不动账户余额、不生成流水** ——
+  攒钱计划不是「把钱挪到某个账户」，删一条计划也不该让任何账户的钱发生变化。
+- **数据**：`saving_plan` 表（`ledgerId` / `name` / `targetCents` / `startMillis` / `endMillis` /
+  `targetDateMillis` / `categoryIdsCsv` / `toAccountIdsCsv` / `includeIncome` / `includeTransfer` /
+  `note` / `done` / `doneAtMillis` / `sortOrder` / `createdAt`），`ledgerId` 建索引。
+  迁移 **v27 → v28**：纯新增表 + 索引，不动任何已有数据。
+- **来源规则（之间是「或」，命中任一即计入）**（`data/SavingPlanLogic.kt`）：
+  1. 收入账单：`includeIncome` + 分类集合。绑一级分类含其下二级；**集合为空 = 所有收入分类都算**。
+  2. 互转转入：`includeTransfer` + 转入账户集合。**集合为空 = 不命中** —— 自己账户之间搬钱，
+     不指定账户等于在数左手倒右手。
+  - 排除「不计入净资产」账户（`inStatsAccountScope`）；金额走 `effectiveCents`；支出与借贷永不计入。
+- **两个时间不是一回事**：`startMillis..endMillis` 是**统计时段**（含首尾两天）；
+  `targetDateMillis` 只是倒计时 / 「还剩几天」，**不参与筛选**。
+- **完成状态**：手动勾选，金额达标**不自动勾** —— 「钱够了」和「这件事结束了」是两件事。
+  已完成的计划进度条转灰、移到「已完成」分组。
+- **界面**：路由 `saving`（`ui/SavingScreen.kt`）—— 合计卡（只算进行中的）/ 进行中 / 已完成 / 新建。
+  编辑面板：名称、目标金额、目标日期（可清空）、统计时段（本月 / 近三月 / 今年 / 不限 / 自定义）、
+  两条来源开关 + 多选胶囊、备注。首页绿卡显示合计进度；设置「记账偏好 → 攒钱计划」第二入口。
+- **校验**：名称非空、目标 > 0、至少一条来源开启、「转入账户」开启时必须选账户、时段结束不早于开始。
 
 ### 4.37.1 记账模板（v2.42.0，§8.6；v2.50.0 改为可编辑）
 - **数据**：新表 `bill_template`（`ledgerId` / `name` / `type` / `amountCents` / `categoryId` / `accountId` / `note` / `merchant` / `tagIdsCsv` / `pinned` / `useCount` / `createdAt`，按账本隔离），迁移 **v24 → v25**（纯新增表）
@@ -890,7 +919,7 @@ RenderThread native 崩），于是只能走仿制路径 —— 半透明白膜 
 - **实计金额**（v1.7.0）：`Repository.effectiveCents(t)` = 支出/收入 时 `amountCents − refundCents`（下限 0），其余类型原样返回。**账户余额、资产负债、所有统计与日历、预算口径统一走这个函数**，避免各处口径不一致
 - **分类图标**（v1.7.0）：`categoryIcon(category)` 的取值顺序 = 用户指定的 `iconKey` → 按分类名匹配内置预设 → 一级分类按 `sortOrder` 分配预设图标 → 二级分类用 `Icons.Rounded.Label`；`iconKey == "none"` 返回 null（不显示）
 - **软删除**（v1.6.0）：账单与账户都有 `deletedAt`（0 = 正常，>0 = 回收站），所有业务查询都带 `deletedAt = 0`；还原即置 0，彻底删除才是物理删除
-- 数据库迁移：**v1 → v2**（Account 新增 4 列 + 存量账户 ledgerIdsCsv 回填）、**v2 → v3**（存量借贷账单补 `transferToAccountId` = 该账本的借贷账户）、**v3 → v4**（Txn 新增 excludeFromStats / excludeFromBudget / deletedAt，Account 新增 deletedAt）、**v4 → v5**（Category 新增 iconKey，Txn 新增 refundCents）、**v5 → v6**（Txn 新增 settledTxnId，借贷还款用）、**v6 → v7**（新增 `account_types` 表并在每个账本播种 5 个预设类型 + 把账户的 `type` 从枚举名回填成类型中文名）、**v7 → v8**（新增 `transfer_kinds` 表并在每个账本播种 4 个互转类型 + Txn 新增 `transferKind`（默认「互转」）+ Category 新增 `hidden`）、**v8 → v9**（新增 `budgets` 表，自定义预算用）……一路到 **v23 → v24**（`account` 加 `creditLimitCents` / `creditStatementDay`，`budgets` 加 `recurKind` / `carryOver` / `parentId`，五个 `NOT NULL DEFAULT 0`）、**v24 → v25**（新增 `bill_template` 表 + `ledgerId` 索引，纯新增）、**v25 → v26**（`tags` 加 `colorIndex`、`txn` 加 `toAmountCents`，两列均 `NOT NULL DEFAULT 0`）、**v26 → v27**（`bill_template` 加 `excludeFromStats` / `excludeFromBudget` / `refundCents` / `feeCents` / `discountCents`，五列均带默认值），必须保留 addMigrations 链，禁止清库升级
+- 数据库迁移：**v1 → v2**（Account 新增 4 列 + 存量账户 ledgerIdsCsv 回填）、**v2 → v3**（存量借贷账单补 `transferToAccountId` = 该账本的借贷账户）、**v3 → v4**（Txn 新增 excludeFromStats / excludeFromBudget / deletedAt，Account 新增 deletedAt）、**v4 → v5**（Category 新增 iconKey，Txn 新增 refundCents）、**v5 → v6**（Txn 新增 settledTxnId，借贷还款用）、**v6 → v7**（新增 `account_types` 表并在每个账本播种 5 个预设类型 + 把账户的 `type` 从枚举名回填成类型中文名）、**v7 → v8**（新增 `transfer_kinds` 表并在每个账本播种 4 个互转类型 + Txn 新增 `transferKind`（默认「互转」）+ Category 新增 `hidden`）、**v8 → v9**（新增 `budgets` 表，自定义预算用）……一路到 **v23 → v24**（`account` 加 `creditLimitCents` / `creditStatementDay`，`budgets` 加 `recurKind` / `carryOver` / `parentId`，五个 `NOT NULL DEFAULT 0`）、**v24 → v25**（新增 `bill_template` 表 + `ledgerId` 索引，纯新增）、**v25 → v26**（`tags` 加 `colorIndex`、`txn` 加 `toAmountCents`，两列均 `NOT NULL DEFAULT 0`）、**v26 → v27**（`bill_template` 加 `excludeFromStats` / `excludeFromBudget` / `refundCents` / `feeCents` / `discountCents`，五列均带默认值）、**v27 → v28**（新增 `saving_plan` 表 + `ledgerId` 索引，纯新增），必须保留 addMigrations 链，禁止清库升级
 - **借贷还款**（v2.0.0）：收回 / 还出记成一笔 `direction` 与原借贷相反的 LEND_BORROW 流水，`settledTxnId` 指向原借贷；`Repository.outstandingCents()` = 原金额 − 所有关联还款之和（下限 0），`lendTotals()` 汇总待收回 / 待归还
 - **统计范围**（v2.1.0）：`Repository.statsExcludedAccountIds(accounts)` = 未勾「计入净资产」的账户 id；一笔流水的主账户或对方账户命中该集合时整笔不进统计（`inStatsAccountScope`）。ViewModel 用 `statsTxns` 统一供首页结余、总览结余卡与图表、日历、预算、报表、小票与小组件使用，账户余额与账单明细不受影响。**例外（v2.1.7 / F16）**：借贷汇总（待收回 / 待归还 / 净额）不走该过滤，一律按完整账单聚合
 - **账户类型**（v2.1.0）：`account_types` 表按 `ledgerId` 存类型名与顺序；账户的 `type` 存类型名（不再是枚举名）。重命名/删除类型时用一条 UPDATE 把当前账本可见账户改到新类型名，删除前必须先选迁移目标

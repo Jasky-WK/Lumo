@@ -140,11 +140,13 @@ fun TxnListScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
+    // v2.64.0：顶栏从「LazyColumn 的第一项」（跟着滚走）改成钉住的玻璃栏，内容从它下面穿过
+    GlassPageScaffold(title = spec.title, onBack = onBack) { chromeTop ->
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = chromeTop)
     ) {
-        item(key = "topbar") { BackTopBar(spec.title, onBack) }
         item(key = "head") {
         Column(Modifier.padding(horizontal = 14.dp)) {
 
@@ -226,16 +228,15 @@ fun TxnListScreen(
             }
 
             // N36：排序入口和列表标题同一行，按钮上直接显示当前排序状态
-            Row(
-                Modifier
+            // v2.64.0：标题改走 SubtitleTitle —— 设置里选的小标题样式（竖线/小标/衬线/胶囊）
+            // 以前在账单列表这一页不生效，整页只有这一处标题长得和别处不同
+            SubtitleTitle(
+                text = "全部账单",
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("全部账单", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
-                Spacer(Modifier.weight(1f))
-                TxnSortChip(current = sort, onPick = { sort = it })
-            }
+                    .padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 7.dp),
+                trailing = { TxnSortChip(current = sort, onPick = { sort = it }) }
+            )
             // 金额排序的状态标识：说明已经改成平铺、且是跨天比较
             if (sort.flat) {
                 Text(
@@ -304,6 +305,7 @@ fun TxnListScreen(
         }
         // 多选栏浮在底部，列表末尾留出高度，否则最后几行会被挡住
         item(key = "bottom") { Spacer(Modifier.height(if (multi.active) 190.dp else 30.dp)) }
+    }
     }
         // N28：多选操作栏 + 批量弹窗（未进入多选时不渲染）
         TxnBatchHost(

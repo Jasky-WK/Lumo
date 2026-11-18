@@ -790,18 +790,40 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      * 已用口径与月度预算完全一致：区间内 + 匹配绑定条件（分类 / 账户 / 关键词）
      * + 口径（支出用 countsInBudget，收入用对称判定）+ 实计金额 effectiveCents
      * + N20「不计入净资产」账户的流水不计入（inStatsAccountScope）。
+     *
+     * v2.63.1：把分类树一起喂进去 —— 绑一级分类的预算要把它下面所有二级也算进来，
+     * 否则「餐饮」预算在只记二级分类的用户那儿永远是 0。
      */
     val budgetProgress: StateFlow<List<BudgetProgress>> =
-        combine(budgets, txns, statsExcludedAccountIds) { list, all, excluded ->
+        combine(budgets, txns, statsExcludedAccountIds, categories) { list, all, excluded, cats ->
             val today = LocalDate.now()
+            val parents = Repository.categoryParents(cats)
             list.map { b ->
                 BudgetProgress(
                     budget = b,
-                    usedCents = Repository.budgetUsedCents(b, all, excluded, today),
+                    usedCents = Repository.budgetUsedCents(b, all, excluded, today, parents),
                     phase = Repository.budgetPhase(b, today),
-                    carriedCents = BudgetPeriod.carryOverCents(b, all, excluded, today)
+                    carriedCents = BudgetPeriod.carryOverCents(b, all, excluded, today, parents)
                 )
             }
+        }.stateInShared(emptyList())
+
+    // ---------------- 攒钱计划（v2.64.0） ----------------
+
+    /** 当前账本的攒钱计划（未完成在前） */
+    val savingPlans: StateFlow<List<SavingPlan>> =
+        key.flatMapLatest { (db, id) -> db.savingPlanDao().observeByLedger(id) }
+            .stateInShared(emptyList())
+
+    /**
+     * 攒钱计划的进度：与预算一样在后台线程算。
+     *
+     * 口径见 [SavingLogic]：来源之间是「或」，分类绑一级含其二级，
+     * 时段内 + 排除「不计入净资产」账户 + 实计金额。
+     */
+    val savingProgress: StateFlow<List<SavingProgress>> =
+        combine(savingPlans, txns, statsExcludedAccountIds, categories) { plans, all, excluded, cats ->
+            SavingLogic.progressOf(plans, all, excluded, Repository.categoryParents(cats))
         }.stateInShared(emptyList())
 
 

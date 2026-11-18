@@ -102,7 +102,15 @@ object BudgetReminder {
         val monthBudget = ledger?.monthlyBudgetCents ?: 0L
         val monthOver = monthBudget > 0L && used > monthBudget
         val names = db.budgetDao().byLedger(ledgerId)
-            .filter { it.enabled && Repository.budgetUsedCents(it, txns, excluded) > it.amountCents }
+            .filter {
+                it.enabled && Repository.budgetUsedCents(
+                    budget = it,
+                    txns = txns,
+                    excludedAccountIds = excluded,
+                    // 绑一级分类的预算要含其二级，否则提醒永远不触发（v2.63.1）
+                    categoryParents = Repository.categoryParents(db.categoryDao().byLedger(ledgerId))
+                ) > it.amountCents
+            }
             .map { it.name }
         return Overspent(monthOver, names, used, monthBudget)
     }

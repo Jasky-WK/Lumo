@@ -78,6 +78,8 @@ fun SettingsScreen(
     onOpenHelp: () -> Unit,
     /** v2.62.0：预算中心（总预算 / 分类预算 / 时段预算） */
     onOpenBudget: () -> Unit = {},
+    /** v2.64.0：攒钱计划独立页 */
+    onOpenSaving: () -> Unit = {},
     /** N54：从标签管理点标签后跳到「该标签的账单列表」 */
     /** v2.7.0：二级页的区段 key（null = 设置首页菜单） */
     section: String? = null,
@@ -311,6 +313,16 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Flag,
                 iconTint = Teal,
                 onClick = onOpenBudget
+            )
+        },
+        // v2.64.0：攒钱计划也是「一个独立页 + 设置里一个入口」，和预算中心同一套 IA
+        SettingItem("记账偏好", "攒钱计划", "攒钱 目标 储蓄 存钱 saving 计划") {
+            SettingRow(
+                label = "攒钱计划",
+                value = "按进账来源累计，不动余额",
+                icon = Icons.Rounded.Savings,
+                iconTint = Teal,
+                onClick = onOpenSaving
             )
         },
         // v2.26.0：从「弹窗里选 80 / 90 / 不预警」改成内嵌玻璃滑块（50~100，步进 5）。
@@ -1015,12 +1027,15 @@ fun SettingsScreen(
 
     val currentSection = SETTINGS_SECTIONS.firstOrNull { it.key == section }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-    ) {
-        BackTopBar(currentSection?.title ?: "设置", onBack)
+    // v2.64.0：顶栏不再跟着内容滚走 —— 设置是十几屏的长页，滑到「关于」时
+    // 光看内容根本不知道自己在设置里。统一走二级页骨架（钉住 + 模糊）
+    GlassPageScaffold(title = currentSection?.title ?: "设置", onBack = onBack) { chromeTop ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(top = chromeTop)
+        ) {
         Column(Modifier.padding(horizontal = 14.dp)) {
 
             // 搜索只在设置首页出现（二级页里没必要，组内就几行）
@@ -1184,6 +1199,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(30.dp))
             }
+        }
         }
     }
 }

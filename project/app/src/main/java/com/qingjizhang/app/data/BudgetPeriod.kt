@@ -84,17 +84,15 @@ object BudgetPeriod {
         budget: Budget,
         txns: List<Txn>,
         excludedAccountIds: Set<Long>,
-        today: LocalDate
+        today: LocalDate,
+        categoryParents: Map<Long, Long> = emptyMap()
     ): Long {
         if (budget.recurKind == NONE || !budget.carryOver) return 0L
         val (ps, pe) = previousRangeOf(budget, today)
+        // 条件复用 Repository.matchesBudgetFilters（不含区间），本期与上期必须是同一套口径
         val used = txns.filter { t ->
             t.dateMillis in ps until pe &&
-                Repository.countsInBudget(t, budget.direction) &&
-                (budget.categoryId == 0L || t.categoryId == budget.categoryId) &&
-                (budget.accountId == 0L || t.accountId == budget.accountId) &&
-                Repository.matchesBudgetKeyword(budget.keyword, t) &&
-                Repository.inStatsAccountScope(t, excludedAccountIds)
+                Repository.matchesBudgetFilters(budget, t, excludedAccountIds, categoryParents)
         }.sumOf { Repository.effectiveCents(it) }
         return (budget.amountCents - used).coerceAtLeast(0L)
     }

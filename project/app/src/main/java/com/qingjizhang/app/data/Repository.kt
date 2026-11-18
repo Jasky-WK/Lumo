@@ -265,6 +265,17 @@ class Repository(private val db: AppDatabase) {
 
     /** 暂停 / 启用：只改开关，定义与历史统计都保留 */
     suspend fun setBudgetEnabled(id: Long, enabled: Boolean) = db.budgetDao().setEnabled(id, enabled)
+    // ---------------- 攒钱计划（v2.64.0） ----------------
+
+    suspend fun addSavingPlan(plan: SavingPlan): Long = db.savingPlanDao().insert(plan)
+
+    suspend fun updateSavingPlan(plan: SavingPlan) = db.savingPlanDao().update(plan)
+
+    /** 勾选 / 取消「已完成」：只改这两个字段，规则与历史都不动 */
+    suspend fun setSavingDone(plan: SavingPlan, done: Boolean) =
+        db.savingPlanDao().setDone(plan.id, done, if (done) System.currentTimeMillis() else 0L)
+
+    suspend fun deleteSavingPlan(plan: SavingPlan) = db.savingPlanDao().delete(plan)
 
     /** 删除预算定义：只删这一条预算，历史账单与收支统计完全不受影响 */
     suspend fun deleteBudget(budget: Budget) = db.budgetDao().delete(budget)
@@ -844,20 +855,52 @@ class Repository(private val db: AppDatabase) {
         fun budgetPhase(budget: Budget, today: LocalDate): Int = BudgetPeriod.phaseOf(budget, today)
 
         /**
+         * 分类 -> 上级分类（只收二级；一级不在表里）。
+         *
+         * 预算绑分类时要靠它把「一级分类」展开成「一级 + 它下面所有二级」——
+         * v2.63 只按精确 id 匹配，而分类预算只能挂一级、实际账单多记在二级上，
+         * 结果预算拿到的已用永远是 0。
+         */
+        fun categoryParents(categories: List<Category>): Map<Long, Long> =
+            categories.filter { it.parentId != 0L }.associate { it.id to it.parentId }
+
+        /**
          * 一笔账单是否算进这个预算：区间 + 绑定条件（分类 / 账户 / 关键词）+ 口径 + N20 账户范围。
          * 与月度预算的已用口径一致：不计入收支 / 不计入预算的账单不算，
          * 「不计入净资产」账户的流水也不算（[inStatsAccountScope]）。
-         * 分类 / 账户绑定按精确 id 匹配（二级分类只匹配它自己，不含其一级下的其它二级分类）。
+         *
+         * 分类绑定：绑**一级分类**时包含它下面的所有二级分类（用户说的「餐饮」就是整个餐饮）；
+         * 绑二级分类时只匹配它自己。账户绑定仍是精确 id。
          */
         fun matchesBudget(
             budget: Budget,
             t: Txn,
             excludedAccountIds: Set<Long> = emptySet(),
-            today: LocalDate = LocalDate.now()
+            today: LocalDate = LocalDate.now(),
+            categoryParents: Map<Long, Long> = emptyMap()
+        ): Boolean =
+            matchesBudgetFilters(budget, t, excludedAccountIds, categoryParents) &&
+                inBudgetRange(budget, t.dateMillis, today)
+
+        /**
+         * 绑定条件（**不含**日期区间）。
+         *
+         * 拆出来是因为「结转要算上一期」也需要同一套条件、只是换区间
+         * （见 `BudgetPeriod.carryOverCents`）。以前那里照抄了一份，两边改一处忘一处
+         * 就会出现「本期已用是 A 口径、结转按 B 口径」的错账。
+         */
+        fun matchesBudgetFilters(
+            budget: Budget,
+            t: Txn,
+            excludedAccountIds: Set<Long> = emptySet(),
+            categoryParents: Map<Long, Long> = emptyMap()
         ): Boolean =
             countsInBudget(t, budget.direction) &&
-                inBudgetRange(budget, t.dateMillis, today) &&
-                (budget.categoryId == 0L || t.categoryId == budget.categoryId) &&
+                (
+                    budget.categoryId == 0L ||
+                        t.categoryId == budget.categoryId ||
+                        categoryParents[t.categoryId] == budget.categoryId
+                    ) &&
                 (budget.accountId == 0L || t.accountId == budget.accountId) &&
                 matchesBudgetKeyword(budget.keyword, t) &&
                 inStatsAccountScope(t, excludedAccountIds)
@@ -867,8 +910,9 @@ class Repository(private val db: AppDatabase) {
             budget: Budget,
             txns: List<Txn>,
             excludedAccountIds: Set<Long> = emptySet(),
-            today: LocalDate = LocalDate.now()
-        ): Long = txns.filter { matchesBudget(budget, it, excludedAccountIds, today) }
+            today: LocalDate = LocalDate.now(),
+            categoryParents: Map<Long, Long> = emptyMap()
+        ): Long = txns.filter { matchesBudget(budget, it, excludedAccountIds, today, categoryParents) }
             .sumOf { effectiveCents(it) }
 
         // ---------------- 不计入净资产的账户（N20） ----------------

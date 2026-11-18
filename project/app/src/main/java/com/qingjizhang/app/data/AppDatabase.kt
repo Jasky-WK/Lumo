@@ -12,9 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Ledger::class, Account::class, Category::class, Txn::class, RecurringRule::class,
         AccountTypeEntity::class, TransferKindEntity::class, Budget::class,
         TagEntity::class, TxnTagEntity::class, ArAp::class, ReceiptPhoto::class,
-        AccountLedger::class, BillTemplate::class
+        AccountLedger::class, BillTemplate::class, SavingPlan::class
     ],
-    version = 27,
+    version = 28,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -30,6 +30,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun arApDao(): ArApDao
     abstract fun receiptPhotoDao(): ReceiptPhotoDao
     abstract fun templateDao(): TemplateDao
+    abstract fun savingPlanDao(): SavingPlanDao
     companion object {
         const val DB_NAME = "bookkeeping.db"
 
@@ -482,6 +483,37 @@ abstract class AppDatabase : RoomDatabase() {
         val isReady: Boolean get() = instance != null
 
         /**
+         * v27 -> v28：攒钱计划（v2.64.0，纯新增表）。
+         *
+         * 只建表、不动任何已有数据。老库升级后攒钱计划列表为空，
+         * 首页那张卡回到「规划第一笔」的状态 —— 与从没建过计划等价。
+         */
+        private val MIGRATION_27_28 = object : Migration(27, 28) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS saving_plan (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "ledgerId INTEGER NOT NULL, " +
+                        "name TEXT NOT NULL, " +
+                        "targetCents INTEGER NOT NULL, " +
+                        "startMillis INTEGER NOT NULL, " +
+                        "endMillis INTEGER NOT NULL, " +
+                        "targetDateMillis INTEGER NOT NULL, " +
+                        "categoryIdsCsv TEXT NOT NULL, " +
+                        "toAccountIdsCsv TEXT NOT NULL, " +
+                        "includeIncome INTEGER NOT NULL, " +
+                        "includeTransfer INTEGER NOT NULL, " +
+                        "note TEXT NOT NULL, " +
+                        "done INTEGER NOT NULL, " +
+                        "doneAtMillis INTEGER NOT NULL, " +
+                        "sortOrder INTEGER NOT NULL, " +
+                        "createdAt INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_saving_plan_ledgerId ON saving_plan (ledgerId)")
+            }
+        }
+
+        /**
          * 全部迁移（N60：迁移测试用）。
          * 与下面 [get] 里 addMigrations 的顺序、内容保持一致——测试靠它把库从旧版本
          * 一级级升到最新，任何一条手写 SQL 出错都会在测试里炸出来。
@@ -491,7 +523,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
-            MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27
+            MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28
         )
 
         fun get(context: Context): AppDatabase =
@@ -514,7 +546,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_23_24,
                     MIGRATION_24_25,
                     MIGRATION_25_26,
-                    MIGRATION_26_27
+                    MIGRATION_26_27,
+                    MIGRATION_27_28
                 ).build()
                     .also { instance = it }
             }

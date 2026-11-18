@@ -170,18 +170,18 @@ private fun HeatPane(vm: AppViewModel) {
     val heatmap by vm.heatmap.collectAsStateWithLifecycle()
     var heatMetric by remember { mutableStateOf(HeatMetric.AMOUNT) }
 
-    Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("近一年记账热力图", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
-        Spacer(Modifier.weight(1f))
-        SegSmall(
-            listOf("金额", "笔数"),
-            if (heatMetric == HeatMetric.AMOUNT) 0 else 1,
-            Modifier.width(124.dp)
-        ) { idx -> heatMetric = if (idx == 0) HeatMetric.AMOUNT else HeatMetric.COUNT }
-    }
+    // v2.64.0：标题走 SubtitleTitle（四套小标题样式生效），右侧分段用 trailing 槽位
+    SubtitleTitle(
+        text = "近一年记账热力图",
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 7.dp),
+        trailing = {
+            SegSmall(
+                listOf("金额", "笔数"),
+                if (heatMetric == HeatMetric.AMOUNT) 0 else 1,
+                Modifier.width(124.dp)
+            ) { idx -> heatMetric = if (idx == 0) HeatMetric.AMOUNT else HeatMetric.COUNT }
+        }
+    )
     CardBox {
         HeatmapChart(
             model = heatmap,

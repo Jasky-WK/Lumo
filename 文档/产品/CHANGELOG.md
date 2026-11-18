@@ -8,6 +8,38 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.64 · 2026-11-18
+
+**攒钱计划 + 分类预算漏算二级分类的修复 + 二级页顶栏统一**
+
+- **修复：分类预算一直显示 0**。`Repository.matchesBudget` 用精确 id 匹配分类，而分类预算只能挂
+  **一级**分类、实际账单多记在二级（午餐 / 外卖）上 → 一条都命中不了。
+  现在绑一级分类时把**它下面所有二级**一起算（`categoryParents` 由 `Repository.categoryParents(categories)` 提供）。
+  - 同一套判定被抽成 `matchesBudgetFilters`（不含区间），`BudgetPeriod.carryOverCents` 改用它 ——
+    以前那里照抄了一份，两边改一处忘一处就会出现「本期已用 A 口径、结转按 B 口径」的错账。
+  - 调用点（`AppViewModel.budgetProgress` / `BudgetReminder.overspentOf`）都把分类树喂进去了，
+    否则提醒也会跟着永远不触发。
+  - `CrossCheckTest` 那条钉住旧行为的断言（「只算挂一级的」=12000）改成按子树合计并断言 `> 12000`。
+- **攒钱计划（新功能，DB v28）**：`saving_plan` 表 + `SavingPlanDao`，纯新增表、`MIGRATION_27_28` 只建表。
+  - **口径**（`data/SavingPlanLogic.kt`）：来源之间是**或** —— 收入账单（分类集合，绑一级含二级；
+    集合为空 = 所有收入分类）/ 互转转入（转入账户集合，**集合为空 = 不命中**）。
+    时段含首尾两天；排除「不计入净资产」账户；金额走 `effectiveCents`；目标日期只做倒计时，不参与筛选。
+  - **不动余额、不生成流水**：计划是对已有进账的归类视图，删计划不影响任何账单。
+  - **界面**：`Routes.SAVING` + `ui/SavingScreen.kt`（合计卡 / 进行中 / 已完成 / 新建按钮）；
+    `SavingPlanSheet` 里是名称、目标金额、目标日期、统计时段（本月/近三月/今年/不限/自定义）、
+    两条来源开关 + 多选胶囊、备注。**手动勾选完成**，达标不自动勾。
+  - 首页绿卡从「BETA 说明弹窗」改成真进度（所有进行中计划的合计），空态仍是入口；设置里加一个入口。
+- **UI 走查第一批**：
+  - 新增 `components/GlassPage.kt` 的 `GlassPageScaffold`：**钉住的玻璃顶栏 + 内容从下面穿过**
+    （模糊带 + 同色雾 0.84/0.76/0.58 + `TopChromeFade` 透明渐隐）。接到四个二级页：
+    设置、预算中心、攒钱计划、账单列表 —— 之前设置页顶栏会跟着内容滚走，账单列表把它当 LazyColumn 第一项。
+  - **小标题样式补两处**：账单列表「全部账单」、热力图「近一年记账热力图」改用 `SubtitleTitle`，
+    设置里选的四套样式终于在这两处也生效（右侧控件走 `trailing` 槽位）。
+  - 账户排序页内容边距 16 → 14，与其他页面一致（16 是面板/弹窗的边距，14 才是页面）。
+- 单测 555 例（新增 `SavingPlanTest` 10 例）；APK 2.64.0（code 166），数据库 **v27 → v28**（表 `saving_plan`）。
+
+---
+
 ## v2.63 · 2026-11-18
 
 **分类预算是月度总额的拆分**

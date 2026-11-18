@@ -91,7 +91,9 @@ fun HomeScreen(
     /** v2.49.0：通知里「往来款挂太久」→ 应收应付列表 */
     onOpenArAp: () -> Unit = {},
     /** v2.62.0：首页预算卡 → 预算中心 */
-    onOpenBudget: () -> Unit = {}
+    onOpenBudget: () -> Unit = {},
+    /** v2.64.0：首页攒钱卡 → 攒钱计划页 */
+    onOpenSaving: () -> Unit = {}
 ) {
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
     // v2.49.0：首页只订阅最近 8 笔（以前订阅全量），见 AppViewModel.homeRecentTxns
@@ -102,8 +104,8 @@ fun HomeScreen(
     val budgetUsed by vm.budgetUsedCents.collectAsStateWithLifecycle()
     // v2.61.0：自定义预算（首页预算卡翻页用）
     val customs by vm.budgetProgress.collectAsStateWithLifecycle()
-    // v2.61.0：攒钱计划还没做，点入口先给一页说明
-    var showSavingInfo by remember { mutableStateOf(false) }
+    // v2.64.0：攒钱计划（首页那张绿卡显示所有进行中计划的合计）
+    val saving by vm.savingProgress.collectAsStateWithLifecycle()
     val pending by vm.pendingRecurring.collectAsStateWithLifecycle()
     // N20：不计入净资产的账户不参与统计口径（列表照常展示，只是表头汇总不含它们）
     val statsExcluded by vm.statsExcludedAccountIds.collectAsStateWithLifecycle()
@@ -183,29 +185,6 @@ fun HomeScreen(
 
     // v2.61.0：攒钱计划的入口先立住，功能下个版本到。
     // 不写成「敬请期待」而是把做法讲清楚 —— 用户点进去至少知道这东西要干什么
-    if (showSavingInfo) {
-        AppDialog(
-            onDismissRequest = { showSavingInfo = false },
-            title = {
-                Text("攒钱计划还在做", fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Text(
-                    "入口先放这儿，功能下个版本到。届时的做法是：设一个目标金额和日期，" +
-                        "存进去的钱可以选择从某个账户扣（真的转账，余额跟着变），" +
-                        "也可以只记进度、不动余额。\n\n现在点开不会记录任何东西。",
-                    fontSize = TypeScale.body,
-                    color = Ink,
-                    lineHeight = 20.sp
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showSavingInfo = false }) {
-                    Text("知道了", color = Primary, fontWeight = FontWeight.Bold)
-                }
-            }
-        )
-    }
     if (editing != null) {
         AddEntrySheet(vm = vm, request = AddSheetRequest(editing = editing), onDismiss = { editing = null })
     }
@@ -473,10 +452,11 @@ fun HomeScreen(
                     monthBudget = budget,
                     monthUsed = budgetUsed,
                     customs = customs,
+                    saving = saving,
                     // 预算中心还没单独成页，先落到设置的预算项
                     // v2.62.0：点预算卡进预算中心（总预算 / 分类预算 / 时段预算三层都在那）
                     onOpenBudget = onOpenBudget,
-                    onOpenSaving = { showSavingInfo = true }
+                    onOpenSaving = onOpenSaving
                 )
 
                 // 周期账单待生成

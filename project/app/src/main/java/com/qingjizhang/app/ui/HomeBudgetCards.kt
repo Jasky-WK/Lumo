@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.util.Money
+import com.qingjizhang.app.data.SavingProgress
 import com.qingjizhang.app.vm.BudgetProgress
 import com.qingjizhang.app.vm.budgetAllocation
 import com.qingjizhang.app.vm.isCategoryBudget
@@ -73,8 +75,8 @@ internal val BudgetOk = listOf(Color(0xFF3D74E8), Color(0xFF6390F0))
 internal val BudgetWarn = listOf(Color(0xFFD08F1E), Color(0xFFE9B84A))
 internal val BudgetOver = listOf(Color(0xFFD3543F), Color(0xFFEB7C67))
 
-/** 攒钱固定绿：钱在攒起来，和被花掉是两件事 */
-private val SavingGreen = listOf(Color(0xFF2B8F62), Color(0xFF4BB684))
+/** 攒钱固定绿：钱在攒起来，和被花掉是两件事。攒钱页（SavingScreen）共用同一组色 */
+internal val SavingGreen = listOf(Color(0xFF2B8F62), Color(0xFF4BB684))
 
 /**
  * 首页卡片行。
@@ -87,6 +89,7 @@ internal fun HomeCardsRow(
     monthBudget: Long,
     monthUsed: Long,
     customs: List<BudgetProgress>,
+    saving: List<SavingProgress>,
     onOpenBudget: () -> Unit,
     onOpenSaving: () -> Unit
 ) {
@@ -101,7 +104,7 @@ internal fun HomeCardsRow(
             customs = customs,
             onClick = onOpenBudget
         )
-        SavingCard(Modifier.weight(1f), onOpenSaving)
+        SavingCard(Modifier.weight(1f), saving, onOpenSaving)
     }
 }
 
@@ -351,13 +354,24 @@ private fun EmptyBudgetCard(modifier: Modifier, onClick: () -> Unit) {
 }
 
 /**
- * 攒钱计划入口（BETA）。
+ * 攒钱卡（v2.61 建，v2.64 接真数据）。
  *
- * 功能还没做，但入口先立住：这张卡现在点开是一个说明页，不是空壳。
- * 标 BETA 是为了别把期待抬太高 —— 真攒钱涉及「从哪个账户扣」，口径还没定。
+ * 上一版是个纯入口（点开说明弹窗），现在显示**所有进行中计划的合计**：
+ * 半宽卡放不下多条计划的明细，所以这里只回答「一共攒了多少 / 离目标还有多远」，
+ * 明细进攒钱页看。没建计划时仍是绿色 CTA，但文案从「开始攒钱」改成能看出
+ * 这一版真的会算数 —— 用户已经被 BETA 骗过一次，不能再给一个点开是说明页的入口。
  */
 @Composable
-private fun SavingCard(modifier: Modifier, onClick: () -> Unit) {
+private fun SavingCard(
+    modifier: Modifier,
+    plans: List<SavingProgress>,
+    onClick: () -> Unit
+) {
+    val active = plans.filter { !it.plan.done }
+    val target = active.sumOf { it.targetCents }
+    val saved = active.sumOf { it.savedCents }
+    val ratio = if (target > 0L) (saved.toFloat() / target).coerceIn(0f, 1f) else 0f
+
     Column(
         modifier
             .height(CARD_H)
@@ -367,20 +381,12 @@ private fun SavingCard(modifier: Modifier, onClick: () -> Unit) {
             .padding(horizontal = 13.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.White.copy(alpha = 0.22f))
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
-            ) {
-                Text(
-                    "BETA",
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.4.sp,
-                    color = Color.White
-                )
-            }
+            Icon(
+                Icons.Rounded.Savings,
+                null,
+                tint = Color.White.copy(alpha = 0.86f),
+                modifier = Modifier.size(13.dp)
+            )
             Spacer(Modifier.width(5.dp))
             Text(
                 "攒钱计划",
@@ -388,31 +394,84 @@ private fun SavingCard(modifier: Modifier, onClick: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.86f)
             )
-        }
-        Spacer(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.24f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Rounded.Add,
-                    null,
-                    tint = Color.White,
-                    modifier = Modifier.size(13.dp)
+            Spacer(Modifier.weight(1f))
+            if (active.isNotEmpty()) {
+                Text(
+                    active.size.toString() + " 项",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.8f)
                 )
             }
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "开始攒钱",
-                fontSize = TypeScale.body,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(6.dp))
+        if (active.isEmpty()) {
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.24f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Add,
+                        null,
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "开始攒钱",
+                    fontSize = TypeScale.body,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+            Spacer(Modifier.weight(1f))
+        } else {
+            Text(
+                "¥" + amountText(saved),
+                fontSize = 19.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.4).sp,
+                color = Color.White,
+                maxLines = 1
+            )
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.28f))
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(ratio)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    (ratio * 100).toInt().toString() + "%",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.9f)
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "目标 " + amountText(target),
+                    fontSize = 9.5.sp,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1
+                )
+            }
+        }
     }
 }

@@ -279,7 +279,7 @@ fun AccountSortScreen(
             "拖动右侧 ≡ 调整同一类型内的顺序，松开即保存",
             fontSize = TypeScale.caption,
             color = Sub,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            modifier = Modifier.padding(horizontal = 14.dp)
         )
         Spacer(Modifier.height(8.dp))
 
@@ -288,7 +288,7 @@ fun AccountSortScreen(
                 "当前账本还没有账户",
                 fontSize = TypeScale.sub,
                 color = Sub,
-                modifier = Modifier.padding(horizontal = 16.dp)
+                modifier = Modifier.padding(horizontal = 14.dp)
             )
         } else {
             // 列表 + 拖拽浮层的容器：浮层画在这里，不会被列表裁剪
@@ -302,7 +302,7 @@ fun AccountSortScreen(
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(scrollState)
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 14.dp)
                 ) {
                     entries.forEachIndexed { index, entry ->
                         // 必须给每个条目一个稳定 key：换位后 Compose 才会「移动节点」而不是

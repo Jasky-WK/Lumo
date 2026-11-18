@@ -539,3 +539,51 @@ data class AccountLedger(
     val accountId: Long,
     val ledgerId: Long
 )
+
+/**
+ * 攒钱计划（v2.64.0）。
+ *
+ * ## 它是「归类」而不是「搬钱」
+ * 一个计划 = **一组来源规则** + 一个目标金额。来源命中的进账累计起来就是「攒了多少」。
+ * 不动账户余额、不生成任何流水 —— 攒钱计划只是把已经发生的进账按用途归拢起来看进度。
+ * 真想搬钱，用户自己去记一笔互转，那笔互转自然会被「转入指定账户」这条规则命中。
+ *
+ * ## 规则（来源之间是 **或**）
+ * - `includeIncome` + `categoryIdsCsv`：这些**收入分类**（绑一级含其二级）的进账；
+ * - `includeTransfer` + `toAccountIdsCsv`：转入这些账户的互转。
+ * 两条都空 = 命中不了任何账单，保存时界面会拦住。
+ *
+ * ## 两个时间不是一回事
+ * - `startMillis..endMillis`：**统计时段**，决定算哪段时间的进账；
+ * - `targetDateMillis`：**目标日期**，只是倒计时与「还剩几天」的提示，不参与筛选。
+ *   0 = 不设目标日期。
+ */
+@Entity(tableName = "saving_plan", indices = [Index("ledgerId")])
+data class SavingPlan(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val ledgerId: Long,
+    /** 计划名，如「换新手机」「年度旅行」 */
+    val name: String,
+    /** 目标金额（分） */
+    val targetCents: Long,
+    /** 统计时段起点（当天 0 点） */
+    val startMillis: Long,
+    /** 统计时段终点（当天 0 点，含当天） */
+    val endMillis: Long,
+    /** 目标日期（当天 0 点）；0 = 不设 */
+    val targetDateMillis: Long = 0L,
+    /** 收入分类 id，逗号分隔；绑一级分类时含其下所有二级 */
+    val categoryIdsCsv: String = "",
+    /** 互转的转入账户 id，逗号分隔 */
+    val toAccountIdsCsv: String = "",
+    /** 来源含收入账单 */
+    val includeIncome: Boolean = true,
+    /** 来源含互转转入 */
+    val includeTransfer: Boolean = true,
+    val note: String = "",
+    /** 手动勾选已完成（进度到了也不自动勾，由用户确认） */
+    val done: Boolean = false,
+    val doneAtMillis: Long = 0L,
+    val sortOrder: Int = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)
