@@ -968,8 +968,28 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         app.getSharedPreferences("bookkeeping_prefs", android.content.Context.MODE_PRIVATE)
     }
 
+    /**
+     * v2.66.0 · **账户页分组展开状态**（分组名 → 是否展开）。
+     *
+     * 以前 UI 每次重组都直接 `prefs.getStringSet(...)` 现读：读的值不进快照，
+     * 组合只知道「这次算出来是 true/false」，写回却要靠点击那一刻的闭包 ——
+     * 一旦闭包过期（分区重组 / 组名列表异步到位）就会写回一个**旧值**，
+     * 表现成「不管我怎么点，下次进来还是老样子」。
+     *
+     * 现在只有一份真相：这个 map。UI 只读它，点击只改它，落盘是它的一件副产物。
+     * 内存里立刻生效（哪怕落盘失败，本次会话也是对的），冷启动由 [init] 从 prefs 灌回来。
+     */
+    internal val _accountGroupsOpen = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val accountGroupsOpen: StateFlow<Map<String, Boolean>> = _accountGroupsOpen
+
+    /** 往来款卡的展开状态（同上：单一真相，不再每次读 prefs） */
+    internal val _lendCardOpen = MutableStateFlow(true)
+    val lendCardOpen: StateFlow<Boolean> = _lendCardOpen
+
     // v2.39.0：口径开关的真实值只能在这里读（prefs 刚初始化完），见 _refundAsIncome 的注释
     init {
+        _accountGroupsOpen.value = readAccountGroupsOpen()
+        _lendCardOpen.value = prefs.getBoolean("lend_card_expanded", true)
         _refundAsIncome.value = prefs.getBoolean("refund_as_income", false)
         // v2.49.0：色弱配色要在第一帧之前生效，否则冷启动会先闪一下红绿再变蓝橙
         val cb = prefs.getBoolean("color_blind", false)

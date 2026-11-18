@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumo · 首页四模块预览</title>
+<style>
+  :root{
+    --bg:#F4F6FB; --card:#fff; --ink:#1B2430; --sub:#8A93A5; --sub2:#5C6577;
+    --line:#EDF1F8; --field:#F2F5FB; --muted:#B4BDCC;
+    --blue:#3D74E8; --amber:#D08F1E; --purple:#7C6BF0; --red:#D3543F;
+    --green1:#2B8F62; --green2:#4BB684;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;padding:32px 16px 56px;background:#EBEFF7;
+    font-family:"PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:18px;
+  }
+  .lead{max-width:420px;text-align:left}
+  .lead h1{font-size:17px;margin:0 0 6px;letter-spacing:-.2px}
+  .lead p{font-size:12.5px;line-height:1.7;color:#5C6577;margin:0}
+  .lead b{color:#3D74E8}
+
+  /* ---------------- 手机 ---------------- */
+  .phone{
+    position:relative;width:390px;height:844px;border-radius:44px;background:linear-gradient(#F7F9FD 0,#F4F6FB 22%,#F3F6FA 100%);
+    box-shadow:0 30px 70px rgba(27,36,48,.20),0 2px 8px rgba(27,36,48,.10);
+    overflow:hidden;flex:none;
+  }
+  .phone::after{ /* 屏外圈 */
+    content:"";position:absolute;inset:0;border-radius:44px;pointer-events:none;
+    box-shadow:inset 0 0 0 1px rgba(27,36,48,.06);
+  }
+
+  /* 状态栏：和页面同底色 —— 真实 App 也是 Scaffold 的 containerColor 铺到状态栏下 */
+  .statusbar{
+    position:absolute;left:0;top:0;width:100%;height:32px;z-index:40;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 22px 0 26px;font-size:12.5px;font-weight:600;color:var(--ink);
+    background:transparent;
+  }
+  .sb-icons{display:flex;align-items:center;gap:5px}
+  .sb-icons .bars{display:flex;align-items:flex-end;gap:1.6px;height:11px}
+  .sb-icons .bars i{display:block;width:2.6px;border-radius:1px;background:var(--ink);opacity:.85}
+  .sb-icons .bat{width:22px;height:11px;border-radius:3px;border:1.4px solid var(--ink);position:relative;background:none;opacity:.85}
+  .sb-icons .bat::before{content:"";position:absolute;inset:1.6px;width:12px;border-radius:1px;background:var(--ink)}
+  .sb-icons .bat::after{content:"";position:absolute;right:-3.4px;top:3px;width:2px;height:5px;border-radius:0 1px 1px 0;background:var(--ink)}
+
+  /* ---------------- 顶栏（v2.66 两端渐隐） ---------------- */
+  .glassband{
+    position:absolute;left:0;top:32px;width:100%;height:76px;z-index:30;pointer-events:none;
+    /* 上沿 16px 渐入、下沿 20px 淡出 —— 这两段就是这次修掉的「两条横线」 */
+    -webkit-mask-image:linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,1) 16px,rgba(0,0,0,1) 56px,rgba(0,0,0,0) 76px);
+    mask-image:linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,1) 16px,rgba(0,0,0,1) 56px,rgba(0,0,0,0) 76px);
+  }
+  .glassblur{
+    position:absolute;inset:0;
+    backdrop-filter:blur(13px) saturate(1.12);
+    -webkit-backdrop-filter:blur(13px) saturate(1.12);
+  }
+  .glassfog{
+    position:absolute;inset:0;
+    background:linear-gradient(to bottom,
+      rgba(244,246,251,.72) 0,rgba(244,246,251,.84) 22%,rgba(244,246,251,.80) 62%,rgba(244,246,251,.58) 74%,
+      rgba(244,246,251,.34) 86%,rgba(244,246,251,0) 100%);
+  }
+  .topbar{
+    position:absolute;left:0;top:32px;width:100%;height:56px;z-index:31;
+    display:flex;align-items:center;padding:0 8px 0 20px;gap:2px;
+  }
+  .ttl{font-size:21px;font-weight:700;letter-spacing:-.4px;display:flex;align-items:center;gap:2px}
+  .ttl svg{opacity:.9}
+  .tb-actions{
+    margin-left:auto;display:flex;align-items:center;gap:2px;height:40px;padding:0 4px;border-radius:20px;
+    background:rgba(255,255,255,.62);backdrop-filter:blur(8px);
+    box-shadow:0 1px 2px rgba(27,36,48,.05),inset 0 0 0 .5px rgba(255,255,255,.7);
+  }
+  .tb-actions .ic{width:34px;height:34px;border-radius:17px;display:grid;place-items:center;color:#3A4453;position:relative;cursor:pointer}
+  .tb-actions .ic:active{background:rgba(27,36,48,.06)}
+  .badge{position:absolute;right:5px;top:5px;min-width:14px;height:14px;border-radius:7px;background:var(--red);
+    color:#fff;font-size:9px;font-weight:700;display:grid;place-items:center;padding:0 3px;box-shadow:0 0 0 1.5px #fff}
+
+  /* ---------------- 滚动内容 ---------------- */
+  .scroll{
+    position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;
+    padding:76px 0 150px;scrollbar-width:none;
+  }
+  .scroll::-webkit-scrollbar{display:none}
+  .pad{padding:0 14px}
+
+  /* 半宽预算 / 攒钱卡（现有） */
+  .halfrow{display:flex;gap:10px;margin-top:2px}
+  .half{flex:1;height:114px;border-radius:16px;padding:13px 14px;color:#fff;position:relative;overflow:hidden;display:flex;flex-direction:column}
+  .half.b{background:linear-gradient(140deg,#4278EA,#3567D8)}
+  .half.g{background:linear-gradient(140deg,#2B8F62,#3FA875)}
+  .hname{font-size:11.5px;font-weight:600;opacity:.92;display:flex;align-items:center;gap:4px}
+  .hnum{font-size:25px;font-weight:800;letter-spacing:-.6px;margin-top:6px;font-variant-numeric:tabular-nums}
+  .hmeta{font-size:10.5px;opacity:.86;margin-top:auto;line-height:1.5}
+  .hbar{height:3px;border-radius:2px;background:rgba(255,255,255,.28);margin-top:7px;overflow:hidden}
+  .hbar i{display:block;height:100%;background:rgba(255,255,255,.92);border-radius:2px}
+  .dots{position:absolute;right:12px;top:13px;display:flex;gap:3px}
+  .dots i{width:4px;height:4px;border-radius:2px;background:rgba(255,255,255,.5)}
+
+  /* ---------------- 我的模块 ---------------- */
+  .msec{margin-top:18px}
+  .mhead{display:flex;align-items:center;height:32px}
+  .mtitle{font-size:15px;font-weight:700;letter-spacing:-.2px}
+  .beta{margin-left:6px;font-size:9px;font-weight:800;letter-spacing:.4px;color:var(--purple);
+    background:rgba(124,107,240,.12);padding:2px 5px;border-radius:5px}
+  .mhead .grow{flex:1}
+  .micon{width:30px;height:30px;border-radius:15px;display:grid;place-items:center;color:var(--sub2);cursor:pointer}
+  .micon:active{background:rgba(27,36,48,.06)}
+  .mchev svg{transition:transform .34s cubic-bezier(.34,1.3,.5,1)}
+  .msec.collapsed .mchev svg{transform:rotate(180deg)}
+
+  /* 横向卡片条：一屏露出 2 张 + 两侧探出 */
+  .strip-wrap{overflow:hidden;transition:max-height .42s cubic-bezier(.32,.72,0,1),opacity .26s ease,margin .42s}
+  .strip-wrap.open{max-height:200px;opacity:1;margin-top:10px}
+  .strip-wrap.shut{max-height:0;opacity:0;margin-top:0}
+  .strip{
+    display:flex;gap:11px;overflow-x:auto;scroll-snap-type:x mandatory;
+    padding:2px 14px 6px;margin:0 -14px;scrollbar-width:none;
+    scroll-padding-left:14px;scroll-padding-right:14px;
+    -webkit-overflow-scrolling:touch;scroll-behavior:smooth;
+  }
+  .strip::-webkit-scrollbar{display:none}
+  .mcard{
+    flex:0 0 160px;height:118px;border-radius:18px;padding:12px 13px;position:relative;overflow:hidden;
+    color:#fff;scroll-snap-align:start;cursor:pointer;user-select:none;
+    transition:transform .18s ease;display:flex;flex-direction:column;
+  }
+  .mcard:active{transform:scale(.965)}
+  .mcard .glow{position:absolute;inset:0;background:radial-gradient(120% 80% at 88% 8%,rgba(255,255,255,.28),transparent 60%)}
+  .c1{background:linear-gradient(145deg,#4A7DF0,#2F5FD1)}
+  .c2{background:linear-gradient(145deg,#DDA13A,#B87B12)}
+  .c3{background:linear-gradient(145deg,#8D7CF5,#6350D8)}
+  .c4{background:linear-gradient(145deg,#DE6852,#BC4531)}
+  .mtop{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;opacity:.95;position:relative}
+  .mtop .tag{margin-left:auto;font-size:8.5px;font-weight:800;letter-spacing:.4px;opacity:.72;
+    border:.8px solid rgba(255,255,255,.55);border-radius:4px;padding:1px 4px}
+  .mnum{font-size:23px;font-weight:800;letter-spacing:-.7px;margin-top:auto;position:relative;font-variant-numeric:tabular-nums}
+  .msub{font-size:10.5px;opacity:.82;margin-top:3px;position:relative;letter-spacing:-.1px;padding-right:30px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 右下角装饰：圆角方块阵列（照厘米的卡面纹样） */
+  .art{position:absolute;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(2,12px);gap:4px;opacity:.16}
+  .art i{width:13px;height:13px;border-radius:4px;background:#fff}
+  .art i:nth-child(2),.art i:nth-child(3){opacity:.55}
+
+  /* 收纳后的一行 */
+  .shutrow{
+    display:none;align-items:center;gap:8px;height:52px;margin-top:10px;padding:0 13px;border-radius:16px;
+    background:var(--card);box-shadow:0 1px 2px rgba(27,36,48,.05);
+  }
+  .msec.collapsed .shutrow{display:flex}
+  .shutrow .ldots{display:flex;gap:4px}
+  .shutrow .ldots i{width:7px;height:7px;border-radius:4px}
+  .shutxt{font-size:12.5px;color:var(--sub2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .shutrow .cnt{margin-left:auto;font-size:11px;color:var(--muted);font-weight:600}
+
+  /* ---------------- 账单列表 ---------------- */
+  .dayrow{display:flex;align-items:center;margin:16px 2px 8px;font-size:11.5px;color:var(--sub)}
+  .dayrow b{color:var(--ink);font-weight:600;margin-right:6px}
+  .dayrow .sums{margin-left:auto;display:flex;gap:10px;font-variant-numeric:tabular-nums}
+  .bill{display:flex;align-items:center;gap:11px;background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:8px;
+    box-shadow:0 1px 2px rgba(27,36,48,.045)}
+  .bic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;font-size:17px;flex:none}
+  .bt{font-size:14.5px;font-weight:600;letter-spacing:-.2px}
+  .bs{font-size:11px;color:var(--sub);margin-top:2px}
+  .bamt{margin-left:auto;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+  .more{text-align:center;font-size:12px;color:var(--sub);padding:14px 0 6px}
+
+  /* ---------------- 底栏 / FAB ---------------- */
+  .tabbar{
+    position:absolute;left:16px;right:16px;bottom:16px;height:62px;border-radius:31px;z-index:35;
+    background:rgba(255,255,255,.72);backdrop-filter:blur(18px) saturate(1.4);
+    -webkit-backdrop-filter:blur(18px) saturate(1.4);
+    box-shadow:0 10px 28px rgba(27,36,48,.13),inset 0 0 0 .5px rgba(255,255,255,.85);
+    display:flex;align-items:center;padding:0 6px;
+  }
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;color:var(--sub);font-weight:600}
+  .tab.on{color:var(--blue)}
+  .tab.on .dotpill{background:rgba(61,116,232,.12);border-radius:16px;padding:3px 12px;margin-bottom:-1px}
+  .fab{
+    position:absolute;right:20px;bottom:92px;width:56px;height:56px;border-radius:28px;z-index:36;
+    background:linear-gradient(150deg,#4C82F0,#2F62DA);color:#fff;display:grid;place-items:center;
+    box-shadow:0 10px 22px rgba(47,98,218,.38);font-size:28px;font-weight:300;line-height:1;cursor:pointer;
+  }
+  .fab:active{transform:scale(.94)}
+
+  /* toast */
+  .toast{
+    position:absolute;left:50%;bottom:170px;transform:translate(-50%,10px);z-index:50;
+    background:rgba(27,36,48,.92);color:#fff;font-size:12px;padding:9px 16px;border-radius:20px;
+    opacity:0;pointer-events:none;transition:.24s;white-space:nowrap;
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+
+  .notes{max-width:420px;font-size:12px;line-height:1.8;color:#5C6577}
+  .notes h2{font-size:12.5px;margin:0 0 4px;color:#1B2430}
+  .notes ul{margin:0;padding-left:16px}
+  .notes code{background:#fff;border-radius:4px;padding:0 4px;font-size:11px;color:#3D74E8}
+</style>
+</head>
+<body>
+
+<div class="lead">
+  <h1>首页 · 四个模块（Beta 预览）</h1>
+  <p>照厘米记账「电子账户」的做法：<b>一条可左右滑的卡片带</b>，一屏露出两张、两侧各探出一点，右上角箭头整条收纳成一行。
+     模块只有壳，点进去提示「Beta」，不做功能。</p>
+</div>
+
+<div class="phone">
+  <!-- 状态栏 -->
+  <div class="statusbar">
+    <span>21:36</span>
+    <div class="sb-icons">
+      <span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span>
+      <svg width="15" height="11" viewBox="0 0 24 18" fill="none" stroke="#1B2430" stroke-width="2" stroke-linecap="round" opacity=".85"><path d="M2 6.5a15 15 0 0120 0"/><path d="M5.6 10.4a10 10 0 0112.8 0"/><path d="M9.2 14.2a5 5 0 015.6 0"/></svg>
+      <span class="bat"></span>
+    </div>
+  </div>
+
+  <!-- 顶栏：模糊带盖住 56+20，两端渐隐 -->
+  <div class="glassband"><div class="glassblur"></div><div class="glassfog"></div></div>
+  <div class="topbar">
+    <div class="ttl">日常账本
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1B2430" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+    </div>
+    <div class="tb-actions">
+      <div class="ic" data-toast="设置：首页长按标题也能回到顶部">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.56V21a2 2 0 11-4 0v-.09a1.7 1.7 0 00-1.1-1.56 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.7 1.7 0 00.34-1.87 1.7 1.7 0 00-1.56-1H3a2 2 0 110-4h.09a1.7 1.7 0 001.56-1.1 1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06a1.7 1.7 0 001.87.34H9a1.7 1.7 0 001-1.56V3a2 2 0 114 0v.09a1.7 1.7 0 001 1.56 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06a1.7 1.7 0 00-.34 1.87V9a1.7 1.7 0 001.56 1H21a2 2 0 110 4h-.09a1.7 1.7 0 00-1.56 1z"/></svg>
+      </div>
+      <div class="ic" data-toast="通知：周期补记 3 条待确认">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
+        <span class="badge">3</span>
+      </div>
+      <div class="ic" data-toast="搜索账单 / 备注 / 金额">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- 内容 -->
+  <div class="scroll" id="scroll">
+    <div class="pad">
+      <!-- 现有：预算 / 攒钱 半宽卡 -->
+      <div class="halfrow">
+        <div class="half b">
+          <div class="hname">本月预算 <span style="opacity:.7">›</span></div>
+          <div class="hnum">¥643</div>
+          <div class="hmeta">21% · 剩 2,356</div>
+          <div class="hbar"><i style="width:21%"></i></div>
+        </div>
+        <div class="half g">
+          <div class="hname">攒钱计划 <span style="opacity:.7">›</span></div>
+          <div class="hnum">¥0</div>
+          <div class="hmeta">目标 1,800 · 0%</div>
+          <div class="hbar"><i style="width:0%"></i></div>
+        </div>
+      </div>
+
+      <!-- 新增：我的模块 -->
+      <div class="msec" id="msec">
+        <div class="mhead">
+          <span class="mtitle">我的模块</span>
+          <span class="beta">BETA</span>
+          <span class="grow"></span>
+          <div class="micon" data-toast="编辑：排序 / 隐藏模块（Beta 不做）">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
+          </div>
+          <div class="micon mchev" id="chev" data-toggle="1">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+          </div>
+        </div>
+
+        <div class="strip-wrap open" id="stripWrap">
+          <div class="strip" id="strip">
+            <div class="mcard c1" data-toast="周期记账 · Beta：先占个位，功能还没做">
+              <div class="glow"></div>
+              <div class="mtop">周期记账</div>
+              <div class="mnum">¥4,860</div>
+              <div class="msub">3 条规则 · 下次 11-20</div>
+              <div class="art"><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="mcard c2" data-toast="报销管理 · Beta：先占个位，功能还没做">
+              <div class="glow"></div>
+              <div class="mtop">报销管理</div>
+              <div class="mnum">¥1,280</div>
+              <div class="msub">2 笔 · 最久 12 天</div>
+              <div class="art"><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="mcard c3" data-toast="应收应付 · Beta：先占个位，功能还没做">
+              <div class="glow"></div>
+              <div class="mtop">应收应付</div>
+              <div class="mnum">¥3,500</div>
+              <div class="msub">应收 3 笔 · 应付 800</div>
+              <div class="art"><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="mcard c4" data-toast="借贷账户 · Beta：先占个位，功能还没做">
+              <div class="glow"></div>
+              <div class="mtop">借贷账户</div>
+              <div class="mnum">¥2,000</div>
+              <div class="msub">待收 2 人 · 待还 500</div>
+              <div class="art"><i></i><i></i><i></i><i></i></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="shutrow" id="shutrow" data-toggle="1">
+          <div class="ldots">
+            <i style="background:#4A7DF0"></i><i style="background:#DDA13A"></i>
+            <i style="background:#8D7CF5"></i><i style="background:#DE6852"></i>
+          </div>
+          <span class="shutxt">周期记账 · 报销 · 应收应付 · 借贷</span>
+          <span class="cnt">4 个</span>
+        </div>
+      </div>
+
+      <!-- 账单列表 -->
+      <div class="dayrow"><b>11-18 周三</b><span class="sums"><span style="color:#2E9E6B">收 0.00</span><span style="color:#E87461">支 11.00</span></span></div>
+      <div class="bill">
+        <div class="bic" style="background:#FFEFEC">🍜</div>
+        <div><div class="bt">餐饮美食</div><div class="bs">今天 11:36 · 微信钱包</div></div>
+        <div class="bamt" style="color:#E87461">−¥11.00</div>
+      </div>
+      <div class="bill">
+        <div class="bic" style="background:#EEF3FF">🚌</div>
+        <div><div class="bt">交通出行</div><div class="bs">昨天 08:20 · 微信钱包</div></div>
+        <div class="bamt" style="color:#E87461">−¥16.00</div>
+      </div>
+      <div class="more">更多明细（共 1678 笔）›</div>
+    </div>
+  </div>
+
+  <!-- FAB / 底栏 -->
+  <div class="fab" data-toast="记一笔">+</div>
+  <div class="tabbar">
+    <div class="tab on">
+      <div class="dotpill"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.2l7.2 6.1V20a1.2 1.2 0 01-1.2 1.2h-3.4v-5.4H9.4V21.2H6A1.2 1.2 0 014.8 20V9.3z"/></svg></div>
+      <span>首页</span>
+    </div>
+    <div class="tab">
+      <div class="dotpill"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3.4" y="5.6" width="17.2" height="13" rx="3"/><path d="M3.4 9.6h17.2"/></svg></div>
+      <span>账户</span>
+    </div>
+    <div class="tab">
+      <div class="dotpill"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3.6v16.8M12 3.6L7 9M12 3.6L17 9"/><path d="M4.4 20.4h15.2"/></svg></div>
+      <span>总览</span>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="notes">
+  <h2>看这几件事</h2>
+  <ul>
+    <li><b>左右滑</b>：卡片条吸顶对齐（scroll-snap），一屏正好两张，第三张露出一点边当提示。</li>
+    <li><b>右上角 ⌃</b>：整条收纳成一行白色摘要（“4 个”+ 四个色点），再点展开；箭头会转 180°。</li>
+    <li><b>顶栏</b>：上下两条横线一起修了 —— 模糊带上沿渐入 16px、下沿 20px 淡出，滚动时不再有接缝。</li>
+    <li><b>模块卡</b>：只做壳（名称 / 一个大数字 / 一句状态 / 右下角纹样），点了只弹“Beta”。</li>
+  </ul>
+</div>
+
+<script>
+  const msec = document.getElementById('msec');
+  const wrap = document.getElementById('stripWrap');
+
+  function setCollapsed(v){
+    msec.classList.toggle('collapsed', v);
+    wrap.className = 'strip-wrap ' + (v ? 'shut' : 'open');
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-toggle]');
+    if (t){ setCollapsed(!msec.classList.contains('collapsed')); return; }
+    const hit = e.target.closest('[data-toast]');
+    if (hit) showToast(hit.dataset.toast);
+  });
+
+  let timer = null;
+  const toast = document.getElementById('toast');
+  function showToast(msg){
+    toast.textContent = msg;
+    toast.classList.add('on');
+    clearTimeout(timer);
+    timer = setTimeout(() => toast.classList.remove('on'), 1600);
+  }
+
+  // 滚轮在卡片条上优先横向滚（PC 上也能试）
+  document.getElementById('strip').addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.currentTarget.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  }, { passive: false });
+</script>
+</body>
+</html>

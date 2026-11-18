@@ -96,11 +96,11 @@ fun GlassPageScaffold(
                             )
                             drawRect(
                                 brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        bg.copy(alpha = 0.58f),
-                                        bg.copy(alpha = 0.22f),
-                                        Color.Transparent
-                                    )
+                                    // v2.66.0：0.78 处归零，最后一段纯透明（同 Common.TopBar）
+                                    0f to bg.copy(alpha = 0.58f),
+                                    0.45f to bg.copy(alpha = 0.20f),
+                                    BarGlassTailEnd to Color.Transparent,
+                                    1f to Color.Transparent
                                 ),
                                 topLeft = Offset(0f, barH),
                                 size = Size(size.width, fadePx)

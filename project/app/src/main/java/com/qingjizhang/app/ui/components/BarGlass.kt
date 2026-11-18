@@ -127,6 +127,7 @@ fun Modifier.topBarBlur(radius: Dp = 13.dp, fade: Dp = TopChromeFade): Modifier 
     val perf = LocalGlassPerf.current
     if (!LocalGlassEnabled.current || !LocalGlassBar.current || perf == GlassPerf.Fake) return this
     val fadePx = with(LocalDensity.current) { fade.toPx() }
+    val rampPx = with(LocalDensity.current) { TopChromeRamp.toPx() }
     return this
         // v2.59.0：模糊层要能**半透明**地盖在清晰内容上，下沿才不会切出一条横线。
         // Offscreen 把这一层先离屏画好，再用 DstIn 的竖向 alpha 渐变把它「擦淡」，
@@ -135,6 +136,19 @@ fun Modifier.topBarBlur(radius: Dp = 13.dp, fade: Dp = TopChromeFade): Modifier 
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
+            // v2.66.0：上沿渐入。DstIn 是按「画到哪算哪」生效的，
+            // 所以这里连着画两块遮罩：顶部 0→1、底部 1→0，中间不动
+            if (rampPx > 0f) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        1f to Color.Black,
+                        startY = 0f,
+                        endY = rampPx
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
             if (fadePx > 0f) {
                 drawRect(
                     brush = Brush.verticalGradient(
@@ -165,6 +179,19 @@ fun Modifier.topBarBlur(radius: Dp = 13.dp, fade: Dp = TopChromeFade): Modifier 
 }
 
 /**
+ * v2.66.0 · **模糊带上沿的渐入高度**。
+ *
+ * 上沿就压在状态栏下边缘（Scaffold 的 systemBars 内边距把它切在这儿）。
+ * 而模糊是有「溢出」的：13dp 半径会把下面 30~40dp 内的色块抬上来，
+ * 于是上沿第一行就比上面那行亮 2~3 个色阶 —— 一整条横贯全屏的直线，就是用户画的那个红框。
+ *
+ * 做法：模糊层顶部同样用 DstIn 渐入（16dp 内 alpha 0→1）。
+ * 上沿两侧都变成「没有模糊」，接缝也就不存在了；雾仍然从第一行就是 0.84，
+ * 所以内容该看不见还是看不见，只是「糊 / 不糊」这件事不再有台阶。
+ */
+val TopChromeRamp: Dp = 16.dp
+
+/**
  * v2.59.0 · **顶栏下沿的渐隐带高度**。
  *
  * 模糊带必须有厚度才能模糊，而有厚度就一定有「下沿」。下沿如果是硬边，
@@ -174,5 +201,12 @@ fun Modifier.topBarBlur(radius: Dp = 13.dp, fade: Dp = TopChromeFade): Modifier 
  * 模糊 + 雾在这段里线性淡到 0；内容层再靠 `chromeHeight` 把首屏让开同样高度。
  * 于是首屏永远不糊，滚动时内容先进渐隐带（越往上越糊）、再进标题栏，
  * 中间没有一条能看见的边界。
+ *
+ * ⚠️ v2.66.0：渐隐**必须提前到底**（见 [BarGlassTail] 的 0.78 落点）。
+ * 以前灰度正好在带子的最后一行归零，而内容层从同一行开始画 —— 两件事在同一像素行相接，
+ * 归零那一行还留着 1~2% 的雾，就又是一条 1px 的暗线。
  */
 val TopChromeFade: Dp = 20.dp
+
+/** 雾在渐隐带里的落点：0.78 处就已经是 0，最后 22% 保持纯透明，和内容层不产生台阶 */
+internal const val BarGlassTailEnd = 0.78f

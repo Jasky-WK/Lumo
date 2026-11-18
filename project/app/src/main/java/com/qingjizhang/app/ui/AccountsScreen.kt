@@ -38,10 +38,8 @@ import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
-import com.qingjizhang.app.vm.accountGroupCollapsed
-import com.qingjizhang.app.vm.lendCardExpanded
-import com.qingjizhang.app.vm.setAccountGroupCollapsed
-import com.qingjizhang.app.vm.setLendCardExpanded
+import com.qingjizhang.app.vm.setAccountGroupOpen
+import com.qingjizhang.app.vm.setLendCardOpen
 import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.deleteAccount
 import com.qingjizhang.app.vm.toggleHiddenAccounts
@@ -93,7 +91,12 @@ fun AccountsScreen(
 
     // v2.30.0：分组折叠 / 箭头旋转的时长从这里取（跟随「动效」档位）
     val motion = LocalAppMotion.current
-    val collapsed = remember { mutableStateMapOf<String, Boolean>() }
+    // v2.66.0：分组展开状态只有一份真相（VM 里的 map），点击只改它。
+    // 以前这里还有个 `mutableStateMapOf` 做「本次会话的临时值」，
+    // 两套值一起参与 `?:` 判断 → 点完到底是哪个生效全看时序，用户看到的就是「点了没记住」
+    val groupsOpen by vm.accountGroupsOpen.collectAsStateWithLifecycle()
+    val lendOpen by vm.lendCardOpen.collectAsStateWithLifecycle()
+
     var deleteTarget by remember { mutableStateOf<Account?>(null) }
     var showTypes by remember { mutableStateOf(false) }
 
@@ -301,9 +304,9 @@ fun AccountsScreen(
                     arPending = arPendingCents,
                     apPending = apPendingCents,
                     showArAp = advArAp,
-                    // v2.61.0：展开状态跟着偏好走，不再每次进来都摊开
-                    initialExpanded = vm.lendCardExpanded(),
-                    onExpandedChange = { vm.setLendCardExpanded(it) },
+                    // v2.66.0：展开状态直接来自 VM（单一真相），卡内不再另存一份 remember
+                    expanded = lendOpen,
+                    onExpandedChange = { vm.setLendCardOpen(it) },
                     onOpenLend = { onOpenLend(TxnListSpecs.lendAll()) },
                     onOpenArAp = onOpenArAp
                 )
@@ -333,7 +336,7 @@ fun AccountsScreen(
             sections.forEach { (group, items) ->
                 val subtotal = items.sumOf { it.balanceCents }
                 // v2.61.0：折叠状态存进偏好 —— 以前是 `mutableStateMapOf`，退出页面再回来全又展开了
-                val isOpen = collapsed[group] ?: !vm.accountGroupCollapsed(group)
+                val isOpen = groupsOpen[group] ?: true
                 // v2.61.0：箭头改成「展开朝上、收起朝下」。
                 // 以前是展开 0°（朝下）、收起 -90°（朝右），和「点标题展开」的直觉反着，
                 // 用户点完得愣一下才知道发生了什么
@@ -350,8 +353,8 @@ fun AccountsScreen(
                         .clickable {
                             // ⚠️ v2.61.1：这里原来写的是 `= isOpen`（把当前状态又写了一遍），
                             // 点下去状态不变 → 分组完全点不动。必须是取反后的值
-                            collapsed[group] = !isOpen
-                            vm.setAccountGroupCollapsed(group, !isOpen)
+                            // v2.66.0：只改 VM 那一份，不再同时改本地 map
+                            vm.setAccountGroupOpen(group, !isOpen)
                         }
                         // v2.13.1step2：分组标题合成一句（原来会被读成四段）
                         .semantics(mergeDescendants = true) {}
@@ -502,16 +505,16 @@ private fun LendCard(
     arPending: Long,
     apPending: Long,
     showArAp: Boolean,
-    initialExpanded: Boolean,
+    expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onOpenLend: () -> Unit,
     onOpenArAp: () -> Unit
 ) {
     // v2.45.0：可折叠。往来款是大块头（两行四格 + 两行说明），天天看的人嫌它占地方，
     // 偶尔看的人又需要它显眼 —— 折叠起来只留标题行与摘要，两种人都照顾到。
-    // v2.61.0：默认值来自偏好（没存过 = 展开，新用户第一次进账户页得先知道这里有东西），
-    // 点击时回写 —— 否则 rememberSaveable 只在进程内有效，重启又摊开
-    var expanded by remember { mutableStateOf(initialExpanded) }
+    // v2.61.0：默认值来自偏好（没存过 = 展开，新用户第一次进账户页得先知道这里有东西）。
+    // v2.66.0：状态由调用方（VM）持有，这里只做纯展示 + 上报 ——
+    // 卡内再 remember 一份，页面重组或偏好刷新时两套值就会打架
     val motion = LocalAppMotion.current
     val summary = if (lendIn + lendOut + arPending + apPending == 0L) "暂无" else
         "待收 " + Money.text(lendIn) + " · 待还 " + Money.text(lendOut)
@@ -533,8 +536,7 @@ private fun LendCard(
             .clip(RoundedCornerShape(Radius.sm))
             // 标题行整行可点：只让箭头可点的话，命中区太小，用户会以为没反应
             .clickable {
-                expanded = !expanded
-                onExpandedChange(expanded)
+                onExpandedChange(!expanded)
             }
             .semantics(mergeDescendants = true) {}
             .padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),

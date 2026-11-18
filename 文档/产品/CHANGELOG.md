@@ -8,6 +8,42 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.66 · 2026-11-18
+
+**账户折叠记忆修好 + 设置页按「一组一件事」重排 + 顶栏两条横线**
+
+- **账户分组折叠：改成单一真相**（`vm/AppViewModel.kt` / `vm/AppViewModelSettings.kt` / `ui/AccountsScreen.kt`）
+  - 旧实现是「组合期 `prefs.getStringSet(...)` 现读 + 页面里再存一份 `mutableStateMapOf` 当前值 +
+    点击闭包里 `isOpen` 取反」，两套值一起参与 `?:` 判断。点击写回的是**闭包捕获的那份旧值**，
+    所以出现「银行卡 / 不常用储值卡永远收起、其它永远展开」——写了，但写回去的是原样。
+  - 现在唯一真相是 `_accountGroupsOpen: MutableStateFlow<Map<String, Boolean>>`：UI 只读它，
+    点击只改它，落盘（`acct_groups_open`，JSON 字符串 + `commit()`）是副产物。
+    老键 `acct_groups_collapsed`（StringSet）在首次读取时反向后兼容迁移。
+  - 往来款卡同样处理：`_lendCardOpen` + `setLendCardOpen`，`LendCard` 不再内部 `remember`，
+    改成纯展示 + 上报（`expanded` / `onExpandedChange`），卡内两份值打架的问题一并消除。
+- **设置页重排**（`ui/SettingsScreen.kt`）：5 组 → 7 组，规则「一组 = 一件事」。
+  - 新增「预算与攒钱」：预算中心、预算预警线、预算超支提醒、攒钱计划（原来全挤在「记账偏好」的开关堆里）；
+  - 「账本与分类」收结构性入口：账本 / 分类与标签 / 周期与模板（周期提醒归到「周期与模板」）；
+  - 「记账偏好」只留记一笔会变的行为：统计口径 / 输入手感（含分类选择样式）/ 键盘反馈；
+  - 色弱配色挪进「外观 → 主题」；分类图样式归「外观 → 界面细节」；
+  - 「高级功能」改名「**功能开关**」（它做的就是关掉整块功能），key 仍是 `adv`，路由不变；
+  - `SettingsSection` 新增 `subs: List<String>`：既定义段标题，也定义段顺序。
+    设置项在源文件里按历史堆积，和用户想看的顺序无关 —— 以前靠「挨着写」保证相邻，
+    改一个顺序就要搬三十行代码；现在由 `subs` 排序（`sortedBy` 稳定，段内仍是源顺序）。
+  - 首页那句「分成 5 组」改成按 `SETTINGS_SECTIONS.size` 现算。
+- **顶栏两条横线**（`components/BarGlass.kt` / `components/Common.kt` / `components/GlassPage.kt`）
+  - 上面那条在状态栏下沿：模糊是有溢出的（13dp 半径把下方 30~40dp 的色块抬上来），
+    带子上沿第一行就比上面亮 2~3 个色阶 → 一整条直线。新增 `TopChromeRamp = 16.dp`，
+    模糊层顶部再用一次 `DstIn` 做 0→1 渐入，上沿两侧都「没有模糊」，接缝不存在。
+  - 下面那条在渐隐带末端：雾在带子的最后一行才归零，而内容层正从同一行开始画，
+    归零行残留的 1~2% 雾与下一行的 0 之间就是 1px 暗线。渐隐改为 0.78 处归零
+    （`BarGlassTailEnd`），最后 22% 纯透明。首页 / 账户 / 总览走 `Common.TopBar`，二级页走 `GlassPageScaffold`，两处同时改。
+- 单测 555 例（本版无逻辑改动，均为状态持有者与绘制参数调整）；APK 2.66.0（code 168），数据库仍为 v28。
+- 另有**未进本版**的设计稿：`设计稿/首页模块预览.html`（首页四模块 β：周期记账 / 报销管理 / 应收应付 / 借贷账户，
+  照厘米「电子账户」的横向卡片带 + 可收纳）。
+
+---
+
 ## v2.65 · 2026-11-18
 
 **界面一致性第二批：空状态统一 + 二级页顶栏玻璃铺满 + 预算入口去重**

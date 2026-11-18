@@ -262,7 +262,7 @@ fun SettingsScreen(
     val settingsItems = listOfNotNull(
         // ---------------- 高级功能（v2.8.0）：傻瓜模式排在最前面 ----------------
         // ⚠️ group 必须等于 SETTINGS_SECTIONS 里的某个 title，否则整项不会渲染
-        SettingItem("高级功能", "傻瓜模式", "极简 简易 简化 简单 新手 beta") {
+        SettingItem("功能开关", "傻瓜模式", "极简 简易 简化 简单 新手 beta") {
             AdvSwitchRow(
                 "傻瓜模式（Beta）",
                 "开启后记一笔只剩一级分类、金额、备注、时间；账户不强制填，没填的会在首页提醒去补",
@@ -270,23 +270,23 @@ fun SettingsScreen(
             ) { vm.setSimpleMode(it) }
         },
         // ---------------- 高级功能（v2.8.0）：默认全开，只有一句话记账默认关 ----------------
-        SettingItem("高级功能", "应收应付", "应收 应付 备忘 ar ap") {
+        SettingItem("功能开关", "应收应付", "应收 应付 备忘 ar ap") {
             AdvSwitchRow("应收应付", "关掉后隐藏左侧栏与总览的入口", advArAp) { vm.setAdv("adv_arap", it) }
         },
-        SettingItem("高级功能", "借贷汇总", "借出 借入 待还 待收") {
+        SettingItem("功能开关", "借贷汇总", "借出 借入 待还 待收") {
             AdvSwitchRow("借贷汇总", "关掉后隐藏总览的借贷卡片", advLend) { vm.setAdv("adv_lend", it) }
         },
-        SettingItem("高级功能", "自定义预算", "分类预算 专项预算") {
+        SettingItem("功能开关", "自定义预算", "分类预算 专项预算") {
             AdvSwitchRow("总览显示自定义预算", "关掉后总览页不再列自定义预算的进度；预算本身照常统计", advCustomBudget) { vm.setAdv("adv_custom_budget", it) }
         },
-        SettingItem("高级功能", "标签", "标签 tag 标记") {
+        SettingItem("功能开关", "标签", "标签 tag 标记") {
             AdvSwitchRow("标签", "关掉后记一笔里不再显示标签行", advTags) { vm.setAdv("adv_tags", it) }
         },
-        SettingItem("高级功能", "小票附件", "小票 照片 图片 凭证") {
+        SettingItem("功能开关", "小票附件", "小票 照片 图片 凭证") {
             AdvSwitchRow("小票附件", "关掉后账单详情里不再显示小票", advReceipt) { vm.setAdv("adv_receipt", it) }
         },
         // ---------------- 记账偏好（开关 / 数值，天天用） ----------------
-        SettingItem("记账偏好", "退款口径", "退款 退货 冲减 计入收入 统计口径 公式") {
+        SettingItem("记账偏好", "退款口径", "退款 退货 冲减 计入收入 统计口径 公式", sub = "统计口径") {
             AdvSwitchRow(
                 "退款计入收入",
                 "关（默认）：退款从支出里扣掉；开：退款不冲减支出，单独算成一笔收入。" +
@@ -294,7 +294,7 @@ fun SettingsScreen(
                 refundAsIncome
             ) { vm.setRefundAsIncome(it) }
         },
-        SettingItem("记账偏好", "色弱模式", "色弱 色盲 红绿 配色 无障碍") {
+        SettingItem("外观", "色弱模式", "色弱 色盲 红绿 配色 无障碍", sub = "主题") {
             AdvSwitchRow(
                 "色弱友好配色",
                 "开：支出用朱橙、收入用深蓝（Okabe-Ito 色盲安全配色），红绿色盲、蓝黄色盲都能分开；" +
@@ -305,7 +305,7 @@ fun SettingsScreen(
         // v2.62.0：月度预算挪进「预算中心」独立页 —— 这里只留一个入口，
         // 不再原地弹输入框。改额度只是预算中心里的一件事（还有分类预算、时段预算），
         // 在设置里弹个小窗改完就回不去，用户根本不知道别处还有什么
-        SettingItem("记账偏好", "预算中心", "预算 金额 上限 分类预算 时段 月度 flag") {
+        SettingItem("预算与攒钱", "预算中心", "预算 金额 上限 分类预算 时段 月度 flag") {
             SettingRow(
                 label = "预算中心",
                 value = if ((ledger?.monthlyBudgetCents ?: 0L) > 0L)
@@ -316,7 +316,7 @@ fun SettingsScreen(
             )
         },
         // v2.64.0：攒钱计划也是「一个独立页 + 设置里一个入口」，和预算中心同一套 IA
-        SettingItem("记账偏好", "攒钱计划", "攒钱 目标 储蓄 存钱 saving 计划") {
+        SettingItem("预算与攒钱", "攒钱计划", "攒钱 目标 储蓄 存钱 saving 计划") {
             SettingRow(
                 label = "攒钱计划",
                 value = "按进账来源累计，不动余额",
@@ -327,7 +327,7 @@ fun SettingsScreen(
         },
         // v2.26.0：从「弹窗里选 80 / 90 / 不预警」改成内嵌玻璃滑块（50~100，步进 5）。
         // 三个固定档位本来就别扭——有人想 75%，只能凑到 80。滑块一次拖到位，且不用开弹窗。
-        SettingItem("记账偏好", "预算预警线", "预算 预警 提醒 80 90 到线 滑块 比例") {
+        SettingItem("预算与攒钱", "预算预警线", "预算 预警 提醒 80 90 到线 滑块 比例") {
             Column {
                 SettingRow(
                     label = "预算预警线",
@@ -357,7 +357,7 @@ fun SettingsScreen(
                 )
             }
         },
-        SettingItem("记账偏好", "预算超支提醒", "预算 超支 通知 提醒") {
+        SettingItem("预算与攒钱", "预算超支提醒", "预算 超支 通知 提醒") {
             SettingRow(
                 label = "预算超支提醒",
                 value = if (budgetRemindOn) "已开启 · 到线 / 超支时通知" else "未开启",
@@ -377,7 +377,7 @@ fun SettingsScreen(
                 }
             )
         },
-        SettingItem("记账偏好", "周期提醒", "周期 到期 通知 自动") {
+        SettingItem("账本与分类", "周期提醒", "周期 到期 通知 自动", sub = "周期与模板") {
             SettingRow(
                 label = "周期提醒",
                 value = if (reminderOn) "已开启 · 到期前通知" else "未开启",
@@ -397,7 +397,7 @@ fun SettingsScreen(
                 }
             )
         },
-        SettingItem("记账偏好", "记账建议", "建议 预测 智能 推荐 分类") {
+        SettingItem("记账偏好", "记账建议", "建议 预测 智能 推荐 分类", sub = "输入手感") {
             SettingRow(
                 label = "记账建议",
                 value = if (suggestOn) "已开启 · 按历史习惯推荐分类与账户" else "未开启",
@@ -406,7 +406,7 @@ fun SettingsScreen(
                 onClick = { vm.setSuggestEnabled(!suggestOn) }
             )
         },
-        SettingItem("记账偏好", "备注记忆", "备注 联想 记忆") {
+        SettingItem("记账偏好", "备注记忆", "备注 联想 记忆", sub = "输入手感") {
             SettingRow(
                 label = "备注记忆",
                 value = if (noteMemoryOn) "已开启 · 记过的备注可联想" else "未开启",
@@ -415,7 +415,7 @@ fun SettingsScreen(
                 onClick = { vm.setNoteMemoryEnabled(!noteMemoryOn) }
             )
         },
-        SettingItem("记账偏好", "振动反馈", "振动 触感 按键") {
+        SettingItem("记账偏好", "振动反馈", "振动 触感 按键", sub = "键盘反馈") {
             SettingRow(
                 label = "振动反馈",
                 value = if (vibrateOn) "已开启 · 按键与选择分类轻振一下" else "未开启",
@@ -424,7 +424,7 @@ fun SettingsScreen(
                 onClick = { vm.setVibrateFeedback(!vibrateOn) }
             )
         },
-        SettingItem("记账偏好", "按键音", "按键 音效 声音") {
+        SettingItem("记账偏好", "按键音", "按键 音效 声音", sub = "键盘反馈") {
             SettingRow(
                 label = "按键音",
                 value = if (soundOn) "已开启 · 按键与选择分类轻响，静音时也响" else "未开启",
@@ -435,7 +435,7 @@ fun SettingsScreen(
         },
 
         // ---------------- 账本与分类（页面入口） ----------------
-        SettingItem("账本与分类", "当前账本", "账本 切换 当前") {
+        SettingItem("账本与分类", "当前账本", "账本 切换 当前", sub = "账本") {
             SettingRow(
                 label = "当前账本",
                 value = ledger?.name ?: "—",
@@ -443,7 +443,7 @@ fun SettingsScreen(
                 onClick = onOpenLedgers
             )
         },
-        SettingItem("账本与分类", "账本管理", "账本 新建 重命名 删除") {
+        SettingItem("账本与分类", "账本管理", "账本 新建 重命名 删除", sub = "账本") {
             SettingRow(
                 label = "账本管理",
                 value = "${ledgers.size} 个",
@@ -452,7 +452,7 @@ fun SettingsScreen(
                 onClick = onOpenLedgers
             )
         },
-        SettingItem("账本与分类", "分类管理", "分类 一级 二级 图标") {
+        SettingItem("账本与分类", "分类管理", "分类 一级 二级 图标", sub = "分类与标签") {
             SettingRow(
                 label = "分类管理",
                 value = "${categories.count { it.parentId == 0L }} 个一级",
@@ -461,7 +461,7 @@ fun SettingsScreen(
                 onClick = onOpenCategories
             )
         },
-        SettingItem("账本与分类", "标签管理", "标签 tag 多标签") {
+        SettingItem("账本与分类", "标签管理", "标签 tag 多标签", sub = "分类与标签") {
             SettingRow(
                 label = "标签管理",
                 value = if (tags.isEmpty()) "未设置" else "${tags.size} 个标签",
@@ -470,7 +470,7 @@ fun SettingsScreen(
                 onClick = { showTagManager = true }
             )
         },
-        SettingItem("账本与分类", "周期记账", "周期 规则 每月 自动记账") {
+        SettingItem("账本与分类", "周期记账", "周期 规则 每月 自动记账", sub = "周期与模板") {
             SettingRow(
                 label = "周期记账",
                 value = "${rules.size} 条规则",
@@ -478,7 +478,7 @@ fun SettingsScreen(
                 onClick = onOpenRecurring
             )
         },
-        SettingItem("账本与分类", "记账模板", "模板 template 常用 一键") {
+        SettingItem("账本与分类", "记账模板", "模板 template 常用 一键", sub = "周期与模板") {
             SettingRow(
                 label = "记账模板",
                 value = if (templates.isEmpty()) "未设置" else "${templates.size} 个",
@@ -489,7 +489,7 @@ fun SettingsScreen(
         },
 
         // ---------------- 数据（任务型；从抽屉搬过来） ----------------
-        SettingItem("数据", "生成示例账本", "示例 演示 demo 体验 新手") {
+        SettingItem("数据", "生成示例账本", "示例 演示 demo 体验 新手", sub = "清理") {
             SettingRow(
                 label = "生成示例账本",
                 value = "独立账本 · 可整本删除",
@@ -498,7 +498,7 @@ fun SettingsScreen(
                 onClick = { vm.createDemoLedger() }
             )
         },
-        SettingItem("数据", "每月自动备份", "自动备份 提醒 保留 三份 安全") {
+        SettingItem("数据", "每月自动备份", "自动备份 提醒 保留 三份 安全", sub = "备份") {
             AdvSwitchRow(
                 label = "每月自动备份",
                 desc = "每月打开 App 时自动备份一次，存到 Documents/Lumo/自动备份；满 3 份提醒你删最旧的",
@@ -506,7 +506,7 @@ fun SettingsScreen(
                 onChange = { vm.setAdv("auto_backup_on", it) }
             )
         },
-        SettingItem("数据", "数据备份与恢复", "备份 恢复 bak 导入 导出") {
+        SettingItem("数据", "数据备份与恢复", "备份 恢复 bak 导入 导出", sub = "备份") {
             SettingRow(
                 label = "数据备份与恢复",
                 value = if (backups.isEmpty()) "尚未备份" else lastBackup,
@@ -515,7 +515,7 @@ fun SettingsScreen(
                 onClick = onOpenBackup
             )
         },
-        SettingItem("数据", "回收站", "回收站 还原 彻底删除") {
+        SettingItem("数据", "回收站", "回收站 还原 彻底删除", sub = "清理") {
             SettingRow(
                 label = "回收站",
                 value = "删除的账单 / 账户 / 账本保留 30 天",
@@ -524,7 +524,7 @@ fun SettingsScreen(
                 onClick = onOpenRecycle
             )
         },
-        SettingItem("数据", "导入账单 CSV", "导入 csv 账单 模板") {
+        SettingItem("数据", "导入账单 CSV", "导入 csv 账单 模板", sub = "导入导出") {
             SettingRow(
                 label = "导入账单 CSV",
                 value = "从下载的模板文件导入",
@@ -533,7 +533,7 @@ fun SettingsScreen(
                 onClick = { importPicker.launch(arrayOf("*/*")) }
             )
         },
-        SettingItem("数据", "导出账单为 CSV", "导出 csv excel 表格") {
+        SettingItem("数据", "导出账单为 CSV", "导出 csv excel 表格", sub = "导入导出") {
             SettingRow(
                 label = "导出账单为 CSV",
                 value = "Excel 可直接打开",
@@ -542,7 +542,7 @@ fun SettingsScreen(
                 onClick = { vm.exportCsv() }
             )
         },
-        SettingItem("数据", "导出账单为 Excel", "导出 xlsx excel 求和") {
+        SettingItem("数据", "导出账单为 Excel", "导出 xlsx excel 求和", sub = "导入导出") {
             SettingRow(
                 label = "导出账单为 Excel",
                 value = ".xlsx · 金额可求和",
@@ -551,7 +551,7 @@ fun SettingsScreen(
                 onClick = { vm.exportExcel() }
             )
         },
-        SettingItem("数据", "下载导入模板", "模板 csv 下载") {
+        SettingItem("数据", "下载导入模板", "模板 csv 下载", sub = "导入导出") {
             SettingRow(
                 label = "下载导入模板",
                 value = "CSV",
@@ -560,7 +560,7 @@ fun SettingsScreen(
                 onClick = { vm.downloadTemplate() }
             )
         },
-        SettingItem("数据", "删除全部账单", "删除 清空 危险 全部账单") {
+        SettingItem("数据", "删除全部账单", "删除 清空 危险 全部账单", sub = "清理") {
             SettingRow(
                 label = "删除全部账单",
                 value = "危险操作 · 先备份",
@@ -964,7 +964,7 @@ fun SettingsScreen(
                 }
             }
         },
-        SettingItem("外观", "分类选择样式", "记一笔 分类 胶囊 圆形 网格 图标 大小", sub = "界面细节") {
+        SettingItem("记账偏好", "分类选择样式", "记一笔 分类 胶囊 圆形 网格 图标 大小", sub = "输入手感") {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1100,7 +1100,7 @@ fun SettingsScreen(
             val query = settingsQuery.trim()
 
             if (currentSection == null) {
-                // ---------- 设置首页：只有 5 个入口（28 行 → 8 行）----------
+                // ---------- 设置首页：只列分组入口（v2.66 起 7 组，按「一组一件事」分）----------
                 if (query.isEmpty()) {
                     SettingsGroupTitle("全部设置")
                     SettingsGroup {
@@ -1117,7 +1117,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        "共 ${settingsItems.size} 项设置，分成 5 组；直接搜索也可以",
+                        "共 ${settingsItems.size} 项设置，分成 ${SETTINGS_SECTIONS.size} 组；直接搜索也可以",
                         fontSize = TypeScale.caption,
                         color = Muted2,
                         modifier = Modifier.padding(start = 4.dp)
@@ -1160,7 +1160,15 @@ fun SettingsScreen(
                     Spacer(Modifier.height(30.dp))
                 }
             } else {
-            val shown = settingsItems.filter { it.group == currentSection.title }
+            // v2.66.0：组内顺序由 SETTINGS_SECTIONS.subs 决定，不再依赖源文件里的书写顺序。
+            // 同一段内保持源顺序（sortedBy 是稳定排序），所以同一段的邻居还是老样子
+            val shown = settingsItems
+                .filter { it.group == currentSection.title }
+                .let { list ->
+                    val order = currentSection.subs
+                    if (order.isEmpty()) list
+                    else list.sortedBy { order.indexOf(it.sub ?: "") .let { i -> if (i < 0) order.size else i } }
+                }
             if (shown.isEmpty()) {
                 CardBox {
                     Text(
@@ -1376,22 +1384,70 @@ private data class SettingItem(
     val render: @Composable () -> Unit
 )
 
-/** 设置首页的 5 个入口（key 用于路由：settings/{key}） */
+/**
+ * 设置首页的入口（key 用于路由：settings/{key}）。
+ *
+ * v2.66.0：**重排**。以前的分组是「记账偏好 / 账本与分类 / 数据 / 外观 / 关于 / 高级功能」，
+ * 但实际内容按组的定义乱塞：退款口径（统计口径）和记账建议挤在一起，
+ * 预算中心与攒钱计划（两个**页面入口**）混在开关里，周期记账 / 记账模板（不是分类）塞进「账本与分类」，
+ * 分类选择样式（记一笔的键盘）又跑到「外观」。用户的话是「找一个功能要找半天」。
+ *
+ * 现在的规则：**一组 = 一件事**
+ * - 记账偏好：只放「记一笔时会变的行为」（口径 / 输入手感 / 键盘反馈）
+ * - 预算与攒钱：预算相关的全部入口与提醒 + 攒钱计划（都是钱的上限与目标）
+ * - 账本与分类：结构性东西（账本 / 分类 / 标签 / 周期 / 模板）
+ * - 外观：看得见的样子（主题 / 玻璃 / 动效 / 标题与界面细节）
+ * - 数据：备份、导入导出、清理
+ * - 功能开关：用不到的整块功能在这里关（原「高级功能」，名字改成它真正在做的事）
+ * - 关于
+ *
+ * [subs] 同时管**两件事**：段标题文案 + 段在页面里的先后。
+ * 设置项在源文件里的书写顺序是按历史堆积的，和用户想看的顺序没关系 ——
+ * 以前靠「源文件里挨着写」来保证相邻，结果改一个项的顺序就要搬 30 行代码。
+ */
 private data class SettingsSection(
     val key: String,
     val title: String,
     val summary: String,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val tint: Color
+    val tint: Color,
+    /** 组内分段顺序。为空表示这组不分段（一张卡片到底） */
+    val subs: List<String> = emptyList()
 )
 
 private val SETTINGS_SECTIONS = listOf(
-    SettingsSection("prefs", "记账偏好", "预算、提醒、记账建议、输入手感", Icons.Rounded.Tune, Teal),
-    SettingsSection("books", "账本与分类", "账本、分类、标签、周期记账", Icons.Rounded.LibraryBooks, Purple),
-    SettingsSection("data", "数据", "备份恢复、导入导出、回收站", Icons.Rounded.Restore, BrandBlue),
-    SettingsSection("look", "外观", "主题色、液态玻璃开关、动效、图表样式", Icons.Rounded.Palette, Sky),
-    SettingsSection("about", "关于", "帮助、隐私、更新日志、版本", Icons.Rounded.Info, NeutralGray),
-    SettingsSection("adv", "高级功能", "把不常用的功能收起来", Icons.Rounded.Tune, Teal)
+    SettingsSection(
+        "prefs", "记账偏好", "退款口径、记账建议、输入手感",
+        Icons.Rounded.EditNote, Teal,
+        subs = listOf("统计口径", "输入手感", "键盘反馈")
+    ),
+    SettingsSection(
+        "budget", "预算与攒钱", "预算中心、预警提醒、攒钱目标",
+        Icons.Rounded.Savings, Orange
+    ),
+    SettingsSection(
+        "books", "账本与分类", "账本、分类、标签、周期记账、模板",
+        Icons.Rounded.LibraryBooks, Purple,
+        subs = listOf("账本", "分类与标签", "周期与模板")
+    ),
+    SettingsSection(
+        "look", "外观", "主题色、液态玻璃、动效、标题样式",
+        Icons.Rounded.Palette, Sky,
+        subs = listOf("主题", "液态玻璃", "动效", "界面细节")
+    ),
+    SettingsSection(
+        "data", "数据", "备份恢复、导入导出、回收站",
+        Icons.Rounded.Restore, BrandBlue,
+        subs = listOf("备份", "导入导出", "清理")
+    ),
+    SettingsSection(
+        "adv", "功能开关", "用不到的整块功能，在这里关掉",
+        Icons.Rounded.ToggleOn, NeutralGray
+    ),
+    SettingsSection(
+        "about", "关于", "帮助、隐私、版本",
+        Icons.Rounded.Info, NeutralGray
+    )
 )
 
 /** 高级功能开关行（带一句说明，告诉用户关掉会少什么） */

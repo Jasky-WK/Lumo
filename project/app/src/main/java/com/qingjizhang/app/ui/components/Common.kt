@@ -480,11 +480,13 @@ fun TopBar(
                         1f to veil.copy(alpha = 0.58f)
                     )
                     val tailBrush = Brush.verticalGradient(
-                        colors = listOf(
-                            veil.copy(alpha = 0.58f),
-                            veil.copy(alpha = 0.22f),
-                            Color.Transparent
-                        )
+                        // v2.66.0：0.78 处就归零，最后一段保持纯透明。
+                        // 以前最后一个 stop 落在带子的最后一行，而内容层正好从那行开始画，
+                        // 归零行残留的 1~2% 雾和下一行的 0 之间就是那条 1px 暗线
+                        0f to veil.copy(alpha = 0.58f),
+                        0.45f to veil.copy(alpha = 0.20f),
+                        BarGlassTailEnd to Color.Transparent,
+                        1f to Color.Transparent
                     )
                     val tailHeight = TopChromeFade.toPx()
                     onDrawBehind {

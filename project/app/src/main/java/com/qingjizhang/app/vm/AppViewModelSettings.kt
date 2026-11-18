@@ -216,28 +216,55 @@ internal fun AppViewModel.markIaMoveHintShown() {
     prefs.edit().putBoolean("ia_move_hint_shown", true).apply()
 }
 
-// ---------------- 账户页的分组折叠（v2.61.0） ----------------
+// ---------------- 账户页的分组折叠（v2.61.0，v2.66.0 改单一真相） ----------------
 //
-// 以前折叠状态是 `remember { mutableStateMapOf() }`，只活在这一次组合里：
-// 退出页面再回来，所有分组又全展开 —— 用户的原话是「有时候我不需要展开那么多账户」。
+// 历史：v2.61 把折叠状态从 `remember { mutableStateMapOf() }` 挪进 prefs，
+// 但 UI 那边是「组合期现读 prefs + before/after 各算一次」，点击闭包里拿的 isOpen
+// 可能是上一次组合的值 —— 用户看到的就是「怎么点，下次进来还是老样子」。
 //
-// 存分组**名字**而不是索引：类型列表跟着账本走，索引会错位；名字改名后这条记录自然失效，
+// v2.66 起唯一入口是 [_accountGroupsOpen]：读它、改它，落盘只是副产物。
+// 存**分组名字**而不是索引：类型列表跟着账本走，索引会错位；改名后这条记录自然失效，
 // 落回默认展开，也不会串到别的分组上。
 
-/** 这个分组上次是收起的吗。没存过 = 展开（新用户进来先得看见账户） */
-fun AppViewModel.accountGroupCollapsed(name: String): Boolean =
-    prefs.getStringSet("acct_groups_collapsed", emptySet())?.contains(name) == true
+private const val KEY_GROUPS_OPEN = "acct_groups_open"
+private const val KEY_GROUPS_OPEN_LEGACY = "acct_groups_collapsed"
+
+/** 冷启动把展开状态从 prefs 灌回内存。没存过 = 全部展开（新用户进来先得看见账户） */
+internal fun AppViewModel.readAccountGroupsOpen(): Map<String, Boolean> {
+    val raw = prefs.getString(KEY_GROUPS_OPEN, null)
+    if (raw != null) {
+        runCatching {
+            val o = org.json.JSONObject(raw)
+            return o.keys().asSequence().associateWith { o.optBoolean(it, true) }
+        }
+    }
+    // 老版本存的是「收起的分组名集合」→ 反向表
+    val legacy = prefs.getStringSet(KEY_GROUPS_OPEN_LEGACY, emptySet()).orEmpty()
+    return legacy.associateWith { false }
+}
+
+/** 这个分组现在是否展开。没记录过 = 展开 */
+fun AppViewModel.accountGroupOpen(name: String): Boolean = _accountGroupsOpen.value[name] ?: true
+
+fun AppViewModel.setAccountGroupOpen(name: String, open: Boolean) {
+    _accountGroupsOpen.value = _accountGroupsOpen.value.toMutableMap().apply { put(name, open) }
+    val json = org.json.JSONObject()
+    _accountGroupsOpen.value.forEach { (k, v) -> json.put(k, v) }
+    // commit 而不是 apply：这是「用户手点的一下」，切页 / 杀进程都不能丢
+    prefs.edit().putString(KEY_GROUPS_OPEN, json.toString()).commit()
+}
+
+fun AppViewModel.setLendCardOpen(open: Boolean) {
+    _lendCardOpen.value = open
+    prefs.edit().putBoolean("lend_card_expanded", open).commit()
+}
+
+/** 兼容旧调用点（v2.61 的名字），新代码请用 [accountGroupOpen] */
+fun AppViewModel.accountGroupCollapsed(name: String): Boolean = !accountGroupOpen(name)
 
 fun AppViewModel.setAccountGroupCollapsed(name: String, collapsed: Boolean) {
-    val cur = prefs.getStringSet("acct_groups_collapsed", emptySet())?.toMutableSet()
-        ?: mutableSetOf()
-    if (collapsed) cur.add(name) else cur.remove(name)
-    prefs.edit().putStringSet("acct_groups_collapsed", cur).apply()
+    setAccountGroupOpen(name, !collapsed)
 }
 
 /** 往来款卡是否展开。默认展开：新用户得先知道这里有东西 */
-fun AppViewModel.lendCardExpanded(): Boolean = prefs.getBoolean("lend_card_expanded", true)
-
-fun AppViewModel.setLendCardExpanded(expanded: Boolean) {
-    prefs.edit().putBoolean("lend_card_expanded", expanded).apply()
-}
+fun AppViewModel.lendCardExpanded(): Boolean = _lendCardOpen.value
