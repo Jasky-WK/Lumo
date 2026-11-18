@@ -36,29 +36,41 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.util.orderedCategories
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.BudgetAllocation
 import com.qingjizhang.app.vm.BudgetProgress
+import com.qingjizhang.app.vm.budgetAllocation
 import com.qingjizhang.app.vm.deleteBudget
+import com.qingjizhang.app.vm.isCategoryBudget
 import com.qingjizhang.app.vm.saveBudget
 import com.qingjizhang.app.vm.toggleBudgetEnabled
 import java.time.LocalDate
 
 /**
- * 预算中心（v2.62.0）。
+ * 预算中心（v2.62.0 建，v2.63.0 改成「总额 + 分配」的读法）。
  *
  * ## 为什么要单独一页
  * 以前预算散在三处：设置 →「月度预算」一个输入框、设置 →「自定义预算」一串列表、
  * 总览页一块只读进度。用户在首页看到「已用 1,890 / 3,000」，想改额度得先摸进设置，
- * 进去以后还要再找是哪一项。预算这件事有「一个总额 + 若干分类 + 若干时段」的层级关系，
- * 拆成三个入口就永远看不出这个关系。
+ * 进去以后还要再找是哪一项。
+ *
+ * ## 关系：分类预算不是第二套预算（v2.63.0 修正）
+ * ```
+ * 总额 3,000 = 餐饮 1,000 + 交通 500 + 购物 800 + 未分配 700
+ * ```
+ * 分类预算是从这个总额里**划出去的份额**，不是并列的第二个池子。所以页面上必须出现
+ * 「未分配」这个数字 —— 只有它回答「我还能不能再加一个类目」。
+ * 分配算错（Σ分类 > 总额）不拦，只标红提示：用户常常是先拆类目、回头再调总额。
+ * 这部分口径集中在 `vm/BudgetAllocation.kt`，别在界面里再算一遍。
  *
  * ## 三层结构
  * 1. **本月总预算** —— `ledger.monthlyBudgetCents`。全 App 唯一的月度总额，统计口径也用它
  *    （[AppViewModel.budgetUsedCents] 已排除「不计入预算」的账单）。
- * 2. **分类预算** —— 落在 `Budget` 表，`categoryId != 0 && recurKind == 每月`。
- *    这样自动按月滚动，不用每月重建；进度复用 [BudgetProgress]，和时段预算同一套账。
+ * 2. **分类预算** —— 落在 `Budget` 表，`categoryId != 0 && recurKind == 每月`
+ *    （判定收在 `Budget.isCategoryBudget()`）。自动按月滚动，进度复用 [BudgetProgress]。
  * 3. **时段预算** —— 其余 `Budget`：自定义起止、每周 / 每年、不限分类的专项。
+ *    **不占月度总额**，是独立的一件事（旅游基金那类）。
  *
- * 「分类预算」和「时段预算」在库里是同一张表，这里靠 `categoryId + 每月` 这一个条件分流。
+ * 「分类预算」和「时段预算」在库里是同一张表，靠上面那个条件分流。
  * 不做成两张表是因为用户随时可能把一条分类预算改成「只限这两个月」，
  * 那时它应该就地变成时段预算，而不是让用户删了重建。
  */
@@ -81,10 +93,14 @@ internal fun BudgetCenterScreen(
     val monthBudget = ledger?.monthlyBudgetCents ?: 0L
     // 分类预算 = 挂了分类 + 每月循环；其余都算时段预算
     val categoryBudgets = remember(progress) {
-        progress.filter { it.budget.categoryId != 0L && it.budget.recurKind == BudgetPeriod.MONTHLY }
+        progress.filter { it.budget.isCategoryBudget() }
     }
     val otherBudgets = remember(progress) {
-        progress.filterNot { it.budget.categoryId != 0L && it.budget.recurKind == BudgetPeriod.MONTHLY }
+        progress.filterNot { it.budget.isCategoryBudget() }
+    }
+    // 分配口径唯一来源：分类预算从月度总额里划分出去多少、还剩多少没安排
+    val alloc = remember(monthBudget, categoryBudgets) {
+        budgetAllocation(monthBudget, categoryBudgets)
     }
 
     if (editMonth) {
@@ -106,7 +122,12 @@ internal fun BudgetCenterScreen(
         BudgetEditSheet(vm = vm, editing = b, onDismiss = { editing = null })
     }
     if (addingCategory) {
-        CategoryBudgetDialog(vm = vm, existing = categoryBudgets, onDismiss = { addingCategory = false })
+        CategoryBudgetDialog(
+            vm = vm,
+            existing = categoryBudgets,
+            alloc = alloc,
+            onDismiss = { addingCategory = false }
+        )
     }
     deleting?.let { b ->
         ConfirmDialog(
@@ -132,21 +153,30 @@ internal fun BudgetCenterScreen(
             MonthBudgetCard(
                 budget = monthBudget,
                 used = monthUsed,
+                alloc = alloc,
                 onClick = { editMonth = true }
             )
 
-            // ---------------- 分类预算 ----------------
+            // ---------------- 分类预算（月度总额的拆分） ----------------
             SectionTitle(
                 "分类预算",
-                trailing = if (categoryBudgets.isEmpty()) "按月重复"
-                else "共 ${categoryBudgets.size} 项 · 按月重复"
+                trailing = if (categoryBudgets.isEmpty()) "从本月总额里划"
+                else "占月度预算 · ${categoryBudgets.size} 项"
             )
+            if (categoryBudgets.isNotEmpty() || alloc.hasTotal) {
+                AllocationSummary(alloc)
+            }
             if (categoryBudgets.isEmpty()) {
                 HintCard(
                     title = "还没有分类预算",
-                    hint = "给「餐饮」「交通」这类一级分类各设一个上限，和总预算一起看才分得清钱被谁花了"
+                    hint = if (alloc.hasTotal)
+                        "总额 " + amountText(alloc.total) + " 还没拆分，给「餐饮」「交通」各划一个上限，" +
+                            "总额那张卡就能看出钱被谁花掉了"
+                    else
+                        "先设一个本月总预算，再往下拆分类。没有总额就没有可分的东西"
                 ) {
-                    AddRow("添加分类预算") { addingCategory = true }
+                    if (alloc.hasTotal) AddRow("添加分类预算") { addingCategory = true }
+                    else AddRow("设置本月总预算") { editMonth = true }
                 }
             } else {
                 categoryBudgets.forEach { p ->
@@ -164,8 +194,8 @@ internal fun BudgetCenterScreen(
                 }
             }
 
-            // ---------------- 时段预算 ----------------
-            SectionTitle("时段预算", trailing = "自定义时间段 · 每周 / 每年")
+            // ---------------- 时段预算（独立，不动月度总额） ----------------
+            SectionTitle("时段预算", trailing = "独立 · 不占月度预算")
             if (otherBudgets.isEmpty()) {
                 HintCard(
                     title = "还没有时段预算",
@@ -208,9 +238,9 @@ internal fun BudgetCenterScreen(
 
             Spacer(Modifier.height(10.dp))
             Text(
-                "总预算与分类预算、时段预算并存，互不冲突：总预算管「这个月整体花多少」，" +
-                    "分类和时段管「某一块花多少」。同一笔账单会同时计入两层，这是有意的 —— " +
-                    "两层回答的是不同问题。",
+                "分类预算不是第二套预算，而是本月总额的拆分：总额 3,000 拆成餐饮 1,000、" +
+                    "交通 500、购物 800，剩 700 是「还没安排的」。总预算那张卡的已用仍是本月全部支出，" +
+                    "分类只回答钱花在哪块。时段预算是独立的一件事，不占月度总额。",
                 fontSize = TypeScale.caption,
                 color = Sub,
                 lineHeight = 17.sp,
@@ -236,7 +266,12 @@ internal fun flattenBudgetTree(list: List<BudgetProgress>): List<Pair<BudgetProg
 
 /** 本月总预算：整宽色卡，颜色跟首页预算卡完全一致（同一档阈值，两处读同一个状态） */
 @Composable
-private fun MonthBudgetCard(budget: Long, used: Long, onClick: () -> Unit) {
+private fun MonthBudgetCard(
+    budget: Long,
+    used: Long,
+    alloc: BudgetAllocation,
+    onClick: () -> Unit
+) {
     val ratio = if (budget > 0L) used.toFloat() / budget else 0f
     val over = budget > 0L && used > budget
     val colors = when {
@@ -344,6 +379,40 @@ private fun MonthBudgetCard(budget: Long, used: Long, onClick: () -> Unit) {
                     color = Color.White
                 )
             }
+
+            // ---- 分配：总额里有多少已经被分类预定 ----
+            // 单开一条细条，而不是在主进度条上打刻度：已分配可能比已用小（计划还没花掉），
+            // 也可能比已用大，刻度落在白色填充里就看不见了；独立一条永远读得出来
+            Spacer(Modifier.height(9.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.28f))
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(alloc.ratio)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.62f))
+                )
+            }
+            Spacer(Modifier.height(5.dp))
+            Text(
+                when {
+                    !alloc.hasTotal -> ""
+                    alloc.allocated <= 0L -> "还没拆分到分类"
+                    alloc.over -> "已分配 " + amountText(alloc.allocated) +
+                        " · 超出总额 " + amountText(alloc.overallocated)
+                    else -> "已分配 " + amountText(alloc.allocated) +
+                        " · 未分配 " + amountText(alloc.unallocated)
+                },
+                fontSize = 10.5.sp,
+                fontWeight = if (alloc.over) FontWeight.Bold else FontWeight.Medium,
+                color = Color.White.copy(alpha = if (alloc.over) 1f else 0.8f)
+            )
         }
     }
 }
@@ -460,6 +529,64 @@ private fun BudgetPausedTag() {
     }
 }
 
+/**
+ * 分类预算段顶上那行汇总：把「总额 → 已分配 → 未分配」的关系摆在类目之前。
+ *
+ * 这一行是整个 v2.63.0 的核心。上一版只画每个分类自己的进度条，用户看完六个百分比
+ * 仍然不知道「总额和我这些分类是什么关系、还能不能再加一个」。
+ */
+@Composable
+private fun AllocationSummary(alloc: BudgetAllocation) {
+    val text: String
+    val warn: Boolean
+    when {
+        !alloc.hasTotal -> {
+            text = "还没设本月总预算 · 这些分类先各自独立，设了总额会自动纳入分配"
+            warn = false
+        }
+        alloc.over -> {
+            text = "已分配 " + amountText(alloc.allocated) + "，超出总额 " +
+                amountText(alloc.overallocated) + " —— 拆分比总额多了"
+            warn = true
+        }
+        else -> {
+            text = "总预算 " + amountText(alloc.total) + " · 已分配 " +
+                amountText(alloc.allocated) + " · 未分配 " + amountText(alloc.unallocated)
+            warn = false
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (warn) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Expense.copy(alpha = 0.12f))
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    "超额",
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Expense
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text,
+            fontSize = TypeScale.caption,
+            color = if (warn) Expense else Sub,
+            lineHeight = 15.sp,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
 @Composable
 private fun HintCard(title: String, hint: String, action: @Composable () -> Unit) {
     CardBox {
@@ -537,11 +664,16 @@ private fun CueRow(
  * 为什么不复用 [BudgetEditSheet]：那里面板有名称、起止、方向、账户、关键词、循环、结转、
  * 上级预算八组控件，而「分类预算」只关心两件事。八个控件里选一个分类，新用户会以为
  * 自己漏填了什么。这里两个动作做完，剩下七个字段全部走默认值（每月循环、支出口径、不限账户）。
+ *
+ * v2.63.0：额度框下面常驻一行「本月还剩多少可分配」。分类预算是从月度总额里划份额，
+ * 不提示剩余额度的话，用户只能凭感觉填，回头看到「已分配超出总额」才知道填多了。
+ * **超出照样能存** —— 只标红不拦，用户常常是先拆类目再回头调总额。
  */
 @Composable
 private fun CategoryBudgetDialog(
     vm: AppViewModel,
     existing: List<BudgetProgress>,
+    alloc: BudgetAllocation,
     onDismiss: () -> Unit
 ) {
     val categories by vm.categories.collectAsStateWithLifecycle()
@@ -559,6 +691,9 @@ private fun CategoryBudgetDialog(
 
     val thisMonth = remember { DateFmt.monthRange(LocalDate.now()) }
     val valid = picked != null && (Money.parse(amount) ?: 0L) > 0L
+    // 分配提示：这一笔填下去会占掉总额的多少。**只提示不拦截**（见函数头说明）
+    val typed = remember(amount) { Money.parse(amount) ?: 0L }
+    val overShare = alloc.hasTotal && typed > alloc.available
 
     AppDialog(
         onDismissRequest = onDismiss,
@@ -616,6 +751,29 @@ private fun CategoryBudgetDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
+                    if (alloc.hasTotal) {
+                        Text(
+                            if (overShare)
+                                "超出可分配 " + amountText(typed - alloc.available) +
+                                    " —— 存下来各分类加起来会超过本月总额"
+                            else
+                                "本月还剩 " + amountText(alloc.available) +
+                                    " 可分配（总额 " + amountText(alloc.total) + "）",
+                            fontSize = TypeScale.caption,
+                            fontWeight = if (overShare) FontWeight.Bold else FontWeight.Normal,
+                            color = if (overShare) Expense else Sub,
+                            lineHeight = 15.sp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    } else {
+                        Text(
+                            "还没设本月总预算，这条先作为独立上限；设了总额会自动纳入分配",
+                            fontSize = TypeScale.caption,
+                            color = Sub,
+                            lineHeight = 15.sp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
                     Text(
                         "存下来是一条「每月自动续期」的预算，每月 1 号自动进入新一期，不用重建。",
                         fontSize = TypeScale.caption,

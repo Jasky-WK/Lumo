@@ -37,19 +37,24 @@ import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.BudgetProgress
+import com.qingjizhang.app.vm.budgetAllocation
+import com.qingjizhang.app.vm.isCategoryBudget
 
 /**
- * 首页的两张半宽卡（v2.61.0）：左边预算、右边攒钱。
+ * 首页的两张半宽卡（v2.61.0，v2.63.0 补「归属说明」）。
  *
  * 为什么把预算卡从「整宽白卡 + 细进度条」改成「半宽色卡」：
  * 白卡只能靠数字传递「还剩多少」，一眼扫过去和账单卡没区别；色卡把**状态**放在颜色上
- * —— 绿=够用、琥珀=快用完、红=超支，不用读数字就知道要不要收手。
+ * —— 蓝=够用、琥珀=快用完、红=超支，不用读数字就知道要不要收手。
  *
- * 两张卡同高（[CARD_H]）同骨架：标题行 → 大数字 → 细进度线 → 说明 + 分页点。
- * 宽度只有半屏，所以金额一律走 [Money.short]（上万就出「万」），绝不换行。
+ * 两张卡同高（[CARD_H]）同骨架：标题行 → 大数字 → 细进度线 → 说明 + 分页点 → 归属行。
+ *
+ * v2.63.0：分类预算不再是并列的独立预算，pager 里翻到它时必须让人看出「这是月度总额的
+ * 一部分」—— 标题后缀「· 占月度预算」，底部写「本月总额 3,000」；时段预算则写
+ * 「独立预算，不占月度总额」。没有这一行，三页看起来就是三个平级预算。
  */
 
-private val CARD_H = 104.dp
+private val CARD_H = 114.dp
 
 /**
  * 半宽卡里的金额：一万以内**只到元**（¥1,890），超过才用「万」。
@@ -100,8 +105,20 @@ internal fun HomeCardsRow(
     }
 }
 
-/** 一页预算的数据（月度总额 / 某条自定义预算） */
-private data class BudgetPage(val title: String, val used: Long, val total: Long)
+/**
+ * 一页预算的数据。
+ *
+ * [notes] 是卡片最底下那行归属说明（v2.63.0）。为什么每页都要有一行：
+ * 分类预算和本月总预算、时段预算并排翻页时，看不出「餐饮」到底是独立的第二个预算、
+ * 还是总额里划出来的一块。这行字就是回答这个问题的唯一地方 ——
+ * 分类页写「本月总额 3,000」，时段页写「独立预算」，总额页写「已分配 X · 未分配 Y」。
+ */
+private data class BudgetPage(
+    val title: String,
+    val used: Long,
+    val total: Long,
+    val notes: String = ""
+)
 
 @Composable
 private fun BudgetPagerCard(
@@ -112,11 +129,49 @@ private fun BudgetPagerCard(
     onClick: () -> Unit
 ) {
     val pages = remember(monthBudget, monthUsed, customs) {
+        // 只翻「进行中且启用」的：已结束/暂停的翻出来只会看到空进度，没有决策价值
+        val live = customs.filter { it.budget.enabled && it.phase != 2 }
+        val catBudgets = live.filter { it.budget.isCategoryBudget() }
+        val otherBudgets = live.filterNot { it.budget.isCategoryBudget() }
+        val alloc = budgetAllocation(monthBudget, catBudgets)
         buildList {
-            if (monthBudget > 0L) add(BudgetPage("本月预算", monthUsed, monthBudget))
-            // 只翻「进行中」的自定义预算：已结束的翻出来只会看到超支或空进度，没有决策价值
-            customs.filter { it.budget.enabled && it.phase != 2 }
-                .forEach { add(BudgetPage(it.budget.name, it.usedCents, it.totalCents)) }
+            if (monthBudget > 0L) {
+                add(
+                    BudgetPage(
+                        title = "本月预算",
+                        used = monthUsed,
+                        total = monthBudget,
+                        notes = when {
+                            alloc.allocated <= 0L -> ""
+                            alloc.over -> "已分配 " + amountText(alloc.allocated) +
+                                " · 超 " + amountText(alloc.overallocated)
+                            else -> "已分配 " + amountText(alloc.allocated) +
+                                " · 未分配 " + amountText(alloc.unallocated)
+                        }
+                    )
+                )
+            }
+            catBudgets.forEach {
+                add(
+                    BudgetPage(
+                        title = it.budget.name + " · 占月度预算",
+                        used = it.usedCents,
+                        total = it.totalCents,
+                        notes = if (monthBudget > 0L) "本月总额 " + amountText(monthBudget)
+                        else "独立上限（还没设总额）"
+                    )
+                )
+            }
+            otherBudgets.forEach {
+                add(
+                    BudgetPage(
+                        title = it.budget.name,
+                        used = it.usedCents,
+                        total = it.totalCents,
+                        notes = "独立预算，不占月度总额"
+                    )
+                )
+            }
         }
     }
 
@@ -169,7 +224,10 @@ private fun BudgetPageCard(page: BudgetPage, index: Int, count: Int, onClick: ()
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.86f),
                 maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                // 半宽卡只有 ~135dp：分类页标题带「· 占月度预算」后缀，长分类名会顶出卡片。
+                // 这一行只有一个带 weight 的子项，不会和别的 weight 抢宽度
+                modifier = Modifier.weight(1f)
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -225,6 +283,16 @@ private fun BudgetPageCard(page: BudgetPage, index: Int, count: Int, onClick: ()
                     }
                 }
             }
+        }
+        if (page.notes.isNotEmpty()) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                page.notes,
+                fontSize = 9.5.sp,
+                color = Color.White.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
         }
     }
 }
