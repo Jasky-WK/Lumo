@@ -99,6 +99,11 @@
   .micon:active{background:rgba(27,36,48,.06)}
   .mchev svg{transition:transform .34s cubic-bezier(.34,1.3,.5,1)}
   .msec.collapsed .mchev svg{transform:rotate(180deg)}
+  .msort{margin-right:6px;font-size:12px;font-weight:600;color:var(--sub);padding:4px 6px;border-radius:6px}
+  /* v2.68：预算卡的翻页控件 —— 点这里翻页，卡面左右划仍然是翻下一张卡 */
+  .pstep{margin-left:auto;display:flex;align-items:center;gap:2px;height:18px;padding:0 4px;
+    border-radius:20px;background:rgba(255,255,255,.2);font-size:8.5px;font-weight:700;color:#fff}
+  .mtop{display:flex;align-items:center}
 
   /* 一条带子装六张卡：一屏正好两张 + 第三张探边 */
   .strip-wrap{overflow:hidden;transition:max-height .42s cubic-bezier(.32,.72,0,1),opacity .26s ease,margin .42s}
@@ -250,6 +255,7 @@
           <span class="mtitle">我的模块</span>
           <span class="beta">BETA</span>
           <span class="grow"></span>
+          <span class="msort" data-toast="排序面板：上下箭头换位、眼睛控制显隐">排序</span>
           <div class="micon mchev" id="chev" data-toggle="1">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
           </div>
@@ -262,7 +268,7 @@
             <div class="mcard c1 hasbar" data-toast="预算中心">
               <div class="glow"></div>
               <div class="mtop">本月预算
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+                <span class="pstep"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".45"><path d="M15 6l-6 6 6 6"/></svg><b>1/4</b><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
               </div>
               <div class="mnum">¥643</div>
               <div class="msub">21% · 剩 2,356</div>
@@ -368,6 +374,7 @@
 <div class="notes">
   <h2>看这几件事</h2>
   <ul>
+    <li><b>v2.68 已落地</b>：预算卡右上角 <code>‹ 1/4 ›</code> 点按翻页（卡面左右划永远翻下一张卡）；点「我的模块」标题行折叠，只留一行摘要；「排序」弹面板，上下箭头换位、眼睛控制显隐。本页仍保留拖动与图标的旧交互演示。</li>
     <li><b>六个一格</b>：预算中心 + 攒钱计划搬到原来「我的模块」那条带子里，和四张新卡同尺寸（160×118）、同结构（名称 / 大数字 / 一句状态）。原来那对半宽卡取消。</li>
     <li><b>两张真数据有进度条</b>：预算和攒钱底部一条 3px 进度，其余四张右下角放纹样占位 —— 一眼能分出「能用」和「Beta」。</li>
     <li><b>左右滑</b>：scroll-snap，一屏两张 + 第三张探边示意外面还有；带子宽度正好 6 张，滑到底会停在第六张。</li>

@@ -8,6 +8,36 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.68 · 2026-11-18
+
+**预算卡恢复卡内翻页（点按）+ 首页模块可折叠 + 排序改面板**
+
+- **预算卡内嵌翻页**（`ui/HomeModuleStrip.kt` / `ui/HomeScreen.kt`）
+  - 页序：本月总额 → 每个启用且未结束的分类预算 → 每个时段预算，**全翻不合并**。每页自带
+    `progress/over`，翻页时卡面按「够用 / 快超 / 超了」换色（旧半宽卡就是这个行为）。
+  - **手势只给外层**：`HorizontalPager(userScrollEnabled = false)`。同轴向嵌套必然抢手势，
+    而 Compose 是子节点先吃 —— v2.61~v2.66 的「想滑下一张卡、结果只翻了预算页」就是这么来的。
+    翻页只认卡右上角 `‹ 1/4 ›` 点按控件，翻页动画仍走 `animateScrollToPage`。
+  - 当前页提到 `HomeScreen` 用 `rememberSaveable` 存：`LazyRow` 会销毁滑出屏幕的 item，
+    pager 自己记的话滑回来会跳回第 1 页；页数变少时 `coerceIn` 夹回 `lastIndex`。
+  - 标题行右侧预留 70dp 给页码，长分类名省略号收尾，不压到 `‹ ›` 底下。
+  - 没有预算时仍是那张「未设置」浅卡，不进翻页（`pages = null`）。
+
+- **模块带折叠**（`vm/AppViewModelHome.kt` 的 `setHomeModulesOpen`）
+  - 状态 `_homeModulesOpen` 单一真相 + `home_modules_open`，默认展开；**不在这里 remember**
+    （v2.66 账户折叠就是 remember + prefs 两份写坏的）。
+  - 点标题行折叠，折叠态留一行 42dp 摘要：模块色点（按用户顺序）+ 排第一那张的名字与数字 + 向下箭头。
+  - `animateContentSize(motion.expand())` 挂在**常驻的 Column** 上，写在 `if` 里会直接跳变。
+
+- **排序改面板**（新 `ui/HomeModuleSheet.kt`，替代长按拖动）
+  - 卡片只有 160dp 宽，长按后还要精确横移、与外层滚动抢手势；一屏两张，排第 5 的模块得先滑过去才拖得到。
+  - 改成竖排列表 + 上下箭头（同「账户类型管理」）：行高 52dp、`IconAction` 38dp 热区，一屏看全六项。
+  - ⚠️ 面板只列「功能开着」的模块，但持久化 order 里还躺着关掉功能的 id。
+    `nudgeHomeModule(id, delta, among)` 朝方向找**第一个也在面板里**的项再换，否则
+    `[arap, budget, saving]` 里 budget 上移只是和看不见的 arap 换位，面板看毫无变化。`canNudge` 同理（2 例单测）。
+
+---
+
 ## v2.67 · 2026-11-18
 
 **首页六模块合并成一条横滑带（可排序 / 可隐藏）+ 顶栏与状态栏连成一块**

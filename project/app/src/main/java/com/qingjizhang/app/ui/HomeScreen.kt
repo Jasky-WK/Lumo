@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,8 +56,8 @@ import com.qingjizhang.app.vm.deleteTxn
 import com.qingjizhang.app.vm.dismissCatchUpNotice
 import com.qingjizhang.app.vm.openTxnList
 import com.qingjizhang.app.vm.switchLedger
-import com.qingjizhang.app.vm.moveHomeModule
-import com.qingjizhang.app.vm.setHomeModuleVisible
+import com.qingjizhang.app.vm.isCategoryBudget
+import com.qingjizhang.app.vm.setHomeModulesOpen
 import com.qingjizhang.app.vm.toast
 import com.qingjizhang.app.vm.undoCatchUp
 import kotlinx.coroutines.launch
@@ -107,8 +108,9 @@ fun HomeScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
     val monthStats by vm.monthStats.collectAsStateWithLifecycle()
     val budgetUsed by vm.budgetUsedCents.collectAsStateWithLifecycle()
-    // v2.67.0：首页不再订阅 customs —— 六模块带里的预算卡只讲本月总额，
-    // 分类 / 时段预算的进度只在预算中心用（那边自己订阅）。多订阅一次 = 每次改预算全首页重组。
+    // v2.68.0：预算卡恢复卡内翻页（本月总额 → 每个分类预算 → 每个时段预算），
+    // 所以要各预算自己的进度。只给这一张卡用，别的模块不碰。
+    val customs by vm.budgetProgress.collectAsStateWithLifecycle()
     // v2.64.0：攒钱计划（首页那张绿卡显示所有进行中计划的合计）
     val saving by vm.savingProgress.collectAsStateWithLifecycle()
     // v2.67.0：模块带要画六张卡，数据分别来自周期 / 往来款 / 借贷 / 预算 / 攒钱
@@ -119,7 +121,24 @@ fun HomeScreen(
     val advArAp by vm.advArAp.collectAsStateWithLifecycle()
     val moduleOrder by vm.homeModuleOrder.collectAsStateWithLifecycle()
     val moduleHidden by vm.homeModuleHidden.collectAsStateWithLifecycle()
-    var moduleEditing by remember { mutableStateOf(false) }
+    val modulesOpen by vm.homeModulesOpen.collectAsStateWithLifecycle()
+    // v2.68.0：排序改成面板（竖排 + 上下箭头），首页不再有编辑态
+    var moduleSheet by remember { mutableStateOf(false) }
+    // 预算卡翻到第几页放在这一层：LazyRow 会把滑出屏幕的卡销毁，
+    // pager 自己记的话滑回来就跳回第 1 页了
+    var budgetPage by rememberSaveable { mutableStateOf(0) }
+    // 排序面板只列「功能开着」的模块：应收应付 / 借贷被开关关掉时首页本来就没有这两张卡，
+    // 列在面板里点上下箭头也看不出效果
+    val moduleAmong = remember(advArAp, advLend) {
+        buildSet {
+            add(HomeModule.BUDGET.id)
+            add(HomeModule.SAVING.id)
+            add(HomeModule.RECURRING.id)
+            add(HomeModule.REIMBURSE.id)
+            if (advArAp) add(HomeModule.ARAP.id)
+            if (advLend) add(HomeModule.LEND.id)
+        }
+    }
     val pending by vm.pendingRecurring.collectAsStateWithLifecycle()
     // N20：不计入净资产的账户不参与统计口径（列表照常展示，只是表头汇总不含它们）
     val statsExcluded by vm.statsExcludedAccountIds.collectAsStateWithLifecycle()
@@ -192,6 +211,10 @@ fun HomeScreen(
 
     if (showLedgerSwitch) {
         LedgerSwitchSheet(vm = vm, onDismiss = { showLedgerSwitch = false })
+    }
+    // v2.68.0：首页模块的排序 / 显隐面板（替代原来的长按拖动）
+    if (moduleSheet) {
+        HomeModuleSheet(vm = vm, among = moduleAmong, onDismiss = { moduleSheet = false })
     }
     if (showReceipt) {
         ReceiptSheet(vm = vm, onDismiss = { showReceipt = false })
@@ -464,23 +487,77 @@ fun HomeScreen(
                 //
                 // 以前是「预算半宽卡 + 攒钱半宽卡」并排，剩下的模块只能在别处找；
                 // 现在照厘米「电子账户」的做法横着滑，一屏两张、第三张探边。
-                // 顺序和显隐由用户自己定（编辑按钮进编辑态，长按卡片可拖），存在 prefs 里。
+                // 顺序和显隐由用户自己定（点标题行「排序」进面板），存在 prefs 里。
                 val budget = ledger?.monthlyBudgetCents ?: 0L
-                val moduleCards = buildList {
-                    // ① 本月预算。分类预算 / 时段预算的细节回预算中心看 ——
-                    // 带子里再套一层 pager 会和外层横滑抢手势（见 HomeModuleStrip 的注释）
-                    add(
-                        ModuleCard(
-                            module = HomeModule.BUDGET,
-                            amount = if (budget > 0L) "¥" + amountText(budgetUsed) else "未设置",
-                            sub = if (budget > 0L) {
-                                val pct = ((budgetUsed.toFloat() / budget) * 100).toInt()
-                                pct.coerceAtLeast(0).toString() + "% · 剩 " +
-                                    amountText((budget - budgetUsed).coerceAtLeast(0L))
-                            } else "点这里设个月度上限",
-                            progress = if (budget > 0L) (budgetUsed.toFloat() / budget) else null,
-                            over = budget > 0L && budgetUsed > budget
+
+                // 预算卡的每一页。翻页只认卡右上角的 ‹ 1/4 ›（手势留给外层带子），
+                // 但内容就是旧半宽卡那一套：本月总额 → 分类预算 → 时段预算，全翻不合并。
+                val budgetPages = buildList {
+                    if (budget > 0L) {
+                        val pct = (budgetUsed.toFloat() / budget * 100).toInt().coerceAtLeast(0)
+                        add(
+                            ModulePage(
+                                title = "本月预算",
+                                amount = "¥" + amountText(budgetUsed),
+                                sub = if (budgetUsed > budget) {
+                                    "超 " + amountText(budgetUsed - budget)
+                                } else {
+                                    pct.toString() + "% · 剩 " + amountText(budget - budgetUsed)
+                                },
+                                progress = budgetUsed.toFloat() / budget,
+                                over = budgetUsed > budget
+                            )
                         )
+                    }
+                    // 只翻「启用且还没结束」的：已结束 / 暂停的翻出来只有一行零进度，没有决策价值
+                    val live = customs.filter { it.budget.enabled && it.phase != 2 }
+                    live.filter { it.budget.isCategoryBudget() }.forEach { b ->
+                        add(
+                            ModulePage(
+                                title = b.budget.name,
+                                amount = "¥" + amountText(b.usedCents),
+                                // 分类预算是月度总额里划出来的一块，这一行说明它和总额的关系
+                                sub = (if (budget > 0L) "占月度 · " else "独立上限 · ") +
+                                    budgetLeftText(b.usedCents, b.totalCents),
+                                progress = if (b.totalCents > 0L) b.usedCents.toFloat() / b.totalCents else 0f,
+                                over = b.usedCents > b.totalCents
+                            )
+                        )
+                    }
+                    live.filterNot { it.budget.isCategoryBudget() }.forEach { b ->
+                        add(
+                            ModulePage(
+                                title = b.budget.name,
+                                amount = "¥" + amountText(b.usedCents),
+                                sub = "独立 · " + budgetLeftText(b.usedCents, b.totalCents),
+                                progress = if (b.totalCents > 0L) b.usedCents.toFloat() / b.totalCents else 0f,
+                                over = b.usedCents > b.totalCents
+                            )
+                        )
+                    }
+                }
+
+                val moduleCards = buildList {
+                    // ① 本月预算：没有预算时还是那张「未设置」的浅卡，不进翻页
+                    add(
+                        if (budgetPages.isEmpty()) {
+                            ModuleCard(
+                                module = HomeModule.BUDGET,
+                                amount = "未设置",
+                                sub = "点这里设个月度上限"
+                            )
+                        } else {
+                            val first = budgetPages.first()
+                            ModuleCard(
+                                module = HomeModule.BUDGET,
+                                amount = first.amount,
+                                sub = first.sub,
+                                progress = first.progress,
+                                over = first.over,
+                                // 只有一页就别给翻页控件
+                                pages = budgetPages.takeIf { it.size > 1 }
+                            )
+                        }
                     )
                     // ② 攒钱计划：所有进行中计划的合计进度
                     run {
@@ -555,18 +632,10 @@ fun HomeScreen(
                 HomeModuleStrip(
                     cards = shownModules,
                     hidden = moduleHidden,
-                    editing = moduleEditing,
-                    onEditChange = { moduleEditing = it },
-                    // 拖动给的是「带子里的下标」，而持久化的是模块 id 顺序 ——
-                    // 中间可能夹着「功能关掉所以没画出来」的模块，必须换回 id 再挪
-                    onMove = { from, to ->
-                        val fromId = shownModules.getOrNull(from)?.module?.id
-                        val toId = shownModules.getOrNull(to)?.module?.id
-                        val fi = moduleOrder.indexOf(fromId)
-                        val ti = moduleOrder.indexOf(toId)
-                        if (fi >= 0 && ti >= 0) vm.moveHomeModule(fi, ti)
-                    },
-                    onToggleVisible = { id, wasHidden -> vm.setHomeModuleVisible(id, wasHidden) },
+                    open = modulesOpen,
+                    onOpenChange = { vm.setHomeModulesOpen(it) },
+                    // 排序面板只列「这次真的画得出来」的模块；功能关掉的不进列表
+                    onOpenEditor = { moduleSheet = true },
                     onOpen = { m ->
                         when (m) {
                             HomeModule.BUDGET -> onOpenBudget()
@@ -576,7 +645,9 @@ fun HomeScreen(
                             HomeModule.LEND -> onOpenLend()
                             HomeModule.REIMBURSE -> vm.toast("报销管理还在做，先占个位")
                         }
-                    }
+                    },
+                    budgetPage = budgetPage,
+                    onBudgetPageChange = { budgetPage = it }
                 )
 
                 // 周期账单待生成
@@ -1078,3 +1149,12 @@ private fun LedgerSwitchSheet(vm: AppViewModel, onDismiss: () -> Unit) {
         }
     }
 }
+
+/**
+ * 预算卡里「还剩 / 超了」那半句。
+ *
+ * 分类预算与时段预算页共用：`占月度 · 剩 320` / `独立 · 超 120`。
+ * 为什么不写成整句：卡宽只有 160dp，11sp 下这句再长就会把数字挤成省略号。
+ */
+private fun budgetLeftText(used: Long, total: Long): String =
+    if (used > total) "超 " + amountText(used - total) else "剩 " + amountText(total - used)

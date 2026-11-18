@@ -1,15 +1,15 @@
 package com.qingjizhang.app.ui
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,62 +18,72 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingjizhang.app.ui.theme.CardWhite
 import com.qingjizhang.app.ui.theme.Ink
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Muted
 import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.ui.theme.Sub
-import kotlin.math.roundToInt
+import com.qingjizhang.app.ui.theme.Sub2
 
 /**
  * v2.67.0 · **首页那条横向模块带**。
  *
- * 以前首页是「预算半宽卡 + 攒钱半宽卡」并排，其余的周期记账 / 应收应付 / 借贷只能从
+ * 首页是「预算半宽卡 + 攒钱半宽卡」并排，其余的周期记账 / 应收应付 / 借贷只能从
  * 别处进去（账户页的往来款卡、设置的周期记账），首页第一屏反而看不到它们。
  * 现在照厘米记账「电子账户」的做法：**一条可左右滑的卡片带装下所有模块**，
- * 一屏露两张、第三张探出一点，标题行右侧可以整体收纳 / 编辑。
+ * 一屏露两张、第三张探出一点。
  *
- * ## 为什么卡片内部不再嵌 pager
- * v2.61~v2.66 的预算卡内部是个 `HorizontalPager`（本月总额 / 每个分类预算 / 时段预算各一页）。
- * 放进横滑带里，内层横向手势和外层横向滚动会互相抢 —— 用户往左滑想翻下一张卡，
- * 结果只把预算卡自己翻了一页。所以带子里的预算卡只讲**本月总额**这一件事，
- * 分类预算 / 时段预算的细节回到预算中心看（那里本来就是它们的主场）。
+ * ## 卡片内的翻页（v2.68）
+ * 预算卡要能翻页看每个分类预算，但内层 `HorizontalPager` 与外层横滑**同轴向**，
+ * 而 Compose 的手势是子节点先吃 —— v2.61~v2.66 就是「想滑下一张卡，结果只把预算卡翻了一页」。
  *
- * ## 排序与显隐
- * 顺序 / 显隐是 VM 里的单一真相（[com.qingjizhang.app.vm.moveHomeModule]），这里只负责画。
- * 编辑态：长按卡片拖动排序（松手才落位，拖动过程中不写盘），点右上角圆钮切换显示 / 隐藏。
+ * 解法：pager 保留（翻页有真实的横向滑动动画），但 `userScrollEnabled = false`
+ * 把手势让给外层，翻页只认标题行右侧那个 `‹ 1/4 ›` 点按控件。
+ * 手势零竞争，翻页观感不变。
+ *
+ * ## 折叠
+ * 和账户页的往来款卡同一套习惯：点标题行收起，只留一行摘要。
+ * 状态在 [com.qingjizhang.app.vm.setHomeModulesOpen]（VM 单一真相 + prefs），
+ * 不在这里 remember —— v2.66 账户折叠就是「remember + prefs 两份」写坏的。
+ *
+ * ## 排序
+ * 不在这里做。160dp 宽的卡上长按拖动要精确横移，和外层滚动抢手势，第 5 张还得先滑过去才能拖；
+ * 改成 [HomeModuleSheet] 里的竖排列表 + 上下箭头。
  */
 
 /** 卡片尺寸：一屏 390dp 里正好两张 + 第三张探边 */
 private val CARD_W = 160.dp
 private val CARD_H = 114.dp
 private val CARD_GAP = 11.dp
+
+/** 折叠后那一行摘要的高度 */
+private val SUMMARY_H = 42.dp
 
 /** 首页模块。id 是持久化的键，别随便改（改了老用户的顺序就失效） */
 internal enum class HomeModule(val id: String, val label: String) {
@@ -90,6 +100,21 @@ internal enum class HomeModule(val id: String, val label: String) {
 }
 
 /**
+ * 卡片里的一页（v2.68）。目前只有预算卡有第二页起的内容：
+ * 本月总额 → 每个分类预算 → 每个时段预算。
+ *
+ * 每页自带 [progress] / [over]，所以翻页时**卡面颜色会跟着换**（够用 / 快超 / 超了），
+ * 这是旧版半宽预算卡就有的效果，别统一成一种颜色。
+ */
+internal data class ModulePage(
+    val title: String,
+    val amount: String,
+    val sub: String,
+    val progress: Float,
+    val over: Boolean
+)
+
+/**
  * 一张卡要显示什么。
  *
  * [progress] 非空 = 这张卡有真实进度（预算 / 攒钱），画底部细进度条；
@@ -103,7 +128,9 @@ internal data class ModuleCard(
     val progress: Float? = null,
     /** 预算超了：卡面直接切红，不用读数字（同 [BudgetOver] 那三档） */
     val over: Boolean = false,
-    val beta: Boolean = false
+    val beta: Boolean = false,
+    /** 非空且多于一项 = 这张卡可点按翻页（目前只有预算） */
+    val pages: List<ModulePage>? = null
 )
 
 private val RecurringColors = listOf(Color(0xFF8D7CF5), Color(0xFF6350D8))
@@ -128,33 +155,41 @@ private fun moduleColors(module: HomeModule, progress: Float?, over: Boolean): L
     else -> ReimburseColors
 }
 
+/** 摘要行里那个小圆点的颜色：取卡面渐变的深色端。排序面板也用同一颗点 */
+internal fun moduleAccent(module: HomeModule): Color = moduleColors(module, null, false).first()
+
 @Composable
 internal fun HomeModuleStrip(
     /** 已按用户顺序排好、且只含「功能开着」的模块 */
     cards: List<ModuleCard>,
     hidden: Set<String>,
-    editing: Boolean,
-    onEditChange: (Boolean) -> Unit,
-    onMove: (from: Int, to: Int) -> Unit,
-    onToggleVisible: (String, Boolean) -> Unit,
+    /** 展开 / 折叠（VM 单一真相） */
+    open: Boolean,
+    onOpenChange: (Boolean) -> Unit,
+    /** 点「排序」——打开 [HomeModuleSheet] */
+    onOpenEditor: () -> Unit,
     onOpen: (HomeModule) -> Unit,
-    /** 编辑态下没有任何可见模块时的兜底提示 */
+    /** 预算卡当前翻到第几页（提到调用方存，卡被 LazyRow 回收后不会跳回第一页） */
+    budgetPage: Int,
+    onBudgetPageChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val visible = cards.filterNot { it.module.id in hidden }
-    // 编辑态必须把隐藏的也摆出来，否则用户没法把它们拿回来
-    val shown = if (editing) cards else visible
-    val listState = rememberLazyListState()
-    val density = LocalDensity.current
-    val step = with(density) { (CARD_W + CARD_GAP).toPx() }
+    val motion = LocalAppMotion.current
 
-    var dragIndex by remember { mutableIntStateOf(-1) }
-    var dragDx by remember { mutableFloatStateOf(0f) }
-
-    Column(modifier.fillMaxWidth()) {
-        // ---- 标题行 ----
+    Column(
+        modifier
+            .fillMaxWidth()
+            // ⚠️ animateContentSize 的容器必须常驻：写在 if (open) 里会让折叠直接跳变
+            .animateContentSize(motion.expand())
+    ) {
+        // ---- 标题行：整行可点折叠（和账户页往来款卡同一套习惯）----
         Row(
-            Modifier.fillMaxWidth().height(30.dp),
+            Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .clip(RoundedCornerShape(Radius.sm))
+                .clickable { onOpenChange(!open) },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -165,131 +200,250 @@ internal fun HomeModuleStrip(
                 color = Ink
             )
             Spacer(Modifier.width(8.dp))
-            // 提示占满中间那段（weight），「编辑」始终贴右 —— 用两个 weight 平分的话
-            // 提示只能拿一半宽度，编辑态那句长文案会被切成一截
             Text(
-                if (editing) "长按拖动排序 · 圆钮隐藏" else "左右滑动",
+                when {
+                    !open -> if (visible.isEmpty()) "全部收起" else visible.size.toString() + " 个模块"
+                    else -> "左右滑动"
+                },
                 fontSize = 11.sp,
                 color = Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            // 「排序」是独立点击区（子节点先吃事件，不会连带把整行折叠掉）
             Text(
-                if (editing) "完成" else "编辑",
+                "排序",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (editing) Ink else Sub,
+                color = Sub,
                 modifier = Modifier
                     .clip(RoundedCornerShape(Radius.xs))
-                    .clickable { onEditChange(!editing) }
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .clickable(onClick = onOpenEditor)
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
             )
+            Icon(
+                if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (open) "收起" else "展开",
+                tint = Sub2,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(2.dp))
+        }
+
+        // ---- 折叠态：一行摘要 + 色点。留一行是让用户记得「东西还在这儿」 ----
+        if (!open) {
+            Spacer(Modifier.height(8.dp))
+            SummaryRow(visible = visible, onClick = { onOpenChange(true) })
+            return@Column
         }
 
         Spacer(Modifier.height(8.dp))
 
-        if (shown.isEmpty()) {
-            // 全隐藏了：给一张虚线感的空卡把人引到编辑里，不然带子凭空消失
+        if (visible.isEmpty()) {
+            // 全隐藏了：给一张浅底卡把人引到排序面板，不然这条带子凭空消失
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(CARD_H)
                     .clip(RoundedCornerShape(Radius.lg))
-                    .background(if (editing) Color.Transparent else Color.White.copy(alpha = 0.55f))
-                    .clickable { onEditChange(true) },
+                    .background(Color.White.copy(alpha = 0.55f))
+                    .clickable(onClick = onOpenEditor),
                 contentAlignment = Alignment.Center
             ) {
-                Text("点「编辑」把模块放回来", fontSize = 12.sp, color = Sub)
+                Text("点「排序」把模块放回来", fontSize = 12.sp, color = Sub)
             }
             return@Column
         }
 
         LazyRow(
-            state = listState,
+            state = rememberLazyListState(),
             horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
             contentPadding = PaddingValues(vertical = 2.dp)
         ) {
-            itemsIndexed(shown, key = { _, c -> c.module.id }) { index, card ->
-                val isHidden = card.module.id in hidden
-                val dragging = dragIndex == index
+            itemsIndexed(visible, key = { _, c -> c.module.id }) { _, card ->
                 ModuleCardView(
                     card = card,
-                    editing = editing,
-                    isHidden = isHidden,
-                    onClick = {
-                        if (!editing) onOpen(card.module)
-                    },
-                    onToggle = { onToggleVisible(card.module.id, isHidden) },
-                    modifier = Modifier
-                        .animateItem()
-                        .graphicsLayer {
-                            if (dragging) {
-                                translationX = dragDx
-                                // 拖起来的那张浮在上面一点，别被邻居的阴影压住
-                                scaleX = 1.03f
-                                scaleY = 1.03f
-                                shadowElevation = 8.dp.toPx()
-                                shape = RoundedCornerShape(18.dp)
-                                clip = false
-                            }
-                        }
-                        .pointerInput(editing, index) {
-                            if (!editing) return@pointerInput
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    dragIndex = index
-                                    dragDx = 0f
-                                },
-                                onDrag = { change, drag ->
-                                    change.consume()
-                                    dragDx += drag.x
-                                },
-                                onDragEnd = {
-                                    // 松手才落位：拖动过程中不写盘，也不重排列表
-                                    val delta = (dragDx / step).roundToInt()
-                                    if (delta != 0) {
-                                        onMove(index, (index + delta).coerceIn(0, shown.lastIndex))
-                                    }
-                                    dragIndex = -1
-                                    dragDx = 0f
-                                },
-                                onDragCancel = {
-                                    dragIndex = -1
-                                    dragDx = 0f
-                                }
-                            )
-                        }
+                    page = budgetPage,
+                    onPageChange = onBudgetPageChange,
+                    onClick = { onOpen(card.module) },
+                    modifier = Modifier.animateItem()
                 )
             }
-            if (!editing) {
-                item { Spacer(Modifier.width(2.dp)) }
+            // 滑到末尾时最后一张卡与屏幕边缘之间留一点气口
+            item { Spacer(Modifier.width(2.dp)) }
+        }
+    }
+}
+
+/**
+ * 折叠态的摘要行。
+ *
+ * 只放三样东西：模块色点（顺序就是用户排的顺序）、第一张卡的名字与数字、向下的箭头。
+ * 显示第一张卡而不是「6 个模块」这类计数 —— 用户把它排到第一位，就是最关心它。
+ */
+@Composable
+private fun SummaryRow(visible: List<ModuleCard>, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(SUMMARY_H)
+            .clip(RoundedCornerShape(Radius.lg))
+            .background(CardWhite.copy(alpha = 0.9f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            visible.take(6).forEach { c ->
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(moduleAccent(c.module))
+                )
             }
         }
+        Spacer(Modifier.width(9.dp))
+        if (visible.isEmpty()) {
+            Text("没有显示的模块", fontSize = 11.5.sp, color = Muted)
+        } else {
+            val first = visible.first()
+            Text(
+                first.module.label,
+                fontSize = 11.5.sp,
+                color = Sub,
+                maxLines = 1
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                first.amount,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
+                color = Ink,
+                maxLines = 1
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            Icons.Rounded.KeyboardArrowDown,
+            contentDescription = null,
+            tint = Sub2,
+            modifier = Modifier.size(14.dp)
+        )
     }
 }
 
 @Composable
 private fun ModuleCardView(
     card: ModuleCard,
-    editing: Boolean,
-    isHidden: Boolean,
+    page: Int,
+    onPageChange: (Int) -> Unit,
     onClick: () -> Unit,
-    onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val progress = card.progress
-    val grad = Brush.linearGradient(moduleColors(card.module, progress, card.over))
-    val dim by animateFloatAsState(if (isHidden) 0.42f else 1f, label = "moduleDim")
+    val pages = card.pages.orEmpty()
+    val count = pages.size
+    val safe = if (count > 1) page.coerceIn(0, count - 1) else 0
 
     Box(
         modifier
             .width(CARD_W)
             .height(CARD_H)
-            .alpha(dim)
             .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+    ) {
+        when {
+            count > 1 -> {
+                val state = rememberPagerState(initialPage = safe) { count }
+                // 页码是外部状态：点箭头改外面、这里跟着滚；卡被回收重建也从这一页开始
+                LaunchedEffect(safe) {
+                    if (state.currentPage != safe) state.animateScrollToPage(safe)
+                }
+                HorizontalPager(
+                    state = state,
+                    // ⚠️ 手势必须关掉。开着就是 v2.66 那个 bug：子节点先吃，
+                    // 想滑下一张卡却只把预算卡翻了一页
+                    userScrollEnabled = false,
+                    modifier = Modifier.fillMaxSize()
+                ) { i ->
+                    val p = pages[i]
+                    CardFace(
+                        module = card.module,
+                        title = p.title,
+                        amount = p.amount,
+                        sub = p.sub,
+                        progress = p.progress,
+                        over = p.over,
+                        hasBar = true,
+                        // 标题右侧要让给页码控件，不然长分类名会顶到 ‹ › 底下
+                        titleEndPadding = 70.dp
+                    )
+                }
+                PagerStepper(
+                    index = safe,
+                    count = count,
+                    onPick = onPageChange,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 9.dp, top = 9.dp)
+                )
+            }
+
+            count == 1 -> {
+                val p = pages[0]
+                CardFace(
+                    module = card.module,
+                    title = p.title,
+                    amount = p.amount,
+                    sub = p.sub,
+                    progress = p.progress,
+                    over = p.over,
+                    hasBar = true,
+                    showArrow = true
+                )
+            }
+
+            else -> CardFace(
+                module = card.module,
+                title = card.module.label,
+                amount = card.amount,
+                sub = card.sub,
+                progress = card.progress ?: 0f,
+                over = card.over,
+                hasBar = card.progress != null,
+                beta = card.beta,
+                showArrow = true
+            )
+        }
+
+        // 没有进度的四张：右下角放一组圆角方块纹样（照厘米的卡面纹样）
+        if (count == 0 && card.progress == null) {
+            Artwork(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp))
+        }
+    }
+}
+
+/** 一页卡面（单页卡与翻页卡共用） */
+@Composable
+private fun CardFace(
+    module: HomeModule,
+    title: String,
+    amount: String,
+    sub: String,
+    progress: Float,
+    over: Boolean,
+    hasBar: Boolean,
+    beta: Boolean = false,
+    /** 标题右侧那个「可点进去」的小箭头。翻页卡不用它 —— 位置让给页码控件 */
+    showArrow: Boolean = false,
+    titleEndPadding: Dp = 0.dp
+) {
+    val grad = Brush.linearGradient(moduleColors(module, progress, over))
+
+    Box(
+        Modifier
+            .fillMaxSize()
             .background(grad)
-            .clickable(enabled = !editing, onClick = onClick)
     ) {
         // 右上角高光：卡面不是纯色块，有一道很淡的斜光（和底栏玻璃同一套观感）
         Box(
@@ -306,13 +460,17 @@ private fun ModuleCardView(
         Column(Modifier.padding(start = 13.dp, end = 13.dp, top = 11.dp, bottom = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    card.module.label,
-                    fontSize = 11.5.sp,
+                    title,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White.copy(alpha = 0.95f),
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = titleEndPadding)
                 )
-                if (card.beta) {
+                if (beta) {
                     Spacer(Modifier.width(4.dp))
                     Text(
                         "BETA",
@@ -326,7 +484,7 @@ private fun ModuleCardView(
                             .padding(horizontal = 3.dp, vertical = 1.dp)
                     )
                 }
-                if (progress != null) {
+                if (showArrow) {
                     // 箭头统一用图标（规范：只有说明性文案里才写「›」）
                     Spacer(Modifier.width(1.dp))
                     Icon(
@@ -341,7 +499,7 @@ private fun ModuleCardView(
             Spacer(Modifier.weight(1f))
 
             Text(
-                card.amount,
+                amount,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.7).sp,
@@ -350,7 +508,7 @@ private fun ModuleCardView(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                card.sub,
+                sub,
                 fontSize = 10.5.sp,
                 color = Color.White.copy(alpha = 0.82f),
                 letterSpacing = (-0.1).sp,
@@ -359,7 +517,7 @@ private fun ModuleCardView(
                 modifier = Modifier.padding(top = 2.dp)
             )
 
-            if (progress != null) {
+            if (hasBar) {
                 // 进度条：白底 28% 的槽 + 92% 的填充，短到 3dp 才不抢数字
                 Box(
                     Modifier
@@ -378,43 +536,67 @@ private fun ModuleCardView(
                     )
                 }
             } else {
-                // 没有进度的四张：右下角放一组圆角方块纹样（照厘米的卡面纹样），
-                // 顺带给副文案留出视觉呼吸位
+                // 没有进度条：补出同样的高度，四张卡的大数字才和预算 / 攒钱同一基线
                 Spacer(Modifier.height(10.dp))
             }
         }
+    }
+}
 
-        if (progress == null && !editing) {
-            Artwork(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp))
-        }
+/**
+ * 卡右上角的页码控件：`‹ 1/4 ›`。
+ *
+ * 为什么不让人直接滑：内层手势和外层带子同轴向，抢起来必然有一边失灵（v2.66 是外层失灵）。
+ * 所以翻页只认这里 —— 点箭头翻一页，到边界那一侧变淡且不可点。
+ */
+@Composable
+private fun PagerStepper(
+    index: Int,
+    count: Int,
+    onPick: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier
+            .height(18.dp)
+            .clip(RoundedCornerShape(Radius.pill))
+            .background(Color.White.copy(alpha = 0.18f)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        StepperArrow(Icons.Rounded.ChevronLeft, index > 0) { onPick(index - 1) }
+        Text(
+            (index + 1).toString() + "/" + count,
+            fontSize = 8.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White.copy(alpha = 0.95f),
+            maxLines = 1
+        )
+        StepperArrow(Icons.Rounded.ChevronRight, index < count - 1) { onPick(index + 1) }
+    }
+}
 
-        // 编辑态的显隐开关：右下角一颗小圆钮，比「眼睛放在左上角压住标题」更好点
-        if (editing) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 9.dp, bottom = 9.dp)
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.24f))
-                    .clickable(onClick = onToggle),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    if (isHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Check,
-                    contentDescription = if (isHidden) "显示" else "隐藏",
-                    tint = Color.White,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-        }
+@Composable
+private fun StepperArrow(icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(width = 17.dp, height = 18.dp)
+            .clip(RoundedCornerShape(Radius.pill))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (enabled) 0.92f else 0.32f),
+            modifier = Modifier.size(11.dp)
+        )
     }
 }
 
 /** 卡面右下角的装饰：2×2 圆角方块，模拟厘米那种「票据纹样」 */
 @Composable
 private fun Artwork(modifier: Modifier = Modifier) {
-    Column(modifier.alpha(0.16f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         repeat(2) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(2) { i ->
@@ -422,7 +604,7 @@ private fun Artwork(modifier: Modifier = Modifier) {
                         Modifier
                             .size(12.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color.White.copy(alpha = if (i == 1) 0.55f else 1f))
+                            .background(Color.White.copy(alpha = if (i == 1) 0.09f else 0.16f))
                     )
                 }
             }

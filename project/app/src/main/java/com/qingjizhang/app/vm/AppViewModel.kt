@@ -998,12 +998,22 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     internal val _homeModuleHidden = MutableStateFlow<Set<String>>(emptySet())
     val homeModuleHidden: StateFlow<Set<String>> = _homeModuleHidden
 
+    /**
+     * v2.68.0 · **首页模块带是否展开**（折叠收纳）。
+     *
+     * 同 [lendCardOpen]：首页那条带子占 114dp + 标题行，不想天天看的人把它收起来，
+     * 只留一行摘要。状态只有这一份，UI 只读、点击改它，落盘是副产物。
+     */
+    internal val _homeModulesOpen = MutableStateFlow(true)
+    val homeModulesOpen: StateFlow<Boolean> = _homeModulesOpen
+
     // v2.39.0：口径开关的真实值只能在这里读（prefs 刚初始化完），见 _refundAsIncome 的注释
     init {
         _accountGroupsOpen.value = readAccountGroupsOpen()
         _lendCardOpen.value = prefs.getBoolean("lend_card_expanded", true)
         _homeModuleOrder.value = readHomeModuleOrder()
         _homeModuleHidden.value = readHomeModuleHidden()
+        _homeModulesOpen.value = prefs.getBoolean("home_modules_open", true)
         _refundAsIncome.value = prefs.getBoolean("refund_as_income", false)
         // v2.49.0：色弱配色要在第一帧之前生效，否则冷启动会先闪一下红绿再变蓝橙
         val cb = prefs.getBoolean("color_blind", false)

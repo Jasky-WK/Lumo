@@ -66,6 +66,48 @@ fun AppViewModel.moveHomeModule(from: Int, to: Int) {
     prefs.edit().putString(KEY_HOME_MODULE_ORDER, _homeModuleOrder.value.joinToString(",")).commit()
 }
 
+/**
+ * v2.68.0 · 在**当前能显示的那些模块之间**上移 / 下移一位。
+ *
+ * 排序面板只列「功能开着」的模块，但持久化的 order 里躺着应收应付 / 借贷这些
+ * 被开关关掉的 id。直接按 order 下标挪会踩到一个坑：
+ * `[arap, budget, saving]` 里 budget 上移一格只是和 arap 换了位置，面板看还是原样，
+ * 用户点了一下却什么变化都没有。所以朝 [delta] 方向找第一个**也在面板里**的项再换。
+ */
+fun AppViewModel.nudgeHomeModule(id: String, delta: Int, among: Set<String>) {
+    val cur = _homeModuleOrder.value
+    val i = cur.indexOf(id)
+    if (i < 0 || delta == 0) return
+    var j = i + delta
+    while (j in cur.indices) {
+        if (cur[j] in among) {
+            moveHomeModule(i, j)
+            return
+        }
+        j += delta
+    }
+}
+
+/** 面板里这条还能不能上移 / 下移（到边界就置灰，不做循环） */
+internal fun canNudge(order: List<String>, id: String, delta: Int, among: Set<String>): Boolean {
+    if (delta == 0) return false
+    val i = order.indexOf(id)
+    if (i < 0) return false
+    var j = i + delta
+    while (j in order.indices) {
+        if (order[j] in among) return true
+        j += delta
+    }
+    return false
+}
+
+/** 折叠 / 展开首页模块带。存的是「展开」而不是「折叠」：默认展开 = 读不到键时 true，语义一致 */
+fun AppViewModel.setHomeModulesOpen(open: Boolean) {
+    if (_homeModulesOpen.value == open) return
+    _homeModulesOpen.value = open
+    prefs.edit().putBoolean("home_modules_open", open).commit()
+}
+
 fun AppViewModel.setHomeModuleVisible(id: String, visible: Boolean) {
     val cur = _homeModuleHidden.value
     val next = if (visible) cur - id else cur + id

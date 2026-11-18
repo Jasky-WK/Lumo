@@ -1,6 +1,7 @@
 package com.qingjizhang.app
 
 import com.qingjizhang.app.vm.HOME_MODULE_DEFAULT
+import com.qingjizhang.app.vm.canNudge
 import com.qingjizhang.app.vm.normalizeModuleOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -73,5 +74,28 @@ class HomeModuleOrderTest {
             assertEquals(HOME_MODULE_DEFAULT.toSet(), normalizeModuleOrder(input).toSet())
             assertEquals(HOME_MODULE_DEFAULT.size, normalizeModuleOrder(input).size)
         }
+    }
+
+    // ---------------- v2.68.0：排序面板的「还能不能上下移」 ----------------
+
+    @Test
+    fun `排序面板里能跳过被功能开关关掉的模块`() {
+        // 应收应付 / 借贷在开关里关掉了，首页上画不出来，排序面板也不列它们。
+        // 但持久化的顺序里它们还占着位置 —— 判断上下箭头是否可用时，必须跳过它们，
+        // 否则「攒钱」的上移只是和看不见的 arap 换了个位置，用户点了没反应。
+        val order = listOf("arap", "budget", "saving", "lend")
+        val among = setOf("budget", "saving")
+
+        assertTrue(canNudge(order, "saving", -1, among))
+        assertEquals(false, canNudge(order, "budget", -1, among))
+        assertEquals(false, canNudge(order, "saving", 1, among))
+        assertTrue(canNudge(order, "budget", 1, among))
+    }
+
+    @Test
+    fun `不在面板里的模块永远不能挪`() {
+        val order = listOf("budget", "saving")
+        assertEquals(false, canNudge(order, "arap", -1, setOf("budget", "saving")))
+        assertEquals(false, canNudge(order, "budget", 0, setOf("budget", "saving")))
     }
 }
