@@ -24,6 +24,7 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.writeOffArAps
+import com.qingjizhang.app.ui.components.GlassPageScaffold
 
 /**
  * 应收 / 应付详情（F53）。
@@ -67,18 +68,20 @@ fun ArApDetailScreen(
         )
     }
 
+    // v2.65.0：顶栏钉住 + 模糊；底部主操作固定在页面底部
+    GlassPageScaffold(
+        title = "$term 详情",
+        onBack = onBack,
+        actions = { IconAction(Icons.Rounded.Edit, onEdit) }
+    ) { chromeTop ->
     Column(Modifier.fillMaxSize()) {
-        BackTopBar(
-            title = "$term 详情",
-            onBack = onBack,
-            actions = { IconAction(Icons.Rounded.Edit, onEdit) }
-        )
         Column(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp)
+                .padding(top = chromeTop)
         ) {
             // 金额区
             CardBox {
@@ -169,6 +172,7 @@ fun ArApDetailScreen(
                 Text(verb, fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
             }
         }
+    }
     }
 }
 

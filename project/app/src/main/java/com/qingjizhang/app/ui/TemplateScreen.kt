@@ -71,20 +71,23 @@ internal fun TemplateScreen(vm: AppViewModel, onBack: () -> Unit) {
         )
     }
 
+    // v2.65.0：顶栏钉住 + 模糊（原来它是 LazyColumn 的第一项，往下滑就没了）
+    GlassPageScaffold(
+        title = "记账模板",
+        onBack = onBack,
+        actions = {
+            Text(
+                "${templates.size} 个",
+                fontSize = TypeScale.caption,
+                color = Sub,
+                modifier = Modifier.padding(end = 10.dp)
+            )
+        }
+    ) { chromeTop ->
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 32.dp)
+        contentPadding = PaddingValues(top = chromeTop, bottom = 32.dp)
     ) {
-        item {
-            BackTopBar(title = "记账模板", onBack = onBack) {
-                Text(
-                    "${templates.size} 个",
-                    fontSize = TypeScale.caption,
-                    color = Sub,
-                    modifier = Modifier.padding(end = 10.dp)
-                )
-            }
-        }
 
         item {
             Column(Modifier.padding(horizontal = 14.dp)) {
@@ -101,18 +104,13 @@ internal fun TemplateScreen(vm: AppViewModel, onBack: () -> Unit) {
             item {
                 Column(Modifier.padding(horizontal = 14.dp)) {
                     CardBox {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("还没有模板", fontSize = TypeScale.body, color = Ink)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "每月固定那几笔（房租、话费、通勤卡充值）最适合做成模板，" +
-                                    "以后在面板顶部点一下就把字段填好，只剩金额要确认。\n" +
-                                    "新建方式：记好一笔后点面板顶部的「存为模板」。",
-                                fontSize = TypeScale.caption,
-                                color = Sub,
-                                lineHeight = 17.sp
-                            )
-                        }
+                        InlineEmpty(
+                            icon = Icons.Rounded.Bookmark,
+                            title = "还没有模板",
+                            hint = "每月固定那几笔（房租、话费、通勤卡充值）最适合做成模板，" +
+                                "在记一笔的面板顶部点一下就把字段填好，只剩金额要确认。\n" +
+                                "新建方式：记好一笔后点面板顶部的「存为模板」。"
+                        )
                     }
                 }
             }
@@ -145,6 +143,7 @@ internal fun TemplateScreen(vm: AppViewModel, onBack: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 

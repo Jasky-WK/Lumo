@@ -61,6 +61,7 @@ import com.qingjizhang.app.vm.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.qingjizhang.app.ui.components.GlassPageScaffold
 
 @Composable
 fun DetailScreen(
@@ -80,9 +81,10 @@ fun DetailScreen(
     var showSettle by remember { mutableStateOf(false) }
 
     if (txn == null) {
-        Column(Modifier.fillMaxSize()) {
-            BackTopBar("账单详情", onBack)
-            EmptyState(Icons.Rounded.SearchOff, "这笔账单已经不存在了", "可能已被删除或恢复备份后覆盖")
+        GlassPageScaffold(title = "账单详情", onBack = onBack) { chromeTop ->
+            Column(Modifier.fillMaxSize().padding(top = chromeTop)) {
+                EmptyState(Icons.Rounded.SearchOff, "这笔账单已经不存在了", "可能已被删除或恢复备份后覆盖")
+            }
         }
         return
     }
@@ -239,19 +241,20 @@ fun DetailScreen(
         )
     }
 
+    // v2.65.0：顶栏钉住 + 模糊
+    GlassPageScaffold(
+        title = "账单详情",
+        onBack = onBack,
+        actions = {
+            IconAction(Icons.Rounded.DeleteOutline, { showDelete = true }, tint = Expense)
+        }
+    ) { chromeTop ->
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
     ) {
-        BackTopBar(
-            title = "账单详情",
-            onBack = onBack,
-            actions = {
-                IconAction(Icons.Rounded.DeleteOutline, { showDelete = true }, tint = Expense)
-            }
-        )
-        Column(Modifier.padding(horizontal = 14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp).padding(top = chromeTop)) {
             CardBox {
                 Column(
                     Modifier
@@ -550,6 +553,7 @@ fun DetailScreen(
             }
             Spacer(Modifier.height(30.dp))
         }
+    }
     }
 }
 

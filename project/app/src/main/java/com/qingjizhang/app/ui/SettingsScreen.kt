@@ -277,7 +277,7 @@ fun SettingsScreen(
             AdvSwitchRow("借贷汇总", "关掉后隐藏总览的借贷卡片", advLend) { vm.setAdv("adv_lend", it) }
         },
         SettingItem("高级功能", "自定义预算", "分类预算 专项预算") {
-            AdvSwitchRow("自定义预算", "关掉后隐藏设置与总览的自定义预算", advCustomBudget) { vm.setAdv("adv_custom_budget", it) }
+            AdvSwitchRow("总览显示自定义预算", "关掉后总览页不再列自定义预算的进度；预算本身照常统计", advCustomBudget) { vm.setAdv("adv_custom_budget", it) }
         },
         SettingItem("高级功能", "标签", "标签 tag 标记") {
             AdvSwitchRow("标签", "关掉后记一笔里不再显示标签行", advTags) { vm.setAdv("adv_tags", it) }
@@ -1192,9 +1192,9 @@ fun SettingsScreen(
                     }
                     i = j
                 }
-                // 自定义预算属于「记账偏好」的一部分，跟在它后面；
-                // 搜索时不显示（它不是一条设置行，混在筛选结果里会让人困惑）
-                if (group == "记账偏好" && query.isEmpty()) CustomBudgetSection(vm)
+                // v2.65.0：这里原来还内嵌了一整块「自定义预算」（列表 + 新建 + 编辑 + 暂停 + 删除），
+                // 与预算中心完全重复，而且两套视觉（这里是白卡列表，预算中心是色卡 + 分配条）。
+                // 预算只留一个管理入口：设置里那行「预算中心」→ 时段预算段。
             }
 
             Spacer(Modifier.height(30.dp))
@@ -1278,17 +1278,18 @@ fun LedgersScreen(
         )
     }
 
+    // v2.65.0：顶栏钉住 + 模糊（与设置里其它二级页同一套）
+    GlassPageScaffold(
+        title = "账本管理",
+        onBack = onBack,
+        actions = { IconAction(Icons.Rounded.Add, { showAdd = true }) }
+    ) { chromeTop ->
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
     ) {
-        BackTopBar(
-            title = "账本管理",
-            onBack = onBack,
-            actions = { IconAction(Icons.Rounded.Add, { showAdd = true }) }
-        )
-        Column(Modifier.padding(horizontal = 14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp).padding(top = chromeTop)) {
             // M12：这一条「修复说明」已移到「帮助与反馈 → 更新记录」里，账本管理页不再显示
             TipBanner(
                 text = "不同账本的账单、账户、分类与周期规则完全隔离，适合把日常开销和家庭账分开记。",
@@ -1351,6 +1352,7 @@ fun LedgersScreen(
             }
             Spacer(Modifier.height(30.dp))
         }
+    }
     }
 }
 

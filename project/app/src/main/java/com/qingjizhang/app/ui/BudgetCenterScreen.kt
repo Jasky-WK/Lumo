@@ -44,6 +44,8 @@ import com.qingjizhang.app.vm.isCategoryBudget
 import com.qingjizhang.app.vm.saveBudget
 import com.qingjizhang.app.vm.toggleBudgetEnabled
 import java.time.LocalDate
+import androidx.compose.material.icons.rounded.ChevronRight
+import com.qingjizhang.app.ui.components.InlineEmpty
 
 /**
  * 预算中心（v2.62.0 建，v2.63.0 改成「总额 + 分配」的读法）。
@@ -591,26 +593,9 @@ private fun AllocationSummary(alloc: BudgetAllocation) {
 private fun HintCard(title: String, hint: String, action: @Composable () -> Unit) {
     CardBox {
         Column {
-            Row(
-                Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(PrimaryBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.Flag, null, tint = Primary, modifier = Modifier.size(16.dp))
-                }
-                Spacer(Modifier.width(11.dp))
-                Column {
-                    Text(title, fontSize = TypeScale.body, color = Ink)
-                    Spacer(Modifier.height(3.dp))
-                    Text(hint, fontSize = TypeScale.caption, color = Sub, lineHeight = 15.sp)
-                }
-            }
+            // v2.65.0：这里原来是自制的「图标徽标 + 左对齐两行字」，与其他页的空态三套长相。
+            // 统一走 InlineEmpty（居中徽标 + 标题 + 说明），下面接一条分隔线和操作行。
+            InlineEmpty(Icons.Rounded.Flag, title, hint, tint = Primary)
             RowDivider()
             action()
         }
@@ -654,7 +639,8 @@ private fun CueRow(
             Spacer(Modifier.height(3.dp))
             Text(hint, fontSize = TypeScale.caption, color = Sub, lineHeight = 15.sp)
         }
-        Text("›", fontSize = 17.sp, color = Muted)
+        // v2.65.0：箭头统一用图标（以前这里是一个「›」字符，字号缩放在不同机型上会飘）
+        Icon(Icons.Rounded.ChevronRight, null, tint = Muted, modifier = Modifier.size(16.dp))
     }
 }
 

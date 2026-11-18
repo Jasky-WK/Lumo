@@ -36,125 +36,18 @@ import com.qingjizhang.app.vm.BudgetProgress
 import com.qingjizhang.app.vm.deleteBudget
 import com.qingjizhang.app.vm.toggleBudgetEnabled
 
-/**
- * 设置页里的「自定义预算」区块（N30）。
- *
- * 列表卡片给出：事项名、时间段、已用 / 预算、进度条、剩余或超支文案、暂停标记，
- * 每条都能编辑 / 暂停·启用 / 删除（删除先二次确认）。新建与编辑用底部面板。
- */
-@Composable
-internal fun CustomBudgetSection(vm: AppViewModel) {
-    val progress by vm.budgetProgress.collectAsStateWithLifecycle()
-    var editing by remember { mutableStateOf<Budget?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<Budget?>(null) }
-
-    if (creating) {
-        BudgetEditSheet(vm = vm, editing = null, onDismiss = { creating = false })
-    }
-    editing?.let { b ->
-        BudgetEditSheet(vm = vm, editing = b, onDismiss = { editing = null })
-    }
-    deleting?.let { b ->
-        ConfirmDialog(
-            title = "删除预算「${b.name}」？",
-            text = "只删除这条预算定义，历史账单、账户余额与收支统计都不受影响。",
-            confirmText = "删除",
-            danger = true,
-            onConfirm = { vm.deleteBudget(b) },
-            onDismiss = { deleting = null }
-        )
-    }
-
-    SettingsGroupTitle("自定义预算")
-    if (progress.isEmpty()) {
-        CardBox {
-            Column {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 15.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconBadge(Icons.Rounded.Flag, Purple, size = 30.dp, iconSize = 16.dp, radius = 10.dp)
-                    Spacer(Modifier.width(11.dp))
-                    Column {
-                        Text("还没有自定义预算", fontSize = TypeScale.body, color = Ink)
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            "可为「旅游基金」这类事项单独设时间段与金额上限",
-                            fontSize = TypeScale.caption,
-                            color = Sub
-                        )
-                    }
-                }
-                RowDivider()
-                AddBudgetRow { creating = true }
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "时间段默认当前自然月，可自由改起止日期；预算与「月度预算」并存，互不影响。",
-            fontSize = TypeScale.caption,
-            color = Sub,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-    } else {
-        // v2.41.0：按层级铺开（父在上、子缩进），否则「挂了上级」和没挂看起来一样
-        val flat = remember(progress) { flattenBudgets(progress) }
-        flat.forEach { (p, indent) ->
-            CardBox(Modifier.padding(bottom = 8.dp)) {
-                BudgetCard(
-                    p = p,
-                    onEdit = { editing = p.budget },
-                    onToggle = { vm.toggleBudgetEnabled(p.budget) },
-                    onDelete = { deleting = p.budget },
-                    indent = indent,
-                    childCount = progress.count { it.budget.parentId == p.budget.id }
-                )
-            }
-        }
-        CardBox {
-            AddBudgetRow { creating = true }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "与「月度预算」并存展示，互不冲突；删除预算只删定义，历史统计保留。",
-            fontSize = TypeScale.caption,
-            color = Sub,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-    }
-}
-
 /** 总览页的自定义预算进度（N30）：没有自定义预算时什么都不显示，不占空间 */
 @Composable
 internal fun CustomBudgetOverview(vm: AppViewModel) {
     val progress by vm.budgetProgress.collectAsStateWithLifecycle()
     if (progress.isEmpty()) return
 
-    SectionTitle("自定义预算", trailing = "在设置里管理 ›")
+    SectionTitle("自定义预算", trailing = "共 ${progress.size} 项")
     val flat = remember(progress) { flattenBudgets(progress) }
     flat.forEach { (p, indent) ->
         CardBox(Modifier.padding(bottom = 8.dp)) {
             BudgetCard(p = p, compact = true, indent = indent)
         }
-    }
-}
-
-@Composable
-private fun AddBudgetRow(onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(6.dp))
-        Text("新建自定义预算", fontSize = TypeScale.body, color = Primary, fontWeight = FontWeight.Bold)
     }
 }
 

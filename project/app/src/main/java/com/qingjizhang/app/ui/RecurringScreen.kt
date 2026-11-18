@@ -60,17 +60,18 @@ fun RecurringListScreen(
         )
     }
 
+    // v2.65.0：顶栏钉住 + 模糊
+    GlassPageScaffold(
+        title = "周期记账",
+        onBack = onBack,
+        actions = { IconAction(Icons.Rounded.Add, { onEdit(null) }) }
+    ) { chromeTop ->
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
     ) {
-        BackTopBar(
-            title = "周期记账",
-            onBack = onBack,
-            actions = { IconAction(Icons.Rounded.Add, { onEdit(null) }) }
-        )
-        Column(Modifier.padding(horizontal = 14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp).padding(top = chromeTop)) {
             TipBanner(
                 text = "本 App 不联网、也没有后台常驻服务，所以周期账单在每次打开 App 时自动补齐（不会漏记）。",
                 icon = Icons.Rounded.Autorenew
@@ -220,6 +221,7 @@ fun RecurringListScreen(
             Spacer(Modifier.height(30.dp))
         }
     }
+    }
 }
 
 @Composable
@@ -302,14 +304,9 @@ fun RecurringEditScreen(
     val nextRun = RecurringEngine.nextRun(previewRule, System.currentTimeMillis())
     val perYear = RecurringEngine.timesPerYear(previewRule)
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-    ) {
-        BackTopBar(
-            title = if (ruleId == null) "新建周期记账" else "编辑周期记账",
-            onBack = onBack,
+    GlassPageScaffold(
+        title = if (ruleId == null) "新建周期记账" else "编辑周期记账",
+        onBack = onBack,
             actions = {
                 Text(
                     "保存",
@@ -336,8 +333,13 @@ fun RecurringEditScreen(
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
             }
-        )
-        Column(Modifier.padding(horizontal = 14.dp)) {
+    ) { chromeTop ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+        ) {
+        Column(Modifier.padding(horizontal = 14.dp).padding(top = chromeTop)) {
             SegTabs(listOf("支出", "收入", "互转"), when (type) {
                 TxnType.EXPENSE -> 0
                 TxnType.INCOME -> 1
@@ -529,6 +531,7 @@ fun RecurringEditScreen(
             }
             Spacer(Modifier.height(30.dp))
         }
+    }
     }
 }
 

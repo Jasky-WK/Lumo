@@ -35,6 +35,7 @@ import com.qingjizhang.app.vm.excludeCsvProblemRows
 import com.qingjizhang.app.vm.includeAllCsvRows
 import com.qingjizhang.app.vm.setCsvField
 import com.qingjizhang.app.vm.toggleCsvRow
+import com.qingjizhang.app.ui.components.GlassPageScaffold
 
 /**
  * CSV 导入预览（M2）：先看清列对应关系与逐行解析结果，确认后再入库。
@@ -48,13 +49,14 @@ fun CsvImportScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     val d = draft
     if (d == null) {
-        Column(Modifier.fillMaxSize()) {
-            com.qingjizhang.app.ui.components.BackTopBar("导入账单", { onBack() })
-            com.qingjizhang.app.ui.components.EmptyState(
-                icon = Icons.Rounded.FileOpen,
-                title = "没有待导入的文件",
-                hint = "回到上一页重新选择 CSV 文件"
-            )
+        GlassPageScaffold(title = "导入账单", onBack = { onBack() }) { chromeTop ->
+            Column(Modifier.fillMaxSize().padding(top = chromeTop)) {
+                com.qingjizhang.app.ui.components.EmptyState(
+                    icon = Icons.Rounded.FileOpen,
+                    title = "没有待导入的文件",
+                    hint = "回到上一页重新选择 CSV 文件"
+                )
+            }
         }
         return
     }
@@ -64,15 +66,15 @@ fun CsvImportScreen(vm: AppViewModel, onBack: () -> Unit) {
     val dupCount = d.preview.count { it.duplicate }
     val skippedCount = d.excluded.size
 
-    Column(Modifier.fillMaxSize()) {
-        com.qingjizhang.app.ui.components.BackTopBar(
-            title = "导入预览",
-            onBack = {
-                vm.cancelCsvImport()
-                onBack()
-            }
-        )
-
+    // v2.65.0：预览页顶栏钉住 + 模糊；底部确认条仍在最外层，不跟着内容滚
+    GlassPageScaffold(
+        title = "导入预览",
+        onBack = {
+            vm.cancelCsvImport()
+            onBack()
+        }
+    ) { chromeTop ->
+    Column(Modifier.fillMaxSize().padding(top = chromeTop)) {
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f),
@@ -182,6 +184,7 @@ fun CsvImportScreen(vm: AppViewModel, onBack: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 

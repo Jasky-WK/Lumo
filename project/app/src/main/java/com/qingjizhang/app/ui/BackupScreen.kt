@@ -254,21 +254,22 @@ fun BackupScreen(
         )
     }
 
+    // v2.65.0：顶栏钉住 + 模糊
+    GlassPageScaffold(
+        title = "数据备份与恢复",
+        onBack = onBack,
+        actions = {
+            if (busy || localBusy) {
+                Text("处理中…", fontSize = TypeScale.sub, color = Sub, modifier = Modifier.padding(end = 10.dp))
+            }
+        }
+    ) { chromeTop ->
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
     ) {
-        BackTopBar(
-            title = "数据备份与恢复",
-            onBack = onBack,
-            actions = {
-                if (busy || localBusy) {
-                    Text("处理中…", fontSize = TypeScale.sub, color = Sub, modifier = Modifier.padding(end = 10.dp))
-                }
-            }
-        )
-        Column(Modifier.padding(horizontal = 14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp).padding(top = chromeTop)) {
             TipBanner(
                 text = "完整备份会把全部账本、账户（含类型 / 是否计入净资产 / 隐藏 / 排序）、账单（含借贷与还款关联、报销退款、回收站）和所有设置打包成一个文件，换新手机或重装后导入即可完美复原。全程不上传云端、不需要账号。",
                 icon = Icons.Rounded.Security
@@ -342,7 +343,7 @@ fun BackupScreen(
             if (fulls.isEmpty()) {
                 Spacer(Modifier.height(11.dp))
                 CardBox {
-                    EmptyState(
+                    InlineEmpty(
                         icon = Icons.Rounded.Archive,
                         title = "还没有完整备份",
                         hint = "点上面的「导出完整备份」生成第一份"
@@ -472,7 +473,7 @@ fun BackupScreen(
             Spacer(Modifier.height(11.dp))
             if (autos.isEmpty()) {
                 CardBox {
-                    EmptyState(
+                    InlineEmpty(
                         icon = Icons.Rounded.Archive,
                         title = "还没有自动备份",
                         hint = "开关打开后，每月打开 App 时会自动备份一次"
@@ -581,7 +582,7 @@ fun BackupScreen(
             Spacer(Modifier.height(11.dp))
             if (backups.isEmpty()) {
                 CardBox {
-                    EmptyState(
+                    InlineEmpty(
                         icon = Icons.Rounded.Archive,
                         title = "还没有数据库快照",
                         hint = "旧版备份只有数据库文件，不含设置；建议改用上面的完整备份"
@@ -654,6 +655,7 @@ fun BackupScreen(
             )
             Spacer(Modifier.height(30.dp))
         }
+    }
     }
 }
 

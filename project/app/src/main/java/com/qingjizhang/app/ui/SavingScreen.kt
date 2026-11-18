@@ -118,17 +118,12 @@ internal fun SavingScreen(
             )
             if (active.isEmpty()) {
                 CardBox {
-                    Column(Modifier.padding(horizontal = 15.dp, vertical = 14.dp)) {
-                        Text("还没有进行中的攒钱计划", fontSize = TypeScale.body, color = Ink)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "挑一类进账（比如工资、或者每月转到某张卡的转账），设一个目标，" +
-                                "之后这类钱会自动累计进来，不用每笔手动标记。",
-                            fontSize = TypeScale.caption,
-                            color = Sub,
-                            lineHeight = 15.sp
-                        )
-                    }
+                    InlineEmpty(
+                        icon = Icons.Rounded.Savings,
+                        title = "还没有进行中的攒钱计划",
+                        hint = "挑一类进账（比如工资、或者每月转到某张卡的转账），设一个目标，" +
+                            "之后这类钱会自动累计进来，不用每笔手动标记。"
+                    )
                 }
             } else {
                 active.forEach { p ->

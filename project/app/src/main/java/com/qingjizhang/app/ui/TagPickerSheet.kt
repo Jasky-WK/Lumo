@@ -33,6 +33,7 @@ import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.saveTag
 import kotlinx.coroutines.launch
+import com.qingjizhang.app.ui.components.InlineEmpty
 
 /**
  * 标签选择 / 快捷新建（N38）：记一笔底部的「标签」胶囊点击后弹它。
@@ -102,8 +103,11 @@ internal fun TagPickerDialog(
                 Spacer(Modifier.height(10.dp))
 
                 if (tags.isEmpty()) {
-                    Text("还没有标签，点下面的「新建标签」添加", fontSize = TypeScale.body, color = Sub)
-                    Spacer(Modifier.height(10.dp))
+                    InlineEmpty(
+                        icon = Icons.Rounded.Label,
+                        title = "还没有标签",
+                        hint = "点下面的「新建标签」添加"
+                    )
                 } else {
                     tags.forEach { t ->
                         val on = t.id in selected

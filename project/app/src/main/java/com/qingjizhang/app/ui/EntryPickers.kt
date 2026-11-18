@@ -62,6 +62,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import com.qingjizhang.app.ui.components.InlineEmpty
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 
 /**
  * v2.10.0：从 AddEntrySheet 拆出的独立弹窗与键盘（纯 UI，不碰页面状态）。
@@ -282,7 +284,11 @@ internal fun AccountPickerDialog(
                     }
                 }
                 if (groups.isEmpty()) {
-                    Text("还没有账户，请先到「账户」页添加", fontSize = TypeScale.body, color = Sub)
+                    InlineEmpty(
+                        icon = Icons.Rounded.AccountBalanceWallet,
+                        title = "还没有账户",
+                        hint = "先到「账户」页加一个，记账时要选它"
+                    )
                 }
             }
         }

@@ -2,10 +2,15 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.64.0（versionCode 166，数据库 v28）**，产物 `Lumo-v2.64.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.65.0（versionCode 167，数据库 v28）**，产物 `Lumo-v2.65.0.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.65**：**界面一致性第二批 —— 空状态统一 + 二级页顶栏玻璃铺满 + 预算入口去重**（数据库不动）
+>   - 新增 `InlineEmpty`（卡内紧凑空态），与整页 `EmptyState` 分工；替换 12 处手写空态。
+>   - `GlassPageScaffold` 从 4 页扩到 18 页；列表页改 `contentPadding(top)`、表单页改 `padding(top)`；
+>     「应收应付」主页因内容不穿过顶栏有意保留普通栏。
+>   - 删掉设置里与预算中心重复的 `CustomBudgetSection`（连同 `AddBudgetRow`），预算只留预算中心一个管理入口。
 > - **v2.64**：**攒钱计划 + 分类预算漏算二级分类修复 + 二级页顶栏统一**（数据库 v27 → v28）
 >   - 修 bug：`matchesBudget` 精确 id 匹配分类，而分类预算只能挂一级、账单多记在二级 → 已用恒 0。
 >     现在绑一级含其所有二级；判定抽成 `matchesBudgetFilters`（不含区间），结转与提醒同步。
@@ -672,6 +677,19 @@
 - **不变**：总预算「已用」仍是本月全部支出（`budgetUsedCents`，已排除「不计入预算」账单），
   分类只回答钱花在哪块；同一笔账单同时计入总额与所属分类，这是有意的。
   时段预算（自定义起止 / 每周 / 每年 / 不限分类）**不占**月度总额。
+
+### 4.37d 界面约定（v2.65.0 定稿）
+
+- **空态分两级，别再手写第三种**：
+  - `EmptyState(icon, title, hint, action)` —— 整页空（列表整个没内容），46dp 图标、48dp 留白；
+  - `InlineEmpty(icon, title, hint, tint, action)` —— 卡内 / 面板内空（这一小段没内容），34dp 徽标、24dp 留白。
+  两处都居中；**不要**再出现「一行灰字」或「左对齐两行」的空态。
+- **二级页顶栏一律 `GlassPageScaffold(title, onBack, actions) { top -> ... }`**：
+  列表页把 `top` 当 `contentPadding` 的 top，表单/普通页当内容容器 `padding(top)`；
+  ⚠️ 不要再把 `BackTopBar` 放进 `LazyColumn` 当第一项（会跟着滚走），也不要另写一层同色渐隐（`scrim = true`）。
+  唯一例外：页面自带固定表头、内容永远不穿过顶栏时（如「应收应付」主页），加模糊也采不到东西，保留普通栏。
+- **箭头**：可点的行尾一律 `Icons.Rounded.ChevronRight`（16dp、`Muted`）；文字里的「›」只用于说明性文案。
+- **预算只有一个管理入口**：设置 →「预算中心」。设置页不再内嵌预算列表（v2.65 删掉了 `CustomBudgetSection`）。
 
 ### 4.37c 攒钱计划（v2.64.0，DB v28）
 - **定位**：给**已经发生的进账**打归类，看离目标还有多远。**不动账户余额、不生成流水** ——

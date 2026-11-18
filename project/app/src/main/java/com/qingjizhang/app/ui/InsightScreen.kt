@@ -73,8 +73,11 @@ fun InsightScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        BackTopBar("洞察", onBack, actions = {
+    // v2.65.0：顶栏钉住 + 模糊（原来是没有玻璃的实心栏，内容不会从它下面穿过）
+    GlassPageScaffold(
+        title = "洞察",
+        onBack = onBack,
+        actions = {
             IconAction(Icons.Rounded.Share, {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
@@ -85,11 +88,11 @@ fun InsightScreen(
                     context.startActivity(Intent.createChooser(send, "分享洞察"))
                 }
             })
-        })
-
+        }
+    ) { chromeTop ->
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 40.dp)
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = chromeTop, bottom = 40.dp)
         ) {
             // 概览三数字
             item {

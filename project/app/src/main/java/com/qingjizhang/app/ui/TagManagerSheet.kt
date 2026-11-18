@@ -186,7 +186,7 @@ internal fun TagManagerSheet(
             }
 
             if (tags.isEmpty()) {
-                EmptyState(Icons.Rounded.Label, "还没有标签", "点下面的「新建标签」添加")
+                InlineEmpty(Icons.Rounded.Label, "还没有标签", "点下面的「新建标签」添加")
             }
 
             Spacer(Modifier.height(12.dp))

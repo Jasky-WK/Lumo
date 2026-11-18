@@ -52,6 +52,7 @@ import com.qingjizhang.app.vm.deleteTxn
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.pow
+import com.qingjizhang.app.ui.components.GlassPageScaffold
 
 /** 全息卡的倾斜幅度上限（度）。档案 04 §6.5 用的就是 ±14°，再大就看出是假 3D 了 */
 private const val HOLO_MAX_DEG = 14f
@@ -141,9 +142,10 @@ fun AccountMonthlyScreen(
     }
 
     if (account == null) {
-        Column(Modifier.fillMaxSize()) {
-            BackTopBar("账户", onBack)
-            EmptyState(Icons.Rounded.SearchOff, "这个账户已经不存在了")
+        GlassPageScaffold(title = "账户", onBack = onBack) { chromeTop ->
+            Column(Modifier.fillMaxSize().padding(top = chromeTop)) {
+                EmptyState(Icons.Rounded.SearchOff, "这个账户已经不存在了")
+            }
         }
         return
     }
@@ -176,17 +178,16 @@ fun AccountMonthlyScreen(
     // 之前一滑标题就没了 —— 翻到「7 月 / 8 月」那一段（整屏都是数字）时
     // 完全看不出自己在哪个账户里。`scrim = true` 给它一层与页底同色的渐隐，
     // 下面的账单滑上来是被渐渐吃掉，不会从标题上穿过去。
-    Column(Modifier.fillMaxSize()) {
-        BackTopBar(
-            title = account.name,
-            onBack = onBack,
-            scrim = true,
-            actions = { IconAction(Icons.Rounded.Edit, onEdit, tint = Primary) }
-        )
+    // v2.65.0：真模糊 + 雾取代原来那层 `scrim = true` 的同色渐隐
+    GlassPageScaffold(
+        title = account.name,
+        onBack = onBack,
+        actions = { IconAction(Icons.Rounded.Edit, onEdit, tint = Primary) }
+    ) { chromeTop ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
-            contentPadding = PaddingValues(bottom = 32.dp)
+            contentPadding = PaddingValues(top = chromeTop, bottom = 32.dp)
         ) {
             item {
                 Column(Modifier.padding(horizontal = 14.dp)) {

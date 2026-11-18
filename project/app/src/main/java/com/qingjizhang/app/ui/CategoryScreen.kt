@@ -140,17 +140,18 @@ fun CategoryScreen(
     val level1 = categories.filter { it.type == type && it.parentId == 0L }
         .sortedWith(compareBy({ it.sortOrder }, { it.id }))
 
+    // v2.65.0：顶栏钉住 + 模糊，内容从下面穿过
+    GlassPageScaffold(
+        title = "分类管理",
+        onBack = onBack,
+        actions = { IconAction(Icons.Rounded.Add, { addTopLevel = true }) }
+    ) { chromeTop ->
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
     ) {
-        BackTopBar(
-            title = "分类管理",
-            onBack = onBack,
-            actions = { IconAction(Icons.Rounded.Add, { addTopLevel = true }) }
-        )
-        Column(Modifier.padding(horizontal = 14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp).padding(top = chromeTop)) {
             SegTabs(listOf("支出分类", "收入分类"), tab) { tab = it }
             Spacer(Modifier.height(12.dp))
             Text(
@@ -287,7 +288,7 @@ fun CategoryScreen(
                         }
                     }
                     if (level1.isEmpty()) {
-                        EmptyState(Icons.Rounded.Category, "还没有分类", "点右上角 ＋ 添加")
+                        InlineEmpty(Icons.Rounded.Category, "还没有分类", "点右上角 ＋ 添加")
                     }
                 }
             }
@@ -309,6 +310,7 @@ fun CategoryScreen(
             }
             Spacer(Modifier.height(30.dp))
         }
+    }
     }
 }
 

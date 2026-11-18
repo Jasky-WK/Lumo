@@ -179,7 +179,7 @@ internal fun AccountTypeManagerSheet(
             }
 
             if (types.isEmpty()) {
-                EmptyState(Icons.Rounded.Category, "还没有账户类型", "点下面的「新建类型」添加")
+                InlineEmpty(Icons.Rounded.Category, "还没有账户类型", "点下面的「新建类型」添加")
             }
 
             Spacer(Modifier.height(12.dp))

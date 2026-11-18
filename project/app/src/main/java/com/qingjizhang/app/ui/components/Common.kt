@@ -865,6 +865,51 @@ fun EmptyState(icon: ImageVector, title: String, hint: String? = null, action: (
     }
 }
 
+/**
+ * 卡内空态（v2.65.0）：**嵌在卡片或面板里**的轻量空态。
+ *
+ * 与 [EmptyState] 的分工：
+ * - [EmptyState] 占整页，46dp 大图标 + 居中留白 48dp，用于「这个列表整个是空的」；
+ * - [InlineEmpty] 挤在一张卡 / 一个面板里，34dp 徽标 + 26dp 留白，用于「这一段还没内容」。
+ *
+ * 以前这两类都是各页面手写的：有的是一行灰字（回收站、标签选择），有的是「标题 + 说明」
+ * 左对齐（模板、账户排序），字号和颜色各不相同。这一版统一成同一个组件，
+ * 页面只负责说清楚「空的是什么、怎么加」。
+ */
+@Composable
+fun InlineEmpty(
+    icon: ImageVector,
+    title: String,
+    hint: String? = null,
+    tint: Color = Chevron,
+    action: (@Composable () -> Unit)? = null
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        IconBadge(icon, tint, size = 34.dp, iconSize = 17.dp, radius = 11.dp)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            title,
+            fontSize = TypeScale.body,
+            fontWeight = FontWeight.SemiBold,
+            color = Ink,
+            textAlign = TextAlign.Center
+        )
+        if (hint != null) {
+            Spacer(Modifier.height(5.dp))
+            Text(hint, fontSize = TypeScale.caption, color = Sub, lineHeight = 17.sp, textAlign = TextAlign.Center)
+        }
+        if (action != null) {
+            Spacer(Modifier.height(14.dp))
+            action()
+        }
+    }
+}
+
 /** 提示条（说明 / 待生成提醒） */
 @Composable
 fun TipBanner(

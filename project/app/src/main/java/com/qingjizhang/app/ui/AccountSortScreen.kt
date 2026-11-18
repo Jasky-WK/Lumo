@@ -42,6 +42,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 
 /**
  * 账户顺序调整（A+A1 方案，v2.6.0 重写）。
@@ -261,8 +262,12 @@ fun AccountSortScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        BackTopBar(title = "账户顺序", onBack = onBack) {
+    // v2.65.0：顶栏钉住 + 模糊。这一页的内容区自己管滚动（拖拽浮层要贴在自己容器里），
+    // 所以顶栏下面不留 padding，只把顶部说明条往下推。
+    GlassPageScaffold(
+        title = "账户顺序",
+        onBack = onBack,
+        actions = {
             Text(
                 "完成",
                 fontSize = TypeScale.body,
@@ -274,7 +279,9 @@ fun AccountSortScreen(
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             )
         }
-
+    ) { chromeTop ->
+    Column(Modifier.fillMaxSize()) {
+        Spacer(Modifier.height(chromeTop))
         Text(
             "拖动右侧 ≡ 调整同一类型内的顺序，松开即保存",
             fontSize = TypeScale.caption,
@@ -284,11 +291,10 @@ fun AccountSortScreen(
         Spacer(Modifier.height(8.dp))
 
         if (entries.none { it is SortEntry.Row }) {
-            Text(
-                "当前账本还没有账户",
-                fontSize = TypeScale.sub,
-                color = Sub,
-                modifier = Modifier.padding(horizontal = 14.dp)
+            InlineEmpty(
+                icon = Icons.Rounded.AccountBalanceWallet,
+                title = "当前账本还没有账户",
+                hint = "账户都在「账户」页创建，建好后回来调顺序"
             )
         } else {
             // 列表 + 拖拽浮层的容器：浮层画在这里，不会被列表裁剪
@@ -342,6 +348,7 @@ fun AccountSortScreen(
 
             }
         }
+    }
     }
 }
 

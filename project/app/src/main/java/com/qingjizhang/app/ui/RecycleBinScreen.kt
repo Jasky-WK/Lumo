@@ -101,11 +101,12 @@ fun RecycleBinScreen(
     // v2.53.0：含回收站账户，已删账户显示「名字（已删除）」而不是一句「已删除账户」
     val accById by vm.accountById.collectAsStateWithLifecycle()
 
+    // v2.65.0：顶栏不再当 LazyColumn 第一项（滑两屏就跟着滚走），改成钉住的玻璃栏
+    GlassPageScaffold(title = "回收站", onBack = onBack) { chromeTop ->
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 32.dp)
+        contentPadding = PaddingValues(top = chromeTop, bottom = 32.dp)
     ) {
-        item { BackTopBar(title = "回收站", onBack = onBack) }
 
         item {
             Column(Modifier.padding(horizontal = 14.dp)) {
@@ -127,12 +128,10 @@ fun RecycleBinScreen(
             item {
                 Column(Modifier.padding(horizontal = 14.dp)) {
                     CardBox {
-                        Text(
-                            "回收站里没有账单",
-                            fontSize = TypeScale.sub,
-                            color = Sub,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        InlineEmpty(
+                            icon = Icons.Rounded.DeleteOutline,
+                            title = "回收站里没有账单",
+                            hint = "删掉的账单会先放这里 30 天，期间随时能还原"
                         )
                     }
                 }
@@ -212,12 +211,10 @@ fun RecycleBinScreen(
             item {
                 Column(Modifier.padding(horizontal = 14.dp)) {
                     CardBox {
-                        Text(
-                            "回收站里没有账本",
-                            fontSize = TypeScale.sub,
-                            color = Sub,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        InlineEmpty(
+                            icon = Icons.Rounded.MenuBook,
+                            title = "回收站里没有账本",
+                            hint = "删掉的账本会先放这里 30 天，期间随时能还原"
                         )
                     }
                 }
@@ -266,6 +263,7 @@ fun RecycleBinScreen(
                 }
             }
         }
+    }
     }
 }
 

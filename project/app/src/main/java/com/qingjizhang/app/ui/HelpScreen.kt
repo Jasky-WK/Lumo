@@ -65,13 +65,14 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
     val backupStat = remember(dirRev) { scanDirs(backupDirs) }
     val logStat = remember(dirRev) { scanDirs(logDirs) }
 
+    // v2.65.0：顶栏钉住 + 模糊
+    GlassPageScaffold(title = "帮助与反馈", onBack = onBack) { chromeTop ->
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
     ) {
-        BackTopBar("帮助与反馈", onBack)
-        Column(Modifier.padding(horizontal = 14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp).padding(top = chromeTop)) {
 
             // 版本卡
             CardBox {
@@ -412,6 +413,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
 
             Spacer(Modifier.height(30.dp))
         }
+    }
     }
 }
 

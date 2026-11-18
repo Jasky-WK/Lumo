@@ -41,6 +41,7 @@ import com.qingjizhang.app.vm.deleteAccount
 import com.qingjizhang.app.vm.saveAccount
 import com.qingjizhang.app.vm.toast
 import com.qingjizhang.app.vm.txnCountOfAccount
+import com.qingjizhang.app.ui.components.GlassPageScaffold
 
 /**
  * 编辑账户：
@@ -170,9 +171,10 @@ fun AccountEditScreen(
     }
 
     if (!isNew && existing == null) {
-        Column(Modifier.fillMaxSize()) {
-            BackTopBar("账户", onBack)
-            EmptyState(Icons.Rounded.SearchOff, "这个账户已经不存在了")
+        GlassPageScaffold(title = "账户", onBack = onBack) { chromeTop ->
+            Column(Modifier.fillMaxSize().padding(top = chromeTop)) {
+                EmptyState(Icons.Rounded.SearchOff, "这个账户已经不存在了")
+            }
         }
         return
     }
@@ -373,6 +375,16 @@ fun AccountEditScreen(
         AccountTypeManagerSheet(vm) { showTypeManager = false }
     }
 
+    // v2.65.0：顶栏钉住 + 模糊（表单页标题不再跟着内容滚走）
+    GlassPageScaffold(
+        title = if (isNew) "添加账户" else "编辑账户",
+        onBack = onBack,
+        actions = {
+            if (!isNew) {
+                IconAction(Icons.Rounded.DeleteOutline, { showDelete = true }, tint = Expense)
+            }
+        }
+    ) { chromeTop ->
     Column(
         Modifier
             .fillMaxSize()
@@ -380,16 +392,7 @@ fun AccountEditScreen(
             .imePadding()
             .verticalScroll(rememberScrollState())
     ) {
-        BackTopBar(
-            title = if (isNew) "添加账户" else "编辑账户",
-            onBack = onBack,
-            actions = {
-                if (!isNew) {
-                    IconAction(Icons.Rounded.DeleteOutline, { showDelete = true }, tint = Expense)
-                }
-            }
-        )
-        Column(Modifier.padding(horizontal = 14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp).padding(top = chromeTop)) {
 
             // 名称 + 备注预览
             CardBox {
@@ -985,6 +988,7 @@ fun AccountEditScreen(
             }
             Spacer(Modifier.height(30.dp))
         }
+    }
     }
 }
 

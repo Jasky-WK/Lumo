@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import com.qingjizhang.app.ui.components.GlassPageScaffold
 
 /**
  * 收款 / 付款结算界面（N45 修正 2，参照「收款界面 / 付款界面」参考图）。
@@ -165,9 +166,9 @@ fun ArApSettleScreen(
         LocalKeyHaptic provides tap,
         LocalKeySound provides ding
     ) {
-        Column(Modifier.fillMaxSize()) {
-            BackTopBar(title = verb, onBack = onBack)
-
+        // v2.65.0：顶栏钉住 + 模糊；数字键盘仍贴底
+        GlassPageScaffold(title = verb, onBack = onBack) { chromeTop ->
+        Column(Modifier.fillMaxSize().padding(top = chromeTop)) {
             Column(
                 Modifier
                     .weight(1f)
@@ -328,6 +329,7 @@ fun ArApSettleScreen(
                     Text("确定", fontSize = TypeScale.title, fontWeight = FontWeight.Bold)
                 }
             }
+        }
         }
     }
 }

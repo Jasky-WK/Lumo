@@ -45,6 +45,7 @@ import com.qingjizhang.app.vm.setSearchFilter
 import com.qingjizhang.app.vm.setSearchQuery
 import com.qingjizhang.app.vm.tagUsage
 import java.time.LocalDate
+import com.qingjizhang.app.ui.components.GlassPageScaffold
 
 /**
  * 首页右上角搜索：按金额 / 备注 / 类型 / 分类 / 账户搜已记的账。
@@ -131,13 +132,14 @@ fun SearchScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
+    // v2.65.0：顶栏钉住 + 模糊（搜索框留在内容里，随内容滚动）
+    GlassPageScaffold(title = "搜索", onBack = onBack) { chromeTop ->
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
     ) {
-        BackTopBar("搜索", onBack)
-        Column(Modifier.padding(horizontal = 14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp).padding(top = chromeTop)) {
 
             // 搜索框
             Surface(
@@ -432,6 +434,7 @@ fun SearchScreen(
             }
             Spacer(Modifier.height(if (multi.active) 190.dp else 30.dp))
         }
+    }
     }
         // N28：多选操作栏 + 批量弹窗（未进入多选时不渲染）
         TxnBatchHost(
