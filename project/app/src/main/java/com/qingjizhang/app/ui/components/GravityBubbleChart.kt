@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -174,11 +176,22 @@ fun GravityBubbleChart(
     val ampScale = if (layout == BubbleLayout.GRAVITY) 3.2f else 1f
     val amp = boxSize.width * 8e-4f * (1f + density) * ampScale
 
+    // v2.74.0（无障碍）：气泡是自绘的圆形，读屏只能逐个念球里的字，听不出「这张图讲了什么」。
+    // 在容器上挂一句总览：先说结论（几项、前三名），再让用户往下逐个球走。
+    // 不做 mergeDescendants —— 合并会把每颗球的点击并进一个节点，就没法单独点了。
+    val chartA11y = remember(items, total) {
+        val top = items.take(3).joinToString("，") { s ->
+            s.label + " " + Money.withSymbol(s.valueCents)
+        }
+        "资金分布气泡图，共 " + items.size + " 项：" + top
+    }
+
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
             .onSizeChanged { boxSize = it }
+            .semantics { contentDescription = chartA11y }
     ) {
         if (placed.isEmpty()) return@Box
 
@@ -352,22 +365,31 @@ fun GravityBubbleChart(
             }
         }
 
-        // 形态切换：右上角一颗 28dp 小圆，点一次换一种，图标就是当前形态
-        Box(Modifier.align(Alignment.TopEnd).padding(2.dp)) {
+        // 形态切换：右上角一颗小方块，点一次换一种，图标就是当前形态
+        // v2.74.0：视觉 28dp 不变，外面套 40dp 命中区（28dp 点按太容易落空）
+        Box(Modifier.align(Alignment.TopEnd)) {
             Box(
                 Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(colors.field.copy(alpha = 0.72f))
-                    .clickable { layoutIndex = (layoutIndex + 1) % BubbleLayout.entries.size },
+                    .size(40.dp)
+                    .clickable(onClickLabel = "切换气泡形态") {
+                        layoutIndex = (layoutIndex + 1) % BubbleLayout.entries.size
+                    },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    layout.icon,
-                    contentDescription = "切换气泡形态，当前${layout.label}",
-                    tint = colors.sub,
-                    modifier = Modifier.size(15.dp)
-                )
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(colors.field.copy(alpha = 0.72f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        layout.icon,
+                        contentDescription = "切换气泡形态，当前${layout.label}",
+                        tint = colors.sub,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
         }
     }

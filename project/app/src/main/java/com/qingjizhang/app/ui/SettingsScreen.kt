@@ -598,22 +598,30 @@ fun SettingsScreen(
                 Spacer(Modifier.weight(1f))
                 ThemeColor.displayOrder.forEach { c ->
                     val on = c == themeColor
+                    // v2.74.0：点击区从 26 提到 40dp（只有 4 个色点，横向放得下），
+                    // 26dp 的圆点拇指经常点偏；视觉圆大小没变，只是外面多了一圈透明命中区
                     Box(
                         Modifier
-                            .padding(start = 10.dp)
-                            .size(26.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(themeSwatch(c))
-                            .clickable { vm.setThemeColor(c) },
+                            .clickable(onClickLabel = "主题色 " + c.label) { vm.setThemeColor(c) },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (on) {
-                            Icon(
-                                Icons.Rounded.Check,
-                                contentDescription = c.label,
-                                tint = themeSwatchCheck(c),
-                                modifier = Modifier.size(18.dp)
-                            )
+                        Box(
+                            Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(themeSwatch(c)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (on) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = c.label,
+                                    tint = themeSwatchCheck(c),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }

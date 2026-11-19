@@ -8,6 +8,37 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.74 · 2026-11-19
+
+**无障碍收口（触摸目标 / 图表语义 / 大字号兜底）**
+
+- **触摸目标**：把点按区域小于 36dp 的图标按钮逐个撑大，**视觉尺寸一律不变**，只加外围透明命中区。
+  | 位置 | 原来 | 现在 |
+  |---|---|---|
+  | `IconAction`（41 处，顶栏 / 卡片右上） | 38dp | 44dp |
+  | `OverviewScreen` 区间条 + 左右翻页箭头 | 32 / 26dp | 36 / 36dp |
+  | `OverviewScreen.ChartIcon`（环形 / 气泡 / 表格切换） | 30dp | 36dp |
+  | `SavingScreen` 完成勾 | 20dp | 36dp |
+  | `SearchScreen` 删已存搜索 | 26dp | 36dp |
+  | `SettingsScreen` 主题色圆点（4 个） | 26dp | 40dp |
+  | `AccountEditScreen` 卡面调色盘 / 自定义取色 | 28dp | 36dp |
+  | `GravityBubbleChart` 形态切换 | 28dp | 40dp |
+  | `TextInputSheet` 齿轮 | 30dp | 40dp |
+  - 48dp 是 Android 的规范值，但顶栏一排放三颗、总览区间条要和 32dp 的玻璃条同高，硬撑到 48 会把标题压窄 / 破坏层级。
+    这些位置取容器能接受的上限（36~44），并给所有点击补 `onClickLabel`（读屏念动作名）。
+  - `SavingScreen` / `SearchScreen` 的图标原来是「`Icon` 上挂 `clickable` + `padding`」，改为外层 `Box` 撑尺寸、内层图标按原尺寸居中。
+- **图表语义**（`ui/components/GravityBubbleChart.kt` / `HeatmapChart.kt`）
+  - 两处自绘区域原来没有任何 semantics，读屏走过去是空白。各挂一句总览：气泡「共 N 项 + 前三名及金额」、热力图「X 天有记录，共 N 笔，合计 ¥Y」。
+  - 气泡图**不做** `mergeDescendants` —— 合并会把每颗球的点击并成一个节点，就没法单独点了。
+- **大字号兜底**（`ui/theme/Theme.kt`）
+  - `MaxAppFontScale = 1.35f`：`BookkeepingTheme` 里统一钳 `LocalDensity.fontScale` 上限。系统字体开 2.0× 时全站封在 1.35×（sp 只在组合期换算，dp 尺寸 / 间距 / 点击区完全不变）。
+  - `MaxBarFontScale = 1.12f` + `ClampedFontScale { }`：给**高度写死**的容器再压一档 —— 底栏（50~56dp）、`GlassSegBar`（32~44dp）里的文字。这些容器没有跟随内容长高的余地，只能限制字号。
+  - 没有把固定高度改成 `heightIn`：底栏珠子、分段条珠子、键盘格都靠固定高度算几何，改成自适应要重写三处测量，收益不如限制字号。
+
+**这一版没做**：全站 `selectable` 语义（用户决定不修）。`GlassSegBar`、底栏 Tab、各类 chips 仍只有 `clickable`，读屏听不出「当前选的是哪个」。
+
+---
+
 ## v2.73 · 2026-11-19
 
 **小组件改一轮（跨天刷新 / 查询下沉 / 2×2 新形态 / 材质）+ 记一笔上次值记忆 + 技术债**

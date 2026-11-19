@@ -697,7 +697,9 @@ fun IconAction(
 ) {
     Box(
         modifier = modifier
-            .size(38.dp)
+            // v2.74.0：38 → 44dp。触摸目标低于 48dp 时 TalkBack / 触屏都不好点，
+            // 但顶栏一排放三颗，撑到 48 会把标题压窄，44 是这排能接受的上限。
+            .size(44.dp)
             .clip(CircleShape)
             // 只加 onClickLabel，不要 clearAndSetSemantics：
             // 后者会清掉子节点（Icon）的 contentDescription，TalkBack 下按钮就只剩动作没有名字。

@@ -21,9 +21,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
@@ -356,12 +358,46 @@ fun BookkeepingTheme(
             error = Expense
         )
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalAppColors provides c) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalAppColors provides c,
+        // v2.74.0：全站字号上限。系统字体开到 2.0x 时，底栏 / 分段条 / 顶栏 / 键盘这些
+        // 写死高度的容器会把字切一半（Compose 的 sp 会跟着 fontScale 一起放大）。
+        // 全站封到 1.35，固定高度的地方再用 ClampedFontScale 单独压一档。
+        androidx.compose.ui.platform.LocalDensity provides Density(
+            androidx.compose.ui.platform.LocalDensity.current.density,
+            androidx.compose.ui.platform.LocalDensity.current.fontScale
+                .coerceAtMost(MaxAppFontScale)
+        )
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = appTypography,
             content = content
         )
+    }
+}
+
+/** 全站字号上限（跟随系统，但不跟随到把布局撑破） */
+const val MaxAppFontScale = 1.35f
+
+/** 固定高度容器（底栏 50~56dp、分段条 32~44dp）里的字号上限 */
+const val MaxBarFontScale = 1.12f
+
+/**
+ * v2.74.0：只在 [content] 这一小块里再压一次 fontScale 上限。
+ *
+ * 只压 fontScale，不动 density —— 所以 dp 尺寸、间距、点击区都不变，只有 sp 文字不再继续放大。
+ * 用在「高度写死、没法跟着长」的容器里（底栏、GlassSegBar、顶栏标题）。
+ */
+@Composable
+fun ClampedFontScale(max: Float = MaxBarFontScale, content: @Composable () -> Unit) {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    if (d.fontScale <= max) {
+        content()
+    } else {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides Density(d.density, max)
+        ) { content() }
     }
 }
 

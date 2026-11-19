@@ -662,30 +662,38 @@ fun AccountEditScreen(
                         CardPalette.forEach { c ->
                             val argb = c.toArgb().toLong() and 0xFFFFFFFFL
                             val on = cardColor == argb
+                            // v2.74.0：28 → 36dp 触摸区，色块仍画 28dp 居中
                             Box(
                                 Modifier
-                                    .size(28.dp)
+                                    .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(c)
-                                    .then(
-                                        if (on) Modifier.border(2.dp, Ink, CircleShape) else Modifier
-                                    )
-                                    .clickable { cardColor = argb },
+                                    .clickable(onClickLabel = "卡面颜色") { cardColor = argb },
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (on) Icon(
-                                    Icons.Rounded.Check, null, tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Box(
+                                    Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(c)
+                                        .then(
+                                            if (on) Modifier.border(2.dp, Ink, CircleShape) else Modifier
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (on) Icon(
+                                        Icons.Rounded.Check, null, tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                         // 自定义十六进制
                         Box(
                             Modifier
-                                .size(28.dp)
+                                .size(36.dp)
                                 .clip(CircleShape)
                                 .background(FieldBg)
-                                .clickable { showHexInput = true },
+                                .clickable(onClickLabel = "自定义颜色") { showHexInput = true },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Rounded.Colorize, "自定义颜色", tint = Sub, modifier = Modifier.size(18.dp))

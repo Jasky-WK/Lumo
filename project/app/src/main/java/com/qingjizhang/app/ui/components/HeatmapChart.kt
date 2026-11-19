@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -137,6 +139,18 @@ fun HeatmapChart(
         val contentWidth = HeatGutterDp +
             (HeatCellDp + HeatGapDp) * model.weeks.coerceAtLeast(1) + 4.dp
 
+        // v2.74.0（无障碍）：格子是 drawRoundRect 画的，一个语义节点都没有 —— 读屏走过去是空白。
+        // 挂一句整体结论（多少天有记录 / 多少笔 / 合计多少），逐格点按本身靠坐标，读屏无法替代。
+        val heatA11y = buildString {
+            append("记账热力图，")
+            append(model.activeDays).append(" 天有记录，共 ")
+            append(model.totalCount).append(" 笔")
+            if (metric == HeatMetric.AMOUNT) {
+                append("，合计 ").append(Money.withSymbol(model.totalAmountCents))
+            }
+            append("。左右滑动查看每日明细")
+        }
+
         Box(
             Modifier
                 .fillMaxWidth()
@@ -144,6 +158,7 @@ fun HeatmapChart(
         ) {
             Canvas(
                 Modifier
+                    .semantics { contentDescription = heatA11y }
                     // 关键：在 horizontalScroll 里必须给**确定宽度**，
                     // 用 fillMaxWidth 只会拿到视口宽度，超出部分直接被裁掉、滚不动
                     .width(contentWidth)

@@ -1282,12 +1282,15 @@ private fun BottomBar(
                                     .graphicsLayer { scaleX = scale; scaleY = scale }
                             )
                             Spacer(Modifier.height(2.dp))
-                            Text(
-                                label,
-                                fontSize = TypeScale.caption,
-                                color = if (on) selectedColor else Sub2,
-                                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
-                            )
+                            // v2.74.0：底栏高度写死 50~56dp，系统字体放大后标签会被裁
+                            ClampedFontScale {
+                                Text(
+                                    label,
+                                    fontSize = TypeScale.caption,
+                                    color = if (on) selectedColor else Sub2,
+                                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
                         }
                     }
                 }

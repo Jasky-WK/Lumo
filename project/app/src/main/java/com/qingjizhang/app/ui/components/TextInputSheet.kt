@@ -248,11 +248,12 @@ private fun TextInputPanel(
                 Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.weight(1f))
                 if (onOpenSettings != null) {
+                    // v2.74.0：30 → 40dp 触摸区，齿轮图标仍是 20dp
                     Box(
                         Modifier
-                            .size(30.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .clickable { onOpenSettings() },
+                            .clickable(onClickLabel = "设置") { onOpenSettings() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(

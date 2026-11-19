@@ -1020,6 +1020,19 @@
 **无障碍与大字号**
 - 用作按钮的图标必须有中文名：`ICON_LABELS` 未登记时 `iconLabelOf` 退回「操作」，TalkBack 会读成一排「操作、操作」
 - 含文字的小胶囊不能用固定 `height`：傻瓜模式的收支切换（原来 `width(56dp) + height(30dp)`）与日期胶囊（原 `height(32dp)`）已改成 `widthIn/heightIn(min) + padding`，系统字号 1.3× 以上不再裁字
+- **触摸目标（v2.74.0）**：图标按钮的**点击区**不小于 36dp，规范值 48dp 在紧凑行里放不下，按容器取上限 ——
+  `IconAction` 44dp（顶栏一排放三颗，48 会压窄标题）、主题色圆点 / 气泡形态 / 文本面板齿轮 40dp、
+  区间条与翻页箭头 / `ChartIcon` / 完成勾 / 删已存搜索 / 卡面调色盘 36dp。
+  **视觉图标尺寸一律不变**，撑大的是外层 `Box`；图标挂 `clickable` 时同时给 `onClickLabel`。
+  新增按钮默认走 `IconAction`，别在 `Icon` 上直接挂 `clickable`（那样命中区只有图标那么大）。
+- **字号上限（v2.74.0）**：`MaxAppFontScale = 1.35f` 在 `BookkeepingTheme` 里钳死 `LocalDensity.fontScale`；
+  高度写死的容器（底栏 50~56dp、`GlassSegBar` 32~44dp）再用 `ClampedFontScale`（`MaxBarFontScale = 1.12f`）压一档。
+  只钳 fontScale、不动 density，所以 dp 几何不受影响。**不要**把底栏 / 分段条改成 `heightIn` ——
+  珠子位置与键盘格都按固定高度算，改自适应等于重写三处测量。
+- **自绘图表必须有 semantics**：`Canvas` / 自绘 `Box` 里 `drawText` 的字不进语义树，读屏是空白。
+  `GravityBubbleChart` / `HeatmapChart` 各挂一句总览；气泡图不要 `mergeDescendants`（会把每颗球的点击并成一个节点）。
+- **已知未做**：全站 0 处 `selectable` —— 分段条、底栏 Tab、chips 只有 `clickable`，
+  读屏念「本月，按钮」但念不出「已选中」。用户明确不修（v2.74.0 决定），别再当成缺陷提。
 
 ### 4.39 v2.44.0 一批（§2.3 信息架构 + 十项交互）
 

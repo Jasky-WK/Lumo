@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.ui.barStretchAxes
+import com.qingjizhang.app.ui.theme.ClampedFontScale
 import com.qingjizhang.app.ui.theme.IsDarkTheme
 import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Primary
@@ -319,14 +320,17 @@ fun GlassSegBar(
                             ) { selectState.value(i) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            label,
-                            fontSize = fontSize,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                            color = fg,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        // v2.74.0：条高写死 32~44dp，系统字体放大后这行字会被切 —— 文字单独锁一档
+                        ClampedFontScale {
+                            Text(
+                                label,
+                                fontSize = fontSize,
+                                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                                color = fg,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }

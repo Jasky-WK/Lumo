@@ -280,11 +280,14 @@ fun SearchScreen(
                                                 Icons.Rounded.Close,
                                                 contentDescription = "删除 " + s.name,
                                                 tint = Chevron,
+                                                // v2.74.0：26 → 36dp 触摸区（图标本身仍按 6dp 内缩画）
                                                 modifier = Modifier
-                                                    .size(26.dp)
+                                                    .size(36.dp)
                                                     .clip(RoundedCornerShape(Radius.sm))
-                                                    .clickable { vm.deleteSavedSearch(s.id) }
-                                                    .padding(6.dp)
+                                                    .clickable(onClickLabel = "删除 " + s.name) {
+                                                        vm.deleteSavedSearch(s.id)
+                                                    }
+                                                    .padding(10.dp)
                                             )
                                         }
                                     }

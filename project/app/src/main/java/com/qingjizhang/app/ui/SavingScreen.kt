@@ -311,15 +311,22 @@ private fun SavingRow(
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(8.dp))
-            Icon(
-                if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                contentDescription = if (done) "取消完成" else "标记完成",
-                tint = if (done) SavingGreen.first() else Muted,
-                modifier = Modifier
-                    .size(20.dp)
+            // v2.74.0：视觉还是 20dp 的圈，但触摸区撑到 36dp
+            // —— 原来只有 20dp，拇指基本点不中（无障碍检查里是最小的一处）
+            Box(
+                Modifier
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .clickable { onToggleDone() }
-            )
+                    .clickable(onClickLabel = if (done) "取消完成" else "标记完成") { onToggleDone() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = if (done) "取消完成" else "标记完成",
+                    tint = if (done) SavingGreen.first() else Muted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
         Spacer(Modifier.height(7.dp))
         Row(verticalAlignment = Alignment.Bottom) {

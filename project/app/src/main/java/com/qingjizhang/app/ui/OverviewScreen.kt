@@ -237,17 +237,17 @@ fun OverviewScreen(
                 // 32dp 是四条玻璃里最矮的一条：区间一个月只改一两次，靠高度差把重要性压下去。
                 Row(
                     Modifier
-                        .height(32.dp)
-                        // v2.60.0：只报高度。32dp 是最矮的一条玻璃，
-                        // 令牌会给它最实的膜（0.58）和最窄的折射带（10dp = 短边 30%）
-                        .barGlass(height = 32.dp),
+                        // v2.74.0：32 → 36dp。左右两颗翻页箭头原来只有 26dp 的点击区，
+                        // 撑满条高是这里不破坏「最矮一条玻璃」层级的最大尺寸。
+                        .height(36.dp)
+                        .barGlass(height = 36.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         Modifier
-                            .size(26.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .clickable { shift(-1) },
+                            .clickable(onClickLabel = "上一个区间") { shift(-1) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -283,9 +283,9 @@ fun OverviewScreen(
                     }
                     Box(
                         Modifier
-                            .size(26.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .clickable { shift(1) },
+                            .clickable(onClickLabel = "下一个区间") { shift(1) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -702,7 +702,7 @@ private fun OneDatePickerDialog(
     }
 }
 
-/** v2.15.20：环形 / 气泡 切换图标按钮（30dp，比文字胶囊省一半宽度） */
+/** 环形 / 气泡 切换图标按钮（36dp 触摸区，图标仍旧 16dp —— v2.74.0 从 30 提上来） */
 @Composable
 internal fun ChartIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -712,10 +712,10 @@ internal fun ChartIcon(
 ) {
     Box(
         Modifier
-            .size(30.dp)
+            .size(36.dp)
             .clip(RoundedCornerShape(Radius.sm))
             .background(if (on) Primary else FieldBg)
-            .clickable { onClick() },
+            .clickable(onClickLabel = label) { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Icon(
