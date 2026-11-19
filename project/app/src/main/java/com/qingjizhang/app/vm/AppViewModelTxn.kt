@@ -77,8 +77,11 @@ internal suspend fun AppViewModel.writeTxn(txn: Txn, isNew: Boolean, tagIds: Lis
         if (isNew) rememberEntryDefaults(txn)
         // N57 + 预算预警：支出记账后当场算一次预算。
         // 到预警线（默认 80%）先提醒一次，超支再提醒一次；各自每月最多一条。
+        // v2.74.0：两档都发过的月份直接跳过 —— 算了也不会发，没必要在记账尾巴上跑查询。
         // 包在自己的 runCatching 里：提醒失败不影响记账结果。
-        if (txn.type == TxnType.EXPENSE && _currentLedgerId.value > 0L) {
+        if (txn.type == TxnType.EXPENSE && _currentLedgerId.value > 0L &&
+            BudgetReminder.shouldCompute(app)
+        ) {
             runCatching {
                 val state = BudgetReminder.overspentOf(requireDb(), _currentLedgerId.value)
                 BudgetReminder.notifyIfWarn(

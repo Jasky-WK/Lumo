@@ -8,6 +8,32 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.74.1 · 2026-11-19
+
+**预算超支提醒不再读整本账（`data/BudgetReminder.kt`）**
+
+- **问题**：`overspentOf` 每次保存支出都会被调用（`AppViewModelTxn.writeTxn` 的尾部），原来第一行就是
+  `db.txnDao().byLedger(ledgerId)` —— 把当前账本**全部**账单读进内存再 filter。账攒到几千笔，每记一笔账都在尾巴上挂一次全表扫描。
+- **改法**（两路，都只碰需要的行）：
+  1. **月度预算** → `TxnDao.budgetUsedCentsBetween()`，一句 `SUM` 只回一个数字。
+     SQL 提到文件级常量 `SQL_BUDGET_USED`，与首页 / 预算页的 `observeBudgetUsedCents` **共用同一句**，避免两套口径漂移
+     （`observeBudgetUsedCents` 的 SQL 原来直接内联在注解里，现在两处引用同一个常量）。
+  2. **自定义预算** → 每条预算的区间由 `BudgetPeriod.rangeOf(budget, today)` 现算（每月 / 每周 / 每年 / 任意跨度各不相同），
+     取所有**启用项区间的并集**做一次 `byLedgerBetween(ledgerId, minStart, maxEnd)`。
+     匹配条件仍走 `Repository.budgetUsedCents` —— 分类（含二级）、账户、关键词、口径、排除账户的判定**只有那一份**，不另写 SQL。
+- **顺手修的口径偏差**：旧实现的月度 `used` 只用了 `countsInBudget`，**漏了 `inStatsAccountScope`**（函数注释写着要排除「不计入净资产」账户）。
+  于是同一笔账，提醒可能比预算页更早判超支。现在两边是同一句 SQL。
+- **两处短路**：
+  - `monthBudget <= 0 && 没有启用的自定义预算` → 直接返回，连 `SUM` 都不跑（没设预算的用户占多数）。
+  - `shouldCompute(context)`：80% 与 100% 两档**各自每月只发一次**，两档都发过的月份直接跳过整个计算（`writeTxn` 里前置判断）。
+- **测试**：新增 `BudgetReminderTest`（Robolectric + in-memory Room）2 例 ——
+  一批贴边界的账单（二级分类、跨月不循环预算、不计入预算、排除账户、去年的旧账、已暂停预算）
+  与「读全表 + Repository 口径」的参考实现对拍，月份已用与超支名单逐项相等。
+- **仍未下沉**：`AppViewModel.budgetProgress` 仍用全表 `txns` Flow 算每条自定义预算的进度（预算页实时显示，需随账变重算）。
+  那是一份已存在的全表 Flow，不额外产生读取，只影响重算成本；要下沉得给 `Budget` 加一条带条件的聚合 SQL，另开一版。
+
+---
+
 ## v2.74 · 2026-11-19
 
 **无障碍收口（触摸目标 / 图表语义 / 大字号兜底）**

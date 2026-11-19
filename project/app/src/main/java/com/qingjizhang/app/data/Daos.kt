@@ -8,6 +8,19 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * 月度预算已用（v2.74.0 提到文件级常量）。
+ *
+ * Flow 版（首页 / 预算页）和一次性版（[BudgetReminder]）共用同一句 SQL ——
+ * 以前只有 Flow 版，提醒那边为了拿一个数字自己去读整本账，两套口径还有细微差别。
+ */
+private const val SQL_BUDGET_USED =
+    "SELECT COALESCE(SUM(MAX(amountCents - refundCents - discountCents + feeCents, 0)), 0) " +
+        "FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 " +
+        "AND dateMillis >= :start AND dateMillis < :end " +
+        "AND type = 'EXPENSE' AND excludeFromBudget = 0 " +
+        "AND accountId NOT IN (:excludedAccountIds)"
+
 @Dao
 interface LedgerDao {
     @Query("SELECT * FROM ledger WHERE deletedAt = 0 ORDER BY isDefault DESC, id ASC")
@@ -483,19 +496,27 @@ interface TxnDao {
      * 当月预算已用（月度预算口径）：只算支出、排除「不计入预算」、按实计金额、
      * 排除「不计入净资产」账户名下的流水（口径与 Repository.countsInBudget 一致）。
      */
-    @Query(
-        "SELECT COALESCE(SUM(MAX(amountCents - refundCents - discountCents + feeCents, 0)), 0) " +
-            "FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 " +
-            "AND dateMillis >= :start AND dateMillis < :end " +
-            "AND type = 'EXPENSE' AND excludeFromBudget = 0 " +
-            "AND accountId NOT IN (:excludedAccountIds)"
-    )
+    @Query(SQL_BUDGET_USED)
     fun observeBudgetUsedCents(
         ledgerId: Long,
         start: Long,
         end: Long,
         excludedAccountIds: Set<Long>
     ): Flow<Long>
+
+    /**
+     * 同口径的一次性查询（v2.74.0）。
+     *
+     * `BudgetReminder.overspentOf` 只要一个「本月已用多少」，不需要订阅 ——
+     * 用它替掉原来「`byLedger()` 读整本账再内存 filter」。
+     */
+    @Query(SQL_BUDGET_USED)
+    suspend fun budgetUsedCentsBetween(
+        ledgerId: Long,
+        start: Long,
+        end: Long,
+        excludedAccountIds: Set<Long>
+    ): Long
 
     /**
      * 按时间窗取账单（统计页用，N60）。

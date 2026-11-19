@@ -90,29 +90,79 @@ object BudgetReminder {
     /**
      * 某个账本当前的超支情况（现算，不依赖 Flow，保证刚写完账就是最新数据）。
      * 月度预算上限为 0（未设置）时不算超支。
+     *
+     * v2.74.0：不再 `byLedger()` 读整本账。
+     *
+     * 原来这里把当前账本**全部**账单读进内存，再用 Kotlin 逐个过滤 —— 每次保存一笔支出
+     * 都跑一遍。账攒到几千笔时，记一笔账的尾巴上挂着一次全表扫描。
+     *
+     * 现在分两路，都只碰真正需要的行：
+     * 1. **月度预算**：`TxnDao.budgetUsedCentsBetween` 一句 `SUM`，回来的只有一个数字。
+     *    这同时修掉一个口径偏差 —— 旧实现没排除「不计入净资产」账户（虽然函数注释写了要排除），
+     *    和 App 里预算页用的 `observeBudgetUsedCents` 对不上，现在两边是同一句 SQL。
+     * 2. **自定义预算**：每条预算的区间由 [BudgetPeriod] 现算（月度 / 每周 / 每年节奏不同，
+     *    不循环的还可能是任意跨度的长期预算），取所有**启用项区间的并集**做一次
+     *    `byLedgerBetween`。匹配条件仍然走 [Repository.budgetUsedCents]，
+     *    口径只有那一份，不另写 SQL。
+     *
+     * 没有任何启用的自定义预算时（多数用户的常态），第二次查询直接省掉。
      */
-    suspend fun overspentOf(db: AppDatabase, ledgerId: Long): Overspent {
+    suspend fun overspentOf(
+        db: AppDatabase,
+        ledgerId: Long,
+        today: LocalDate = LocalDate.now()
+    ): Overspent {
         val ledger = db.ledgerDao().byId(ledgerId)
-        val txns = db.txnDao().byLedger(ledgerId)
-        val accounts = db.accountDao().byLedger(ledgerId)
-        val excluded = Repository.statsExcludedAccountIds(accounts)
-        val (s, e) = DateFmt.monthRange(LocalDate.now())
-        val used = txns.filter { it.dateMillis in s until e && Repository.countsInBudget(it) }
-            .sumOf { Repository.effectiveCents(it) }
         val monthBudget = ledger?.monthlyBudgetCents ?: 0L
+        val budgets = db.budgetDao().byLedger(ledgerId).filter { it.enabled }
+        // 没设月度预算、也没有自定义预算：记账尾巴上连那一句 SUM 都不用跑
+        if (monthBudget <= 0L && budgets.isEmpty()) return Overspent(false, emptyList())
+
+        val (s, e) = DateFmt.monthRange(today)
+        val excluded = Repository.statsExcludedAccountIds(db.accountDao().byLedger(ledgerId))
+        // NOT IN () 在 SQLite 里一条都不命中，空集合统一换哨兵（与 AppViewModel 一致）
+        val sentinel = if (excluded.isEmpty()) setOf(-1L) else excluded
+
+        val used = db.txnDao().budgetUsedCentsBetween(ledgerId, s, e, sentinel)
         val monthOver = monthBudget > 0L && used > monthBudget
-        val names = db.budgetDao().byLedger(ledgerId)
+
+        if (budgets.isEmpty()) return Overspent(monthOver, emptyList(), used, monthBudget)
+
+        val ranges = budgets.map { BudgetPeriod.rangeOf(it, today) }
+        val from = ranges.minOf { it.first }
+        val to = ranges.maxOf { it.second }
+        // 区间数据异常（起点晚于终点）时不要拿一个空窗口去查，直接按 0 计
+        val txns = if (to > from) db.txnDao().byLedgerBetween(ledgerId, from, to) else emptyList()
+        val parents = Repository.categoryParents(db.categoryDao().byLedger(ledgerId))
+
+        val names = budgets
             .filter {
-                it.enabled && Repository.budgetUsedCents(
+                // 绑一级分类的预算要含其二级，否则提醒永远不触发（v2.63.1）
+                Repository.budgetUsedCents(
                     budget = it,
                     txns = txns,
                     excludedAccountIds = excluded,
-                    // 绑一级分类的预算要含其二级，否则提醒永远不触发（v2.63.1）
-                    categoryParents = Repository.categoryParents(db.categoryDao().byLedger(ledgerId))
+                    today = today,
+                    categoryParents = parents
                 ) > it.amountCents
             }
             .map { it.name }
         return Overspent(monthOver, names, used, monthBudget)
+    }
+
+    /**
+     * 记账后还要不要现算一次（v2.74.0）。
+     *
+     * 月度提醒（80% 与 100% 两档）各自**每月只发一次**，两档都发过之后再算也不会发通知 ——
+     * 那就别算。多数用户一天记几笔，一个月里只有头几笔真的需要跑这次查询。
+     */
+    fun shouldCompute(context: Context): Boolean {
+        if (!isEnabled(context)) return false
+        val ym = YearMonth.now().toString()
+        val p = prefs(context)
+        val overDone = p.getString(KEY_NOTIFIED_MONTH, "") == ym
+        val warnDone = warnPercent(context) >= 100 || p.getString(KEY_NOTIFIED_MONTH_80, "") == ym
+        return !(overDone && warnDone)
     }
 
     /**

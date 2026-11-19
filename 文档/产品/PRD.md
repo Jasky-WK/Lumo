@@ -727,6 +727,10 @@
   - `carryOver`：上期剩余滚入本期（`BudgetProgress.totalCents = amountCents + carriedCents`）。**超支按 0，不往下摊** —— 上期超支已经提醒过，再压到下期只会让下期开局就红。卡片写「含上期结转 ¥X」。
   - `parentId`：上级预算，只做展示汇总（子项缩进、父项写「含 N 项子预算」），**不做强制约束**。编辑面板的上级候选只列顶层且排除自己（防自环）；`flattenBudgets` 兜底「上级已删」的子预算，避免它们从列表里消失。
   - 超支提醒的已用金额同样按当前这一期算（`budgetUsedCents(..., today)`），所以循环预算不需要改提醒逻辑
+  - **提醒不能读整本账（v2.74.1）**：`BudgetReminder.overspentOf` 在每次保存支出后都会跑，**禁止**用 `byLedger()` 全表再内存 filter。
+    月度那一档走 `TxnDao.budgetUsedCentsBetween`（与首页同一句 `SQL_BUDGET_USED`，只回一个 SUM）；
+    自定义预算按 `BudgetPeriod.rangeOf` 算出所有启用项的**区间并集**，一次 `byLedgerBetween` 只取覆盖到的账单，
+    匹配仍交给 `Repository.budgetUsedCents`（口径唯一）。另外 `shouldCompute()` 在「80% 与 100% 两档都发过」的月份直接短路。
 
 ### 4.37a 预算中心（v2.62.0）
 - **独立页**：路由 `budget`，`ui/BudgetCenterScreen.kt`。**唯一入口是首页预算卡**（设置 →「记账偏好 → 预算中心」为第二入口）。
