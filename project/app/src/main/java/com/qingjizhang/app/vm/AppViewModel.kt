@@ -24,6 +24,8 @@ import com.qingjizhang.app.util.UserError
 import com.qingjizhang.app.widget.WidgetRefresh
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -364,6 +366,9 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     /** 用户是否已经自己选过账本：异步初始化不允许覆盖用户的选择 */
     internal var ledgerPickedByUser = false
 
+    /** v2.73.0：小组件刷新的去抖 Job（连续记账时只保留最后一次） */
+    private var widgetRefreshJob: Job? = null
+
     init {
         bootLog("AppViewModel 初始化开始")
         // v2.40.0 · §8.1：智能账单存 prefs，构造期同步读一次（就十几条，不占启动时间）
@@ -454,8 +459,16 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         // 每月自动备份检查（v2.9.0：距上次 ≥30 天才真正执行，静默、失败不打扰）
         viewModelScope.launch { runCatching { maybeAutoBackup() } }
         // 桌面小组件（N10）：账单一变就顺手刷新今日数据
+        // v2.73.0：加 300ms 去抖 —— 连续记账 / 批量改账会让 txns 连着变好几次，
+        // 原来每次都要把「今日 + 本月 + 常用分类」三组查询再跑一遍，白烧 IO
         viewModelScope.launch {
-            txns.collect { runCatching { WidgetRefresh.refresh(app) } }
+            txns.collect {
+                widgetRefreshJob?.cancel()
+                widgetRefreshJob = viewModelScope.launch {
+                    delay(300)
+                    runCatching { WidgetRefresh.refresh(app) }
+                }
+            }
         }
     }
 

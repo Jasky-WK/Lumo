@@ -46,7 +46,7 @@
                 android:maxLines="1"
                 android:text="收入 0.00 · 结余 0.00 · 0 笔"
                 android:textColor="@color/widget_sub2"
-                android:textSize="9.5sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -63,7 +63,7 @@
                 android:maxLines="1"
                 android:text="今日支出"
                 android:textColor="@color/widget_sub"
-                android:textSize="10.5sp" />
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/w_amount"
@@ -75,7 +75,7 @@
                 android:maxLines="1"
                 android:text="¥0.00"
                 android:textColor="@color/widget_amount"
-                android:textSize="17sp"
+                android:textSize="18sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>

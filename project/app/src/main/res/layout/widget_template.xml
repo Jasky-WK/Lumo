@@ -41,7 +41,7 @@
             android:maxLines="1"
             android:text="餐饮"
             android:textColor="@color/widget_sub2"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -71,7 +71,7 @@
             android:maxLines="1"
             android:text="交通"
             android:textColor="@color/widget_sub2"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -101,7 +101,7 @@
             android:maxLines="1"
             android:text="购物"
             android:textColor="@color/widget_sub2"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -131,7 +131,7 @@
             android:maxLines="1"
             android:text="娱乐"
             android:textColor="@color/widget_sub2"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 
     <TextView

@@ -10,7 +10,6 @@ import com.qingjizhang.app.R
 import com.qingjizhang.app.data.AppDatabase
 import com.qingjizhang.app.data.Category
 import com.qingjizhang.app.data.CategoryType
-import com.qingjizhang.app.data.TxnType
 import com.qingjizhang.app.ui.categoryColor
 import com.qingjizhang.app.ui.categoryIcon
 import com.qingjizhang.app.ui.categoryIconOptions
@@ -78,14 +77,13 @@ object TemplateData {
         val topById = tops.associateBy { it.id }
         val parentIdOf = expenseCats.associate { it.id to it.parentId }
         // 1) 支出账单按「一级分类」分组计数：二级分类归到它的一级；未分类（0）/ 找不到的跳过
+        //    v2.73.0：计数下推到 SQL（GROUP BY），不再把整本账读进内存
         val freq = HashMap<Long, Int>()
-        db.txnDao().byLedger(ledger.id)
-            .filter { it.type == TxnType.EXPENSE && it.categoryId != 0L }
-            .forEach { t ->
-                val parentId = parentIdOf[t.categoryId] ?: return@forEach
-                val topId = if (parentId == 0L) t.categoryId else parentId
-                if (topById.containsKey(topId)) freq[topId] = (freq[topId] ?: 0) + 1
-            }
+        db.txnDao().expenseCategoryUsage(ledger.id).forEach { row ->
+            val parentId = parentIdOf[row.categoryId] ?: return@forEach
+            val topId = if (parentId == 0L) row.categoryId else parentId
+            if (topById.containsKey(topId)) freq[topId] = (freq[topId] ?: 0) + row.useCount
+        }
 
         val picked = LinkedHashMap<Long, Category>()
         // 2) 使用频次最高的一级分类（同次数按 id 稳定排序）

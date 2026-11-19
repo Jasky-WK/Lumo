@@ -355,6 +355,17 @@ data class NoteStat(
 )
 
 /**
+ * 分类使用次数（v2.73.0）。
+ *
+ * 桌面小组件要按「用得多不多」挑 4 个常用分类，原来是 `byLedger()` 拉全表再内存 groupBy，
+ * 账攒到几千笔时每次刷新都在扫全表。改成 SQL `GROUP BY` 后只回几十行。
+ */
+data class CategoryUseCount(
+    val categoryId: Long,
+    val useCount: Int
+)
+
+/**
  * 商家记忆的一行（v2.37.0：SQL 聚合投影，配合 TxnDao.observeMerchantHistory）。
  *
  * 与 [NoteStat] 同构，但单独一个类：两者语义不同（一个是备注、一个是店铺），

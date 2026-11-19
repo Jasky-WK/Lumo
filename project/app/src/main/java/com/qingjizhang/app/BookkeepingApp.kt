@@ -10,6 +10,7 @@ import com.qingjizhang.app.data.Diagnostics
 import com.qingjizhang.app.data.RecurringEngine
 import com.qingjizhang.app.data.Seed
 import com.qingjizhang.app.util.BootLog
+import com.qingjizhang.app.widget.WidgetScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,6 +69,8 @@ class BookkeepingApp : Application() {
                 }
                 RecurringEngine.catchUp(db)
                 BootLog.log(this@BookkeepingApp, "周期记账补齐完成")
+                // v2.73.0：重排小组件跨天刷新（重启手机后 AlarmManager 里的闹钟会丢）
+                runCatching { WidgetScheduler.schedule(this@BookkeepingApp) }
             }.onFailure {
                 BootLog.log(this@BookkeepingApp, "后台初始化失败：" + it.javaClass.name + " / " + it.message)
                 // 连数据库都打不开（文件损坏等）：同样把现场留档，App 不静默崩溃

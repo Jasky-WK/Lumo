@@ -1,9 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="@color/widget_bg" />
-    <corners android:radius="16dp" />
-    <stroke
-        android:width="1dp"
-        android:color="@color/widget_stroke" />
-</shape>
+<!-- 小组件底：一层「近不透明白」+ 顶部一道极淡高光 + 一条细描边（v2.73.0）。
+     为什么不做真玻璃：桌面小组件是独立进程渲染的 RemoteViews，既拿不到宿主 backdrop
+     做折射采样，也不支持 RenderEffect 模糊 —— App 里那套液态玻璃在桌面物理上做不到。
+     这里只保留能看见的那部分：95% 不透明的底（任意壁纸下都保证文字可读）、
+     顶部 34dp 由白 10% 淡到全透的高光（让边缘有厚度感）、8% 描边（比原来的实色线更轻）。-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_bg" />
+            <corners android:radius="16dp" />
+        </shape>
+    </item>
+
+    <!-- 顶部高光：只铺上面 34dp，往下 alpha 归零，所以下沿的直角看不见 -->
+    <item
+        android:height="34dp"
+        android:gravity="top">
+        <shape android:shape="rectangle">
+            <corners android:radius="16dp" />
+            <gradient
+                android:angle="270"
+                android:endColor="@android:color/transparent"
+                android:startColor="@color/widget_sheen"
+                android:type="linear" />
+        </shape>
+    </item>
+
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="16dp" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/widget_stroke" />
+        </shape>
+    </item>
+</layer-list>

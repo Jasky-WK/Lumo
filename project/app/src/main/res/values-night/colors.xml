@@ -6,8 +6,10 @@
     <color name="brand_bg">#0F1319</color>
 
     <!-- 桌面小组件（深色）：与 Theme.kt 深色的 card / sub / sub2 / primary 对齐 -->
-    <color name="widget_bg">#1A2028</color>
-    <color name="widget_stroke">#262E39</color>
+    <!-- v2.73.0：同浅色一套 —— 93% 不透明底 + 8% 白描边 + 顶部 8% 白高光 -->
+    <color name="widget_bg">#F21A2028</color>
+    <color name="widget_stroke">#1AFFFFFF</color>
+    <color name="widget_sheen">#14FFFFFF</color>
     <color name="widget_sub">#8B94A6</color>
     <color name="widget_sub2">#AEB7C6</color>
     <color name="widget_amount">#E87461</color>

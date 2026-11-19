@@ -508,6 +508,29 @@ interface TxnDao {
     )
     fun observeByLedgerBetween(ledgerId: Long, start: Long, end: Long): Flow<List<Txn>>
 
+    /**
+     * 按时间窗一次性取账单（v2.73.0：桌面小组件用）。
+     *
+     * 小组件每次刷新都要「今日收支」和「本月已用」，原来两处都走 [byLedger] 把整本账
+     * 读进内存再 filter —— 几千笔时每次刷新都是一次全表扫描。窗口外的行小组件根本用不到。
+     */
+    @Query(
+        "SELECT * FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 " +
+            "AND dateMillis >= :start AND dateMillis < :end ORDER BY dateMillis DESC, id DESC"
+    )
+    suspend fun byLedgerBetween(ledgerId: Long, start: Long, end: Long): List<Txn>
+
+    /**
+     * 支出账单按分类统计次数（v2.73.0：模板小组件挑常用分类）。
+     * 归到一级分类的换算留在调用方（二级分类取 parentId），SQL 只做分组计数。
+     */
+    @Query(
+        "SELECT categoryId AS categoryId, COUNT(*) AS useCount FROM txn " +
+            "WHERE ledgerId = :ledgerId AND deletedAt = 0 AND type = 'EXPENSE' AND categoryId != 0 " +
+            "GROUP BY categoryId"
+    )
+    suspend fun expenseCategoryUsage(ledgerId: Long): List<CategoryUseCount>
+
     // ---------- 搜索（N60：文本 / 分类 / 账户 / 类型 / 金额下推 SQL） ----------
 
     /**

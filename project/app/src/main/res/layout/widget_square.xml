@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 今日概览 2×2（v2.73.0）：桌面最常用的方块形态，一张卡把「今天花了多少 + 本月还剩多少」说完。
+     排版用 Space(weight=1) 吃掉中间余量：小网格下先压空档，不压文字。
+     三个点击区各自独立：金额 → 本月明细；预算区 → 总览；其余 → 首页。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_sq_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:paddingStart="12dp"
+    android:paddingTop="11dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="11dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/w_sq_ledger"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="日常账本"
+            android:textColor="@color/widget_sub"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/w_sq_date"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:maxLines="1"
+            android:text="11/19"
+            android:textColor="@color/widget_sub2"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:maxLines="1"
+        android:text="今日支出"
+        android:textColor="@color/widget_sub"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/w_sq_amount"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="1dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="¥0.00"
+        android:textColor="@color/widget_amount"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/w_sq_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="收入 0 · 0 笔"
+        android:textColor="@color/widget_sub2"
+        android:textSize="11sp" />
+
+    <Space
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <LinearLayout
+        android:id="@+id/w_sq_budget_area"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/w_sq_budget_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="本月预算 0%"
+            android:textColor="@color/widget_sub2"
+            android:textSize="11sp" />
+
+        <ProgressBar
+            android:id="@+id/w_sq_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="5dp"
+            android:max="1000"
+            android:progress="0"
+            android:progressBackgroundTint="@color/widget_stroke"
+            android:progressTint="@color/widget_bar" />
+    </LinearLayout>
+</LinearLayout>

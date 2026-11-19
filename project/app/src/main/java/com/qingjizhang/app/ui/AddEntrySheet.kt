@@ -58,6 +58,8 @@ import com.qingjizhang.app.vm.addCategoryAwait
 import com.qingjizhang.app.vm.bumpTemplateUse
 import com.qingjizhang.app.vm.ensureLoanAccount
 import com.qingjizhang.app.vm.rememberAccountFor
+import com.qingjizhang.app.vm.lastEntryAccountId
+import com.qingjizhang.app.vm.lastEntryCategoryId
 import com.qingjizhang.app.vm.saveArAp
 import com.qingjizhang.app.vm.saveCurrentAsTemplate
 import com.qingjizhang.app.vm.saveTxn
@@ -217,8 +219,17 @@ fun AddEntrySheet(
     var merchant by remember { mutableStateOf(request.editing?.merchant.orEmpty()) }
     var direction by remember { mutableStateOf(request.editing?.direction ?: Direction.LEND) }
     // v2.8.0：一句话记账预填的账户（没识别到就还是 0，由用户选）
+    // v2.73.0：三种指定都没有时，带出上次记账用过的账户 —— 常记同类开销的人点开就只差金额。
+    // 这里只是「兜底值」：一旦用户选了分类，下面的「分类 → 账户」记忆会按更精确的搭配覆盖它。
     var accountId by remember {
-        mutableStateOf(request.editing?.accountId ?: editingArAp?.accountId ?: request.initAccountId)
+        val preset = request.editing?.accountId ?: editingArAp?.accountId ?: request.initAccountId
+        mutableStateOf(
+            when {
+                preset != 0L -> preset
+                request.editing != null || request.editingArAp != null -> 0L
+                else -> vm.lastEntryAccountId()
+            }
+        )
     }
     var toAccountId by remember { mutableStateOf(request.editing?.transferToAccountId ?: 0L) }
     /**
@@ -580,6 +591,36 @@ fun AddEntrySheet(
     LaunchedEffect(type) {
         catTouched = false
         suggestionUsed = false
+    }
+
+    /**
+     * v2.73.0 · 上次值记忆（分类）。
+     *
+     * 新增账单时带出「这个账本 + 这个收支类型」上次记过的分类，切 Tab 也会跟着换 ——
+     * 常记「早饭 / 通勤 / 买菜」的人每天点进来都是一套新的分类树，这一步纯属重复劳动。
+     * 三种情况不动它：编辑已有账单、被外部指定了分类（一句话记账 / 模板 / 小组件）、
+     * 用户已经自己点过分类（[catTouched]）。
+     */
+    LaunchedEffect(categories, type, ledgerId) {
+        if (categories.isEmpty()) return@LaunchedEffect
+        if (editing != null || request.editingArAp != null || request.editingTemplate != null) return@LaunchedEffect
+        if (request.initCategoryId > 0L) return@LaunchedEffect
+        if (type != TxnType.EXPENSE && type != TxnType.INCOME) return@LaunchedEffect
+        if (catTouched) return@LaunchedEffect
+        when (val c = categories.firstOrNull { it.id == vm.lastEntryCategoryId(ledgerId, type) }) {
+            // 记过的分类被删了 / 还没记过账：清空，免得停在上一个类型的分类上
+            null -> {
+                parentId = 0L
+                childId = 0L
+            }
+            else -> if (c.parentId == 0L) {
+                parentId = c.id
+                childId = noChildOf(c.id)
+            } else {
+                parentId = c.parentId
+                childId = c.id
+            }
+        }
     }
 
     // 账户自动带出（N4）：切到某个分类时，默认选这个分类上次用过的账户（编辑已有账单时不覆盖）

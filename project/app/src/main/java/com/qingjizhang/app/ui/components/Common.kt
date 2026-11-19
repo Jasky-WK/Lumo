@@ -735,53 +735,6 @@ fun SegTabs(
     )
 }
 
-/** 次级分段（大类/小类/标签/账户） */
-@Composable
-fun SegSmall(
-    items: List<String>,
-    selectedIndex: Int,
-    modifier: Modifier = Modifier,
-    onSelect: (Int) -> Unit
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
-            .background(FieldBg)
-            .padding(3.dp)
-    ) {
-        // v2.40.0：范围段从 4 项变 5 项（加了「按周」）。等宽 Row 下每项只有 ~66dp，
-        // 「最近 7 天」用 sub(12.5sp) 会挤到换行，所以 5 项起自动降一档字号并禁止换行。
-        val dense = items.size >= 5
-        items.forEachIndexed { i, label ->
-            val on = i == selectedIndex
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .pressable(
-                        onClick = { onSelect(i) },
-                        shape = RoundedCornerShape(Radius.sm),
-                        background = if (on) CardWhite else Color.Unspecified,
-                        scale = true,
-                        ripple = false,
-                        tintAmount = 0.05f
-                    )
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    label,
-                    fontSize = if (dense) TypeScale.caption else TypeScale.sub,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                    color = if (on) Primary else Sub2,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
-    }
-}
-
 /**
  * 自绘开关。
  *

@@ -9,8 +9,12 @@
     <color name="brand_ink">#1B2430</color>
 
     <!-- 桌面小组件（浅色）：RemoteViews 读不到 Compose 主题，只能靠资源限定符切深浅 -->
-    <color name="widget_bg">#FFFFFF</color>
-    <color name="widget_stroke">#EDF1F8</color>
+    <!-- v2.73.0：底改 94% 不透明（能透出一点壁纸但任意底色下都保证文字可读），
+         描边从实色 #EDF1F8 降到 8% 黑（原来那条线在浅色壁纸上像一条硬边），
+         顶部高光用 10% 白，只在深色卡上明显 -->
+    <color name="widget_bg">#F2FFFFFF</color>
+    <color name="widget_stroke">#14000000</color>
+    <color name="widget_sheen">#1AFFFFFF</color>
     <color name="widget_sub">#8A93A5</color>
     <color name="widget_sub2">#5C6577</color>
     <color name="widget_amount">#E87461</color>

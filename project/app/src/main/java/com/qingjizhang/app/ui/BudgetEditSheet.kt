@@ -42,7 +42,6 @@ import com.qingjizhang.app.ui.components.CardBox
 import com.qingjizhang.app.ui.components.GlassSegBar
 import com.qingjizhang.app.ui.components.IconBadge
 import com.qingjizhang.app.ui.components.RowDivider
-import com.qingjizhang.app.ui.components.SegSmall
 import com.qingjizhang.app.ui.components.ToggleSwitch
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.DateFmt

@@ -73,6 +73,8 @@ internal suspend fun AppViewModel.writeTxn(txn: Txn, isNew: Boolean, tagIds: Lis
         if (txn.accountId != 0L && (txn.type == TxnType.EXPENSE || txn.type == TxnType.INCOME)) {
             rememberAccount(txn.categoryId, txn.accountId)
         }
+        // v2.73.0：新增时刷新「上次值记忆」（下次打开记一笔直接带出这套分类 + 账户）
+        if (isNew) rememberEntryDefaults(txn)
         // N57 + 预算预警：支出记账后当场算一次预算。
         // 到预警线（默认 80%）先提醒一次，超支再提醒一次；各自每月最多一条。
         // 包在自己的 runCatching 里：提醒失败不影响记账结果。

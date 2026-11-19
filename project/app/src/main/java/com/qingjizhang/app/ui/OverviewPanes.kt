@@ -734,13 +734,8 @@ private fun CatSection(
     if (bubble) {
         CardBox {
             if (rows.isEmpty()) {
-                Text(
-                    emptyText,
-                    fontSize = TypeScale.sub,
-                    color = Sub,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                    textAlign = TextAlign.Center
-                )
+                // v2.73.0：卡内空态统一走 InlineEmpty（表格形态仍保留表头下的一行字）
+                InlineEmpty(Icons.Rounded.PieChart, emptyText)
             } else {
                 // 颜色按行序循环取调色板，和概览页的 DonutSlice 取色规则保持一致
                 val slices = remember(rows) {

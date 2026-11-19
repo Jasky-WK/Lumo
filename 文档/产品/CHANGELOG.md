@@ -8,6 +8,51 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.73 · 2026-11-19
+
+**小组件改一轮（跨天刷新 / 查询下沉 / 2×2 新形态 / 材质）+ 记一笔上次值记忆 + 技术债**
+
+- **跨天刷新**（`widget/WidgetScheduler.kt` 新增）
+  - `updatePeriodMillis` 的系统下限是 30 分钟且时刻随机，过了 0 点桌面会挂着昨天的「今日支出」。
+    新增 `WidgetMidnightReceiver` + 每日 0:05 的 `setAndAllowWhileIdle`（**不需要** `SCHEDULE_EXACT_ALARM`）。
+    同时接 `DATE_CHANGED` / `TIME_SET` / `TIMEZONE_CHANGED`，手动改时间与跨时区也能立刻纠正。
+  - `nextTickAt(now, zone)` 用 `LocalDate.plusDays(1)` 而不是 +86400000（夏令时不跑偏）；相等时排明天，
+    否则闹钟立刻触发形成刷新死循环。`WidgetSchedulerTest` 6 例钉住这几条。
+  - 排闹钟的位置：`BookkeepingApp` 后台初始化（重启后重排）+ `BaseSnapshotWidget.onUpdate`（组件刚被添加）。
+- **查询下沉**（`data/Daos.kt`）
+  - 新增 `TxnDao.byLedgerBetween(ledgerId, start, end)`（suspend 版，原来只有 Flow 版）。
+    `WidgetData.load` / `BudgetData.load` 从「`byLedger()` 拉全表再内存 filter」改成只取今日 / 本月。
+  - 新增 `TxnDao.expenseCategoryUsage(ledgerId)` → `CategoryUseCount`（`GROUP BY categoryId`），
+    `TemplateData.load` 的频次统计不再把整本账读进内存。二级归一级的换算仍在 Kotlin 侧。
+- **刷新去抖**（`vm/AppViewModel.kt`）：`txns.collect` 每次变化原来连发 4 个 AppWidget 更新广播，
+  连续记账会重复跑 N 遍三组查询。改成 300ms 去抖（`widgetRefreshJob` 取消重排）。
+- **新形态 2×2**：`WidgetsSquare.kt` + `layout/widget_square.xml` + `xml/widget_square_info.xml`
+  （110dp × 110dp，`resizeMode=none`）。上半今日支出大字 + 收入/笔数，下半本月预算进度条。
+  三个点击区：金额 → 本月明细、预算区 → 总览（未设预算则去设置）、空白 → 首页。
+  `WidgetRefresh` 的列表加了一个。
+- **材质与排版**（`drawable/widget_bg.xml` / `values(-night)/colors.xml` / 4 个布局）
+  - 底改 `layer-list`：94% 不透明底 + 顶部 34dp 由白 10% 淡出的高光 + 8% 描边（原来 `#EDF1F8` 实色线）。
+    **桌面做不出 App 里那种真玻璃**：RemoteViews 拿不到宿主 backdrop、也不支持 `RenderEffect` 模糊，
+    换 Glance 也一样（后端仍是 RemoteViews），所以只做仿制路径。
+  - 字号收成两档：金额 17 → 18sp，辅助文字 9.5 / 10.5 / 10 → 统一 11sp。
+  - 五个组件加了 `android:label`（本轮新增 `strings_widgets.xml` 里的 name），
+    之前在选择器里全叫「Lumo」。
+- **记一笔上次值记忆**（`vm/AppViewModelSettings.kt` / `ui/AddEntrySheet.kt` / `vm/AppViewModelTxn.kt`）
+  - `lastEntryAccountId()` / `lastEntryCategoryId(ledgerId, type)` / `rememberEntryDefaults(txn)`。
+    分类按「账本 + 收支类型」分开存，收入与支出不串。`writeTxn` 里只在 `isNew` 时刷新。
+  - 账户：初始化兜底值（三种外部指定都没有时）。选了分类后仍会被既有的「分类 → 账户」搭配覆盖，那是更精确的一层。
+  - 分类：`LaunchedEffect(categories, type, ledgerId)`，三种情况不动 —— 编辑已有账单、被外部指定
+    （一句话 / 模板 / 小组件）、用户已自己点过（`catTouched`）。记忆的分类被删则清空，不会停在上一类型的分类上。
+- **技术债**
+  - 删掉 `components.SegSmall`（v2.72 起零调用）与 `BudgetEditSheet` 的残留 import。
+  - 空态 4 处手写改 `InlineEmpty`：账单列表筛选无结果、明细预览面板、热力图无数据、
+    总览气泡区。**有表头的表格空态保持一行字**（表格形态与 Excel 一致，塞 34dp 徽标反而怪）。
+  - `CustomBudgetOverview` 与预算中心经核查都用 `CardBox`、内部无玻璃控件，不存在 `slot` 缺失；
+    全站 `GlassSegBar` 白卡调用点已全部带 `slot = FieldBg`（`RecurringScreen` 早已带上）。
+- **测试**：`WidgetSchedulerTest` 6 例。
+
+---
+
 ## v2.72 · 2026-11-18
 
 **待报销标记 + 报销进导出/备份 + 六处旧分段条收口（DB v29 → v30）**

@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,9 +122,12 @@ fun HeatmapChart(
         }
 
         if (model.isEmpty) {
-            Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
-                Text("还没有可以铺进热力图的数据", fontSize = TypeScale.sub, color = Sub)
-            }
+            // v2.73.0：空态统一走 InlineEmpty（原来是 110dp 定高 Box + 一行灰字）
+            InlineEmpty(
+                icon = Icons.Rounded.GridOn,
+                title = "还没有可以铺进热力图的数据",
+                hint = "记几笔之后这里会按天亮起来"
+            )
             return@Column
         }
 

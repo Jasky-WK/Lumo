@@ -43,14 +43,14 @@ object BudgetData {
     suspend fun load(context: Context): BudgetSnapshot {
         val db = AppDatabase.get(context)
         val ledger = WidgetLedger.current(context, db) ?: return BudgetSnapshot(0L, 0L)
-        val txns = db.txnDao().byLedger(ledger.id)
+        val (start, end) = DateFmt.monthRange(LocalDate.now())
+        // v2.73.0：只取本月（原来拉全表再按区间 filter）
+        val txns = db.txnDao().byLedgerBetween(ledger.id, start, end)
         val excluded = Repository.statsExcludedAccountIds(
             db.accountDao().forLedger(ledger.id)
         )
-        val (start, end) = DateFmt.monthRange(LocalDate.now())
         val used = txns.filter {
-            it.dateMillis in start until end &&
-                Repository.countsInBudget(it) &&
+            Repository.countsInBudget(it) &&
                 Repository.inStatsAccountScope(it, excluded)
         }.sumOf { Repository.effectiveCents(it) }
         return BudgetSnapshot(ledger.monthlyBudgetCents, used)

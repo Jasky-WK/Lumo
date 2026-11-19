@@ -26,6 +26,9 @@ import java.time.LocalTime
  * 设置 / 外观 / 周期与视角命令（P2-1 拆出）
  */
 
+/** v2.73.0：记一笔「上次值记忆」里账户的 prefs key（分类按账本 + 类型另外拼） */
+private const val KEY_LAST_ACCOUNT = "last_entry_acct"
+
 fun AppViewModel.setReminderEnabled(enabled: Boolean) {
         RecurringReminder.setEnabled(app, enabled)
         _reminderEnabled.value = enabled
@@ -83,9 +86,38 @@ fun AppViewModel.rememberAccountFor(categoryId: Long): Long =
         if (categoryId == 0L) 0L else prefs.getLong("acct_$categoryId", 0L)
 
     /** 记账成功后记住「这个分类 + 这个账户」的搭配，下次默认带出 */
-internal fun AppViewModel.rememberAccount(categoryId: Long, accountId: Long) {
+    internal fun AppViewModel.rememberAccount(categoryId: Long, accountId: Long) {
         if (categoryId == 0L || accountId == 0L) return
         prefs.edit().putLong("acct_$categoryId", accountId).apply()
+    }
+
+    /**
+     * v2.73.0 · **记一笔的上次值记忆**。
+     *
+     * 与上面的「分类 → 账户」搭配是两层：那个管「选了餐饮默认用微信」，
+     * 这个管「一打开面板，分类和账户就已经是上次记的那一套」。
+     * 典型场景是每天记同类开销（早饭、通勤、买菜），点开就只差一个金额。
+     *
+     * 分类按「账本 + 收支类型」分开存 —— 工作的收入分类不该跑到个人账本里，
+     * 上次记的「工资」也不该在切到支出时被填进来。
+     */
+    internal fun AppViewModel.lastEntryAccountId(): Long =
+        prefs.getLong(KEY_LAST_ACCOUNT, 0L)
+
+    internal fun AppViewModel.lastEntryCategoryId(ledgerId: Long, type: TxnType): Long =
+        if (ledgerId <= 0L) 0L
+        else prefs.getLong("last_entry_cat_${ledgerId}_${type.name}", 0L)
+
+    /** 记完一笔（新增）后刷新上次值；编辑旧账不动它 —— 那不是「最近一次记账」 */
+    internal fun AppViewModel.rememberEntryDefaults(txn: Txn) {
+        if (txn.type != TxnType.EXPENSE && txn.type != TxnType.INCOME) return
+        if (txn.ledgerId <= 0L) return
+        val e = prefs.edit()
+        if (txn.accountId != 0L) e.putLong(KEY_LAST_ACCOUNT, txn.accountId)
+        if (txn.categoryId != 0L) {
+            e.putLong("last_entry_cat_${txn.ledgerId}_${txn.type.name}", txn.categoryId)
+        }
+        e.apply()
     }
 
 fun AppViewModel.setNoteMemoryEnabled(on: Boolean) {

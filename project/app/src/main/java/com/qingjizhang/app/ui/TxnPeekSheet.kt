@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qingjizhang.app.data.Repository
 import com.qingjizhang.app.data.TxnType
 import com.qingjizhang.app.ui.components.IconAction
+import com.qingjizhang.app.ui.components.InlineEmpty
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
@@ -133,12 +134,8 @@ internal fun TxnPeekBody(
     Spacer(Modifier.height(14.dp))
 
     if (list.isEmpty()) {
-        Column(
-            Modifier.fillMaxWidth().padding(vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("这个条件下还没有账单", fontSize = TypeScale.body, color = Sub)
-        }
+        // v2.73.0：面板内空态统一走 InlineEmpty（原来是手写的一行灰字）
+        InlineEmpty(Icons.Rounded.ReceiptLong, "这个条件下还没有账单", "换个筛选条件试试")
         return
     }
 

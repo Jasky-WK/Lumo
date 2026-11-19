@@ -256,14 +256,12 @@ fun TxnListScreen(
             }
             if (filtered.isEmpty()) {
                 CardBox {
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 40.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(Icons.Rounded.ReceiptLong, null, tint = Chevron, modifier = Modifier.size(44.dp))
-                        Spacer(Modifier.height(12.dp))
-                        Text("这个条件下还没有账单", fontSize = TypeScale.body, color = Sub2)
-                    }
+                    // v2.73.0：卡内空态统一走 InlineEmpty（原来是手写的 44dp Icon + 一行字）
+                    InlineEmpty(
+                        icon = Icons.Rounded.ReceiptLong,
+                        title = "这个条件下还没有账单",
+                        hint = "换个筛选条件，或从首页点「＋」记一笔"
+                    )
                 }
             }
         }

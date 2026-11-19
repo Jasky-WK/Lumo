@@ -62,7 +62,8 @@
         <!-- 桌面小组件（N10）：今日收支 / 快速记一笔 -->
         <receiver
             android:name=".widget.TodayWidgetProvider"
-            android:exported="true">
+            android:exported="true"
+            android:label="@string/widget_today_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -72,7 +73,8 @@
         </receiver>
         <receiver
             android:name=".widget.QuickAddWidgetProvider"
-            android:exported="true">
+            android:exported="true"
+            android:label="@string/widget_quick_add_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -84,7 +86,8 @@
         <!-- 桌面小组件（N34）：剩余预算 / 模板记账，均为 4×1 -->
         <receiver
             android:name=".widget.BudgetWidgetProvider"
-            android:exported="true">
+            android:exported="true"
+            android:label="@string/widget_budget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -94,13 +97,37 @@
         </receiver>
         <receiver
             android:name=".widget.TemplateWidgetProvider"
-            android:exported="true">
+            android:exported="true"
+            android:label="@string/widget_template_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_template_info" />
+        </receiver>
+
+        <!-- 今日概览 2×2（v2.73.0）：今日支出大字 + 收入笔数 + 本月预算进度 -->
+        <receiver
+            android:name=".widget.SquareWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_square_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_square_info" />
+        </receiver>
+        <!-- 小组件跨天刷新（v2.73.0）：本地闹钟 + 系统时间/日期/时区变更，全是本地广播，不联网 -->
+        <receiver
+            android:name=".widget.WidgetMidnightReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
         </receiver>
     </application>
 

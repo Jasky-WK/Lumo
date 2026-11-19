@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 今日概览 2×2（v2.73.0）：2 列 = 110dp、2 行 = 110dp（平台换算公式 70n − 30）。
+     resizeMode 给 none —— 这张卡的内容是「上下两段」的固定版式，拉成 4×1 或 2×4 只会
+     把金额和预算条挤到两端，不如让用户另选已经提供的 1 行版本。 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_square_desc"
+    android:initialLayout="@layout/widget_square"
+    android:minHeight="110dp"
+    android:minWidth="110dp"
+    android:previewLayout="@layout/widget_square"
+    android:resizeMode="none"
+    android:targetCellHeight="2"
+    android:targetCellWidth="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

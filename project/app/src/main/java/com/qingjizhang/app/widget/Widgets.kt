@@ -36,15 +36,14 @@ object WidgetData {
         val name = ledger?.name ?: "Lumo"
         if (ledgerId == 0L) return TodaySnapshot(name, 0L, 0L, 0)
 
-        val txns = db.txnDao().byLedger(ledgerId)
         val (start, end) = DateFmt.dayRange(LocalDate.now())
+        // v2.73.0：只取今天的行（原来拉全表再 filter，账多时每次刷新都是全表扫描）
+        val todayRows = db.txnDao().byLedgerBetween(ledgerId, start, end)
         // N20：不计入净资产的账户不参与统计口径，小组件的今日收支也把它们排除
         val excluded = Repository.statsExcludedAccountIds(
             db.accountDao().forLedger(ledgerId)
         )
-        val today = txns.filter {
-            it.dateMillis in start until end && Repository.inStatsAccountScope(it, excluded)
-        }
+        val today = todayRows.filter { Repository.inStatsAccountScope(it, excluded) }
         val income = today.filter { Repository.countsInStats(it) && it.type == TxnType.INCOME }
             .sumOf { Repository.effectiveCents(it) }
         val expense = today.filter { Repository.countsInStats(it) && it.type == TxnType.EXPENSE }
@@ -113,7 +112,8 @@ object WidgetRefresh {
             TodayWidgetProvider::class.java,
             QuickAddWidgetProvider::class.java,
             BudgetWidgetProvider::class.java,
-            TemplateWidgetProvider::class.java
+            TemplateWidgetProvider::class.java,
+            SquareWidgetProvider::class.java
         ).forEach { cls ->
             val ids = runCatching { mgr.getAppWidgetIds(ComponentName(context, cls)) }.getOrDefault(IntArray(0))
             if (ids != null && ids.isNotEmpty()) {
@@ -243,6 +243,8 @@ abstract class BaseSnapshotWidget<T> : AppWidgetProvider() {
     protected abstract fun build(context: Context, data: T, widgetId: Int): RemoteViews
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
+        // v2.73.0：组件被加到桌面时顺手排上跨天刷新（用户可能再也不打开 App）
+        WidgetScheduler.schedule(context)
         val pending = goAsync()
         val app = context.applicationContext
         Thread {

@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 新增桌面小组件（N34）的描述文案。单独一个文件，避免与其它改动同时写 strings.xml -->
+<!-- 桌面小组件的名称与描述。v2.73.0 起每个组件都有独立名称：
+     原来 4 个都没写 android:label，小组件选择器里全叫「Lumo」，只能靠描述区分。 -->
 <resources>
+    <string name="widget_today_name">今日收支</string>
+    <string name="widget_quick_add_name">快速记一笔</string>
+    <string name="widget_budget_name">剩余预算</string>
+    <string name="widget_template_name">模板记账</string>
+    <string name="widget_square_name">今日概览</string>
+
     <string name="widget_budget_desc">本月剩余预算、已用与进度，点一下打开 Lumo</string>
     <string name="widget_template_desc">最常用的四个记账模板，点一下按该分类记一笔</string>
+    <string name="widget_square_desc">今日支出大字 + 收入笔数 + 本月预算进度，2×2 方块</string>
 </resources>
