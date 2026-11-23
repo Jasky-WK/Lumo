@@ -36,6 +36,9 @@ class Repository(private val db: AppDatabase) {
     fun accountTypes(ledgerId: Long): Flow<List<AccountTypeEntity>> =
         db.accountTypeDao().observeByLedger(ledgerId)
 
+    /** 当前账本的全部投资理财持仓（v2.76.0）：按账户分组后的市值合计即该账户余额 */
+    fun holdings(ledgerId: Long): Flow<List<Holding>> = db.holdingDao().observeByLedger(ledgerId)
+
     fun txns(ledgerId: Long): Flow<List<Txn>> = db.txnDao().observeByLedger(ledgerId)
 
     fun rules(ledgerId: Long): Flow<List<RecurringRule>> = db.ruleDao().observeByLedger(ledgerId)
@@ -94,6 +97,21 @@ class Repository(private val db: AppDatabase) {
         AccountLedgerSync.sync(db.openHelper.writableDatabase)
         id
     }
+
+    // ---------- 投资理财持仓（v2.76.0） ----------
+
+    suspend fun holdingsOf(ledgerId: Long): List<Holding> = db.holdingDao().byLedger(ledgerId)
+
+    suspend fun holdingsOfAccount(accountId: Long): List<Holding> = db.holdingDao().byAccount(accountId)
+
+    suspend fun addHolding(holding: Holding): Long = db.withTransaction {
+        val order = db.holdingDao().nextSort(holding.accountId)
+        db.holdingDao().insert(holding.copy(sortOrder = order))
+    }
+
+    suspend fun updateHolding(holding: Holding) = db.holdingDao().update(holding)
+
+    suspend fun deleteHolding(id: Long) = db.holdingDao().deleteById(id)
 
     suspend fun updateAccount(account: Account) = db.withTransaction {
         db.accountDao().update(account)
@@ -176,6 +194,8 @@ class Repository(private val db: AppDatabase) {
     /** 彻底删除账户：它名下已进回收站的账单一起物理删除 */
     suspend fun purgeAccount(account: Account) {
         db.txnDao().purgeDeletedByAccount(account.id)
+        // v2.76.0：持仓跟着账户走，不留孤儿行
+        db.holdingDao().deleteByAccount(account.id)
         db.accountDao().purgeById(account.id)
     }
 
@@ -768,6 +788,8 @@ class Repository(private val db: AppDatabase) {
         db.savingPlanDao().deleteByLedger(ledger.id)
         db.reimburseDao().deleteItemsByLedger(ledger.id)
         db.reimburseDao().deleteByLedger(ledger.id)
+        // v2.76.0：投资理财持仓跟着账本一起清
+        db.holdingDao().deleteByLedger(ledger.id)
         db.ledgerDao().purgeById(ledger.id)
         // P2-2：账户没了，关系表里的行交给同步清掉（悬空行无害，但顺手清干净）
         syncAccountLedgers()
@@ -847,6 +869,19 @@ class Repository(private val db: AppDatabase) {
         return accounts.map { AccountBalance(it, it.initialBalanceCents + (delta[it.id] ?: 0L)) }
     }
 
+    /**
+     * 含持仓市值的余额计算（v2.76.0）。
+     *
+     * 投资理财账户的余额 = 它下面所有持仓 `valueCents` 的合计（**有持仓时才覆盖**）；
+     * 没有持仓的理财账户退回「初始余额 + 流水」，当普通余额账户用。
+     * 别的类型的账户永远走原算法，不受影响。
+     */
+    fun balancesOf(
+        accounts: List<Account>,
+        txns: List<Txn>,
+        holdings: List<Holding>
+    ): List<AccountBalance> = applyHoldingValues(balancesOf(accounts, txns), holdings)
+
     /** 单个账户的余额 */
     fun balanceOf(account: Account, txns: List<Txn>): Long =
         account.initialBalanceCents + (accountDeltas(txns)[account.id] ?: 0L)
@@ -908,6 +943,30 @@ class Repository(private val db: AppDatabase) {
     companion object {
         /** v2.15.25：「无」二级占位分类的名字（用户可删可改名，重建时仍用这个名字） */
         const val PLACEHOLDER_CHILD = "无"
+
+        /**
+         * v2.76.0：把持仓市值合并进账户余额（纯函数，方便单测）。
+         *
+         * 规则只有两条：
+         * 1. **只有投资理财账户**会被覆盖，别的类型即使库里有脏持仓行也不动；
+         * 2. **只有真的有持仓时**才覆盖 —— 空持仓退回归属算法（初始余额 + 流水），
+         *    这样一个刚建好还没加持仓的理财账户仍然能当普通账户用。
+         *
+         * 市值合计为 0 也算「有持仓」（用户可能把市值清成 0），此时余额就是 0。
+         */
+        fun applyHoldingValues(
+            base: List<AccountBalance>,
+            holdings: List<Holding>
+        ): List<AccountBalance> {
+            if (holdings.isEmpty()) return base
+            val valueByAccount = holdings.groupBy { it.accountId }
+                .mapValues { (_, list) -> list.sumOf { it.valueCents } }
+            return base.map { ab ->
+                if (ab.account.isInvest && valueByAccount.containsKey(ab.account.id)) {
+                    ab.copy(balanceCents = valueByAccount.getValue(ab.account.id))
+                } else ab
+            }
+        }
 
         /** v2.69.0：报销收入用的分类名（懒创建，见 [ensureReimburseCategory]） */
         const val REIMBURSE_CATEGORY = "报销款"

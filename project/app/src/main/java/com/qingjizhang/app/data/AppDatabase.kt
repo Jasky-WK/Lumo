@@ -13,9 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AccountTypeEntity::class, TransferKindEntity::class, Budget::class,
         TagEntity::class, TxnTagEntity::class, ArAp::class, ReceiptPhoto::class,
         AccountLedger::class, BillTemplate::class, SavingPlan::class,
-        Reimburse::class, ReimburseItem::class
+        Reimburse::class, ReimburseItem::class, Holding::class
     ],
-    version = 30,
+    version = 31,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -33,6 +33,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun templateDao(): TemplateDao
     abstract fun savingPlanDao(): SavingPlanDao
     abstract fun reimburseDao(): ReimburseDao
+    abstract fun holdingDao(): HoldingDao
     companion object {
         const val DB_NAME = "bookkeeping.db"
 
@@ -575,6 +576,43 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
+         * v30 -> v31：投资理财账户的持仓表，并给已有账本补上「投资理财」账户类型。
+         *
+         * 类型补在 sortOrder = 99（最后），不抢现有分组的位置 —— 用户要放前面，
+         * 去账户页用自己的账户排序调即可（用户明确要求「不锁定在顶部」）。
+         * 已经手动建过同名类型的账本跳过，不会因为升级多出一个重复分组。
+         */
+        private val MIGRATION_30_31 = object : Migration(30, 31) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `holding` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`ledgerId` INTEGER NOT NULL, " +
+                        "`accountId` INTEGER NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`code` TEXT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, " +
+                        "`units` REAL NOT NULL, " +
+                        "`costCents` INTEGER NOT NULL, " +
+                        "`netValue` REAL NOT NULL, " +
+                        "`valueCents` INTEGER NOT NULL, " +
+                        "`note` TEXT NOT NULL, " +
+                        "`sortOrder` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_holding_accountId` ON `holding` (`accountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_holding_ledgerId` ON `holding` (`ledgerId`)")
+                db.execSQL(
+                    "INSERT INTO account_types (ledgerId, name, sortOrder) " +
+                        "SELECT id, '投资理财', 99 FROM ledger " +
+                        "WHERE NOT EXISTS (SELECT 1 FROM account_types t " +
+                        "WHERE t.ledgerId = ledger.id AND t.name = '投资理财')"
+                )
+            }
+        }
+
+        /**
          * 全部迁移（N60：迁移测试用）。
          * 与下面 [get] 里 addMigrations 的顺序、内容保持一致——测试靠它把库从旧版本
          * 一级级升到最新，任何一条手写 SQL 出错都会在测试里炸出来。
@@ -585,7 +623,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
             MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27,
-            MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30
+            MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31
         )
 
         fun get(context: Context): AppDatabase =
@@ -611,7 +649,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_26_27,
                     MIGRATION_27_28,
                     MIGRATION_28_29,
-                    MIGRATION_29_30
+                    MIGRATION_29_30,
+                    MIGRATION_30_31
                 ).build()
                     .also { instance = it }
             }

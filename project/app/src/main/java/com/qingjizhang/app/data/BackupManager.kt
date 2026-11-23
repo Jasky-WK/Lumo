@@ -450,7 +450,10 @@ object BackupManager {
         RefRule("reimburse", "accountId", "account", false, "报销单的到账账户"),
         RefRule("reimburse", "txnId", "txn", false, "报销单生成的收入"),
         RefRule("reimburse_item", "reimburseId", "reimburse", false, "报销明细的报销单"),
-        RefRule("reimburse_item", "txnId", "txn", false, "报销明细的账单")
+        RefRule("reimburse_item", "txnId", "txn", false, "报销明细的账单"),
+        // v2.76.0：投资理财持仓挂在账户上
+        RefRule("holding", "ledgerId", "ledger", false, "持仓的账本"),
+        RefRule("holding", "accountId", "account", false, "持仓的资产账户")
     )
 
     // ---------------------------------------------------------------- 导出
@@ -521,7 +524,9 @@ object BackupManager {
             "bill_template" to "记账模板",
             // v2.64.0 的攒钱计划当时漏登记，v2.69.0 一并补上（不然后来的备份缺这两张表没人知道）
             "saving_plan" to "攒钱计划",
-            "reimburse" to "报销单", "reimburse_item" to "报销明细"
+            "reimburse" to "报销单", "reimburse_item" to "报销明细",
+            // v2.76.0
+            "holding" to "投资理财持仓"
         )
         val missing = laterTables.filter { tables[it.first] == null }.map { it.second }
         if (missing.isNotEmpty()) {

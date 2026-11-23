@@ -286,17 +286,9 @@ fun AppViewModel.setAccountGroupOpen(name: String, open: Boolean) {
     prefs.edit().putString(KEY_GROUPS_OPEN, json.toString()).commit()
 }
 
-fun AppViewModel.setLendCardOpen(open: Boolean) {
-    _lendCardOpen.value = open
-    prefs.edit().putBoolean("lend_card_expanded", open).commit()
-}
-
 /** 兼容旧调用点（v2.61 的名字），新代码请用 [accountGroupOpen] */
 fun AppViewModel.accountGroupCollapsed(name: String): Boolean = !accountGroupOpen(name)
 
 fun AppViewModel.setAccountGroupCollapsed(name: String, collapsed: Boolean) {
     setAccountGroupOpen(name, !collapsed)
 }
-
-/** 往来款卡是否展开。默认展开：新用户得先知道这里有东西 */
-fun AppViewModel.lendCardExpanded(): Boolean = _lendCardOpen.value

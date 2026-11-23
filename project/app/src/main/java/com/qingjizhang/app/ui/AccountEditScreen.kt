@@ -901,6 +901,16 @@ fun AccountEditScreen(
                 SectionTitle("设置账户余额")
                 CardBox {
                     Column(Modifier.padding(16.dp)) {
+                        // v2.76.0：投资理财账户的余额由持仓市值合计决定，手动改余额没有意义
+                        if (account.isInvest) {
+                            Text(
+                                "投资理财账户的余额 = 持仓市值合计。要改余额，去账户详情里更新持仓市值（不会生成收支账单）。",
+                                fontSize = TypeScale.caption,
+                                color = Sub,
+                                lineHeight = 17.sp
+                            )
+                            Spacer(Modifier.height(10.dp))
+                        }
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text("当前余额", fontSize = TypeScale.sub, color = Sub)
                             Spacer(Modifier.width(6.dp))
@@ -912,6 +922,7 @@ fun AccountEditScreen(
                             onValueChange = { newBalanceText = it },
                             label = { Text("改为实际余额（元）") },
                             singleLine = true,
+                            enabled = !account.isInvest,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth()
                         )

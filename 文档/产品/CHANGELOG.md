@@ -8,6 +8,38 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.76.0 · 2026-11-23
+
+**投资理财账户（数据库 v30 → v31）**
+
+理财本质上是账户，不是一个新模块。这一版把它做成账户类型里的第 6 类 `投资理财`，
+入口就是账户页现成的分组列表，详情按账户类型分叉（普通账户仍走逐月流水）。
+
+- **账户类型**：`AccountType.INVEST = "投资理财"`，追加在 `presets` 末尾（不抢分组位置）；
+  判断用包含匹配（`理财` / `投资`），用户改名也认。老库迁移给每个账本补一条 `sortOrder = 99`，
+  已有同名类型的账本跳过，不会多出重复分组。
+- **持仓表 `holding`（v31）**：`accountId / ledgerId / name / code / kind / units / costCents /
+  netValue / valueCents / note / sortOrder / updatedAt / createdAt`，索引在 `accountId`、`ledgerId`。
+- **唯一口径：账户余额 = Σ 该账户持仓的 `valueCents`**（`Repository.applyHoldingValues`，
+  `balancesOf(accounts, txns, holdings)` 重载）。只有投资理财账户、且真的有持仓时才覆盖；
+  空持仓退回归属算法（初始 + 流水），其它类型即使有脏持仓行也不动。
+  于是「改市值 = 改余额 = 改净资产」，**不需要写任何调整流水**。
+- **浮亏浮盈与净资产**：账户的 `countInNetWorth` 开关（N20 已有）直接用来表达用户要的
+  「不计入净资产，卖出那一刻才作数」。关掉后市值照常记、页面照常看，只是净资产不算它。
+- **净资产不被统计污染**：统计口径仍只看 `txn`，持仓市值不进收支、不进预算、不进报表。
+- **账户页**：往来款卡下线（借贷已有账户分组、应收应付已有首页模块）；投资理财账户行补「N 只持仓」标记；
+  分组顺序照旧由 `account_types.sortOrder` 与账户排序决定，空分组自动隐藏（原有逻辑）。
+- **详情页分叉**：`Routes.INVEST_ACCOUNT` → `InvestAccountScreen`
+  （总市值 / 浮动盈亏 / 收益率 / 成本 / 持仓列表 / 添加与编辑面板 / 删除确认）；
+  `AppRoot` 在 `onOpenAccount` 里按 `AccountType.isInvest(acc.type)` 选路由。
+- **账户编辑**：投资理财账户的「设置账户余额」输入框禁用，改为提示「余额 = 持仓市值合计」。
+- **备份**：`BackupManager` 的 `RefRule` 与 `laterTables` 补 `holding`（缺表时恢复会明确提示）。
+- **清理**：彻底删除账户 / 账本时连带删持仓（`purgeAccount`、`purgeLedger`）。
+- 单测 +9：`HoldingTest`（类型判定 / 余额覆盖 / 空持仓回落 / 脏数据隔离 / 零市值 / 盈亏与收益率）
+  与 `MigrationTest.migrate30To31`（建表可写、类型只补一次）。合计 601 例。
+
+---
+
 ## v2.75.1 · 2026-11-23
 
 **三处修复：拟态净资产卡可读性、环比恒空、累计曲线台阶感**

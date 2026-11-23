@@ -696,8 +696,20 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         combine(ledgers, _currentLedgerId) { list, id -> list.firstOrNull { it.id == id } }
             .stateInShared(null)
 
+    /**
+     * 当前账本的投资理财持仓（v2.76.0）。
+     *
+     * 持仓是投资理财账户余额的唯一来源：[balances] 会把该账户的余额覆盖成持仓市值合计，
+     * 所以「改市值 = 改余额 = 改净资产」，不需要额外写调整流水。
+     *
+     * ⚠️ 必须声明在 [balances] 之前：Kotlin 属性按声明顺序初始化，反过来会拿到 null。
+     */
+    val holdings: StateFlow<List<Holding>> =
+        key.flatMapLatest { (db, id) -> db.holdingDao().observeByLedger(id) }
+            .stateInShared(emptyList())
+
     val balances: StateFlow<List<AccountBalance>> =
-        combine(accounts, txns) { a, t -> repo().balancesOf(a, t) }
+        combine(accounts, txns, holdings) { a, t, h -> repo().balancesOf(a, t, h) }
             .stateInLazy(emptyList())
 
     val netWorth: StateFlow<NetWorth> =
@@ -1018,10 +1030,6 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     internal val _accountGroupsOpen = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val accountGroupsOpen: StateFlow<Map<String, Boolean>> = _accountGroupsOpen
 
-    /** 往来款卡的展开状态（同上：单一真相，不再每次读 prefs） */
-    internal val _lendCardOpen = MutableStateFlow(true)
-    val lendCardOpen: StateFlow<Boolean> = _lendCardOpen
-
     /**
      * v2.67.0 · **首页模块带**的顺序与显隐。
      *
@@ -1037,7 +1045,7 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     /**
      * v2.68.0 · **首页模块带是否展开**（折叠收纳）。
      *
-     * 同 [lendCardOpen]：首页那条带子占 114dp + 标题行，不想天天看的人把它收起来，
+     * 同 [accountGroupsOpen]：首页那条带子占 114dp + 标题行，不想天天看的人把它收起来，
      * 只留一行摘要。状态只有这一份，UI 只读、点击改它，落盘是副产物。
      */
     internal val _homeModulesOpen = MutableStateFlow(true)
@@ -1046,7 +1054,6 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     // v2.39.0：口径开关的真实值只能在这里读（prefs 刚初始化完），见 _refundAsIncome 的注释
     init {
         _accountGroupsOpen.value = readAccountGroupsOpen()
-        _lendCardOpen.value = prefs.getBoolean("lend_card_expanded", true)
         _homeModuleOrder.value = readHomeModuleOrder()
         _homeModuleHidden.value = readHomeModuleHidden()
         _homeModulesOpen.value = prefs.getBoolean("home_modules_open", true)

@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.foundation.Canvas
+import com.qingjizhang.app.data.AccountType
 import com.qingjizhang.app.data.TxnType
 import com.qingjizhang.app.util.DateFmt
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -130,6 +131,9 @@ object Routes {
     const val CSV_IMPORT = "csv_import"
     const val HELP = "help"
     const val ACCOUNT_MONTHLY = "account_monthly"
+
+    /** v2.76.0：投资理财账户详情（持仓视图），与逐月流水同一入口按账户类型分叉 */
+    const val INVEST_ACCOUNT = "invest_account"
     const val ACCOUNT_EDIT = "account_edit"
     const val ACCOUNT_SORT = "account_sort"
     const val AR_AP = "ar_ap"
@@ -580,6 +584,15 @@ fun AppRoot(
                             onOpenTxn = { nav.navigate(Routes.DETAIL + "/" + it) }
                         )
                     }
+                    composable(Routes.INVEST_ACCOUNT + "/{accountId}") { entry ->
+                        val id = entry.arguments?.getString("accountId")?.toLongOrNull() ?: 0L
+                        InvestAccountScreen(
+                            vm = vm,
+                            accountId = id,
+                            onBack = { safeBack() },
+                            onEditAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/" + id) }
+                        )
+                    }
                     composable(Routes.ACCOUNT_EDIT + "/{accountId}") { entry ->
                         val id = entry.arguments?.getString("accountId")?.toLongOrNull() ?: 0L
                         AccountEditScreen(
@@ -606,14 +619,21 @@ fun AppRoot(
                     composable(Routes.ACCOUNTS) {
                         AccountsScreen(
                             vm = vm,
-                            onOpenAccount = { nav.navigate(Routes.ACCOUNT_MONTHLY + "/" + it) },
+                            // v2.76.0：同一个入口按账户类型分叉——
+                            // 投资理财账户进持仓视图，其余仍是逐月流水
+                            onOpenAccount = { id ->
+                                val acc = vm.accounts.value.firstOrNull { it.id == id }
+                                    ?: vm.accountsUnfiltered.value.firstOrNull { it.id == id }
+                                val route = if (acc != null && AccountType.isInvest(acc.type)) {
+                                    Routes.INVEST_ACCOUNT
+                                } else {
+                                    Routes.ACCOUNT_MONTHLY
+                                }
+                                nav.navigate(route + "/" + id)
+                            },
                             onEditAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/" + it) },
                             onAddAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/0") },
-                            onSortAccounts = { nav.navigate(Routes.ACCOUNT_SORT) },
-                            // v2.44.0 · IA：往来款（借贷 + 应收应付）并入账户页 ——
-                            // 它和账户一样是「此刻钱在哪」的时点数据，不该留在带区间条的总览里
-                            onOpenArAp = { nav.navigate(Routes.AR_AP) },
-                            onOpenLend = { spec -> vm.openTxnList(spec) }
+                            onSortAccounts = { nav.navigate(Routes.ACCOUNT_SORT) }
                         )
                     }
                     composable(Routes.OVERVIEW) {

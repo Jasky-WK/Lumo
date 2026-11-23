@@ -544,4 +544,48 @@ class MigrationTest {
             assertEquals("标记能写能读", 1, c.getInt(0))
         }
     }
+
+    /**
+     * v2.76.0：投资理财持仓（30 → 31）。
+     *
+     * 两件事要钉住：
+     * 1. `holding` 表建出来、索引在、能写能读；
+     * 2. **每个账本补一条「投资理财」类型，且只补一次** —— 已经手动建过同名类型的账本
+     *    不能因为升级多出一个重复分组。
+     */
+    @Test
+    fun migrate30To31_createsHoldingTable_andSeedsInvestTypeOnce() {
+        helper.createDatabase(TEST_DB, 30).use { db ->
+            db.execSQL("INSERT INTO ledger (id, name, isDefault, monthlyBudgetCents, deletedAt) VALUES (1, '日常账', 1, 0, 0)")
+            db.execSQL("INSERT INTO ledger (id, name, isDefault, monthlyBudgetCents, deletedAt) VALUES (2, '投资账', 0, 0, 0)")
+            // 账本 1 已有预设类型；账本 2 用户自己建过「投资理财」
+            db.execSQL("INSERT INTO account_types (id, ledgerId, name, sortOrder) VALUES (1, 1, '网络账户', 0)")
+            db.execSQL("INSERT INTO account_types (id, ledgerId, name, sortOrder) VALUES (2, 2, '投资理财', 0)")
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 31, true, *migrations)
+
+        // 新建的表能写：挂一条持仓
+        db.execSQL(
+            "INSERT INTO holding (id, ledgerId, accountId, name, code, kind, units, costCents, " +
+                "netValue, valueCents, note, sortOrder, updatedAt, createdAt) " +
+                "VALUES (1, 1, 3, '易方达蓝筹精选', '005827', '基金', 42180.35, 4790000, " +
+                "1.2370, 5218020, '', 0, 1727000000000, 1727000000000)"
+        )
+        db.query("SELECT name, valueCents FROM holding WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("易方达蓝筹精选", c.getString(0))
+            assertEquals(5218020L, c.getLong(1))
+        }
+
+        // 账本 1：补了一条
+        db.query("SELECT COUNT(*) FROM account_types WHERE ledgerId = 1 AND name = '投资理财'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("老账本要补投资理财类型", 1, c.getInt(0))
+        }
+        // 账本 2：本来就有，不能重复
+        db.query("SELECT COUNT(*) FROM account_types WHERE ledgerId = 2 AND name = '投资理财'").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("已有同名类型的账本不能重复补", 1, c.getInt(0))
+        }
+    }
 }

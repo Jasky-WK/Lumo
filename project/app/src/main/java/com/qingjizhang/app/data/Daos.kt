@@ -888,3 +888,47 @@ interface ReimburseDao {
     @Query("SELECT COALESCE(SUM(amountCents), 0) FROM reimburse_item WHERE txnId = :txnId")
     suspend fun reportedOf(txnId: Long): Long
 }
+
+/**
+ * 投资理财持仓（v2.76.0）。
+ *
+ * 只挂在「投资理财」类型的账户下。账户余额由这些行的 `valueCents` 合计得出，
+ * 所以新增 / 修改 / 删除持仓都会直接影响账户余额与净资产，**不需要再写调整流水**。
+ */
+@Dao
+interface HoldingDao {
+    @Query("SELECT * FROM holding WHERE ledgerId = :ledgerId ORDER BY sortOrder ASC, id ASC")
+    fun observeByLedger(ledgerId: Long): Flow<List<Holding>>
+
+    @Query("SELECT * FROM holding WHERE accountId = :accountId ORDER BY sortOrder ASC, id ASC")
+    fun observeByAccount(accountId: Long): Flow<List<Holding>>
+
+    @Query("SELECT * FROM holding WHERE accountId = :accountId ORDER BY sortOrder ASC, id ASC")
+    suspend fun byAccount(accountId: Long): List<Holding>
+
+    @Query("SELECT * FROM holding WHERE ledgerId = :ledgerId")
+    suspend fun byLedger(ledgerId: Long): List<Holding>
+
+    @Query("SELECT * FROM holding WHERE id = :id")
+    suspend fun byId(id: Long): Holding?
+
+    @Insert
+    suspend fun insert(holding: Holding): Long
+
+    @Update
+    suspend fun update(holding: Holding)
+
+    @Query("DELETE FROM holding WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    /** 删账户 / 删账本时连带清理，避免留下没有归属的持仓 */
+    @Query("DELETE FROM holding WHERE accountId = :accountId")
+    suspend fun deleteByAccount(accountId: Long)
+
+    @Query("DELETE FROM holding WHERE ledgerId = :ledgerId")
+    suspend fun deleteByLedger(ledgerId: Long)
+
+    /** 下一个排序位（新增时排在最后） */
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) + 1 FROM holding WHERE accountId = :accountId")
+    suspend fun nextSort(accountId: Long): Int
+}

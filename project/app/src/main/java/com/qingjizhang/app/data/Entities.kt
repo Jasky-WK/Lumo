@@ -22,8 +22,28 @@ object AccountType {
     const val LEND = "借贷"
     const val OTHER = "其他"
 
-    /** 每个账本初始化时的预设类型（顺序即分组展示顺序） */
-    val presets: List<String> = listOf(NETWORK, BANK_CARD, CASH, LEND, OTHER)
+    /**
+     * v2.76.0：投资理财账户（基金 / 股票 / 余额宝这类平台账户）。
+     *
+     * 它是**账户**，不是新模块：市值即账户余额，天然进净资产；
+     * 关掉账户的「计入净资产」开关后浮亏浮盈都不作数，卖出落袋才作数。
+     */
+    const val INVEST = "投资理财"
+
+    /**
+     * 每个账本初始化时的预设类型（顺序即分组展示顺序）。
+     * 投资理财追加在末尾（不抢位置），由用户用现有的账户排序自己决定放哪。
+     */
+    val presets: List<String> = listOf(NETWORK, BANK_CARD, CASH, LEND, OTHER, INVEST)
+
+    /**
+     * 是不是投资理财类账户。
+     *
+     * N19 起类型名用户可改，所以用「包含匹配」——和信用卡（[Account.isCreditCard]）同一套判断。
+     * 改成「理财」「投资」都认，改成「基金账户」也认。
+     */
+    fun isInvest(typeName: String): Boolean =
+        typeName == INVEST || typeName.contains("理财") || typeName.contains("投资")
 }
 
 /** 分类类型：支出 / 收入 */
@@ -207,6 +227,10 @@ data class Account(
     /** N52：是不是信用卡账户（按账户类型名判断，N19 起类型名可自定义，所以用包含匹配） */
     val isCreditCard: Boolean
         get() = type.contains("信用")
+
+    /** v2.76.0：是不是投资理财账户 —— 决定详情页走持仓视图还是逐月流水 */
+    val isInvest: Boolean
+        get() = AccountType.isInvest(type)
     /** 这个账户适用的账本 id 列表 */
     val ledgerIds: List<Long>
         get() = (if (ledgerIdsCsv.isBlank()) ledgerId.toString() else ledgerIdsCsv)
@@ -672,3 +696,68 @@ data class ReimburseItem(
     /** 加入时的可报额度快照（分） */
     val sourceCents: Long = 0L
 )
+
+/**
+ * 投资理财账户下的单只持仓（v2.76.0）。
+ *
+ * 基金 / 股票 / 货币基金 / 黄金 / 保险 / 其他，一个资产账户（天天基金、同花顺、支付宝…）下面挂多条。
+ *
+ * ## 与账户余额的关系（唯一口径）
+ * **账户余额 = Σ 该账户下持仓的 [valueCents]**。所以这里不存「账户总市值」，
+ * 避免两个数对不上；[Repository.balancesOf] 在算余额时直接用持仓合计覆盖。
+ * 没有持仓的投资理财账户退回普通算法（初始余额 + 流水），当作一个普通余额账户用。
+ *
+ * ## 浮亏浮盈与净资产
+ * 市值变了，账户余额跟着变，净资产也就跟着变 —— 这是「计入净资产」的账户。
+ * 若账户自己关掉 `countInNetWorth`，浮亏浮盈都不进净资产，只有卖出落袋那一刻
+ * 由用户记一笔收入 / 互转才算数。这两件事分得很开，不要混。
+ *
+ * 金额单位一律「分」；份额 [units] 与净值 [netValue] 用 Double（基金份额天生是小数，
+ * 净值 4 位小数）。市值是唯一的真值，份额 × 净值只用于回填和展示，不反向算市值。
+ */
+@Entity(
+    tableName = "holding",
+    indices = [Index("accountId"), Index("ledgerId")]
+)
+data class Holding(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val ledgerId: Long,
+    /** 所属资产账户（应当是一张 type = 投资理财 的账户） */
+    val accountId: Long,
+    val name: String,
+    /** 代码（基金 / 股票代码，可空） */
+    val code: String = "",
+    /** 品种名称，取值见 [kinds] */
+    val kind: String = KIND_FUND,
+    /** 持有份额；货币基金 / 余额宝这类可以填 0，直接按市值 */
+    val units: Double = 0.0,
+    /** 投入成本（分） */
+    val costCents: Long = 0L,
+    /** 当前净值 / 单价；0 = 不用净值，市值直接填 */
+    val netValue: Double = 0.0,
+    /** 当前市值（分）——唯一真值，账户余额 = Σ valueCents */
+    val valueCents: Long = 0L,
+    val note: String = "",
+    val sortOrder: Int = 0,
+    /** 市值最后更新时间（毫秒） */
+    val updatedAt: Long = 0L,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    /** 浮动盈亏（分）= 市值 − 成本。正数浮盈，负数浮亏 */
+    val profitCents: Long get() = valueCents - costCents
+
+    /** 收益率（成本为 0 时返回 0，不除零） */
+    val profitRatio: Float
+        get() = if (costCents <= 0L) 0f else profitCents.toFloat() / costCents
+
+    companion object {
+        const val KIND_FUND = "基金"
+        const val KIND_STOCK = "股票"
+        const val KIND_CASH_FUND = "货币基金"
+        const val KIND_GOLD = "黄金"
+        const val KIND_INSURANCE = "保险"
+        const val KIND_OTHER = "其他"
+
+        val kinds = listOf(KIND_FUND, KIND_STOCK, KIND_CASH_FUND, KIND_GOLD, KIND_INSURANCE, KIND_OTHER)
+    }
+}
