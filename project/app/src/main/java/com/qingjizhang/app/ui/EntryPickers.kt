@@ -524,9 +524,13 @@ internal fun KeyButton(
     /** v2.29.0：长按回调（退回清空用）。null 时不注册长按，行为与以前完全一致 */
     onLongClick: (() -> Unit)? = null
 ) {
+    // v2.75.0：新拟态下 CardWhite 与底色同色，键会整体消失 —— 换成略亮的凸起片。
+    val neu = IsNeumorph
     val bg = when {
         primary -> Primary
         opKey -> PrimaryBg
+        neu && IsDarkTheme -> Color(0xFF2B3340)
+        neu -> Color(0xFFF6F9FC)
         else -> CardWhite
     }
     // N37：每个按键都轻振一下（开关关闭时是空实现）
@@ -537,7 +541,7 @@ internal fun KeyButton(
     // 抬手弹回。键盘是每天按上百次的地方，之前只有水波纹（那是「点中了」而不是「按下去了」）。
     // 缩放后水波纹跟着一起缩会显得抖，所以这里关掉波纹，纯靠缩放+压暗表达。
     Box(
-        modifier = modifier.pressable(
+        modifier = (if (neu) modifier.neuRaised(Radius.md, 0.75f) else modifier).pressable(
             onClick = {
                 haptic()
                 sound(soundScene)

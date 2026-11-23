@@ -8,6 +8,40 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.75 · 2026-11-23
+
+**新拟态（Neumorphism）主题（`ThemeColor.NEUMORPH` / `ui/theme/Neumorph.kt`）**
+
+- **入口**：设置 → 外观 → 主题色，第五个色点。走的是既有 `theme_color` 通道（存枚举序数），
+  `NEUMORPH` **追加在枚举末尾**，老用户的 0~3 不会位移。
+- **色板**（`Theme.kt` 的 `neumorphColors`）：和另外四套的本质差别是 `bg == card`，
+  卡片不靠白底分离，层级交给光影。配套把 `line` 压到 `#E4EAF2`、`field` 压深到 `#E7ECF4`（承担内凹槽）、
+  `hero` 从品牌深渐变改为同底色浅渐变 —— 因此 `onHero` **必须**同时换成墨色，否则白字压浅底不可读。
+  深色版是炭灰底（`#262D3A`），亮边浓度降到浅色的 1/6。
+- **为什么不用 `Modifier.shadow`**：elevation 阴影只支持「一个方向 + 一种颜色」（光从正上方来），
+  做不出新拟态要的「右下暗、左上亮」。用它只能得到普通投影，和另外四套没有区别。
+- **为什么不用 `Paint.setShadowLayer`**：硬件加速下它对 `drawRoundRect` 的支持看 API 等级
+  （28 以下直接忽略）。一旦被忽略，卡片没有阴影、颜色又和底色一样，整页会糊成一片 ——
+  属于「静默失败」，只能实机才发现，不可接受。
+- **实际做法**（`Neumorph.kt`）：画 10 层尺寸递增、位置按比例外扩的圆角矩形，每层 alpha 很小
+  （暗 0.030 / 亮 0.062）。重叠区按 `1-(1-a)^n` 累积，中心浓、边缘淡，偏移逐层累加于是右下比左上浓。
+  纯几何绘制，任何 API / ROM 都不会打折。每张卡 2×10 次 `drawRoundRect`，硬件加速的基础图元，实测不掉帧。
+- **内凹**（`Modifier.neuSunken`）：两条对角 `linearGradient`（左上暗、右下亮）+ 先 `clip` 到圆角，
+  用在分段条槽、键盘底。
+- **落地范围**：
+  - `CardBox`（全站 22 处卡片）→ `neuRaised`，同时去掉 elevation 阴影；
+  - `GlassSegBar` → 新拟态下**跳过 `barGlass`**，槽改 `neuSunken(FieldBg)`，珠子填 `#F6F9FC`
+    （玻璃白膜压在同色底上只剩一层灰，珠子会直接消失）；
+  - `KeyButton`（记一笔键盘）→ 键底从 `CardWhite` 换成 `#F6F9FC` + `neuRaised`，否则键整体消失；
+  - `HomeModuleStrip` 的 `CardFace` → 卡面从六套彩色渐变改为同底色，文字从白改墨色，
+    识别色只留在进度条与 BETA 徽标（彩色渐变在这一套材质里很突兀）；
+  - `AppRoot`：新拟态下**强制关闭卡片玻璃**（`LocalGlassCard` 与 `!IsNeumorph` 取与），
+    底栏玻璃不受影响 —— 它是悬浮胶囊，本身就有凸起语义。
+- **未做**：输入框只换了颜色（`FieldBg`），没有逐个套 `neuSunken`；`Surface` 直用 `CardWhite`
+  的 86 处容器保持平面块。后续要更彻底，从这两处入手。
+
+---
+
 ## v2.74.1 · 2026-11-19
 
 **预算超支提醒不再读整本账（`data/BudgetReminder.kt`）**

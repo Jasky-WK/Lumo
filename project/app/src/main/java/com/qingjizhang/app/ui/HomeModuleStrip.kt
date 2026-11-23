@@ -45,6 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.ui.theme.CardWhite
 import com.qingjizhang.app.ui.theme.Ink
+import com.qingjizhang.app.ui.theme.IsNeumorph
+import com.qingjizhang.app.ui.theme.Primary
+import com.qingjizhang.app.ui.theme.PrimaryBg
+import com.qingjizhang.app.ui.theme.Track
+import com.qingjizhang.app.ui.theme.neuRaised
 import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Muted
 import com.qingjizhang.app.ui.theme.Radius
@@ -346,11 +351,14 @@ private fun ModuleCardView(
     val pages = card.pages.orEmpty()
     val count = pages.size
     val safe = if (count > 1) page.coerceIn(0, count - 1) else 0
+    // v2.75.0：新拟态卡不铺彩色渐变，改成与底色同色的凸起片（见 CardFace 内部）
+    val neu = IsNeumorph
 
     Box(
         modifier
             .width(CARD_W)
             .height(CARD_H)
+            .then(if (neu) Modifier.neuRaised(18.dp) else Modifier)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
     ) {
@@ -438,24 +446,34 @@ private fun CardFace(
     showArrow: Boolean = false,
     titleEndPadding: Dp = 0.dp
 ) {
-    val grad = Brush.linearGradient(moduleColors(module, progress, over))
+    // v2.75.0：新拟态下模块卡换成「同底色 + 墨色字」的浮雕片，
+    // 识别色只留在进度条和 BETA 徽标上；彩色渐变会在这一套材质里显得很突兀。
+    val neu = IsNeumorph
+    val grad = if (neu) Brush.linearGradient(listOf(CardWhite, CardWhite))
+    else Brush.linearGradient(moduleColors(module, progress, over))
+    val fgStrong = if (neu) Ink else Color.White
+    val fgSoft = if (neu) Sub else Color.White.copy(alpha = 0.82f)
+    val fgTitle = if (neu) Ink else Color.White.copy(alpha = 0.95f)
 
     Box(
         Modifier
             .fillMaxSize()
             .background(grad)
     ) {
-        // 右上角高光：卡面不是纯色块，有一道很淡的斜光（和底栏玻璃同一套观感）
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.26f), Color.Transparent),
-                        radius = 320f
+        // 右上角高光：卡面不是纯色块，有一道很淡的斜光（和底栏玻璃同一套观感）。
+        // 新拟态靠卡外的双侧光影表达，卡内再叠白光会变「塑料」。
+        if (!neu) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.26f), Color.Transparent),
+                            radius = 320f
+                        )
                     )
-                )
-        )
+            )
+        }
 
         Column(Modifier.padding(start = 13.dp, end = 13.dp, top = 11.dp, bottom = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -463,7 +481,7 @@ private fun CardFace(
                     title,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.95f),
+                    color = fgTitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -477,10 +495,10 @@ private fun CardFace(
                         fontSize = 8.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.4.sp,
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = fgSoft,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color.White.copy(alpha = 0.18f))
+                            .background(if (neu) PrimaryBg else Color.White.copy(alpha = 0.18f))
                             .padding(horizontal = 3.dp, vertical = 1.dp)
                     )
                 }
@@ -490,7 +508,7 @@ private fun CardFace(
                     Icon(
                         Icons.Rounded.ChevronRight,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.72f),
+                        tint = if (neu) Sub2 else Color.White.copy(alpha = 0.72f),
                         modifier = Modifier.size(11.dp)
                     )
                 }
@@ -503,14 +521,14 @@ private fun CardFace(
                 fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.7).sp,
-                color = Color.White,
+                color = fgStrong,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 sub,
                 fontSize = 10.5.sp,
-                color = Color.White.copy(alpha = 0.82f),
+                color = fgSoft,
                 letterSpacing = (-0.1).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -525,14 +543,14 @@ private fun CardFace(
                         .padding(top = 7.dp)
                         .height(3.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.28f))
+                        .background(if (neu) Track else Color.White.copy(alpha = 0.28f))
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth(progress.coerceIn(0f, 1f))
                             .height(3.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White.copy(alpha = 0.92f))
+                            .background(if (neu) Primary else Color.White.copy(alpha = 0.92f))
                     )
                 }
             } else {
@@ -596,6 +614,8 @@ private fun StepperArrow(icon: ImageVector, enabled: Boolean, onClick: () -> Uni
 /** 卡面右下角的装饰：2×2 圆角方块，模拟厘米那种「票据纹样」 */
 @Composable
 private fun Artwork(modifier: Modifier = Modifier) {
+    // 新拟态卡上没有白底，纹样改用 Track 一类的浅灰，否则整块看不见
+    val neu = IsNeumorph
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         repeat(2) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -604,7 +624,10 @@ private fun Artwork(modifier: Modifier = Modifier) {
                         Modifier
                             .size(12.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color.White.copy(alpha = if (i == 1) 0.09f else 0.16f))
+                            .background(
+                                if (neu) Track.copy(alpha = if (i == 1) 0.7f else 1f)
+                                else Color.White.copy(alpha = if (i == 1) 0.09f else 0.16f)
+                            )
                     )
                 }
             }

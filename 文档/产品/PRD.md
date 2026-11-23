@@ -2,10 +2,23 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.72.0（versionCode 174，数据库 v30）**，产物 `Lumo-v2.72.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.75.0（versionCode 178，数据库 v30）**，产物 `Lumo-v2.75.0.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.75**：**新拟态主题**（数据库不动）
+>   - 主题色第五档 `ThemeColor.NEUMORPH`（追加在枚举末尾，老用户序数不位移）。`bg == card`，
+>     层级交给双侧光影；`field` 压深承担内凹槽，`hero` 改同底色浅渐变且 `onHero` 换墨色。
+>   - 新增 `ui/theme/Neumorph.kt`：`neuRaised` 用 10 层尺寸递增的圆角矩形叠加出「右下暗 / 左上亮」，
+>     `neuSunken` 用两条对角渐变做内凹。**不用** `Modifier.shadow`（单方向）与 `Paint.setShadowLayer`
+>     （低版本被硬件加速忽略 = 静默失效）。口径见 §4.16。
+>   - 落地：`CardBox` / `GlassSegBar`（跳过 `barGlass`）/ 记一笔 `KeyButton` / 首页 `CardFace`
+>     （彩色渐变改同底色 + 墨色字）；新拟态下强制关闭卡片玻璃，底栏玻璃保留。
+> - **v2.74**：**无障碍收口**（数据库不动）—— 9 处图标点击区提到 36~44dp（不改视觉尺寸）、
+>   自绘图表补 semantics、全站字号上限 1.35（底栏 / 分段条再压 1.12）；2.74.1 把预算超支提醒
+>   从「读整本账」下沉到 `TxnDao.budgetUsedCentsBetween` 聚合。
+> - **v2.73**：**桌面小组件 5 张 + 上次值记忆 + 空态统一**（数据库不动）—— 新增 2×2「今日概览」，
+>   `WidgetScheduler` 零点五分跨天刷新；记一笔记住上次分类 / 账户（`last_entry_cat_{ledgerId}_{type}`）。
 > - **v2.72**：**待报销标记 + 报销进导出/备份**（数据库 v29 → v30）
 >   - `txn.reimburseMarked`（纯增量，老账单恒 0）。记一笔的商家胶囊后面多一颗「无报销 / 待报销」，
 >     报销中心待报销列表分两组（标过的在上、带绿标），报销成功自动摘标记、撤销自动放回。
@@ -523,12 +536,17 @@
 - **展示**：账单行金额显示实计金额，副标题追加「原价 ¥X · 退款 ¥Y」，并带「已退款 ¥Y」标签
 - 用途：公司报销、商家部分退款；收入类型同样支持（先收后部分退回）
 
-### 4.16 外观：主题色与深色模式（v1.9.0，N11）
+### 4.16 外观：主题色与深色模式（v1.9.0，N11；v2.75 新增新拟态）
 - **入口**：设置 →「外观」组（主题色 / 深浅模式 / 当前外观）
-- **主题色**：蓝（默认）/ 绿 / 白（中性灰）。只替换主色及其派生色（结余卡渐变、按钮、选中态、FAB、协议文字），**收入绿 / 支出红等语义色不变**
+- **主题色**：蓝（默认）/ 绿 / 白（中性灰）/ 黄（v2.17）/ **拟态（v2.75，新拟态材质）**。前四种只替换主色及其派生色（结余卡渐变、按钮、选中态、FAB、协议文字），**收入绿 / 支出红等语义色不变**；「拟态」换的是整套材质，见下
+- **新拟态（v2.75，`ThemeColor.NEUMORPH`）**：
+  - **色板**：`bg == card`（浅色 `#EEF2F7` / 深色 `#262D3A`），`line` 压到近乎不可见，`field` 比底色深一档承担内凹槽；`hero` 改为同底色浅渐变，`onHero` 同步换成墨色
+  - **光影**：`ui/theme/Neumorph.kt` 的 `Modifier.neuRaised` 画 10 层尺寸递增、位置按比例外扩的圆角矩形，每层低 alpha，靠重叠累积出「右下暗、左上亮」的柔和浮雕；`Modifier.neuSunken` 用两条对角渐变做内凹。**不用** `Modifier.shadow`（单方向单色，做不出双侧）与 `Paint.setShadowLayer`（硬件加速下按 API 降级，28 以下被忽略会静默失效）
+  - **覆盖范围**：`CardBox`（全站卡片）、`GlassSegBar`（跳过 `barGlass`，槽改内凹）、`KeyButton`（记一笔键盘键底改 `#F6F9FC` 并凸起）、首页模块卡 `CardFace`（彩色渐变改为同底色 + 墨色字，识别色只留进度条与 BETA 徽标）
+  - **与外观的互斥**：新拟态下强制关闭**卡片玻璃**（`LocalGlassCard` 与 `!IsNeumorph` 取与），底栏玻璃保留（悬浮胶囊本身即凸起语义）
 - **深浅模式**：跟随系统 / 浅色 / 深色
-- **实现口径**：主题层提供语义色表 `AppColors`（bg / card / ink / sub / sub2 / line / field / chevron / muted / track / warn / hero / splash + isDark），全部 UI 只引用语义色，不再写死颜色；深色下主色自动提亮一档保证对比度，状态栏图标自动切换明暗
-- **持久化**：选择存在 SharedPreferences（`bookkeeping_prefs`：`theme_mode` / `theme_color`），下次启动沿用；不涉及数据库，无需迁移
+- **实现口径**：主题层提供语义色表 `AppColors`（bg / card / ink / sub / sub2 / line / field / chevron / muted / track / warn / hero / splash + isDark + neumorph），全部 UI 只引用语义色，不再写死颜色；深色下主色自动提亮一档保证对比度，状态栏图标自动切换明暗。「怎么画」的分支只读 `IsNeumorph`，不在页面里判断 `themeColor`（二级页拿不到枚举）
+- **持久化**：选择存在 SharedPreferences（`bookkeeping_prefs`：`theme_mode` / `theme_color`），下次启动沿用；不涉及数据库，无需迁移。`theme_color` 存枚举序数，**新值一律追加在末尾**
 
 ### 4.17 小票模式（v1.9.0，N6）
 - **入口**：**长按首页「本月结余」卡**（卡片右上角有「长按看小票」提示）

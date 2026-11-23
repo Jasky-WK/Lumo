@@ -7,6 +7,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.Radius
+import com.qingjizhang.app.ui.theme.IsNeumorph
+import com.qingjizhang.app.ui.theme.neuRaised
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -206,14 +208,19 @@ fun CardBox(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = ContShapes.card(radius)
+    // v2.75.0：新拟态下卡片与底色同色，投影换成正/负双侧光影（见 Neumorph.kt）
+    val neu = IsNeumorph
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 6.dp,
-                shape = shape,
-                ambientColor = Color(0x14182648),
-                spotColor = Color(0x1A182648)
+            .then(
+                if (neu) Modifier.neuRaised(radius)
+                else Modifier.shadow(
+                    elevation = 6.dp,
+                    shape = shape,
+                    ambientColor = Color(0x14182648),
+                    spotColor = Color(0x1A182648)
+                )
             ),
         shape = shape,
         color = CardWhite,

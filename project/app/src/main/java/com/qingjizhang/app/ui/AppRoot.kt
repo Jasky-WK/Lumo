@@ -252,8 +252,11 @@ fun AppRoot(
         LocalGlassEnabled provides glassEnabled,
         // v2.28.0：两个「面」的独立开关。这里下发的是**合成值**（总开关 && 分开关），
         // 所以 liquidGlass 里只看这一个就行；设置页那两格显示的是分开关自己的原始值。
+        //
+        // v2.75.0：新拟态主题下**强制关闭卡片玻璃**。新拟态的卡片是「与底色同色的浮雕」，
+        // 一旦叠上玻璃白膜就变成另一种材质，两种语言打架；底栏不受影响（它是悬浮胶囊）。
         LocalGlassBar provides (glassEnabled && glassBar),
-        LocalGlassCard provides (glassEnabled && glassCard),
+        LocalGlassCard provides (glassEnabled && glassCard && !IsNeumorph),
         // v2.30.0：动效档位下发。所有自绘动画（按压 / 展开收起 / 箭头旋转）都从这里取 spec，
         // 所以设置页改一档，全站立刻跟着变。
         LocalAppMotion provides remember(motionLevel) { AppMotion(motionLevel) },

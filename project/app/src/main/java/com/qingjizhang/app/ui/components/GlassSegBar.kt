@@ -36,6 +36,10 @@ import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.ui.barStretchAxes
 import com.qingjizhang.app.ui.theme.ClampedFontScale
 import com.qingjizhang.app.ui.theme.IsDarkTheme
+import com.qingjizhang.app.ui.theme.IsNeumorph
+import com.qingjizhang.app.ui.theme.Bg
+import com.qingjizhang.app.ui.theme.FieldBg
+import com.qingjizhang.app.ui.theme.neuSunken
 import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Primary
 import com.qingjizhang.app.ui.theme.rememberInteractiveGlass
@@ -92,13 +96,21 @@ fun GlassSegBar(
     if (items.isEmpty()) return
     val motion = LocalAppMotion.current
     val dark = IsDarkTheme
+    // v2.75.0：新拟态下分段条不做玻璃，改成「内凹槽 + 凸起珠」——
+    // 玻璃的白膜压在同色底上只剩一层灰，选中的珠子会直接消失。
+    val neu = IsNeumorph
     val accent = Primary
     val onFg = PrimaryText
     val offFg = Sub
 
     // 珠子：浅色是「一块压在玻璃上的白」，深色是「一层薄薄的白光」。
     // 珠子里再叠 6% 品牌色，选中态才和主题色有关系 —— 纯白珠在四种主题下都像 iOS。
-    val pillFill = if (dark) Color.White.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.92f)
+    val pillFill = when {
+        neu && dark -> Bg.copy(alpha = 0.96f)
+        neu -> Color(0xFFF6F9FC)
+        dark -> Color.White.copy(alpha = 0.13f)
+        else -> Color.White.copy(alpha = 0.92f)
+    }
     val pillSheen = Color.White.copy(alpha = if (dark) 0.05f else 0.75f)
     val pillEdge = if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.035f)
 
@@ -187,7 +199,11 @@ fun GlassSegBar(
                 // v2.71.0：槽画在 graphicsLayer **之后** —— 这样它和玻璃一起被拉伸，
                 // 不会出现「珠子在动、槽不动」的穿帮
                 .then(
-                    if (slot != null) Modifier.background(slot, shape) else Modifier
+                    when {
+                        neu -> Modifier.neuSunken(radius = height / 2, fill = slot ?: FieldBg)
+                        slot != null -> Modifier.background(slot, shape)
+                        else -> Modifier
+                    }
                 )
                 .pointerInput(items.size, slotPx) {
                     if (slotPx <= 0f) return@pointerInput
@@ -243,12 +259,15 @@ fun GlassSegBar(
                         }
                     }
                 }
-                .barGlass(
-                    height = height,
-                    shape = shape,
-                    pointer = touch,
-                    // 有槽时把白膜压淡，否则槽的灰被盖掉、整条消失在卡片里
-                    fallbackAlpha = if (slot != null && !dark) 0.30f else null
+                .then(
+                    if (neu) Modifier
+                    else Modifier.barGlass(
+                        height = height,
+                        shape = shape,
+                        pointer = touch,
+                        // 有槽时把白膜压淡，否则槽的灰被盖掉、整条消失在卡片里
+                        fallbackAlpha = if (slot != null && !dark) 0.30f else null
+                    )
                 )
         ) {
             // ① 选中珠

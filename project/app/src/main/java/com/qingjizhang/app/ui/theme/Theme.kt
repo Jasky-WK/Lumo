@@ -40,11 +40,24 @@ import androidx.core.view.WindowCompat
 enum class ThemeColor(val label: String) {
     BLUE("蓝"), GREEN("绿"), WHITE("白"),
     /** 明黄（对齐鲨鱼记账的主色）：亮度高，所有压在它上面的前景都要换深墨 */
-    YELLOW("黄");
+    YELLOW("黄"),
+
+    /**
+     * v2.75.0 · 新拟态（Neumorphism）。
+     *
+     * 它不是「换一个主色」，而是一整套材质：底色与卡片同色，靠**双侧柔和光影**区分层级
+     * （凸起 / 内凹），所以 [AppColors.neumorph] 为 true 时：
+     * - `bg == card`，`field` 比底色略深（承担内凹槽）；
+     * - `line` 压到几乎看不见，分隔靠光影而不是线；
+     * - `hero` 从深色渐变改为同底色浅渐变，`onHero` 必须换成墨色（否则白字不可读）。
+     *
+     * 必须追加在末尾：`theme_color` 存的是枚举序数。
+     */
+    NEUMORPH("拟态");
 
     companion object {
         /** 设置页色点的展示顺序（与存储顺序无关） */
-        val displayOrder = listOf(BLUE, GREEN, YELLOW, WHITE)
+        val displayOrder = listOf(BLUE, GREEN, YELLOW, WHITE, NEUMORPH)
     }
 }
 
@@ -165,7 +178,14 @@ data class AppColors(
     val hero: List<Color>,
     /** 结余卡（hero 渐变）上的文字色：深色主题下恒为白，明黄浅色下是深墨 */
     val onHero: Color,
-    val splash: List<Color>
+    val splash: List<Color>,
+    /**
+     * v2.75.0：是否「新拟态」材质（[ThemeColor.NEUMORPH]）。
+     *
+     * 所有「怎么画」的分支都读这一个标记，不要在别处再拿 `themeColor == NEUMORPH` 判断 ——
+     * 设置页之外的页面拿不到主题色枚举，只有颜色令牌可用。
+     */
+    val neumorph: Boolean = false
 )
 
 private fun accentOf(c: ThemeColor): Color = when (c) {
@@ -173,6 +193,86 @@ private fun accentOf(c: ThemeColor): Color = when (c) {
     ThemeColor.GREEN -> Income
     ThemeColor.WHITE -> Color(0xFF5A6472)
     ThemeColor.YELLOW -> BrandYellow
+    // 新拟态仍需要一个主色（按钮、选中态、图表）；用雾蓝，压在浅底上不抢戏
+    ThemeColor.NEUMORPH -> Color(0xFF6E8FD6)
+}
+
+/**
+ * v2.75.0 · 新拟态色板。
+ *
+ * 和另外四套的**本质区别**：卡片不再靠「白底 + 投影」从背景里浮出来，而是**与底色完全一致**
+ * （`card == bg`），层级全靠 [com.qingjizhang.app.ui.theme.neuRaised] /
+ * [com.qingjizhang.app.ui.theme.neuSunken] 画的双侧光影。所以这里：
+ *
+ * 1. `line` 压到 0.03~0.05 的可见度 —— 还有实线的话，光影就白做了；
+ * 2. `field` 比底色**深**一档，承担内凹槽（分段条、输入框、键盘底）；
+ * 3. `hero` 从品牌深渐变改成同底色极浅渐变，`onHero` 随之换成墨色。
+ */
+private fun neumorphColors(dark: Boolean, accent: Color): AppColors {
+    if (dark) {
+        val primary = lerp(accent, Color.White, 0.26f)
+        return AppColors(
+            isDark = true,
+            primary = primary,
+            onPrimary = Color(0xFF10161E),
+            primaryLight = lerp(accent, Color.White, 0.34f),
+            primaryLighter = lerp(accent, Color.White, 0.46f),
+            primaryBg = lerp(accent, Color(0xFF0F1319), 0.74f),
+            primaryDeep = lerp(accent, Color.White, 0.44f),
+            primaryText = lerp(accent, Color.White, 0.40f),
+            // 底色与卡片同色：深色下用带一点蓝的炭灰，纯黑会让光影发脏
+            bg = Color(0xFF262D3A),
+            card = Color(0xFF262D3A),
+            ink = Color(0xFFE6ECF7),
+            sub = Color(0xFFA9B5C9),
+            sub2 = Color(0xFFBFC9D9),
+            line = Color(0xFF2E3644),
+            // 内凹槽：比底色更深（深色主题里「凹下去」= 更暗）
+            field = Color(0xFF212834),
+            fieldAlt = Color(0xFF232A36),
+            chevron = Color(0xFF6E7A8E),
+            muted = Color(0xFF7F8DA4),
+            muted2 = Color(0xFF8896AC),
+            track = Color(0xFF323B49),
+            warnBg = Color(0xFF33291A),
+            warnFg = Color(0xFFE5B25F),
+            warnIcon = Color(0xFFEFAE4E),
+            hero = listOf(Color(0xFF2D3543), Color(0xFF262D3A)),
+            onHero = Color(0xFFE6ECF7),
+            splash = listOf(lerp(accent, Color.Black, 0.16f), lerp(accent, Color.Black, 0.26f), lerp(accent, Color.Black, 0.38f)),
+            neumorph = true
+        )
+    }
+    return AppColors(
+        isDark = false,
+        primary = accent,
+        onPrimary = Color.White,
+        primaryLight = lerp(accent, Color.White, 0.14f),
+        primaryLighter = lerp(accent, Color.White, 0.32f),
+        primaryBg = lerp(accent, Color.White, 0.86f),
+        primaryDeep = lerp(accent, Color.Black, 0.2f),
+        primaryText = lerp(accent, Color.Black, 0.34f),
+        // ⚠️ 与 card 必须完全相等，否则卡片会重新「白」出来，光影立刻失效
+        bg = Color(0xFFEEF2F7),
+        card = Color(0xFFEEF2F7),
+        ink = Color(0xFF2C3852),
+        sub = Color(0xFF6B7A92),
+        sub2 = Color(0xFF55637A),
+        line = Color(0xFFE4EAF2),
+        field = Color(0xFFE7ECF4),
+        fieldAlt = Color(0xFFEAEFF6),
+        chevron = Color(0xFFA9B5C7),
+        muted = Color(0xFF9AA7BA),
+        muted2 = Color(0xFF95A2B6),
+        track = Color(0xFFDDE4EE),
+        warnBg = Color(0xFFFCF3E2),
+        warnFg = Color(0xFFA9722A),
+        warnIcon = Color(0xFFF09B2E),
+        hero = listOf(lerp(accent, Color(0xFFEEF2F7), 0.88f), Color(0xFFEEF2F7)),
+        onHero = Color(0xFF2C3852),
+        splash = listOf(lerp(accent, Color.Black, 0.16f), lerp(accent, Color.Black, 0.26f), lerp(accent, Color.Black, 0.38f)),
+        neumorph = true
+    )
 }
 
 private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): AppColors {
@@ -182,6 +282,7 @@ private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): 
         ThemeMode.DARK -> true
     }
     val accent = accentOf(theme)
+    if (theme == ThemeColor.NEUMORPH) return neumorphColors(dark, accent)
     // 明黄这类高亮度主色：白字压上去只有 1.7:1，前景统一换深墨、深版再多压一档
     val bright = accentIsBright(accent)
     return if (dark) {
@@ -286,6 +387,9 @@ val WarnFg: Color @Composable @ReadOnlyComposable get() = LocalAppColors.current
 val WarnIcon: Color @Composable @ReadOnlyComposable get() = LocalAppColors.current.warnIcon
 
 val IsDarkTheme: Boolean @Composable @ReadOnlyComposable get() = LocalAppColors.current.isDark
+
+/** v2.75.0：当前是否新拟态材质（决定卡片用双侧光影还是投影） */
+val IsNeumorph: Boolean @Composable @ReadOnlyComposable get() = LocalAppColors.current.neumorph
 
 /** 结余卡渐变 */
 val HeroGradient: Brush

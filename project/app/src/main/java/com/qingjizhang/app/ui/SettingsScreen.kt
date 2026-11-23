@@ -1242,11 +1242,16 @@ private fun themeSwatch(c: ThemeColor): Color = when (c) {
     ThemeColor.GREEN -> Income
     ThemeColor.WHITE -> Color(0xFF5A6472)
     ThemeColor.YELLOW -> BrandYellow
+    // v2.75.0 新拟态没有「主色点」可展示，用它的底色（略压深一档，否则在白卡上看不见）
+    ThemeColor.NEUMORPH -> Color(0xFFDCE3EC)
 }
 
 /** 色点上的勾：明黄底用深墨，其余用白（白勾压黄只有 1.7:1，等于看不见） */
-private fun themeSwatchCheck(c: ThemeColor): Color =
-    if (c == ThemeColor.YELLOW) InkOnYellow else Color.White
+private fun themeSwatchCheck(c: ThemeColor): Color = when (c) {
+    ThemeColor.YELLOW -> InkOnYellow
+    ThemeColor.NEUMORPH -> Color(0xFF5A6472)
+    else -> Color.White
+}
 
 @Composable
 fun SettingsGroupTitle(text: String) {
