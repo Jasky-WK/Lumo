@@ -2,6 +2,7 @@ package com.qingjizhang.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,9 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Paid
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Savings
@@ -38,13 +41,16 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qingjizhang.app.data.Account
 import com.qingjizhang.app.data.Holding
+import com.qingjizhang.app.data.HoldingGroup
 import com.qingjizhang.app.data.InvestLogic
 import com.qingjizhang.app.ui.components.AmountText
 import com.qingjizhang.app.ui.components.CardBox
@@ -67,6 +74,7 @@ import com.qingjizhang.app.ui.components.GlassPageScaffold
 import com.qingjizhang.app.ui.components.IconAction
 import com.qingjizhang.app.ui.components.IconBadge
 import com.qingjizhang.app.ui.components.InlineEmpty
+import com.qingjizhang.app.ui.components.InputDialog
 import com.qingjizhang.app.ui.components.RowDivider
 import com.qingjizhang.app.ui.components.SectionTitle
 import com.qingjizhang.app.ui.components.TipBanner
@@ -86,6 +94,7 @@ import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.Orange
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.addHoldingGroup
 import com.qingjizhang.app.vm.deleteHolding
 import com.qingjizhang.app.vm.saveHolding
 
@@ -126,9 +135,15 @@ fun InvestAccountScreen(
     val account = accounts.firstOrNull { it.id == accountId }
         ?: unfiltered.firstOrNull { it.id == accountId }
 
+    val allGroups by vm.holdingGroups.collectAsStateWithLifecycle()
+    val groups = remember(allGroups, ledgerId) { allGroups.filter { it.ledgerId == ledgerId } }
+
     var sheetOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Holding?>(null) }
     var deleteTarget by remember { mutableStateOf<Holding?>(null) }
+    var groupManagerOpen by remember { mutableStateOf(false) }
+    // 折叠的分组 id（0 = 未分组）；只记「哪些收起来了」，新分组默认展开
+    var collapsedIds by rememberSaveable(accountId) { mutableStateOf(setOf<Long>()) }
 
     if (account == null) {
         GlassPageScaffold(title = "投资理财", onBack = onBack) { top ->
@@ -152,6 +167,14 @@ fun InvestAccountScreen(
     val costCents = mine.sumOf { it.costCents }
     val profitCents = allocatedCents - costCents
     val updatedAt = mine.maxOfOrNull { it.updatedAt } ?: 0L
+    // 分组分段（v2.79.0）：按分组顺序排，最后补上「未分组」。没建分组时这里是空的
+    val sections: List<Pair<HoldingGroup?, List<Holding>>> = remember(mine, groups) {
+        val byGroup = mine.groupBy { it.groupId }
+        buildList {
+            groups.forEach { g -> byGroup[g.id]?.let { add(g to it) } }
+            byGroup[0L]?.let { add(null to it) }
+        }
+    }
 
     GlassPageScaffold(
         title = account.name,
@@ -161,6 +184,11 @@ fun InvestAccountScreen(
                 Icons.Rounded.ReceiptLong,
                 onClick = onOpenMonthly,
                 contentDescription = "看这个账户的账单"
+            )
+            IconAction(
+                Icons.Rounded.FolderOpen,
+                onClick = { groupManagerOpen = true },
+                contentDescription = "管理基金分组"
             )
             IconAction(
                 Icons.Rounded.Edit,
@@ -230,7 +258,8 @@ fun InvestAccountScreen(
                         )
                     }
                 }
-            } else {
+            } else if (groups.isEmpty()) {
+                // 没建分组：一只一排平铺，和以前一样
                 item {
                     CardBox {
                         mine.forEachIndexed { index, holding ->
@@ -239,6 +268,36 @@ fun InvestAccountScreen(
                                 onClick = { onOpenHolding(holding.id) }
                             )
                             if (index != mine.lastIndex) RowDivider()
+                        }
+                    }
+                }
+            } else {
+                // v2.79.0：建了分组就按分组分段，组内小计，点组头折叠
+                sections.forEach { (group, list) ->
+                    val gid = group?.id ?: 0L
+                    val collapsed = collapsedIds.contains(gid)
+                    item(key = "head-$gid") {
+                        GroupHeader(
+                            name = group?.name ?: "未分组",
+                            count = list.size,
+                            valueCents = list.sumOf { it.valueCents },
+                            collapsed = collapsed,
+                            onToggle = {
+                                collapsedIds = if (collapsed) collapsedIds - gid else collapsedIds + gid
+                            }
+                        )
+                    }
+                    if (!collapsed) {
+                        item(key = "body-$gid") {
+                            CardBox {
+                                list.forEachIndexed { index, holding ->
+                                    HoldingRow(
+                                        holding = holding,
+                                        onClick = { onOpenHolding(holding.id) }
+                                    )
+                                    if (index != list.lastIndex) RowDivider()
+                                }
+                            }
                         }
                     }
                 }
@@ -290,6 +349,10 @@ fun InvestAccountScreen(
             onDelete = editing?.let { h -> { deleteTarget = h; sheetOpen = false } },
             onDismiss = { sheetOpen = false }
         )
+    }
+
+    if (groupManagerOpen) {
+        HoldingGroupManagerSheet(vm) { groupManagerOpen = false }
     }
 
     deleteTarget?.let { h ->
@@ -398,6 +461,48 @@ private fun TagLabel(text: String) {
     }
 }
 
+/**
+ * 分组头（v2.79.0）：名字 + 只数 + 组内市值合计，点一下折叠 / 展开。
+ *
+ * 整行都可点（高度远超 36dp 的触摸下限），箭头跟着折叠状态转 90°。
+ */
+@Composable
+private fun GroupHeader(
+    name: String,
+    count: Int,
+    valueCents: Long,
+    collapsed: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.sm))
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(name, fontSize = TypeScale.sub, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+        Spacer(Modifier.width(7.dp))
+        Text(
+            "$count 只 · " + Money.short(valueCents),
+            fontSize = TypeScale.caption,
+            color = Muted,
+            maxLines = 1,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Spacer(Modifier.weight(1f))
+        Icon(
+            Icons.Rounded.KeyboardArrowDown,
+            contentDescription = if (collapsed) "展开分组" else "收起分组",
+            tint = Muted,
+            modifier = Modifier
+                .size(18.dp)
+                .rotate(if (collapsed) -90f else 0f)
+        )
+    }
+}
+
 @Composable
 private fun HoldingRow(holding: Holding, onClick: () -> Unit) {
     Row(
@@ -500,9 +605,38 @@ internal fun HoldingSheet(
         mutableStateOf(if ((holding?.valueCents ?: 0L) != 0L) Money.text(holding!!.valueCents) else "")
     }
     var note by remember(holding) { mutableStateOf(holding?.note.orEmpty()) }
+    // v2.79.0：分组（只影响理财账户页怎么摆，不影响金额）
+    val allGroups by vm.holdingGroups.collectAsStateWithLifecycle()
+    val groups = remember(allGroups, ledgerId) { allGroups.filter { it.ledgerId == ledgerId } }
+    var groupId by remember(holding) { mutableStateOf(holding?.groupId ?: 0L) }
+    var creatingGroup by remember { mutableStateOf(false) }
+    // 新建分组是异步的：建好之后按名字把新分组选中
+    var pendingGroupName by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(groups, pendingGroupName) {
+        val n = pendingGroupName ?: return@LaunchedEffect
+        groups.firstOrNull { it.name == n }?.let {
+            groupId = it.id
+            pendingGroupName = null
+        }
+    }
 
     val valueCents = Money.parse(valueText) ?: 0L
     val canSave = name.isNotBlank()
+
+    if (creatingGroup) {
+        InputDialog(
+            title = "新建基金分组",
+            initial = "",
+            label = "分组名称",
+            inSheet = true,
+            onConfirm = {
+                pendingGroupName = it.trim()
+                vm.addHoldingGroup(it)
+                creatingGroup = false
+            },
+            onDismiss = { creatingGroup = false }
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -556,7 +690,24 @@ internal fun HoldingSheet(
             InvestField("名称", name, { name = it }, "如 易方达蓝筹精选")
             Spacer(Modifier.height(10.dp))
             InvestField("代码", code, { code = it }, "选填，如 005827")
-            Spacer(Modifier.height(10.dp))
+
+            Spacer(Modifier.height(14.dp))
+            Text("分组", fontSize = TypeScale.caption, color = Sub, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(7.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                GroupChip("未分组", groupId == 0L) { groupId = 0L }
+                groups.forEach { g ->
+                    GroupChip(g.name, groupId == g.id) { groupId = g.id }
+                }
+                GroupChip("＋新建", false) { creatingGroup = true }
+            }
+
+            Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 InvestField("持有份额", unitsText, { unitsText = it }, "选填", Modifier.weight(1f), numeric = true)
                 InvestField("当前净值", netValueText, { netValueText = it }, "选填", Modifier.weight(1f), numeric = true)
@@ -627,7 +778,8 @@ internal fun HoldingSheet(
                                 costCents = Money.parse(costText) ?: 0L,
                                 netValue = netValueText.toDoubleOrNull() ?: 0.0,
                                 valueCents = valueCents,
-                                note = note.trim()
+                                note = note.trim(),
+                                groupId = groupId
                             ),
                             isNew = holding == null
                         )
@@ -638,6 +790,27 @@ internal fun HoldingSheet(
                 )
             }
         }
+    }
+}
+
+/** 分组胶囊（v2.79.0）：宽度随文字，横向可滚，不会把表单撑出屏幕 */
+@Composable
+private fun GroupChip(text: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(Radius.pill))
+            .background(if (on) Primary.copy(alpha = 0.12f) else FieldBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            fontSize = TypeScale.sub,
+            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+            color = if (on) Primary else Sub,
+            maxLines = 1
+        )
     }
 }
 

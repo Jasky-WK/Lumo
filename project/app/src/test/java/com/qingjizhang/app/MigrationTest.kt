@@ -668,4 +668,37 @@ class MigrationTest {
             assertEquals("日常账", c.getString(0))
         }
     }
+
+    @Test
+    fun migrate34To35_addsHoldingGroups_withoutTouchingExistingData() {
+        helper.createDatabase(TEST_DB, 34).use { db ->
+            db.execSQL("INSERT INTO ledger (id, name, isDefault, monthlyBudgetCents, deletedAt) VALUES (1, '日常账', 1, 0, 0)")
+            db.execSQL(
+                "INSERT INTO holding (id, ledgerId, accountId, name, code, kind, units, costCents, " +
+                    "netValue, valueCents, note, sortOrder, updatedAt, createdAt) " +
+                    "VALUES (1, 1, 3, '易方达蓝筹精选', '005827', '基金', 42180.35, 4790000, " +
+                    "1.2370, 5218020, '', 0, 1727000000000, 1727000000000)"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 35, true, *migrations)
+
+        // 新表能建组
+        db.execSQL("INSERT INTO holding_groups (id, ledgerId, name, sortOrder) VALUES (1, 1, '指数基金', 0)")
+        db.query("SELECT name FROM holding_groups WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("指数基金", c.getString(0))
+        }
+
+        // 老持仓补了 groupId 默认 0（未分组），金额一分没动
+        db.query("SELECT groupId, valueCents, costCents FROM holding WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("老持仓默认未分组", 0L, c.getLong(0))
+            assertEquals(5218020L, c.getLong(1))
+            assertEquals(4790000L, c.getLong(2))
+        }
+        db.query("SELECT name FROM ledger WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("日常账", c.getString(0))
+        }
+    }
 }

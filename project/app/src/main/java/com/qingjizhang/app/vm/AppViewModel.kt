@@ -734,6 +734,16 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         key.flatMapLatest { (db, id) -> db.holdingLogDao().observeByLedger(id) }
             .stateInShared(emptyList())
 
+    /**
+     * 当前账本的基金分组（v2.79.0）—— 和账户类型同构，纯展示用。
+     *
+     * 理财账户页把子账户按它分段：「指数基金」「债基」「黄金」……
+     * 不影响余额 / 市值 / 盈亏任何口径。
+     */
+    val holdingGroups: StateFlow<List<HoldingGroup>> =
+        key.flatMapLatest { (db, id) -> db.holdingGroupDao().observeByLedger(id) }
+            .stateInShared(emptyList())
+
     val balances: StateFlow<List<AccountBalance>> =
         combine(accounts, txns) { a, t -> repo().balancesOf(a, t) }
             .stateInLazy(emptyList())

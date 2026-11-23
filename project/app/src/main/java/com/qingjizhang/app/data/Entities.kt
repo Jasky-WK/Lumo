@@ -517,7 +517,14 @@ data class Txn(
      * merchant 是「这笔钱花在哪家店」（地点）。两者可以同时有：在张三的店里借了他的钱。
      * 空串 = 没填。只做维度统计与搜索命中，不参与金额口径。
      */
-    val merchant: String = ""
+    val merchant: String = "",
+    /**
+     * 这条账单是某条持仓流水（`holding_log`）生成的（v2.79.0，DB v34）。
+     *
+     * 加仓 / 定投 / 分红 / 卖出都会顺手写账单，改或删那条流水时必须能把对应的账单一起找到
+     * 删掉重写，否则账实对不上。0 = 普通账单。
+     */
+    val holdingLogId: Long = 0L
 )
 
 @Entity(tableName = "recurring_rule")
@@ -745,6 +752,13 @@ data class Holding(
     /** 当前市值（分）——唯一真值。只用来算「已分配多少」，**不参与**账户余额（v2.76.1） */
     val valueCents: Long = 0L,
     val note: String = "",
+    /**
+     * 所属基金分组（v2.79.0，表 `holding_groups`）；0 = 未分组。
+     *
+     * 用户要的是「和账户分类一样」：能自己新建 / 改名 / 排序 / 删除，
+     * 分组只是展示用的篮子，**不影响任何金额口径**。
+     */
+    val groupId: Long = 0L,
     val sortOrder: Int = 0,
     /** 市值最后更新时间（毫秒） */
     val updatedAt: Long = 0L,
@@ -827,6 +841,24 @@ data class AutoInvest(
 }
 
 /**
+ * 基金分组（v2.79.0 / DB v35）：和账户分类（[AccountTypeEntity]）同构。
+ *
+ * 每个账本一份，理财账户页的子账户按它分段展示（「指数基金」「债基」「黄金」…）。
+ * 用独立表而不是 `Holding` 上的字符串，是为了能排序、能改名、能删了把持仓退回未分组。
+ * ⚠️ 纯展示用：不参与余额、市值、盈亏任何计算。
+ */
+@Entity(
+    tableName = "holding_groups",
+    indices = [Index("ledgerId")]
+)
+data class HoldingGroup(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val ledgerId: Long,
+    val name: String,
+    val sortOrder: Int = 0
+)
+
+/**
  * 单只持仓（子账户）的操作流水（v2.78.0 / DB v33）。
  *
  * 用户的心智模型：**投资理财账户是一整个账户页，每只持仓就是里面的一个子账户**，
@@ -861,6 +893,20 @@ data class HoldingLog(
     val costAfter: Long = 0L,
     /** 卖出落袋差额（分）：正 = 赚，负 = 亏 */
     val gainCents: Long = 0L,
+    /** 这个动作之后的**总份额**（v2.79.0）：改流水后重放要用它当锚点 */
+    val unitsAfter: Double = 0.0,
+    /** 卖出：钱转到哪个账户；0 或本账户 = 留在本账户当现金（重放用） */
+    val toAccountId: Long = 0L,
+    /** 卖出：是否全部卖出（重放用，避免按比例误判） */
+    val allOut: Boolean = false,
+    /**
+     * 这条记录**改写了成本**（v2.79.0）。
+     *
+     * 成本正常是推出来的（建仓 + 加仓 − 卖出部分），只有用户手动改「投入成本」时才需要
+     * 一个覆盖点。重放时只有带这个标记的记录才会用它的 `costAfter` 覆盖成本，
+     * 否则改早期流水的金额会被后来的净值快照把成本又改回去。
+     */
+    val costOverride: Boolean = false,
     val note: String = "",
     /** 业务日期（用户选的那天，账单同款口径） */
     val dateMillis: Long,

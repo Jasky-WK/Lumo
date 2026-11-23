@@ -2,6 +2,8 @@ package com.qingjizhang.app.vm
 
 import com.qingjizhang.app.data.AutoInvest
 import com.qingjizhang.app.data.Holding
+import com.qingjizhang.app.data.HoldingGroup
+import com.qingjizhang.app.data.HoldingLog
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.util.UserError
 import kotlinx.coroutines.launch
@@ -199,5 +201,121 @@ fun AppViewModel.runAutoInvestNow() {
             val ran = repo().runDueAutoInvest()
             _snack.emit(if (ran > 0) "已补扣 $ran 期定投" else "暂时没有到期的定投")
         }.onFailure { _snack.emit(UserError.text("补扣失败", it)) }
+    }
+}
+
+// ---------------- 基金分组（v2.79.0，和账户分类同一套做法） ----------------
+
+fun AppViewModel.addHoldingGroup(name: String) {
+    val n = name.trim()
+    if (n.isEmpty()) {
+        toast("请填写分组名称")
+        return
+    }
+    if (holdingGroups.value.any { it.name == n }) {
+        toast("已经有「$n」了")
+        return
+    }
+    scope.launch {
+        runCatching { repo().addHoldingGroup(_currentLedgerId.value, n) }
+            .onSuccess { _snack.emit("已新建分组「$n」") }
+            .onFailure { _snack.emit(UserError.text("新建失败", it)) }
+    }
+}
+
+fun AppViewModel.renameHoldingGroup(group: HoldingGroup, newName: String) {
+    val n = newName.trim()
+    if (n.isEmpty()) {
+        toast("请填写分组名称")
+        return
+    }
+    if (n == group.name) return
+    if (holdingGroups.value.any { it.name == n }) {
+        toast("已经有「$n」了")
+        return
+    }
+    scope.launch {
+        runCatching { repo().renameHoldingGroup(group, n) }
+            .onSuccess { _snack.emit("已重命名为「$n」") }
+            .onFailure { _snack.emit(UserError.text("重命名失败", it)) }
+    }
+}
+
+/** 上移 -1 / 下移 +1，只调分组顺序，组内持仓不动 */
+fun AppViewModel.moveHoldingGroup(group: HoldingGroup, delta: Int) {
+    val list = holdingGroups.value
+    val from = list.indexOfFirst { it.id == group.id }
+    val to = from + delta
+    if (from < 0 || to !in list.indices) return
+    val reordered = list.toMutableList().apply {
+        val item = removeAt(from)
+        add(to, item)
+    }
+    scope.launch {
+        runCatching { repo().reorderHoldingGroups(reordered) }
+            .onFailure { _snack.emit(UserError.text("排序失败", it)) }
+    }
+}
+
+/** 删分组：组内持仓退回「未分组」，不会连带删子账户 */
+fun AppViewModel.deleteHoldingGroup(group: HoldingGroup) {
+    scope.launch {
+        runCatching {
+            repo().deleteHoldingGroup(group)
+            _snack.emit("已删除分组「${group.name}」，里面的子账户回到未分组")
+        }.onFailure { _snack.emit(UserError.text("删除失败", it)) }
+    }
+}
+
+/** 把一只子账户挪进某个分组（0 = 未分组） */
+fun AppViewModel.setHoldingGroup(holding: Holding, groupId: Long) {
+    if (holding.groupId == groupId) return
+    scope.launch {
+        runCatching { repo().setHoldingGroup(holding, groupId) }
+            .onFailure { _snack.emit(UserError.text("移动失败", it)) }
+    }
+}
+
+// ---------------- 改 / 删子账户流水（v2.79.0） ----------------
+
+/**
+ * 改一条子账户流水，和改账单一样。
+ *
+ * Repository 会先删掉这条流水写的账单、按新数值重写，再从建仓开始重放整只子账户，
+ * 把份额 / 成本 / 市值全部重算 —— 所以改完「账面 = 流水依次执行的结果」，不会对不上。
+ */
+fun AppViewModel.editHoldingLog(
+    log: HoldingLog,
+    amountCents: Long,
+    netValue: Double,
+    unitsAfter: Double,
+    valueCents: Long,
+    costCents: Long,
+    dateMillis: Long,
+    note: String
+) {
+    scope.launch {
+        runCatching {
+            val ok = repo().updateHoldingLog(
+                log = log,
+                amountCents = amountCents,
+                netValue = netValue,
+                unitsAfter = unitsAfter,
+                valueCents = valueCents,
+                costCents = costCents,
+                dateMillis = dateMillis,
+                note = note
+            )
+            _snack.emit(if (ok) "已修改这条流水" else "修改失败：金额不能为负")
+        }.onFailure { _snack.emit(UserError.text("修改失败", it)) }
+    }
+}
+
+fun AppViewModel.deleteHoldingLog(log: HoldingLog) {
+    scope.launch {
+        runCatching {
+            val ok = repo().deleteHoldingLog(log)
+            _snack.emit(if (ok) "已删除这条流水" else "建仓那条不能删，可以直接删子账户")
+        }.onFailure { _snack.emit(UserError.text("删除失败", it)) }
     }
 }

@@ -418,6 +418,13 @@ interface TxnDao {
     @Query("SELECT * FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 ORDER BY dateMillis DESC, id DESC")
     fun observeByLedger(ledgerId: Long): Flow<List<Txn>>
 
+    /** 某条持仓流水生成的账单（v2.79.0）：改 / 删流水时按它找到并重写 */
+    @Query("SELECT * FROM txn WHERE holdingLogId = :logId ORDER BY id ASC")
+    suspend fun byHoldingLog(logId: Long): List<Txn>
+
+    @Query("DELETE FROM txn WHERE holdingLogId = :logId")
+    suspend fun deleteByHoldingLog(logId: Long)
+
     /**
      * 首页「最近几笔」（v2.49.0 · 性能）。
      *
@@ -931,6 +938,32 @@ interface HoldingDao {
     /** 下一个排序位（新增时排在最后） */
     @Query("SELECT COALESCE(MAX(sortOrder), -1) + 1 FROM holding WHERE accountId = :accountId")
     suspend fun nextSort(accountId: Long): Int
+
+    /** 删分组时把组内持仓退回「未分组」（v2.79.0） */
+    @Query("UPDATE holding SET groupId = 0 WHERE groupId = :groupId")
+    suspend fun clearGroup(groupId: Long)
+}
+
+/** 基金分组（v2.79.0 / DB v35）：和 [AccountTypeDao] 同构，纯展示用 */
+@Dao
+interface HoldingGroupDao {
+    @Query("SELECT * FROM holding_groups WHERE ledgerId = :ledgerId ORDER BY sortOrder ASC, id ASC")
+    fun observeByLedger(ledgerId: Long): Flow<List<HoldingGroup>>
+
+    @Query("SELECT * FROM holding_groups WHERE ledgerId = :ledgerId ORDER BY sortOrder ASC, id ASC")
+    suspend fun byLedger(ledgerId: Long): List<HoldingGroup>
+
+    @Insert
+    suspend fun insert(group: HoldingGroup): Long
+
+    @Update
+    suspend fun update(group: HoldingGroup)
+
+    @Query("DELETE FROM holding_groups WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM holding_groups WHERE ledgerId = :ledgerId")
+    suspend fun deleteByLedger(ledgerId: Long)
 }
 
 /** 定投计划（v2.77.0）。到期补跑走 [due]，按 nextAt 升序，先到期的先扣。 */
@@ -976,6 +1009,19 @@ interface HoldingLogDao {
 
     @Query("SELECT * FROM holding_log WHERE holdingId = :holdingId ORDER BY dateMillis DESC, id DESC")
     suspend fun byHolding(holdingId: Long): List<HoldingLog>
+
+    /** 重放要按发生顺序来（升序），和展示用的倒序相反 */
+    @Query("SELECT * FROM holding_log WHERE holdingId = :holdingId ORDER BY dateMillis ASC, id ASC")
+    suspend fun byHoldingAsc(holdingId: Long): List<HoldingLog>
+
+    @Query("SELECT * FROM holding_log WHERE id = :id")
+    suspend fun byId(id: Long): HoldingLog?
+
+    @Update
+    suspend fun update(log: HoldingLog)
+
+    @Query("DELETE FROM holding_log WHERE id = :id")
+    suspend fun deleteById(id: Long)
 
     @Query("SELECT * FROM holding_log WHERE holdingId = :holdingId ORDER BY dateMillis DESC, id DESC LIMIT 1")
     suspend fun lastOf(holdingId: Long): HoldingLog?

@@ -86,6 +86,8 @@ import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.addHoldingDividend
 import com.qingjizhang.app.vm.addToHolding
+import com.qingjizhang.app.vm.deleteHoldingLog
+import com.qingjizhang.app.vm.editHoldingLog
 import com.qingjizhang.app.vm.removeAutoInvest
 import com.qingjizhang.app.vm.saveAutoInvest
 import com.qingjizhang.app.vm.toggleAutoInvest
@@ -137,6 +139,9 @@ fun HoldingDetailScreen(
     var sellOpen by remember { mutableStateOf(false) }
     var editOpen by remember { mutableStateOf(false) }
     var deleteOpen by remember { mutableStateOf(false) }
+    // v2.79.0：流水也能像账单一样点开改 / 删
+    var logEdit by remember { mutableStateOf<HoldingLog?>(null) }
+    var logDelete by remember { mutableStateOf<HoldingLog?>(null) }
 
     if (holding == null) {
         GlassPageScaffold(title = "持仓", onBack = onBack) { top ->
@@ -234,17 +239,25 @@ fun HoldingDetailScreen(
                     InlineEmpty(
                         icon = Icons.Rounded.ReceiptLong,
                         title = "还没有流水",
-                        hint = "建仓、更新净值、加仓、定投、分红、卖出都会记在这里，和账单一样按时间排"
+                        hint = "建仓、更新净值、加仓、定投、分红、卖出都会记在这里，和账单一样按时间排，点一行就能改"
                     )
                 }
             } else {
                 val shown = logs.take(30)
                 CardBox {
                     shown.forEachIndexed { index, log ->
-                        LogRow(log)
+                        LogRow(log) { logEdit = log }
                         if (index != shown.lastIndex) RowDivider()
                     }
                 }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "点一行可以改金额 / 净值 / 日期，也能删除；改完这只子账户的份额与成本会自动重算",
+                    fontSize = TypeScale.caption,
+                    color = Muted,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
                 if (logs.size > shown.size) {
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -396,6 +409,37 @@ fun HoldingDetailScreen(
         )
     }
 
+    logEdit?.let { log ->
+        LogEditSheet(
+            log = log,
+            onDismiss = { logEdit = null },
+            onSave = { amount, nav, unitsAfter, value, cost, date, note ->
+                vm.editHoldingLog(log, amount, nav, unitsAfter, value, cost, date, note)
+                logEdit = null
+            },
+            onDelete = {
+                logEdit = null
+                logDelete = log
+            }
+        )
+    }
+
+    logDelete?.let { log ->
+        ConfirmDialog(
+            title = "删除这条流水？",
+            text = "「" + DateFmt.isoDate(log.dateMillis).takeLast(5) + " " + HoldingLog.typeName(log.type) + "」" +
+                "会被删掉，它生成的那几笔账单也一起删。整只子账户会从建仓开始重算一遍，" +
+                "份额 / 成本 / 市值都会跟着变。",
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                vm.deleteHoldingLog(log)
+                logDelete = null
+            },
+            onDismiss = { logDelete = null }
+        )
+    }
+
     if (deleteOpen) {
         ConfirmDialog(
             title = "删除这笔持仓？",
@@ -478,7 +522,7 @@ private fun SmallCell(label: String, value: String, modifier: Modifier = Modifie
  * 改净值这种不动的显示当前市值，灰色。
  */
 @Composable
-private fun LogRow(log: HoldingLog) {
+private fun LogRow(log: HoldingLog, onClick: () -> Unit) {
     val icon = when (log.type) {
         HoldingLog.TYPE_ADD, HoldingLog.TYPE_AUTO -> Icons.Rounded.Add
         HoldingLog.TYPE_SELL -> Icons.Rounded.CallMade
@@ -509,6 +553,7 @@ private fun LogRow(log: HoldingLog) {
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1285,6 +1330,165 @@ private fun AutoInvestSheet(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 改一条子账户流水（v2.79.0）。
+ *
+ * 用户原话：「要允许像修改账单一样修改理财的流水」。所以点任意一行都能进来改：
+ * 金额 / 净值 / 份额 / 市值 / 日期 / 备注，按类型只显示有意义的那几项 ——
+ * 改「加仓金额」就不该让你顺手把份额也填一遍，份额由金额 ÷ 净值自己算。
+ *
+ * 保存后 Repository 会删掉这条流水写的账单、按新数值重写，再从建仓开始重放整只子账户，
+ * 所以「改完账面还是对的」。建仓那条不能删（删了这只产品就没有起点了）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LogEditSheet(
+    log: HoldingLog,
+    onDismiss: () -> Unit,
+    onSave: (
+        amountCents: Long,
+        netValue: Double,
+        unitsAfter: Double,
+        valueCents: Long,
+        costCents: Long,
+        dateMillis: Long,
+        note: String
+    ) -> Unit,
+    onDelete: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val t = log.type
+    val isCreate = t == HoldingLog.TYPE_CREATE
+    val isQuote = t == HoldingLog.TYPE_QUOTE
+    val showAmount = t == HoldingLog.TYPE_ADD || t == HoldingLog.TYPE_AUTO ||
+        t == HoldingLog.TYPE_SELL || t == HoldingLog.TYPE_DIVIDEND || t == HoldingLog.TYPE_REINVEST
+    val showNav = t == HoldingLog.TYPE_ADD || t == HoldingLog.TYPE_AUTO ||
+        t == HoldingLog.TYPE_REINVEST || isQuote
+    val showUnits = isQuote || isCreate
+    val showValue = isQuote || isCreate
+    val showCost = isCreate
+
+    var amountText by remember(log) {
+        mutableStateOf(if (log.amountCents > 0L) Money.text(log.amountCents) else "")
+    }
+    var navText by remember(log) {
+        mutableStateOf(if (log.netValue > 0.0) trimNumber(log.netValue) else "")
+    }
+    var unitsText by remember(log) {
+        mutableStateOf(if (log.unitsAfter != 0.0) trimNumber(log.unitsAfter) else "")
+    }
+    var valueText by remember(log) {
+        mutableStateOf(if (log.valueAfter > 0L) Money.text(log.valueAfter) else "")
+    }
+    var costText by remember(log) {
+        mutableStateOf(if (log.costAfter > 0L) Money.text(log.costAfter) else "")
+    }
+    var note by remember(log) { mutableStateOf(log.note) }
+    var date by remember(log) { mutableStateOf(DateFmt.dateOf(log.dateMillis)) }
+
+    val amountCents = Money.parse(amountText) ?: 0L
+    val valueCents = Money.parse(valueText) ?: 0L
+    val costCents = Money.parse(costText) ?: 0L
+    val canSave = if (showAmount) amountCents > 0L else true
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CardWhite
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                "改这条流水 · " + HoldingLog.typeName(t),
+                fontSize = TypeScale.title,
+                fontWeight = FontWeight.Bold,
+                color = Ink
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                when {
+                    isCreate -> "建仓是这只子账户的起点：成本、份额、市值都从这里出发，后面的流水在它之上重算。"
+                    isQuote -> "改净值 / 市值只影响这只子账户的账面，不动账户现金，也不会生成收支账单。"
+                    t == HoldingLog.TYPE_SELL -> "改到账金额会重算这笔卖出落袋多少：本金回流 + 收益 / 亏损两笔账单都会跟着改。"
+                    else -> "改金额会同步改它写的那笔账单，这只子账户的份额与成本会从建仓开始重算。"
+                },
+                fontSize = TypeScale.caption,
+                color = Sub,
+                lineHeight = 17.sp
+            )
+
+            Spacer(Modifier.height(14.dp))
+            if (showAmount) {
+                InvestField(
+                    when (t) {
+                        HoldingLog.TYPE_SELL -> "到账金额"
+                        HoldingLog.TYPE_DIVIDEND, HoldingLog.TYPE_REINVEST -> "分红金额"
+                        HoldingLog.TYPE_AUTO -> "每期扣款"
+                        else -> "加仓金额"
+                    },
+                    amountText, { amountText = it }, "0.00", numeric = true
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+            if (showCost) {
+                InvestField("建仓成本", costText, { costText = it }, "0.00", numeric = true)
+                Spacer(Modifier.height(10.dp))
+            }
+            if (showNav) {
+                InvestField("当时净值", navText, { navText = it }, "选填，如 1.2340", numeric = true)
+                Spacer(Modifier.height(10.dp))
+            }
+            if (showUnits) {
+                InvestField("操作后份额", unitsText, { unitsText = it }, "选填", numeric = true)
+                Spacer(Modifier.height(10.dp))
+            }
+            if (showValue) {
+                InvestField("操作后市值", valueText, { valueText = it }, "选填", numeric = true)
+                Spacer(Modifier.height(10.dp))
+            }
+            DatePickRow("日期", date) { date = it }
+            Spacer(Modifier.height(10.dp))
+            InvestField("备注", note, { note = it }, "选填")
+
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!isCreate) {
+                    GlassButton(
+                        text = "删除",
+                        onClick = onDelete,
+                        primary = false,
+                        accentOverride = Expense,
+                        icon = Icons.Rounded.DeleteOutline,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                GlassButton(
+                    text = "保存修改",
+                    onClick = {
+                        onSave(
+                            if (showAmount) amountCents else log.amountCents,
+                            navText.toDoubleOrNull() ?: 0.0,
+                            unitsText.toDoubleOrNull() ?: log.unitsAfter,
+                            if (showValue) valueCents else log.valueAfter,
+                            if (showCost) costCents else log.costAfter,
+                            DateFmt.toMillis(date),
+                            note.trim()
+                        )
+                    },
+                    enabled = canSave,
+                    modifier = Modifier.weight(if (isCreate) 1f else 1.4f)
+                )
             }
         }
     }

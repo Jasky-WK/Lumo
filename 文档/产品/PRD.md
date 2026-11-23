@@ -2,10 +2,13 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.78.0（versionCode 183，数据库 v33）**，产物 `Lumo-v2.78.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.79.0（versionCode 184，数据库 v35）**，产物 `Lumo-v2.79.0.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.79.0**：**理财流水可改可删 + 基金分组**（数据库 v35）
+>   - 子账户流水点开就能改金额 / 净值 / 份额 / 市值 / 日期 / 备注；改完从建仓起重放，份额与成本自动对齐。
+>   - 删一条流水连带删它写的账单；建仓那条不许删。新表 `holding_groups`：分组像账户分类一样可新建 / 改名 / 排序 / 删除。
 > - **v2.78.0**：**理财账户 = 一个账户页 + 若干子账户**（数据库 v33）
 >   - 账户页大字改**总资产 = 现金 + 持仓市值**；口径收进 `InvestLogic`（`cashCents` / `totalCents` / `idleCashCents`）。
 >   - 新表 `holding_log`：每只子账户有自己的流水（建仓/净值/加仓/定投/卖出/分红/再投），详情页「流水」区块照账单行展示。
@@ -307,7 +310,7 @@
 | txn_list | 通用账单明细页 | 首页「更多明细」/ 总览各栏目下钻 / 账户页往来款 | ✗ |
 | account_monthly/{accountId} | 账户逐月流水 | 账户页点击**普通**账户 | ✗ |
 | invest_account/{accountId} | 投资理财账户（持仓视图） | 账户页点击**投资理财**账户（v2.76.0） | ✗ |
-| holding_detail/{holdingId} | 子账户：加仓 / 定投 / 更新净值 / 分红 / 卖出 + 自己的流水 | 持仓页点击某只持仓（v2.77.0，v2.78.0 加流水） | ✗ |
+| holding_detail/{holdingId} | 子账户：加仓 / 定投 / 更新净值 / 分红 / 卖出 + 自己的流水（可改可删） | 持仓页点击某只持仓（v2.77.0；v2.78.0 加流水；v2.79.0 可编辑） | ✗ |
 | account_edit/{accountId} | 账户编辑 / 新建 | 账户页编辑 / 添加 | ✗ |
 | account_sort | 账户排序 | 账户页 | ✗ |
 | recycle | 回收站 | 设置 | ✗ |
@@ -1288,7 +1291,7 @@ RenderThread native 崩），于是只能走仿制路径 —— 半透明白膜 
 - **账户 ↔ 逐月流水 ↔ 账单详情**：账户 → 月 → 单笔，三级下钻
 - **账单/账户 ↔ 回收站**：删除先软删进回收站（数据不参与余额/统计/预算），还原后回到原位置，超 30 天或彻底删除才真正消失
 
-### 4.43 投资理财账户与子账户（v2.76.0 建立 / v2.78.0 定稿，数据库 v33）
+### 4.43 投资理财账户与子账户（v2.76.0 建立 / v2.79.0 定稿，数据库 v35）
 
 **定位**：理财本质上就是账户，不是新模块。所以它是账户类型里的第 6 类
 `AccountType.INVEST = "投资理财"`，入口就是账户页现成的分组列表——不占首页模块带、
@@ -1372,15 +1375,51 @@ RenderThread native 崩），于是只能走仿制路径 —— 半透明白膜 
 所以每只持仓都是一个**子账户**，点进去要能看到它自己的一份时间线。
 
 - 表结构：`ledgerId / accountId / holdingId / type / amountCents / unitsDelta / netValue /
-  valueAfter / costAfter / gainCents / note / dateMillis / createdAt`，索引持有持仓 / 账本 / 账户。
+  valueAfter / costAfter / gainCents / unitsAfter / toAccountId / allOut / costOverride /
+  note / dateMillis / createdAt`，索引持仓 / 账本 / 账户。
+  - `unitsAfter` / `toAccountId` / `allOut`：改流水后重放用的锚点（操作后份额、卖出到账账户、是否全卖）。
+  - `costOverride`：这条记录是否**改写成本**（用户手改「投入成本」时才置位，重放靠它区分「推出来的成本」）。
 - 七种 `type`：`create` 建仓、`quote` 更新净值、`add` 加仓、`auto` 定投扣款、`sell` 卖出、
   `dividend` 现金分红、`reinvest` 红利再投。
 - 展示：详情页「流水」区块，倒序，照账单行——左图标、中间「类型 + 日期 · 净值 · 份额」、
   右侧金额（加仓/定投支出红、卖出/分红到账绿、改净值显示市值灰）。最多显示最近 30 条并注明总数。
 - ⚠️ **这是流水不是账单**：不参与余额计算；动钱的那几笔同时写 `txn`（账单照样能看到「投资买入 / 投资收益」），
   `quote` 这种不动钱的只写 log —— 否则账单里会冒出 ¥0.00 的怪行。
-- 统一写入口 `Repository.logHolding(...)`，五个动作 + 建仓 + 定投补跑都从它过。
+- 统一写入口 `Repository.insertLog(...)`，五个动作 + 建仓 + 定投补跑都从它过；它顺手写对应账单（带 `holdingLogId` 反查）。
 - 删除持仓 / 彻底删账户 / 彻底删账本时级联清理（`deleteByHolding` / `deleteByAccount` / `deleteByLedger`）。
+
+**流水可改可删（v2.79.0，数据库 v34/v35）**
+
+用户原话：「要允许像修改账单一样修改理财的流水。」
+
+- 入口：详情页「流水」区块任意一行可点，弹「改这条流水」面板。
+- 可改字段按类型裁剪：加仓 / 定投改**金额 + 净值**（份额自己算）、卖出改**到账金额**、
+  分红 / 再投改**金额**、净值与建仓改**份额 + 净值 + 市值**、建仓另有**成本**；日期与备注通用。
+- 保存流程（`Repository.updateHoldingLog`）：
+  1. 删掉这条流水写的账单（`txnDao.deleteByHoldingLog`）；
+  2. 按新数值更新流水，并重新生成账单；
+  3. `replayHolding(holdingId)` 从**建仓**开始重放整只子账户，重算份额 / 成本 / 市值，
+     并回填每条流水的 `unitsAfter` / `valueAfter` / `costAfter` / `gainCents` 快照；
+     卖出那条的账单金额随成本变化而重写。
+- 删除（`deleteHoldingLog`）：删账单 + 删流水 + 重放。**建仓那条禁止删除**
+  （删了子账户就没有起点，想清空请直接删子账户）。
+- ⚠️ 为什么一定要重放：加仓按净值折份额、卖出按当时市值等比缩水，中间任何一条改了金额，
+  后面的份额与成本就全错了。重放的语义是「账面 = 剩下的流水依次执行的结果」。
+- ⚠️ `costOverride` 的必要性：成本可以推出来（建仓 + 加仓 − 卖出部分），也可以在「编辑持仓信息」里手改。
+  重放时只有带标记的记录才用它的 `costAfter` 覆盖成本，否则改早期流水的金额会被后面的净值快照改回旧值。
+
+**基金分组（v2.79.0，表 `holding_groups`，数据库 v35）**
+
+用户原话：「同时还要允许基金分组就和账户分类一样。」
+
+- 表结构：`id / ledgerId / name / sortOrder`，按账本一份，与 `account_types` 同构。
+- `Holding.groupId` 指向分组，`0` = 未分组。
+- 管理入口：理财账户页顶栏的文件夹图标 → 「管理基金分组」面板（新建 / 改名 / ↑↓ 调序 / 删除）。
+- 账户页展示：子账户按分组成段，组头「名字 · 3 只 · 2.8万」，点击折叠（折叠状态 `rememberSaveable`）；
+  「未分组」永远排最后；**没建任何分组时保持平铺**，不强迫用户先分组。
+- 持仓编辑面板里有一排分组胶囊（未分组 + 各分组 + 「＋新建」）。
+- ⚠️ 删分组只把组内 `groupId` 置 0（`HoldingDao.clearGroup`），**不删持仓、不动金额** —— 删的是篮子，不是篮子里的东西。
+- ⚠️ 纯展示：不参与余额、市值、盈亏任何计算。
 
 **浮亏浮盈与净资产（用户要的「卖出才作数」）**
 - 直接复用 N20 的 `Account.countInNetWorth`：
@@ -1396,12 +1435,13 @@ RenderThread native 崩），于是只能走仿制路径 —— 半透明白膜 
 - ~~不做加仓 / 分红 / 卖出~~ —— **v2.77.0 已全部落地**（见上表）。仍然不做的只有：手续费、
   收益率曲线、净值自动拉取（无网络、不申请 INTERNET）。
 - 账户编辑页：理财账户的「改为实际余额」**可编辑**（余额是账户里实际的钱，与持仓无关）。
-- 备份：`BackupManager` 的 `RefRule` 与 `laterTables` 已补 `holding`、`auto_invest`、`holding_log`（v2.78.0）。
+- 备份：`BackupManager` 的 `RefRule` 与 `laterTables` 已补 `holding`、`auto_invest`、`holding_log`（v2.78.0）、`holding_groups`（v2.79.0）。
 - 彻底删除账户 / 账本时连带删持仓、定投与流水（`purgeAccount` / `purgeLedger`）；软删账户时持仓保留，还原即回。
 - 单测：`HoldingTest`（严格类型判定 / 转账到账 / 持仓不动余额 / 现金与总资产口径）、`InvestSellTest`（卖出与分红，
   含「留在本账户总资产不变」）、`InvestAddTest`（加仓 / 透支 / 定投补跑 / 跳过 / 持仓删除）、
-  `HoldingLogTest`（七种动作各留一条流水）、`AutoInvestLogicTest`（日期推算）、
-  `MigrationTest` 的 `migrate30To31` / `migrate31To32` / `migrate32To33`。
+  `HoldingLogTest`（七种动作各留一条流水）、`HoldingEditTest`（改 / 删流水后账面自洽）、
+  `HoldingGroupTest`（分组 CRUD、删分组退未分组、不动金额）、`AutoInvestLogicTest`（日期推算）、
+  `MigrationTest` 的 `migrate30To31` / `migrate31To32` / `migrate32To33` / `migrate34To35`。
 
 ---
 
