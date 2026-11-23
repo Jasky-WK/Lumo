@@ -932,3 +932,38 @@ interface HoldingDao {
     @Query("SELECT COALESCE(MAX(sortOrder), -1) + 1 FROM holding WHERE accountId = :accountId")
     suspend fun nextSort(accountId: Long): Int
 }
+
+/** 定投计划（v2.77.0）。到期补跑走 [due]，按 nextAt 升序，先到期的先扣。 */
+@Dao
+interface AutoInvestDao {
+    @Query("SELECT * FROM auto_invest WHERE ledgerId = :ledgerId ORDER BY id ASC")
+    fun observeByLedger(ledgerId: Long): Flow<List<AutoInvest>>
+
+    @Query("SELECT * FROM auto_invest WHERE holdingId = :holdingId ORDER BY id ASC")
+    fun observeByHolding(holdingId: Long): Flow<List<AutoInvest>>
+
+    @Query("SELECT * FROM auto_invest WHERE holdingId = :holdingId ORDER BY id ASC")
+    suspend fun byHolding(holdingId: Long): List<AutoInvest>
+
+    /** 全部账本里到期且启用的计划（补跑用，跨账本一起处理） */
+    @Query("SELECT * FROM auto_invest WHERE enabled = 1 AND nextAt <= :now ORDER BY nextAt ASC")
+    suspend fun due(now: Long): List<AutoInvest>
+
+    @Query("SELECT * FROM auto_invest WHERE id = :id")
+    suspend fun byId(id: Long): AutoInvest?
+
+    @Insert
+    suspend fun insert(plan: AutoInvest): Long
+
+    @Update
+    suspend fun update(plan: AutoInvest)
+
+    @Query("DELETE FROM auto_invest WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM auto_invest WHERE holdingId = :holdingId")
+    suspend fun deleteByHolding(holdingId: Long)
+
+    @Query("DELETE FROM auto_invest WHERE ledgerId = :ledgerId")
+    suspend fun deleteByLedger(ledgerId: Long)
+}

@@ -405,6 +405,12 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
                     )
                     _snack.emit("已自动补记 ${catchUp.count} 笔周期账单")
                 }
+                // v2.77.0：定投补跑。纯本地记账没有常驻后台，关掉 App 那几天到期的
+                // 期数在这里一次补齐（和周期账单补记同一时机，不会重复扣）。
+                runCatching {
+                    val ran = repo().runDueAutoInvest()
+                    if (ran > 0) _snack.emit("已补扣 $ran 期定投")
+                }.onFailure { bootLog("定投补跑失败：${it.message}") }
             }
             refreshBackups()
         }
@@ -705,6 +711,16 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      */
     val holdings: StateFlow<List<Holding>> =
         key.flatMapLatest { (db, id) -> db.holdingDao().observeByLedger(id) }
+            .stateInShared(emptyList())
+
+    /**
+     * 当前账本的定投计划（v2.77.0）。
+     *
+     * 只做展示与开关；真正的扣款在 `Repository.runDueAutoInvest`，由 [runDueAutoInvest]
+     * 在 App 启动时调一次（纯本地记账不常驻后台）。
+     */
+    val autoInvests: StateFlow<List<AutoInvest>> =
+        key.flatMapLatest { (db, id) -> db.autoInvestDao().observeByLedger(id) }
             .stateInShared(emptyList())
 
     val balances: StateFlow<List<AccountBalance>> =

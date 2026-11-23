@@ -709,10 +709,10 @@ data class ReimburseItem(
  *
  * 基金 / 股票 / 货币基金 / 黄金 / 保险 / 其他，一个资产账户（天天基金、同花顺、支付宝…）下面挂多条。
  *
- * ## 与账户余额的关系（唯一口径）
- * **账户余额 = Σ 该账户下持仓的 [valueCents]**。所以这里不存「账户总市值」，
- * 避免两个数对不上；[Repository.balancesOf] 在算余额时直接用持仓合计覆盖。
- * 没有持仓的投资理财账户退回普通算法（初始余额 + 流水），当作一个普通余额账户用。
+ * ## 与账户余额的关系（唯一口径，v2.76.1 定稿）
+ * **账户余额只认「初始余额 + 流水」**，持仓一分钱都不参与（见 `InvestLogic` 顶部注释）。
+ * 持仓只表示「这笔钱分配给了哪些产品」：Σ [valueCents] = 已分配，余额 − 已分配 = 未分配。
+ * ⚠️ 曾用持仓覆盖余额（v2.76.0），结果是转账进来的钱在余额里消失，不要再加回来。
  *
  * ## 浮亏浮盈与净资产
  * 市值变了，账户余额跟着变，净资产也就跟着变 —— 这是「计入净资产」的账户。
@@ -742,7 +742,7 @@ data class Holding(
     val costCents: Long = 0L,
     /** 当前净值 / 单价；0 = 不用净值，市值直接填 */
     val netValue: Double = 0.0,
-    /** 当前市值（分）——唯一真值，账户余额 = Σ valueCents */
+    /** 当前市值（分）——唯一真值。只用来算「已分配多少」，**不参与**账户余额（v2.76.1） */
     val valueCents: Long = 0L,
     val note: String = "",
     val sortOrder: Int = 0,
@@ -766,5 +766,62 @@ data class Holding(
         const val KIND_OTHER = "其他"
 
         val kinds = listOf(KIND_FUND, KIND_STOCK, KIND_CASH_FUND, KIND_GOLD, KIND_INSURANCE, KIND_OTHER)
+    }
+}
+
+/**
+ * 定投计划（v2.77.0）。
+ *
+ * 一条计划 = 某只持仓 + 每期金额 + 周期 + 扣款日。到日子自动「加仓一次」：
+ * 按当时持仓的净值折算份额，钱从账户余额里扣（记一笔不计入统计的「投资买入」）。
+ *
+ * ## 为什么不做后台服务
+ * 本项目纯本地、无 INTERNET、不发通知，没必要上 WorkManager 常驻。
+ * 打开 App 时由 `Repository.runDueAutoInvest` 把漏掉的期数一次补上（有上限），
+ * 关掉 App 的那几天不会丢，只是晚几天落账 —— 与「本地记账」的定位一致。
+ *
+ * ## 允许透支
+ * [allowOverdraft] 默认 true：余额不够也照扣，未分配额度变成负数。
+ * 这是用户明确要的（基金定投本来就不该因为账上没钱而失败）。
+ */
+@Entity(
+    tableName = "auto_invest",
+    indices = [Index("holdingId"), Index("ledgerId")]
+)
+data class AutoInvest(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val ledgerId: Long,
+    /** 挂在哪只持仓上；持仓被删时连带删计划 */
+    val holdingId: Long,
+    /** 每期金额（分） */
+    val amountCents: Long,
+    /** 周期，取值见 [periods] */
+    val period: String = PERIOD_MONTHLY,
+    /** 每周几（1=周一 … 7=周日）或每月几号（1~28）；按 [period] 解释 */
+    val dayOfPeriod: Int = 1,
+    /** 余额不够也照扣 */
+    val allowOverdraft: Boolean = true,
+    val enabled: Boolean = true,
+    /** 下次扣款日（毫秒，当天 9:00）；到期后由 runDueAutoInvest 推进 */
+    val nextAt: Long = 0L,
+    /** 最后一次真正扣款的日期（毫秒），仅用于展示 */
+    val lastRunAt: Long = 0L,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    /** 「每月 15 日」这类人话 */
+    val label: String get() = AutoInvestLogic.label(period, dayOfPeriod)
+
+    companion object {
+        const val PERIOD_WEEKLY = "WEEKLY"
+        const val PERIOD_BIWEEKLY = "BIWEEKLY"
+        const val PERIOD_MONTHLY = "MONTHLY"
+
+        val periods = listOf(PERIOD_WEEKLY, PERIOD_BIWEEKLY, PERIOD_MONTHLY)
+
+        fun periodName(period: String): String = when (period) {
+            PERIOD_WEEKLY -> "每周"
+            PERIOD_BIWEEKLY -> "每两周"
+            else -> "每月"
+        }
     }
 }

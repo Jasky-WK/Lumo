@@ -112,7 +112,8 @@ fun InvestAccountScreen(
     accountId: Long,
     onBack: () -> Unit,
     onEditAccount: () -> Unit,
-    onOpenMonthly: () -> Unit
+    onOpenMonthly: () -> Unit,
+    onOpenHolding: (Long) -> Unit
 ) {
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val unfiltered by vm.accountsUnfiltered.collectAsStateWithLifecycle()
@@ -228,10 +229,7 @@ fun InvestAccountScreen(
                         mine.forEachIndexed { index, holding ->
                             HoldingRow(
                                 holding = holding,
-                                onClick = {
-                                    editing = holding
-                                    sheetOpen = true
-                                }
+                                onClick = { onOpenHolding(holding.id) }
                             )
                             if (index != mine.lastIndex) RowDivider()
                         }
@@ -478,7 +476,7 @@ private fun kindColor(kind: String) = when (kind) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HoldingSheet(
+internal fun HoldingSheet(
     vm: AppViewModel,
     ledgerId: Long,
     accountId: Long,
@@ -646,7 +644,7 @@ private fun HoldingSheet(
 }
 
 @Composable
-private fun KindChip(text: String, on: Boolean, onClick: () -> Unit) {
+internal fun KindChip(text: String, on: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -666,7 +664,7 @@ private fun KindChip(text: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun InvestField(
+internal fun InvestField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,

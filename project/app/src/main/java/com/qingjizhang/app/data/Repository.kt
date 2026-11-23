@@ -195,6 +195,8 @@ class Repository(private val db: AppDatabase) {
     suspend fun purgeAccount(account: Account) {
         db.txnDao().purgeDeletedByAccount(account.id)
         // v2.76.0：持仓跟着账户走，不留孤儿行
+        // v2.77.0：定投计划挂在持仓上，先删计划再删持仓
+        db.holdingDao().byAccount(account.id).forEach { db.autoInvestDao().deleteByHolding(it.id) }
         db.holdingDao().deleteByAccount(account.id)
         db.accountDao().purgeById(account.id)
     }
@@ -331,28 +333,42 @@ class Repository(private val db: AppDatabase) {
      * 结构与预设分类保持一致（这样记一笔里能正常选到它）。
      * 用户删掉它也没关系，下次报销会重新建。
      */
-    suspend fun ensureReimburseCategory(ledgerId: Long): Long = db.withTransaction {
-        db.categoryDao().findByName(ledgerId, CategoryType.INCOME, REIMBURSE_CATEGORY, 0L)?.id
+    suspend fun ensureReimburseCategory(ledgerId: Long): Long =
+        ensureCategory(ledgerId, CategoryType.INCOME, REIMBURSE_CATEGORY, "reimburse")
+
+    /**
+     * 一级分类懒创建（v2.76.2 从报销款那套抽出来）。
+     *
+     * 建一个一级分类 + 一个「无」二级占位，结构与预设分类一致（记一笔里能正常选到）。
+     * 按 `(账本, 类型, 名称)` 查重，用户删掉也没关系，下次用到会重建。
+     */
+    suspend fun ensureCategory(
+        ledgerId: Long,
+        type: CategoryType,
+        name: String,
+        iconKey: String
+    ): Long = db.withTransaction {
+        db.categoryDao().findByName(ledgerId, type, name, 0L)?.id
             ?: run {
                 val order = db.categoryDao().byLedger(ledgerId)
-                    .filter { it.parentId == 0L && it.type == CategoryType.INCOME }
+                    .filter { it.parentId == 0L && it.type == type }
                     .maxOfOrNull { it.sortOrder }?.plus(1) ?: 0
                 val id = db.categoryDao().insert(
                     Category(
                         ledgerId = ledgerId,
-                        name = REIMBURSE_CATEGORY,
-                        type = CategoryType.INCOME,
+                        name = name,
+                        type = type,
                         isPreset = false,
                         sortOrder = order,
                         parentId = 0L,
-                        iconKey = "reimburse"
+                        iconKey = iconKey
                     )
                 )
                 db.categoryDao().insert(
                     Category(
                         ledgerId = ledgerId,
                         name = PLACEHOLDER_CHILD,
-                        type = CategoryType.INCOME,
+                        type = type,
                         isPreset = false,
                         sortOrder = -1,
                         parentId = id
@@ -360,6 +376,340 @@ class Repository(private val db: AppDatabase) {
                 )
                 id
             }
+    }
+
+    /** 「投资收益」收入分类（分红、卖出落袋收益用，懒创建） */
+    suspend fun ensureInvestIncomeCategory(ledgerId: Long): Long =
+        ensureCategory(ledgerId, CategoryType.INCOME, INVEST_INCOME_CATEGORY, "invest")
+
+    /** 「投资亏损」支出分类（亏损卖出用，懒创建；账单本身 `excludeFromStats`） */
+    suspend fun ensureInvestLossCategory(ledgerId: Long): Long =
+        ensureCategory(ledgerId, CategoryType.EXPENSE, INVEST_LOSS_CATEGORY, "invest")
+
+    /**
+     * 卖出持仓（v2.76.2）。
+     *
+     * 一次事务做三件事：
+     * 1. **落袋差额**（`到账 − 卖出部分的成本`）：赚了记「投资收益」收入并计入收支
+     *    （用户就该看见这次赚了多少）；亏了记「投资亏损」支出但标 `excludeFromStats`,
+     *    亏钱不是消费，别去污染预算和支出曲线。
+     * 2. **互转**：从理财账户转到 [toAccountId]，金额就是到账金额（互转不计收支）。
+     * 3. **持仓按比例缩水**：份额 / 成本 / 市值同比例减；全卖直接删行。
+     *
+     * 余额净效果 = −卖出部分的成本，正好是「本金离开账户」，浮盈浮亏在途不虚增余额。
+     */
+    suspend fun sellHolding(
+        holding: Holding,
+        proceedsCents: Long,
+        toAccountId: Long,
+        allOut: Boolean,
+        dateMillis: Long
+    ): Boolean {
+        if (proceedsCents <= 0L) return false
+        if (toAccountId == 0L || toAccountId == holding.accountId) return false
+        val now = System.currentTimeMillis()
+        return db.withTransaction {
+            val p = if (holding.valueCents <= 0L) 1.0
+            else (proceedsCents.toDouble() / holding.valueCents).coerceAtMost(1.0)
+            val full = allOut || p >= 1.0
+            val soldCost = if (full) holding.costCents else Math.round(holding.costCents * p)
+            val gain = proceedsCents - soldCost
+
+            if (gain > 0L) {
+                db.txnDao().insert(
+                    Txn(
+                        ledgerId = holding.ledgerId,
+                        accountId = holding.accountId,
+                        categoryId = ensureInvestIncomeCategory(holding.ledgerId),
+                        type = TxnType.INCOME,
+                        amountCents = gain,
+                        note = "卖出 ${holding.name} 落袋收益",
+                        dateMillis = dateMillis,
+                        createdAt = now
+                    )
+                )
+            } else if (gain < 0L) {
+                db.txnDao().insert(
+                    Txn(
+                        ledgerId = holding.ledgerId,
+                        accountId = holding.accountId,
+                        categoryId = ensureInvestLossCategory(holding.ledgerId),
+                        type = TxnType.EXPENSE,
+                        amountCents = -gain,
+                        note = "卖出 ${holding.name} 亏损",
+                        dateMillis = dateMillis,
+                        createdAt = now,
+                        excludeFromStats = true
+                    )
+                )
+            }
+
+            db.txnDao().insert(
+                Txn(
+                    ledgerId = holding.ledgerId,
+                    accountId = holding.accountId,
+                    transferToAccountId = toAccountId,
+                    type = TxnType.TRANSFER,
+                    amountCents = proceedsCents,
+                    note = "卖出 ${holding.name}",
+                    dateMillis = dateMillis,
+                    createdAt = now
+                )
+            )
+
+            if (full) {
+                db.holdingDao().deleteById(holding.id)
+            } else {
+                db.holdingDao().update(
+                    holding.copy(
+                        units = holding.units * (1.0 - p),
+                        costCents = holding.costCents - soldCost,
+                        valueCents = Math.round(holding.valueCents * (1.0 - p)),
+                        updatedAt = now
+                    )
+                )
+            }
+            true
+        }
+    }
+
+    /**
+     * 分红（v2.76.2）。
+     *
+     * - **现金分红**：写一笔「投资收益」收入到该理财账户，钱真的进了余额；
+     *   持仓市值不动（分红后净值会跌，用户下次更新净值时自然会降）。
+     * - **红利再投**：不动钱、不写流水，只按当前净值把分红额折成份额加到持仓上；
+     *   成本与市值都不变 —— 分红是收益，不是又投了一笔本金，浮盈不该因此缩水。
+     */
+    suspend fun recordHoldingDividend(
+        holding: Holding,
+        amountCents: Long,
+        reinvest: Boolean,
+        dateMillis: Long
+    ): Boolean {
+        if (amountCents <= 0L) return false
+        if (reinvest && holding.netValue <= 0.0) return false
+        val now = System.currentTimeMillis()
+        return db.withTransaction {
+            if (reinvest) {
+                val addUnits = amountCents / 100.0 / holding.netValue
+                db.holdingDao().update(
+                    holding.copy(units = holding.units + addUnits, updatedAt = now)
+                )
+            } else {
+                db.txnDao().insert(
+                    Txn(
+                        ledgerId = holding.ledgerId,
+                        accountId = holding.accountId,
+                        categoryId = ensureInvestIncomeCategory(holding.ledgerId),
+                        type = TxnType.INCOME,
+                        amountCents = amountCents,
+                        note = "分红 · ${holding.name}",
+                        dateMillis = dateMillis,
+                        createdAt = now
+                    )
+                )
+            }
+            true
+        }
+    }
+
+    /** 「投资买入」支出分类（加仓 / 定投扣款用，懒创建） */
+    suspend fun ensureInvestBuyCategory(ledgerId: Long): Long =
+        ensureCategory(ledgerId, CategoryType.EXPENSE, INVEST_BUY_CATEGORY, "invest")
+
+    /**
+     * 加仓（v2.77.0）：从账户余额里扣钱，按净值折成份额加到持仓上。
+     *
+     * 一个事务做两件事：
+     * 1. **记一笔「投资买入」支出**（`excludeFromStats = true`）—— 钱真的从账户里出去了，
+     *    余额必须跟着减少，否则账实不符；但这笔不是消费，不进支出曲线、预算和报表。
+     * 2. **持仓加份额与成本**：`units += 金额 / 净值`、`costCents += 金额`、`valueCents += 金额`。
+     *    按买入价计入市值，所以加仓本身不产生浮盈浮亏。
+     *
+     * **允许透支**：这里不校验余额，扣完余额可能是负的（用户明确要求）。
+     * 未分配额度也会因此变成负数，页面按「透支」展示，不拦。
+     */
+    suspend fun addPosition(
+        holding: Holding,
+        amountCents: Long,
+        netValue: Double,
+        dateMillis: Long
+    ): Boolean {
+        if (amountCents <= 0L) return false
+        val now = System.currentTimeMillis()
+        return db.withTransaction {
+            val nav = if (netValue > 0.0) netValue else holding.netValue
+            db.txnDao().insert(
+                Txn(
+                    ledgerId = holding.ledgerId,
+                    accountId = holding.accountId,
+                    categoryId = ensureInvestBuyCategory(holding.ledgerId),
+                    type = TxnType.EXPENSE,
+                    amountCents = amountCents,
+                    note = "加仓 ${holding.name}",
+                    dateMillis = dateMillis,
+                    createdAt = now,
+                    excludeFromStats = true
+                )
+            )
+            db.holdingDao().update(
+                holding.copy(
+                    units = holding.units + AutoInvestLogic.unitsOf(amountCents, nav),
+                    costCents = holding.costCents + amountCents,
+                    valueCents = holding.valueCents + amountCents,
+                    netValue = nav,
+                    updatedAt = now
+                )
+            )
+            true
+        }
+    }
+
+    // ---------------- 定投（v2.77.0） ----------------
+
+    fun autoInvests(ledgerId: Long): Flow<List<AutoInvest>> = db.autoInvestDao().observeByLedger(ledgerId)
+
+    suspend fun autoInvestsOfHolding(holdingId: Long): List<AutoInvest> =
+        db.autoInvestDao().byHolding(holdingId)
+
+    /**
+     * 新建定投。第一次扣款从**下一个周期**开始（今天正好是扣款日也顺延），
+     * 避免刚点开启就立刻扣一笔。
+     */
+    suspend fun createAutoInvest(
+        ledgerId: Long,
+        holdingId: Long,
+        amountCents: Long,
+        period: String,
+        dayOfPeriod: Int,
+        allowOverdraft: Boolean
+    ): Long {
+        if (amountCents <= 0L || holdingId == 0L) return 0L
+        val next = AutoInvestLogic.firstAtMillis(period, dayOfPeriod, LocalDate.now())
+        return db.autoInvestDao().insert(
+            AutoInvest(
+                ledgerId = ledgerId,
+                holdingId = holdingId,
+                amountCents = amountCents,
+                period = period,
+                dayOfPeriod = dayOfPeriod,
+                allowOverdraft = allowOverdraft,
+                enabled = true,
+                nextAt = next
+            )
+        )
+    }
+
+    /** 改金额 / 周期 / 日 / 透支开关；改完从下一个周期重新算，已扣的历史不动 */
+    suspend fun updateAutoInvest(
+        plan: AutoInvest,
+        amountCents: Long,
+        period: String,
+        dayOfPeriod: Int,
+        allowOverdraft: Boolean
+    ) {
+        if (amountCents <= 0L) return
+        db.autoInvestDao().update(
+            plan.copy(
+                amountCents = amountCents,
+                period = period,
+                dayOfPeriod = dayOfPeriod,
+                allowOverdraft = allowOverdraft,
+                nextAt = AutoInvestLogic.firstAtMillis(period, dayOfPeriod, LocalDate.now())
+            )
+        )
+    }
+
+    suspend fun setAutoInvestEnabled(plan: AutoInvest, enabled: Boolean) {
+        db.autoInvestDao().update(plan.copy(enabled = enabled))
+    }
+
+    suspend fun deleteAutoInvest(id: Long) = db.autoInvestDao().deleteById(id)
+
+    /**
+     * 把到期的定投补跑（v2.77.0）。
+     *
+     * App 打开时调一次：纯本地记账不做后台服务，关掉 App 那几天漏的期数在这里一次补齐，
+     * 每期按**当时的持仓净值**折算份额（净值只由用户自己更新，所以就是最近一次填的值）。
+     *
+     * @return 实际扣了几期
+     */
+    suspend fun runDueAutoInvest(now: Long = System.currentTimeMillis()): Int {
+        val due = db.autoInvestDao().due(now)
+        if (due.isEmpty()) return 0
+        var ran = 0
+        return db.withTransaction {
+            val balCache = HashMap<Long, Long>()
+            suspend fun balanceOf(accountId: Long, ledgerId: Long): Long =
+                balCache.getOrPut(accountId) {
+                    balancesOf(db.accountDao().byLedger(ledgerId), db.txnDao().byLedger(ledgerId))
+                        .firstOrNull { it.account.id == accountId }?.balanceCents ?: 0L
+                }
+
+            for (raw in due) {
+                var plan = raw
+                // 持仓被删了，计划没有意义，直接停用
+                val found = db.holdingDao().byId(plan.holdingId) ?: run {
+                    db.autoInvestDao().update(plan.copy(enabled = false))
+                    continue
+                }
+                // 用独立变量：while 里要持续持有最新的份额 / 成本
+                var holding: Holding = found
+                var guard = 0
+                while (plan.nextAt <= now && guard < AUTO_INVEST_MAX_CATCH_UP) {
+                    val amount = plan.amountCents
+                    val balance = if (plan.allowOverdraft) Long.MAX_VALUE
+                    else balanceOf(holding.accountId, holding.ledgerId)
+                    if (amount > 0L && (plan.allowOverdraft || balance >= amount)) {
+                        db.txnDao().insert(
+                            Txn(
+                                ledgerId = holding.ledgerId,
+                                accountId = holding.accountId,
+                                categoryId = ensureInvestBuyCategory(holding.ledgerId),
+                                type = TxnType.EXPENSE,
+                                amountCents = amount,
+                                note = "定投 ${holding.name}",
+                                dateMillis = plan.nextAt,
+                                createdAt = now,
+                                excludeFromStats = true
+                            )
+                        )
+                        holding = holding.copy(
+                            units = holding.units + AutoInvestLogic.unitsOf(amount, holding.netValue),
+                            costCents = holding.costCents + amount,
+                            valueCents = holding.valueCents + amount,
+                            updatedAt = now
+                        )
+                        db.holdingDao().update(holding)
+                        if (!plan.allowOverdraft) {
+                            balCache[holding.accountId] = balance - amount
+                        }
+                        ran++
+                    }
+                    plan = plan.copy(
+                        lastRunAt = plan.nextAt,
+                        nextAt = AutoInvestLogic.atMorning(
+                            AutoInvestLogic.advance(
+                                AutoInvestLogic.millisToDate(plan.nextAt),
+                                plan.period,
+                                plan.dayOfPeriod
+                            )
+                        )
+                    )
+                    guard++
+                }
+                // 补满上限还没追上今天：直接把下次扣款推到未来，别每次都跑满 24 期
+                if (plan.nextAt <= now) {
+                    val today = AutoInvestLogic.millisToDate(now)
+                    var d = AutoInvestLogic.millisToDate(plan.nextAt)
+                    while (!d.isAfter(today)) d = AutoInvestLogic.advance(d, plan.period, plan.dayOfPeriod)
+                    plan = plan.copy(nextAt = AutoInvestLogic.atMorning(d))
+                }
+                db.autoInvestDao().update(plan)
+            }
+            ran
+        }
     }
 
     /**
@@ -788,7 +1138,8 @@ class Repository(private val db: AppDatabase) {
         db.savingPlanDao().deleteByLedger(ledger.id)
         db.reimburseDao().deleteItemsByLedger(ledger.id)
         db.reimburseDao().deleteByLedger(ledger.id)
-        // v2.76.0：投资理财持仓跟着账本一起清
+        // v2.76.0：投资理财持仓跟着账本一起清（v2.77.0 定投计划一起）
+        db.autoInvestDao().deleteByLedger(ledger.id)
         db.holdingDao().deleteByLedger(ledger.id)
         db.ledgerDao().purgeById(ledger.id)
         // P2-2：账户没了，关系表里的行交给同步清掉（悬空行无害，但顺手清干净）
@@ -940,6 +1291,16 @@ class Repository(private val db: AppDatabase) {
 
         /** v2.69.0：报销收入用的分类名（懒创建，见 [ensureReimburseCategory]） */
         const val REIMBURSE_CATEGORY = "报销款"
+
+        /** v2.76.2：投资理财的收益 / 亏损分类名（懒创建，见 [ensureInvestIncomeCategory]） */
+        const val INVEST_INCOME_CATEGORY = "投资收益"
+        const val INVEST_LOSS_CATEGORY = "投资亏损"
+
+        /** v2.77.0：加仓 / 定投的扣款分类名（支出，但账单标 excludeFromStats） */
+        const val INVEST_BUY_CATEGORY = "投资买入"
+
+        /** v2.77.0：定投一次最多补几期（停机很久时不至于循环上千次） */
+        const val AUTO_INVEST_MAX_CATCH_UP = 24
 
         /**
          * 可报额度（v2.69.0）：`实计金额 − 累计已报`，不小于 0。

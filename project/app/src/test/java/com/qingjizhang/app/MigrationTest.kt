@@ -588,4 +588,46 @@ class MigrationTest {
             assertEquals("已有同名类型的账本不能重复补", 1, c.getInt(0))
         }
     }
+
+    /**
+     * v31 -> v32：只多一张定投计划表，已有数据一条不动。
+     *
+     * 老用户升级后应该「什么都没变」，所以除了建表能写，还要确认持仓与账单没被清。
+     */
+    @Test
+    fun migrate31To32_createsAutoInvestTable_withoutTouchingExistingData() {
+        helper.createDatabase(TEST_DB, 31).use { db ->
+            db.execSQL("INSERT INTO ledger (id, name, isDefault, monthlyBudgetCents, deletedAt) VALUES (1, '日常账', 1, 0, 0)")
+            db.execSQL(
+                "INSERT INTO holding (id, ledgerId, accountId, name, code, kind, units, costCents, " +
+                    "netValue, valueCents, note, sortOrder, updatedAt, createdAt) " +
+                    "VALUES (1, 1, 3, '易方达蓝筹精选', '005827', '基金', 42180.35, 4790000, " +
+                    "1.2370, 5218020, '', 0, 1727000000000, 1727000000000)"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 32, true, *migrations)
+
+        // 新表能写一条定投
+        db.execSQL(
+            "INSERT INTO auto_invest (id, ledgerId, holdingId, amountCents, period, dayOfPeriod, " +
+                "allowOverdraft, enabled, nextAt, lastRunAt, createdAt) " +
+                "VALUES (1, 1, 1, 50000, 'MONTHLY', 15, 1, 1, 1766000000000, 0, 1727000000000)"
+        )
+        db.query("SELECT amountCents, period, enabled FROM auto_invest WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(50000L, c.getLong(0))
+            assertEquals("MONTHLY", c.getString(1))
+            assertEquals(1, c.getInt(2))
+        }
+
+        // 老数据不动
+        db.query("SELECT COUNT(*) FROM holding").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("升级不能动已有持仓", 1, c.getInt(0))
+        }
+        db.query("SELECT name FROM ledger WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("日常账", c.getString(0))
+        }
+    }
 }

@@ -134,6 +134,9 @@ object Routes {
 
     /** v2.76.0：投资理财账户详情（持仓视图），与逐月流水同一入口按账户类型分叉 */
     const val INVEST_ACCOUNT = "invest_account"
+
+    /** v2.76.2：单只持仓详情（更新净值 / 分红 / 卖出） */
+    const val HOLDING_DETAIL = "holding_detail"
     const val ACCOUNT_EDIT = "account_edit"
     const val ACCOUNT_SORT = "account_sort"
     const val AR_AP = "ar_ap"
@@ -593,7 +596,17 @@ fun AppRoot(
                             onEditAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/" + id) },
                             // v2.76.1：持仓页顶栏留「账单」入口 —— 转账/买卖都记在逐月流水里，
                             // 万一账户被错分到这一页，用户也永远能找到自己的账单
-                            onOpenMonthly = { nav.navigate(Routes.ACCOUNT_MONTHLY + "/" + id) }
+                            onOpenMonthly = { nav.navigate(Routes.ACCOUNT_MONTHLY + "/" + id) },
+                            // v2.76.2：点某只持仓 → 单只详情（更新净值 / 分红 / 卖出）
+                            onOpenHolding = { nav.navigate(Routes.HOLDING_DETAIL + "/" + it) }
+                        )
+                    }
+                    composable(Routes.HOLDING_DETAIL + "/{holdingId}") { entry ->
+                        val id = entry.arguments?.getString("holdingId")?.toLongOrNull() ?: 0L
+                        HoldingDetailScreen(
+                            vm = vm,
+                            holdingId = id,
+                            onBack = { safeBack() }
                         )
                     }
                     composable(Routes.ACCOUNT_EDIT + "/{accountId}") { entry ->
