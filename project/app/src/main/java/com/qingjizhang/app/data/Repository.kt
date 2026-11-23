@@ -410,7 +410,8 @@ class Repository(private val db: AppDatabase) {
             val isCreate = log.type == HoldingLog.TYPE_CREATE
             val costChanged = costCents != log.costAfter
             val updated = log.copy(
-                amountCents = amountCents,
+                // 建仓的「金额」就是成本，改成本时一起对齐，别留个旧数字在流水上
+                amountCents = if (isCreate) costCents else amountCents,
                 netValue = netValue,
                 unitsAfter = unitsAfter,
                 valueAfter = valueCents,
