@@ -13,9 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AccountTypeEntity::class, TransferKindEntity::class, Budget::class,
         TagEntity::class, TxnTagEntity::class, ArAp::class, ReceiptPhoto::class,
         AccountLedger::class, BillTemplate::class, SavingPlan::class,
-        Reimburse::class, ReimburseItem::class, Holding::class, AutoInvest::class
+        Reimburse::class, ReimburseItem::class, Holding::class, AutoInvest::class,
+        HoldingLog::class
     ],
-    version = 32,
+    version = 33,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -35,6 +36,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun reimburseDao(): ReimburseDao
     abstract fun holdingDao(): HoldingDao
     abstract fun autoInvestDao(): AutoInvestDao
+    abstract fun holdingLogDao(): HoldingLogDao
     companion object {
         const val DB_NAME = "bookkeeping.db"
 
@@ -640,6 +642,32 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v32 -> v33：持仓（子账户）操作流水 */
+        private val MIGRATION_32_33 = object : Migration(32, 33) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `holding_log` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`ledgerId` INTEGER NOT NULL, " +
+                        "`accountId` INTEGER NOT NULL, " +
+                        "`holdingId` INTEGER NOT NULL, " +
+                        "`type` TEXT NOT NULL, " +
+                        "`amountCents` INTEGER NOT NULL, " +
+                        "`unitsDelta` REAL NOT NULL, " +
+                        "`netValue` REAL NOT NULL, " +
+                        "`valueAfter` INTEGER NOT NULL, " +
+                        "`costAfter` INTEGER NOT NULL, " +
+                        "`gainCents` INTEGER NOT NULL, " +
+                        "`note` TEXT NOT NULL, " +
+                        "`dateMillis` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_holding_log_holdingId` ON `holding_log` (`holdingId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_holding_log_ledgerId` ON `holding_log` (`ledgerId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_holding_log_accountId` ON `holding_log` (`accountId`)")
+            }
+        }
+
         /**
          * 全部迁移（N60：迁移测试用）。
          * 与下面 [get] 里 addMigrations 的顺序、内容保持一致——测试靠它把库从旧版本
@@ -651,7 +679,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
             MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27,
-            MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32
+            MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33
         )
 
         fun get(context: Context): AppDatabase =
@@ -679,7 +707,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_28_29,
                     MIGRATION_29_30,
                     MIGRATION_30_31,
-                    MIGRATION_31_32
+                    MIGRATION_31_32,
+                    MIGRATION_32_33
                 ).build()
                     .also { instance = it }
             }

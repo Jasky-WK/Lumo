@@ -723,6 +723,17 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
         key.flatMapLatest { (db, id) -> db.autoInvestDao().observeByLedger(id) }
             .stateInShared(emptyList())
 
+    /**
+     * 当前账本的子账户流水（v2.78.0）。
+     *
+     * 每只持仓（子账户）点进去看到的那份时间线：建仓 / 加仓 / 定投 / 卖出 / 分红 /
+     * 红利再投 / 更新净值。⚠️ 这是流水不是账单，**不参与余额计算**；
+     * 真正动钱的那几笔同时也写进了 txn，账单页照样能看到。
+     */
+    val holdingLogs: StateFlow<List<HoldingLog>> =
+        key.flatMapLatest { (db, id) -> db.holdingLogDao().observeByLedger(id) }
+            .stateInShared(emptyList())
+
     val balances: StateFlow<List<AccountBalance>> =
         combine(accounts, txns) { a, t -> repo().balancesOf(a, t) }
             .stateInLazy(emptyList())

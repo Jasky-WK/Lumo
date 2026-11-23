@@ -51,18 +51,13 @@ fun AppViewModel.updateHoldingQuote(
     holding: Holding,
     units: Double,
     netValue: Double,
-    valueCents: Long
+    valueCents: Long,
+    dateMillis: Long = System.currentTimeMillis()
 ) {
     scope.launch {
         runCatching {
-            repo().updateHolding(
-                holding.copy(
-                    units = units,
-                    netValue = netValue,
-                    valueCents = valueCents,
-                    updatedAt = System.currentTimeMillis()
-                )
-            )
+            // v2.78.0：走 Repository，顺手在子账户流水里留一条「更新净值」
+            repo().updateHoldingQuote(holding, units, netValue, valueCents, dateMillis)
             _snack.emit("已更新：${holding.name}")
         }.onFailure { _snack.emit(UserError.text("更新失败", it)) }
     }
@@ -82,9 +77,13 @@ fun AppViewModel.sellHolding(
     scope.launch {
         runCatching {
             val ok = repo().sellHolding(holding, proceedsCents, toAccountId, allOut, dateMillis)
+            val keep = toAccountId == 0L || toAccountId == holding.accountId
             _snack.emit(
-                if (ok) "已卖出 ${holding.name}，" + Money.withSymbol(proceedsCents) + " 已转入到账账户"
-                else "卖出失败：请检查金额与到账账户"
+                when {
+                    !ok -> "卖出失败：请检查到账金额"
+                    keep -> "已卖出 ${holding.name}，" + Money.withSymbol(proceedsCents) + " 留在账户里当现金"
+                    else -> "已卖出 ${holding.name}，" + Money.withSymbol(proceedsCents) + " 已转入到账账户"
+                }
             )
         }.onFailure { _snack.emit(UserError.text("卖出失败", it)) }
     }

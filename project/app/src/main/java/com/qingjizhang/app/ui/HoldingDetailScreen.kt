@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Paid
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.ShowChart
@@ -56,11 +57,13 @@ import com.qingjizhang.app.data.Account
 import com.qingjizhang.app.data.AutoInvest
 import com.qingjizhang.app.data.AutoInvestLogic
 import com.qingjizhang.app.data.Holding
+import com.qingjizhang.app.data.HoldingLog
 import com.qingjizhang.app.data.InvestLogic
 import com.qingjizhang.app.ui.components.AmountText
 import com.qingjizhang.app.ui.components.CardBox
 import com.qingjizhang.app.ui.components.ConfirmDialog
 import com.qingjizhang.app.ui.components.EmptyState
+import com.qingjizhang.app.ui.components.InlineEmpty
 import com.qingjizhang.app.ui.components.GlassButton
 import com.qingjizhang.app.ui.components.GlassPageScaffold
 import com.qingjizhang.app.ui.components.IconAction
@@ -70,6 +73,7 @@ import com.qingjizhang.app.ui.components.ToggleSwitch
 import com.qingjizhang.app.ui.theme.CardWhite
 import com.qingjizhang.app.ui.theme.Expense
 import com.qingjizhang.app.ui.theme.FieldBg
+import com.qingjizhang.app.ui.theme.Income
 import com.qingjizhang.app.ui.theme.Ink
 import com.qingjizhang.app.ui.theme.Muted
 import com.qingjizhang.app.ui.theme.Orange
@@ -91,10 +95,12 @@ import com.qingjizhang.app.vm.updateHoldingQuote
 import java.time.LocalDate
 
 /**
- * 单只持仓的详情与操作（v2.76.2）。
+ * 单只持仓 = **子账户**（v2.76.2 建立 / v2.78.0 加流水）。
  *
- * 投资理财账户页点某一只持仓进这里，把「改净值 / 分红 / 卖出」做成三个明确动作，
- * 而不是让用户在一个大表单里自己算。
+ * 投资理财账户页点某一只持仓进这里，把「改净值 / 加仓 / 定投 / 分红 / 卖出」做成五个明确动作，
+ * 而不是让用户在一个大表单里自己算。页面底部有**这只子账户自己的流水**（holding_log），
+ * 建仓、改净值、加仓、定投扣款、分红、再投、卖出都按时间列出来，和账单一样 ——
+ * 改完净值不会「查不到痕迹」。
  *
  * ## 三个动作对余额的影响（口径见 `Repository.sellHolding` / `recordHoldingDividend`）
  * - **更新净值**：只改持仓自己的市值与份额，账户余额一分不动；
@@ -118,6 +124,9 @@ fun HoldingDetailScreen(
     val account = accounts.firstOrNull { it.id == holding?.accountId }
     val allPlans by vm.autoInvests.collectAsStateWithLifecycle()
     val plans = remember(allPlans, holdingId) { allPlans.filter { it.holdingId == holdingId } }
+    // v2.78.0：子账户流水（建仓 / 净值 / 加仓 / 定投 / 卖出 / 分红）
+    val allLogs by vm.holdingLogs.collectAsStateWithLifecycle()
+    val logs = remember(allLogs, holdingId) { allLogs.filter { it.holdingId == holdingId } }
 
     var quoteOpen by remember { mutableStateOf(false) }
     var addOpen by remember { mutableStateOf(false) }
@@ -219,6 +228,35 @@ fun HoldingDetailScreen(
             }
 
             Spacer(Modifier.height(16.dp))
+            SectionTitle("流水", trailing = if (logs.isEmpty()) "还没有" else "共 ${logs.size} 条")
+            if (logs.isEmpty()) {
+                CardBox {
+                    InlineEmpty(
+                        icon = Icons.Rounded.ReceiptLong,
+                        title = "还没有流水",
+                        hint = "建仓、更新净值、加仓、定投、分红、卖出都会记在这里，和账单一样按时间排"
+                    )
+                }
+            } else {
+                val shown = logs.take(30)
+                CardBox {
+                    shown.forEachIndexed { index, log ->
+                        LogRow(log)
+                        if (index != shown.lastIndex) RowDivider()
+                    }
+                }
+                if (logs.size > shown.size) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "只显示最近 " + shown.size + " 条，共 " + logs.size + " 条",
+                        fontSize = TypeScale.caption,
+                        color = Muted,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
             SectionTitle("这个账户")
             CardBox {
                 Column(Modifier.padding(14.dp)) {
@@ -240,8 +278,8 @@ fun HoldingDetailScreen(
 
             Spacer(Modifier.height(14.dp))
             Text(
-                "更新净值只改「已分配多少」，不动账户余额；分红现金会进账户余额并记一笔「投资收益」；" +
-                    "卖出后钱按互转进你选的账户，这次赚的那部分会单独记成收益。",
+                "更新净值只改这只子账户的市值，不动账户里的现金；分红现金会进账户并记一笔「投资收益」；" +
+                    "卖出默认把钱留在这个账户里当现金，也可以直接转去银行卡，赚的那部分单独记成收益。",
                 fontSize = TypeScale.caption,
                 color = Sub,
                 lineHeight = 17.sp,
@@ -361,8 +399,8 @@ fun HoldingDetailScreen(
     if (deleteOpen) {
         ConfirmDialog(
             title = "删除这笔持仓？",
-            text = "「${holding.name}」会从持仓里移除，未分配额度相应变多。" +
-                "账户余额不受影响——余额只认账单，卖出后如果钱回到了银行卡，记得再记一笔转账。",
+            text = "「${holding.name}」这个子账户和它的流水都会删掉，账户现金不受影响。" +
+                "如果还想留个念想，可以改成卖出而不是删除。",
             confirmText = "删除",
             danger = true,
             onConfirm = {
@@ -428,6 +466,78 @@ private fun SmallCell(label: String, value: String, modifier: Modifier = Modifie
             fontWeight = FontWeight.SemiBold,
             color = Ink,
             maxLines = 1
+        )
+    }
+}
+
+/**
+ * 子账户的一行流水（v2.78.0）。
+ *
+ * 视觉上照账单行走：左图标、中间「类型 + 日期 · 净值 · 份额」、右侧金额。
+ * 只有「动钱」的动作才显示金额（加仓/定投支出红、卖出/分红到账绿），
+ * 改净值这种不动的显示当前市值，灰色。
+ */
+@Composable
+private fun LogRow(log: HoldingLog) {
+    val icon = when (log.type) {
+        HoldingLog.TYPE_ADD, HoldingLog.TYPE_AUTO -> Icons.Rounded.Add
+        HoldingLog.TYPE_SELL -> Icons.Rounded.CallMade
+        HoldingLog.TYPE_DIVIDEND, HoldingLog.TYPE_REINVEST -> Icons.Rounded.Paid
+        HoldingLog.TYPE_QUOTE -> Icons.Rounded.ShowChart
+        else -> Icons.Rounded.Savings
+    }
+    val (right, rightColor) = when (log.type) {
+        HoldingLog.TYPE_ADD, HoldingLog.TYPE_AUTO -> "−" + Money.withSymbol(log.amountCents) to Expense
+        HoldingLog.TYPE_SELL -> "+" + Money.withSymbol(log.amountCents) to Income
+        HoldingLog.TYPE_DIVIDEND -> "+" + Money.withSymbol(log.amountCents) to Income
+        HoldingLog.TYPE_REINVEST -> "+" + trimNumber(log.unitsDelta) + " 份" to Sub
+        else -> Money.text(log.valueAfter) to Sub
+    }
+    val sub = buildString {
+        append(DateFmt.isoDate(log.dateMillis).takeLast(5))
+        if (log.netValue > 0.0) {
+            append(" · 净值 ")
+            append(trimNumber(log.netValue))
+        }
+        if (log.unitsDelta != 0.0) {
+            append(" · ")
+            if (log.unitsDelta > 0) append("+")
+            append(trimNumber(log.unitsDelta))
+            append(" 份")
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(Radius.sm))
+                .background(FieldBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = rightColor, modifier = Modifier.size(16.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                HoldingLog.typeName(log.type),
+                fontSize = TypeScale.body,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(sub, fontSize = TypeScale.caption, color = Muted, maxLines = 1)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            right,
+            fontSize = TypeScale.body,
+            fontWeight = FontWeight.SemiBold,
+            color = rightColor
         )
     }
 }
@@ -632,6 +742,8 @@ private fun SellSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var proceedsText by remember { mutableStateOf("") }
+    // v2.78.0：默认把钱留在本账户当现金（卖掉再买别的产品是最常见的）
+    var keepInAccount by remember { mutableStateOf(true) }
     var toAccountId by remember { mutableStateOf(accounts.firstOrNull()?.id ?: 0L) }
     var date by remember { mutableStateOf(LocalDate.now()) }
 
@@ -641,7 +753,7 @@ private fun SellSheet(
     val allOut = holding.valueCents <= 0L || (proceeds > 0L && p >= 1.0)
     val soldCost = if (allOut) holding.costCents else Math.round(holding.costCents * p)
     val gain = proceeds - soldCost
-    val canSave = proceeds > 0L && toAccountId != 0L
+    val canSave = proceeds > 0L && (keepInAccount || toAccountId != 0L)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = CardWhite) {
         Column(
@@ -686,23 +798,47 @@ private fun SellSheet(
             }
 
             Spacer(Modifier.height(16.dp))
-            SectionTitle("钱转到哪个账户")
-            if (accounts.isEmpty()) {
-                Text(
-                    "当前账本没有别的账户可转入。先去账户页建一个（银行卡 / 网络账户），再回来卖出。",
-                    fontSize = TypeScale.caption,
-                    color = Expense,
-                    lineHeight = 17.sp
-                )
-            } else {
-                CardBox {
-                    accounts.forEachIndexed { index, acc ->
-                        AccountPickRow(
-                            account = acc,
-                            selected = acc.id == toAccountId,
-                            onClick = { toAccountId = acc.id }
-                        )
-                        if (index != accounts.lastIndex) RowDivider()
+            SectionTitle("钱去哪儿")
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                ModeChip(
+                    text = "留在本账户",
+                    on = keepInAccount,
+                    modifier = Modifier.weight(1f)
+                ) { keepInAccount = true }
+                ModeChip(
+                    text = "转到别的账户",
+                    on = !keepInAccount,
+                    modifier = Modifier.weight(1f)
+                ) { keepInAccount = false }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (keepInAccount) "卖出所得变成这个基金账户里的现金，可以接着买别的产品"
+                else "卖出所得直接互转到你选的账户，基金账户里不留现金",
+                fontSize = TypeScale.caption,
+                color = Muted,
+                lineHeight = 16.sp
+            )
+
+            if (!keepInAccount) {
+                Spacer(Modifier.height(12.dp))
+                if (accounts.isEmpty()) {
+                    Text(
+                        "当前账本没有别的账户可转入。可以选「留在本账户」，或先去账户页建一个银行卡账户。",
+                        fontSize = TypeScale.caption,
+                        color = Expense,
+                        lineHeight = 17.sp
+                    )
+                } else {
+                    CardBox {
+                        accounts.forEachIndexed { index, acc ->
+                            AccountPickRow(
+                                account = acc,
+                                selected = acc.id == toAccountId,
+                                onClick = { toAccountId = acc.id }
+                            )
+                            if (index != accounts.lastIndex) RowDivider()
+                        }
                     }
                 }
             }
@@ -712,7 +848,8 @@ private fun SellSheet(
 
             Spacer(Modifier.height(6.dp))
             Text(
-                "会生成两笔：一笔「卖出」互转（钱到你选的账户），一笔收益/亏损（只在赚亏时出现）",
+                "账单里会记「本金回流」和「收益 / 亏损」两笔，合计就是到账金额；" +
+                    if (keepInAccount) "钱留在本账户。" else "另外还有一笔互转到目标账户。",
                 fontSize = TypeScale.caption,
                 color = Muted,
                 lineHeight = 16.sp
@@ -721,7 +858,9 @@ private fun SellSheet(
             Spacer(Modifier.height(18.dp))
             GlassButton(
                 text = "确认卖出",
-                onClick = { onConfirm(proceeds, toAccountId, allOut, DateFmt.toMillis(date)) },
+                onClick = {
+                    onConfirm(proceeds, if (keepInAccount) 0L else toAccountId, allOut, DateFmt.toMillis(date))
+                },
                 enabled = canSave,
                 accentOverride = Expense,
                 modifier = Modifier.fillMaxWidth()

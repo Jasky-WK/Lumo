@@ -110,33 +110,37 @@ class HoldingTest {
         assertEquals(78_000_00L, out.first { it.account.id == 2L }.balanceCents)
     }
 
-    /** 持仓只影响「已分配」，不参与余额 —— 这也是老账户余额不被抹平的原因 */
+    /** 持仓只影响「市值」，不参与余额 —— 这也是老账户余额不被抹平的原因 */
     @Test
     fun holding_value_never_touches_balance() {
         val balance = repo.balanceOf(acc(1, initial = 78_000_00L), emptyList())
         assertEquals(78_000_00L, balance)
         val holdings = listOf(holding(1, 50_000_00L), holding(1, 10_000_00L))
         assertEquals(60_000_00L, InvestLogic.allocatedCents(holdings))
-        assertEquals(18_000_00L, InvestLogic.unallocatedCents(balance, InvestLogic.allocatedCents(holdings)))
+        // v2.78.0：账户 = 现金 + 市值。现金就是余额，总资产把两块加起来
+        assertEquals(78_000_00L, InvestLogic.cashCents(balance))
+        assertEquals(138_000_00L, InvestLogic.totalCents(balance, InvestLogic.allocatedCents(holdings)))
         // 余额算了两遍也不受持仓影响
         assertEquals(78_000_00L, balance)
     }
 
-    // ---------------- 未分配口径 ----------------
+    // ---------------- 现金 / 总资产口径 ----------------
 
     @Test
-    fun unallocated_is_balance_minus_allocated() {
-        assertEquals(28_000_00L, InvestLogic.unallocatedCents(78_000_00L, 50_000_00L))
-        assertEquals(0L, InvestLogic.unallocatedCents(50_000_00L, 50_000_00L))
-        // 市值涨过账户里的钱：负数是浮盈，不算「待分配」
-        assertEquals(-12_000_00L, InvestLogic.unallocatedCents(78_000_00L, 90_000_00L))
+    fun total_is_cash_plus_value() {
+        assertEquals(128_000_00L, InvestLogic.totalCents(78_000_00L, 50_000_00L))
+        // 市值涨过现金也照加：168000 = 78000 现金 + 90000 市值
+        assertEquals(168_000_00L, InvestLogic.totalCents(78_000_00L, 90_000_00L))
+        // 没有持仓时总资产就等于现金（老账户只转钱不买产品的情况）
+        assertEquals(78_000_00L, InvestLogic.totalCents(78_000_00L, 0L))
     }
 
     @Test
-    fun reminder_ignores_surplus() {
-        assertEquals(28_000_00L, InvestLogic.reminderCents(78_000_00L, 50_000_00L))
-        assertEquals(0L, InvestLogic.reminderCents(50_000_00L, 50_000_00L))
-        assertEquals(0L, InvestLogic.reminderCents(78_000_00L, 90_000_00L))
+    fun idle_cash_ignores_overdraft() {
+        assertEquals(78_000_00L, InvestLogic.idleCashCents(78_000_00L))
+        assertEquals(0L, InvestLogic.idleCashCents(0L))
+        // 透支买入：不提醒，也不显示负数闲钱
+        assertEquals(0L, InvestLogic.idleCashCents(-5_000_00L))
     }
 
     @Test

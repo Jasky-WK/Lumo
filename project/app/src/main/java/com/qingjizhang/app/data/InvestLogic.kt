@@ -1,38 +1,45 @@
 package com.qingjizhang.app.data
 
 /**
- * 投资理财账户的「资金分配」口径（v2.76.1）。
+ * 投资理财账户的口径（v2.78.0 定稿）。
  *
- * 一句话：**余额是账户里实际有多少钱**（初始余额 + 流水，从别的账户转进来就加），
- * **持仓是这些钱分配给了哪些产品**，差额就是还没分配的钱。
+ * 用户心智模型：**投资理财账户是一整个账户页，每只持仓是它下面的一个子账户。**
  *
- * ⚠️ 两者不能互相覆盖：
- * - 让持仓覆盖余额 → 转账进来的钱在账上消失（v2.76.0 就是这么错的：账单生成了，
- *   钱却不在余额里，用户以为丢钱；老账户有余额的也被持仓抹平）；
- * - 让余额覆盖市值 → 手动改余额就把持仓抹了，浮盈浮亏也一起编进账里。
+ * 所以账户页的大字必须是**总资产**，不是余额：
  *
- * 浮盈浮亏只作为「未分配为负（市值涨过余额）」的提示存在，不进余额、不进净资产 ——
- * 卖出落袋那一刻由用户自己记一笔收入，那时才真正作数。
+ * ```
+ * 总资产 = 现金 + 持仓市值
+ *          现金   = 账户余额（初始余额 + 流水），从别的账户转进来就加、花出去就减
+ *          持仓市值 = Σ 该账户下所有子账户的 valueCents
+ * ```
+ *
+ * ⚠️ 这两块**永不互相覆盖**：
+ * - 让持仓覆盖余额 → 转账进来的钱在账上消失（v2.76.0 就是这么错的）；
+ * - 让余额覆盖市值 → 手动改余额就把持仓抹了。
+ * - 买入 / 定投是「现金 → 市值」，卖出是「市值 → 现金」，只是换了形态；
+ *   只有净值涨跌和分红真正改变总资产。
+ *
+ * 现金为负是允许的（透支买入），页面照显示。
  */
 object InvestLogic {
 
-    /** 已分配 = 该账户下所有持仓的市值合计 */
+    /** 已分配 = 该账户下所有子账户（持仓）的市值合计 */
     fun allocatedCents(holdings: List<Holding>): Long = holdings.sumOf { it.valueCents }
 
+    /** 现金 = 账户余额（初始 + 流水） */
+    fun cashCents(balanceCents: Long): Long = balanceCents
+
+    /** 总资产 = 现金 + 持仓市值 */
+    fun totalCents(balanceCents: Long, allocatedCents: Long): Long = balanceCents + allocatedCents
+
     /**
-     * 未分配 = 账户余额 − 已分配市值。
+     * 「还有多少闲钱没买成产品」——只用于提醒，不动钱。
      *
-     * 可能为负：持仓涨了（市值高于账户里实际的钱），负数就是浮盈。
-     * 页面照样显示这个数（文案改成「市值高于余额」），但**不催着分配**。
+     * 现金为负（透支买入）时不提醒。
      */
-    fun unallocatedCents(balanceCents: Long, allocatedCents: Long): Long =
-        balanceCents - allocatedCents
+    fun idleCashCents(balanceCents: Long): Long = balanceCents.coerceAtLeast(0L)
 
-    /** 需要提醒去分配的额度：只提醒「还有钱闲着」，浮盈那种负差不用管 */
-    fun reminderCents(balanceCents: Long, allocatedCents: Long): Long =
-        unallocatedCents(balanceCents, allocatedCents).coerceAtLeast(0L)
-
-    /** 按账户分组算「已分配」，账户页列表要按行显示未分配 */
+    /** 按账户分组算「已分配」，账户页列表要按行显示闲钱 / 持仓数 */
     fun allocatedByAccount(holdings: List<Holding>): Map<Long, Long> =
         holdings.groupBy { it.accountId }.mapValues { (_, list) -> allocatedCents(list) }
 }

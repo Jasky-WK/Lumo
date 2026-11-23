@@ -8,6 +8,8 @@ import com.qingjizhang.app.data.AccountType
 import com.qingjizhang.app.data.AppDatabase
 import com.qingjizhang.app.data.CategoryType
 import com.qingjizhang.app.data.Holding
+import com.qingjizhang.app.data.HoldingLog
+import com.qingjizhang.app.data.InvestLogic
 import com.qingjizhang.app.data.Ledger
 import com.qingjizhang.app.data.Repository
 import com.qingjizhang.app.data.TxnType
@@ -106,19 +108,30 @@ class InvestSellTest {
         assertEquals(500.0, left.units, 0.001)
 
         val txns = db.txnDao().byLedger(ledgerId)
-        assertEquals(2, txns.size)
-        val income = txns.single { it.type == TxnType.INCOME }
+        // v2.78.0：本金回流 + 落袋收益 + 互转，三笔
+        assertEquals(3, txns.size)
+        val incomes = txns.filter { it.type == TxnType.INCOME }
         val transfer = txns.single { it.type == TxnType.TRANSFER }
-        // 落袋 = 6000 − 成本 5000
-        assertEquals(1_000_00L, income.amountCents)
-        assertFalse(income.excludeFromStats)
+        // 本金回流 5000（不计收支）+ 收益 1000（计入收支）= 到账 6000
+        val principal = incomes.single { it.excludeFromStats }
+        val gain = incomes.single { !it.excludeFromStats }
+        assertEquals(5_000_00L, principal.amountCents)
+        assertEquals(1_000_00L, gain.amountCents)
         assertEquals(6_000_00L, transfer.amountCents)
         assertEquals(bankId, transfer.transferToAccountId)
 
-        // 余额：本金 10000 + 落袋 1000 − 转出 6000 = 5000
+        // 余额：进 5000+1000，转出 6000 → 现金回到初始 10000
         val balances = repo.balancesOf(db.accountDao().byLedger(ledgerId), txns)
-        assertEquals(5_000_00L, balances.single { it.account.id == investId }.balanceCents)
+        assertEquals(10_000_00L, balances.single { it.account.id == investId }.balanceCents)
         assertEquals(6_000_00L, balances.single { it.account.id == bankId }.balanceCents)
+
+        // 子账户流水留一条卖出
+        val logs = db.holdingLogDao().byHolding(h.id)
+        assertEquals(2, logs.size) // 建仓 + 卖出
+        val sellLog = logs.first { it.type == HoldingLog.TYPE_SELL }
+        assertEquals(6_000_00L, sellLog.amountCents)
+        assertEquals(1_000_00L, sellLog.gainCents)
+        assertEquals(6_000_00L, sellLog.valueAfter)
     }
 
     @Test
@@ -131,10 +144,13 @@ class InvestSellTest {
 
         assertNull(db.holdingDao().byAccount(investId).firstOrNull())
         val txns = db.txnDao().byLedger(ledgerId)
-        assertEquals(2_000_00L, txns.single { it.type == TxnType.INCOME }.amountCents)
+        // 收益那笔单独算，本金回流是另一笔
+        assertEquals(2_000_00L, txns.single { it.type == TxnType.INCOME && !it.excludeFromStats }.amountCents)
+        assertEquals(10_000_00L, txns.single { it.type == TxnType.INCOME && it.excludeFromStats }.amountCents)
 
         val balances = repo.balancesOf(db.accountDao().byLedger(ledgerId), txns)
-        assertEquals(0L, balances.single { it.account.id == investId }.balanceCents)
+        // 初始 10000 + 本金 10000 + 收益 2000 − 转出 12000 = 10000
+        assertEquals(10_000_00L, balances.single { it.account.id == investId }.balanceCents)
         assertEquals(12_000_00L, balances.single { it.account.id == bankId }.balanceCents)
     }
 
@@ -150,15 +166,33 @@ class InvestSellTest {
         assertTrue(loss.excludeFromStats)
     }
 
+    /** v2.78.0：钱留在本账户时，总资产一点不变，只是市值换成现金 */
+    @Test
+    fun 卖出留在本账户_总资产不变() = runBlocking {
+        val (ledgerId, investId, _) = seed()
+        val h = addHolding(ledgerId, investId, value = 12_000_00L, cost = 10_000_00L)
+
+        // toAccountId = 0 表示留在本账户
+        assertTrue(repo.sellHolding(h, 12_000_00L, 0L, allOut = false, dateMillis = NOW))
+
+        val txns = db.txnDao().byLedger(ledgerId)
+        // 没有互转
+        assertTrue(txns.none { it.type == TxnType.TRANSFER })
+        assertEquals(2, txns.size)
+
+        val balances = repo.balancesOf(db.accountDao().byLedger(ledgerId), txns)
+        // 现金 10000 + 12000 = 22000，持仓清零 → 总资产还是 22000
+        assertEquals(22_000_00L, balances.single { it.account.id == investId }.balanceCents)
+        assertEquals(0L, InvestLogic.allocatedCents(db.holdingDao().byAccount(investId)))
+    }
+
     @Test
     fun 卖出参数非法时不写任何东西() = runBlocking {
         val (ledgerId, investId, bankId) = seed()
         val h = addHolding(ledgerId, investId, value = 12_000_00L, cost = 10_000_00L)
 
         assertFalse(repo.sellHolding(h, 0L, bankId, allOut = false, dateMillis = NOW))
-        assertFalse(repo.sellHolding(h, 100_00L, 0L, allOut = false, dateMillis = NOW))
-        // 转给自己也不行
-        assertFalse(repo.sellHolding(h, 100_00L, investId, allOut = false, dateMillis = NOW))
+        assertFalse(repo.sellHolding(h, -100_00L, bankId, allOut = false, dateMillis = NOW))
 
         assertTrue(db.txnDao().byLedger(ledgerId).isEmpty())
         assertEquals(1, db.holdingDao().byAccount(investId).size)

@@ -967,3 +967,28 @@ interface AutoInvestDao {
     @Query("DELETE FROM auto_invest WHERE ledgerId = :ledgerId")
     suspend fun deleteByLedger(ledgerId: Long)
 }
+
+/** 持仓（子账户）操作流水（v2.78.0 / DB v33） */
+@Dao
+interface HoldingLogDao {
+    @Query("SELECT * FROM holding_log WHERE ledgerId = :ledgerId ORDER BY dateMillis DESC, id DESC")
+    fun observeByLedger(ledgerId: Long): Flow<List<HoldingLog>>
+
+    @Query("SELECT * FROM holding_log WHERE holdingId = :holdingId ORDER BY dateMillis DESC, id DESC")
+    suspend fun byHolding(holdingId: Long): List<HoldingLog>
+
+    @Query("SELECT * FROM holding_log WHERE holdingId = :holdingId ORDER BY dateMillis DESC, id DESC LIMIT 1")
+    suspend fun lastOf(holdingId: Long): HoldingLog?
+
+    @Insert
+    suspend fun insert(log: HoldingLog): Long
+
+    @Query("DELETE FROM holding_log WHERE holdingId = :holdingId")
+    suspend fun deleteByHolding(holdingId: Long)
+
+    @Query("DELETE FROM holding_log WHERE accountId = :accountId")
+    suspend fun deleteByAccount(accountId: Long)
+
+    @Query("DELETE FROM holding_log WHERE ledgerId = :ledgerId")
+    suspend fun deleteByLedger(ledgerId: Long)
+}

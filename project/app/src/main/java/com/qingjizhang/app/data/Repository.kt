@@ -106,12 +106,88 @@ class Repository(private val db: AppDatabase) {
 
     suspend fun addHolding(holding: Holding): Long = db.withTransaction {
         val order = db.holdingDao().nextSort(holding.accountId)
-        db.holdingDao().insert(holding.copy(sortOrder = order))
+        val id = db.holdingDao().insert(holding.copy(sortOrder = order))
+        // v2.78.0：建仓也留一条子账户流水
+        logHolding(
+            holding = holding,
+            type = HoldingLog.TYPE_CREATE,
+            amountCents = holding.costCents,
+            unitsDelta = holding.units,
+            note = "建仓 " + holding.name,
+            dateMillis = if (holding.updatedAt > 0L) holding.updatedAt else System.currentTimeMillis(),
+            holdingId = id
+        )
+        id
     }
 
     suspend fun updateHolding(holding: Holding) = db.holdingDao().update(holding)
 
-    suspend fun deleteHolding(id: Long) = db.holdingDao().deleteById(id)
+    /** 删除持仓：定投计划与子账户流水一起清掉，不留孤儿 */
+    suspend fun deleteHolding(id: Long) = db.withTransaction {
+        db.autoInvestDao().deleteByHolding(id)
+        db.holdingLogDao().deleteByHolding(id)
+        db.holdingDao().deleteById(id)
+    }
+
+    /**
+     * 更新净值 / 份额 / 市值（v2.78.0 从 VM 直写改成走这里）。
+     *
+     * 只改持仓自己的数字，账户余额一分不动；同时在子账户流水里留一条「更新净值」，
+     * 右侧显示更新后的市值 —— 用户点进子账户就能看到这只产品一路怎么变过来的。
+     */
+    suspend fun updateHoldingQuote(
+        holding: Holding,
+        units: Double,
+        netValue: Double,
+        valueCents: Long,
+        dateMillis: Long = System.currentTimeMillis()
+    ) = db.withTransaction {
+        val now = System.currentTimeMillis()
+        db.holdingDao().update(
+            holding.copy(units = units, netValue = netValue, valueCents = valueCents, updatedAt = now)
+        )
+        logHolding(
+            holding = holding,
+            type = HoldingLog.TYPE_QUOTE,
+            unitsDelta = units - holding.units,
+            netValue = netValue,
+            valueAfter = valueCents,
+            note = "净值 " + netValue,
+            dateMillis = dateMillis
+        )
+    }
+
+    /** 子账户流水：写一条 log（统一入口，五个动作都从这里过） */
+    private suspend fun logHolding(
+        holding: Holding,
+        type: String,
+        amountCents: Long = 0L,
+        unitsDelta: Double = 0.0,
+        netValue: Double = holding.netValue,
+        valueAfter: Long = holding.valueCents,
+        costAfter: Long = holding.costCents,
+        gainCents: Long = 0L,
+        note: String = "",
+        dateMillis: Long,
+        holdingId: Long = holding.id
+    ) {
+        db.holdingLogDao().insert(
+            HoldingLog(
+                ledgerId = holding.ledgerId,
+                accountId = holding.accountId,
+                holdingId = holdingId,
+                type = type,
+                amountCents = amountCents,
+                unitsDelta = unitsDelta,
+                netValue = netValue,
+                valueAfter = valueAfter,
+                costAfter = costAfter,
+                gainCents = gainCents,
+                note = note,
+                dateMillis = dateMillis
+            )
+        )
+    }
 
     suspend fun updateAccount(account: Account) = db.withTransaction {
         db.accountDao().update(account)
@@ -197,6 +273,7 @@ class Repository(private val db: AppDatabase) {
         // v2.76.0：持仓跟着账户走，不留孤儿行
         // v2.77.0：定投计划挂在持仓上，先删计划再删持仓
         db.holdingDao().byAccount(account.id).forEach { db.autoInvestDao().deleteByHolding(it.id) }
+        db.holdingLogDao().deleteByAccount(account.id)
         db.holdingDao().deleteByAccount(account.id)
         db.accountDao().purgeById(account.id)
     }
@@ -387,16 +464,19 @@ class Repository(private val db: AppDatabase) {
         ensureCategory(ledgerId, CategoryType.EXPENSE, INVEST_LOSS_CATEGORY, "invest")
 
     /**
-     * 卖出持仓（v2.76.2）。
+     * 卖出持仓（v2.78.0 重做金额口径）。
      *
-     * 一次事务做三件事：
-     * 1. **落袋差额**（`到账 − 卖出部分的成本`）：赚了记「投资收益」收入并计入收支
-     *    （用户就该看见这次赚了多少）；亏了记「投资亏损」支出但标 `excludeFromStats`,
-     *    亏钱不是消费，别去污染预算和支出曲线。
-     * 2. **互转**：从理财账户转到 [toAccountId]，金额就是到账金额（互转不计收支）。
-     * 3. **持仓按比例缩水**：份额 / 成本 / 市值同比例减；全卖直接删行。
+     * 卖出只是「份额变回现金」，**总资产一分不该少**。所以拆成两笔到账构成：
+     * 1. **本金回流**（`soldCost`，`excludeFromStats`）——钱换了形态，不是新赚的收入；
+     * 2. **落袋差额**（`gain = 到账 − 本金`）——赚了记「投资收益」并计入收支，亏了记
+     *    「投资亏损」但不计收支。①+② 合计正好等于到账金额。
      *
-     * 余额净效果 = −卖出部分的成本，正好是「本金离开账户」，浮盈浮亏在途不虚增余额。
+     * 钱去哪儿由 [toAccountId] 决定：传 `0` 或本账户 id = **留在基金账户里当现金**
+     * （最常见：卖掉后再买别的产品），否则从基金账户互转到目标账户（互转不进收支）。
+     *
+     * 持仓按 `到账 / 市值` 等比缩水，全卖直接删行；子账户流水留一条「卖出」。
+     *
+     * ⚠️ v2.77.0 只记了差额 + 一笔互转，导致卖出后净资产凭空少掉「成本」那一截，本版修正。
      */
     suspend fun sellHolding(
         holding: Holding,
@@ -406,7 +486,7 @@ class Repository(private val db: AppDatabase) {
         dateMillis: Long
     ): Boolean {
         if (proceedsCents <= 0L) return false
-        if (toAccountId == 0L || toAccountId == holding.accountId) return false
+        val keepInAccount = toAccountId == 0L || toAccountId == holding.accountId
         val now = System.currentTimeMillis()
         return db.withTransaction {
             val p = if (holding.valueCents <= 0L) 1.0
@@ -414,16 +494,34 @@ class Repository(private val db: AppDatabase) {
             val full = allOut || p >= 1.0
             val soldCost = if (full) holding.costCents else Math.round(holding.costCents * p)
             val gain = proceedsCents - soldCost
+            val incomeCat = ensureInvestIncomeCategory(holding.ledgerId)
 
+            // ① 本金回流
+            if (soldCost > 0L) {
+                db.txnDao().insert(
+                    Txn(
+                        ledgerId = holding.ledgerId,
+                        accountId = holding.accountId,
+                        categoryId = incomeCat,
+                        type = TxnType.INCOME,
+                        amountCents = soldCost,
+                        note = "卖出 " + holding.name + " · 本金",
+                        dateMillis = dateMillis,
+                        createdAt = now,
+                        excludeFromStats = true
+                    )
+                )
+            }
+            // ② 落袋差额
             if (gain > 0L) {
                 db.txnDao().insert(
                     Txn(
                         ledgerId = holding.ledgerId,
                         accountId = holding.accountId,
-                        categoryId = ensureInvestIncomeCategory(holding.ledgerId),
+                        categoryId = incomeCat,
                         type = TxnType.INCOME,
                         amountCents = gain,
-                        note = "卖出 ${holding.name} 落袋收益",
+                        note = "卖出 " + holding.name + " · 收益",
                         dateMillis = dateMillis,
                         createdAt = now
                     )
@@ -436,39 +534,56 @@ class Repository(private val db: AppDatabase) {
                         categoryId = ensureInvestLossCategory(holding.ledgerId),
                         type = TxnType.EXPENSE,
                         amountCents = -gain,
-                        note = "卖出 ${holding.name} 亏损",
+                        note = "卖出 " + holding.name + " · 亏损",
                         dateMillis = dateMillis,
                         createdAt = now,
                         excludeFromStats = true
                     )
                 )
             }
-
-            db.txnDao().insert(
-                Txn(
-                    ledgerId = holding.ledgerId,
-                    accountId = holding.accountId,
-                    transferToAccountId = toAccountId,
-                    type = TxnType.TRANSFER,
-                    amountCents = proceedsCents,
-                    note = "卖出 ${holding.name}",
-                    dateMillis = dateMillis,
-                    createdAt = now
+            // ③ 钱转去别的账户才记互转
+            if (!keepInAccount) {
+                db.txnDao().insert(
+                    Txn(
+                        ledgerId = holding.ledgerId,
+                        accountId = holding.accountId,
+                        transferToAccountId = toAccountId,
+                        type = TxnType.TRANSFER,
+                        amountCents = proceedsCents,
+                        note = "卖出 " + holding.name + " 转出",
+                        dateMillis = dateMillis,
+                        createdAt = now
+                    )
                 )
-            )
+            }
 
+            val newValue = if (full) 0L else Math.round(holding.valueCents * (1.0 - p))
+            val newCost = holding.costCents - soldCost
+            val soldUnits = if (full) holding.units else holding.units * p
             if (full) {
                 db.holdingDao().deleteById(holding.id)
             } else {
                 db.holdingDao().update(
                     holding.copy(
-                        units = holding.units * (1.0 - p),
-                        costCents = holding.costCents - soldCost,
-                        valueCents = Math.round(holding.valueCents * (1.0 - p)),
+                        units = holding.units - soldUnits,
+                        costCents = newCost,
+                        valueCents = newValue,
                         updatedAt = now
                     )
                 )
             }
+
+            logHolding(
+                holding = holding,
+                type = HoldingLog.TYPE_SELL,
+                amountCents = proceedsCents,
+                unitsDelta = -soldUnits,
+                valueAfter = newValue,
+                costAfter = newCost,
+                gainCents = gain,
+                note = if (keepInAccount) "留在账户" else "转到目标账户",
+                dateMillis = dateMillis
+            )
             true
         }
     }
@@ -493,8 +608,16 @@ class Repository(private val db: AppDatabase) {
         return db.withTransaction {
             if (reinvest) {
                 val addUnits = amountCents / 100.0 / holding.netValue
-                db.holdingDao().update(
-                    holding.copy(units = holding.units + addUnits, updatedAt = now)
+                val updated = holding.copy(units = holding.units + addUnits, updatedAt = now)
+                db.holdingDao().update(updated)
+                logHolding(
+                    holding = holding,
+                    type = HoldingLog.TYPE_REINVEST,
+                    amountCents = amountCents,
+                    unitsDelta = addUnits,
+                    valueAfter = updated.valueCents,
+                    note = "红利再投",
+                    dateMillis = dateMillis
                 )
             } else {
                 db.txnDao().insert(
@@ -504,10 +627,17 @@ class Repository(private val db: AppDatabase) {
                         categoryId = ensureInvestIncomeCategory(holding.ledgerId),
                         type = TxnType.INCOME,
                         amountCents = amountCents,
-                        note = "分红 · ${holding.name}",
+                        note = "分红 · " + holding.name,
                         dateMillis = dateMillis,
                         createdAt = now
                     )
+                )
+                logHolding(
+                    holding = holding,
+                    type = HoldingLog.TYPE_DIVIDEND,
+                    amountCents = amountCents,
+                    note = "现金分红",
+                    dateMillis = dateMillis
                 )
             }
             true
@@ -540,6 +670,7 @@ class Repository(private val db: AppDatabase) {
         val now = System.currentTimeMillis()
         return db.withTransaction {
             val nav = if (netValue > 0.0) netValue else holding.netValue
+            val addUnits = AutoInvestLogic.unitsOf(amountCents, nav)
             db.txnDao().insert(
                 Txn(
                     ledgerId = holding.ledgerId,
@@ -547,20 +678,30 @@ class Repository(private val db: AppDatabase) {
                     categoryId = ensureInvestBuyCategory(holding.ledgerId),
                     type = TxnType.EXPENSE,
                     amountCents = amountCents,
-                    note = "加仓 ${holding.name}",
+                    note = "加仓 " + holding.name,
                     dateMillis = dateMillis,
                     createdAt = now,
                     excludeFromStats = true
                 )
             )
-            db.holdingDao().update(
-                holding.copy(
-                    units = holding.units + AutoInvestLogic.unitsOf(amountCents, nav),
-                    costCents = holding.costCents + amountCents,
-                    valueCents = holding.valueCents + amountCents,
-                    netValue = nav,
-                    updatedAt = now
-                )
+            val updated = holding.copy(
+                units = holding.units + addUnits,
+                costCents = holding.costCents + amountCents,
+                valueCents = holding.valueCents + amountCents,
+                netValue = nav,
+                updatedAt = now
+            )
+            db.holdingDao().update(updated)
+            logHolding(
+                holding = holding,
+                type = HoldingLog.TYPE_ADD,
+                amountCents = amountCents,
+                unitsDelta = addUnits,
+                netValue = nav,
+                valueAfter = updated.valueCents,
+                costAfter = updated.costCents,
+                note = "按净值 " + nav + " 加仓",
+                dateMillis = dateMillis
             )
             true
         }
@@ -675,13 +816,26 @@ class Repository(private val db: AppDatabase) {
                                 excludeFromStats = true
                             )
                         )
+                        val addUnits = AutoInvestLogic.unitsOf(amount, holding.netValue)
+                        val before = holding
                         holding = holding.copy(
-                            units = holding.units + AutoInvestLogic.unitsOf(amount, holding.netValue),
+                            units = holding.units + addUnits,
                             costCents = holding.costCents + amount,
                             valueCents = holding.valueCents + amount,
                             updatedAt = now
                         )
                         db.holdingDao().update(holding)
+                        // v2.78.0：每期扣款在子账户流水里留一条
+                        logHolding(
+                            holding = before,
+                            type = HoldingLog.TYPE_AUTO,
+                            amountCents = amount,
+                            unitsDelta = addUnits,
+                            valueAfter = holding.valueCents,
+                            costAfter = holding.costCents,
+                            note = "定投扣款",
+                            dateMillis = plan.nextAt
+                        )
                         if (!plan.allowOverdraft) {
                             balCache[holding.accountId] = balance - amount
                         }
@@ -1140,6 +1294,7 @@ class Repository(private val db: AppDatabase) {
         db.reimburseDao().deleteByLedger(ledger.id)
         // v2.76.0：投资理财持仓跟着账本一起清（v2.77.0 定投计划一起）
         db.autoInvestDao().deleteByLedger(ledger.id)
+        db.holdingLogDao().deleteByLedger(ledger.id)
         db.holdingDao().deleteByLedger(ledger.id)
         db.ledgerDao().purgeById(ledger.id)
         // P2-2：账户没了，关系表里的行交给同步清掉（悬空行无害，但顺手清干净）

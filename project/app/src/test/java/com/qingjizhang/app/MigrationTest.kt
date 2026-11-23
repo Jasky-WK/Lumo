@@ -630,4 +630,42 @@ class MigrationTest {
             assertEquals("日常账", c.getString(0))
         }
     }
+
+    @Test
+    fun migrate32To33_createsHoldingLogTable_withoutTouchingExistingData() {
+        helper.createDatabase(TEST_DB, 32).use { db ->
+            db.execSQL("INSERT INTO ledger (id, name, isDefault, monthlyBudgetCents, deletedAt) VALUES (1, '日常账', 1, 0, 0)")
+            db.execSQL(
+                "INSERT INTO holding (id, ledgerId, accountId, name, code, kind, units, costCents, " +
+                    "netValue, valueCents, note, sortOrder, updatedAt, createdAt) " +
+                    "VALUES (1, 1, 3, '易方达蓝筹精选', '005827', '基金', 42180.35, 4790000, " +
+                    "1.2370, 5218020, '', 0, 1727000000000, 1727000000000)"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 33, true, *migrations)
+
+        // 新表能写一条流水
+        db.execSQL(
+            "INSERT INTO holding_log (id, ledgerId, accountId, holdingId, type, amountCents, " +
+                "unitsDelta, netValue, valueAfter, costAfter, gainCents, note, dateMillis, createdAt) " +
+                "VALUES (1, 1, 3, 1, 'quote', 0, 0.0, 1.2610, 5319041, 4790000, 0, '净值 1.261', " +
+                "1727000000000, 1727000000000)"
+        )
+        db.query("SELECT type, netValue, valueAfter FROM holding_log WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("quote", c.getString(0))
+            assertEquals(1.2610, c.getDouble(1), 0.00001)
+            assertEquals(5319041L, c.getLong(2))
+        }
+
+        // 老数据不动
+        db.query("SELECT COUNT(*) FROM holding").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("升级不能动已有持仓", 1, c.getInt(0))
+        }
+        db.query("SELECT name FROM ledger WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("日常账", c.getString(0))
+        }
+    }
 }

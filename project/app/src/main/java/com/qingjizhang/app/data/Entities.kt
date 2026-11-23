@@ -825,3 +825,74 @@ data class AutoInvest(
         }
     }
 }
+
+/**
+ * 单只持仓（子账户）的操作流水（v2.78.0 / DB v33）。
+ *
+ * 用户的心智模型：**投资理财账户是一整个账户页，每只持仓就是里面的一个子账户**，
+ * 点进子账户要能看到它自己的一份流水 —— 和账单一样，买入 / 定投 / 卖出 / 分红 /
+ * 净值更新全都留在里面，而不是只改个数字就没了痕迹。
+ *
+ * ⚠️ 这是**流水**不是**账单**：本表不参与账户余额计算（余额只认 `txn`），
+ * 它只是把「这只产品发生过什么」按时间排出来。真正动钱的那几笔同时也写进了 `txn`，
+ * 所以账单页照样能看到「投资买入 / 投资收益」；`quote` 这种不动钱的动作只有这里记，
+ * 否则账单里会冒出 ¥0.00 的怪东西。
+ */
+@Entity(
+    tableName = "holding_log",
+    indices = [Index("holdingId"), Index("ledgerId"), Index("accountId")]
+)
+data class HoldingLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val ledgerId: Long,
+    val accountId: Long,
+    val holdingId: Long,
+    /** 动作类型，取值见 [types] */
+    val type: String,
+    /** 动钱金额（分）：加仓 / 定投 = 扣款额，卖出 = 到账额，分红 = 分红额；改净值时为 0 */
+    val amountCents: Long = 0L,
+    /** 份额变化（+ 买入、− 卖出）；改净值时为 0 */
+    val unitsDelta: Double = 0.0,
+    /** 动作发生时的净值（0 = 这次没填净值） */
+    val netValue: Double = 0.0,
+    /** 动作之后的市值（分），供列表右侧展示 */
+    val valueAfter: Long = 0L,
+    /** 动作之后的成本（分） */
+    val costAfter: Long = 0L,
+    /** 卖出落袋差额（分）：正 = 赚，负 = 亏 */
+    val gainCents: Long = 0L,
+    val note: String = "",
+    /** 业务日期（用户选的那天，账单同款口径） */
+    val dateMillis: Long,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        /** 建仓（第一次填这只产品） */
+        const val TYPE_CREATE = "create"
+        /** 更新净值 / 市值 */
+        const val TYPE_QUOTE = "quote"
+        /** 加仓 */
+        const val TYPE_ADD = "add"
+        /** 定投扣款（自动补跑） */
+        const val TYPE_AUTO = "auto"
+        /** 卖出 */
+        const val TYPE_SELL = "sell"
+        /** 现金分红 */
+        const val TYPE_DIVIDEND = "dividend"
+        /** 红利再投 */
+        const val TYPE_REINVEST = "reinvest"
+
+        val types = listOf(TYPE_CREATE, TYPE_QUOTE, TYPE_ADD, TYPE_AUTO, TYPE_SELL, TYPE_DIVIDEND, TYPE_REINVEST)
+
+        fun typeName(type: String): String = when (type) {
+            TYPE_CREATE -> "建仓"
+            TYPE_QUOTE -> "更新净值"
+            TYPE_ADD -> "加仓"
+            TYPE_AUTO -> "定投扣款"
+            TYPE_SELL -> "卖出"
+            TYPE_DIVIDEND -> "分红"
+            TYPE_REINVEST -> "红利再投"
+            else -> "操作"
+        }
+    }
+}

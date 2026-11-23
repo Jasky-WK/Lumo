@@ -456,7 +456,11 @@ object BackupManager {
         RefRule("holding", "accountId", "account", false, "持仓的资产账户"),
         // v2.77.0：定投计划挂在持仓上（必须排在 holding 之后）
         RefRule("auto_invest", "ledgerId", "ledger", false, "定投计划的账本"),
-        RefRule("auto_invest", "holdingId", "holding", false, "定投计划的持仓")
+        RefRule("auto_invest", "holdingId", "holding", false, "定投计划的持仓"),
+        // v2.78.0：子账户流水挂在持仓上（必须排在 holding 之后）
+        RefRule("holding_log", "ledgerId", "ledger", false, "持仓流水的账本"),
+        RefRule("holding_log", "accountId", "account", false, "持仓流水的账户"),
+        RefRule("holding_log", "holdingId", "holding", false, "持仓流水的持仓")
     )
 
     // ---------------------------------------------------------------- 导出
@@ -531,7 +535,9 @@ object BackupManager {
             // v2.76.0
             "holding" to "投资理财持仓",
             // v2.77.0
-            "auto_invest" to "定投计划"
+            "auto_invest" to "定投计划",
+            // v2.78.0
+            "holding_log" to "持仓流水"
         )
         val missing = laterTables.filter { tables[it.first] == null }.map { it.second }
         if (missing.isNotEmpty()) {

@@ -90,20 +90,23 @@ import com.qingjizhang.app.vm.deleteHolding
 import com.qingjizhang.app.vm.saveHolding
 
 /**
- * 投资理财账户详情（v2.76.0 建立 / v2.76.1 改口径）。
+ * 投资理财账户详情（v2.76.0 建立 / v2.78.0 定稿）。
  *
  * ## 为什么单独一页
- * 普通账户的详情是「逐月流水」（[AccountMonthlyScreen]）；投资理财账户还要看
- * **持仓**——份额、成本、净值、浮动盈亏。同一个入口按账户类型分叉，不新增模块、不动底栏。
- * 顶栏留了「账单」入口，随时能回到逐月流水（转账、买入卖出都记在那里）。
+ * 普通账户的详情是「逐月流水」（[AccountMonthlyScreen]）；投资理财账户要看到的是
+ * **这个账户里买了哪些产品、各自多少钱、还有多少现金闲着**。同一个入口按账户类型分叉，
+ * 不新增模块、不动底栏。顶栏留了「账单」入口，随时能回到逐月流水。
  *
- * ## 唯一口径（v2.76.1）
- * - **账户余额 = 初始余额 + 流水**，和普通账户完全一样。从银行卡「理财买入」转进来，
- *   余额就加；赎回转出去，余额就减。持仓**不参与**余额计算。
- * - **持仓 = 这笔钱分配给了哪些产品**。`未分配 = 余额 − 持仓市值合计`，
- *   还有钱闲着就提示去分配（[InvestLogic.unallocatedCents]）。
- * - 改市值只改「已分配」，不改余额、不写流水。浮盈浮亏因此天然不进收支与净资产，
- *   卖出落袋那一刻由用户自己记一笔收入，那时才真正作数。
+ * ## 唯一口径（v2.78.0）
+ * 用户模型：**这个页面是一整个基金账户，下面每只持仓是一个子账户。**
+ * ```
+ * 总资产 = 现金 + 持仓市值
+ *          现金 = 账户余额（初始 + 流水）
+ * ```
+ * - 买入 / 定投：现金 → 市值；卖出：市值 → 现金。都只是换形态，总资产不变。
+ * - 改净值只改市值，不写账单；每只子账户的操作都在自己的流水里（[HoldingDetailScreen]）。
+ * - 现金 > 0 就提示「还有闲钱没买成产品」（[InvestLogic.idleCashCents]）。
+ * - 浮盈浮亏不进收支统计；卖出落袋的收益才计入。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,9 +142,13 @@ fun InvestAccountScreen(
     val mine = remember(allHoldings, accountId) {
         allHoldings.filter { it.accountId == accountId }.sortedBy { it.sortOrder }
     }
+    // v2.78.0：账户 = 整个基金账户，持仓 = 子账户。
+    // 大字是总资产（现金 + 市值），买入/卖出只是两块之间换形态，总资产不变。
     val balanceCents = balances.firstOrNull { it.account.id == accountId }?.balanceCents ?: 0L
+    val cashCents = InvestLogic.cashCents(balanceCents)
     val allocatedCents = InvestLogic.allocatedCents(mine)
-    val unallocatedCents = InvestLogic.unallocatedCents(balanceCents, allocatedCents)
+    val totalCents = InvestLogic.totalCents(balanceCents, allocatedCents)
+    val idleCashCents = InvestLogic.idleCashCents(balanceCents)
     val costCents = mine.sumOf { it.costCents }
     val profitCents = allocatedCents - costCents
     val updatedAt = mine.maxOfOrNull { it.updatedAt } ?: 0L
@@ -169,22 +176,22 @@ fun InvestAccountScreen(
             item {
                 SummaryCard(
                     account = account,
-                    balanceCents = balanceCents,
+                    totalCents = totalCents,
+                    cashCents = cashCents,
                     allocatedCents = allocatedCents,
-                    unallocatedCents = unallocatedCents,
                     profitCents = profitCents,
                     count = mine.size,
                     updatedAt = updatedAt
                 )
             }
 
-            // 还有钱闲着就提醒去分配（浮盈那种负差不用催）
-            if (unallocatedCents > 0L) {
+            // 还有现金没买成产品就提醒去分配
+            if (idleCashCents > 0L) {
                 item {
                     Spacer(Modifier.height(10.dp))
                     TipBanner(
-                        text = "还有 " + Money.withSymbol(unallocatedCents) +
-                            " 没分配。给它记一条持仓（基金 / 股票 / 余额宝都行），这笔钱才算落到具体产品上。",
+                        text = "账户里还有 " + Money.withSymbol(idleCashCents) +
+                            " 是现金，还没买成产品。给它记一只子账户（基金 / 股票 / 余额宝都行），钱才算落到具体产品上。",
                         icon = Icons.Rounded.PieChart,
                         bg = WarnBg,
                         fg = WarnFg,
@@ -207,18 +214,18 @@ fun InvestAccountScreen(
                 }
             }
 
-            item { SectionTitle("持仓", trailing = if (mine.isEmpty()) "还没有" else "共 ${mine.size} 只") }
+            item { SectionTitle("子账户", trailing = if (mine.isEmpty()) "还没有" else "共 ${mine.size} 只") }
 
             if (mine.isEmpty()) {
                 item {
                     CardBox {
                         InlineEmpty(
                             icon = Icons.Rounded.Savings,
-                            title = "还没有持仓",
-                            hint = if (balanceCents > 0L) {
-                                "这个账户里的钱还没分配。加一只基金或股票，填上它现在值多少，未分配额度就会相应减少"
+                            title = "还没有子账户",
+                            hint = if (cashCents != 0L) {
+                                "账户里的钱还是现金。加一只基金或股票，填上它现在值多少，钱才算落到具体产品上"
                             } else {
-                                "基金、股票、余额宝这类都可以加进来；持仓只记录钱分配到了哪，不影响账户余额"
+                                "基金、股票、余额宝这类都可以加进来；每只都是一个子账户，点进去能看到它自己的流水"
                             }
                         )
                     }
@@ -254,17 +261,12 @@ fun InvestAccountScreen(
             item {
                 Spacer(Modifier.height(14.dp))
                 val hint = buildString {
-                    append("这个账户的余额来自账单：从别的账户转进来就加、赎回转出去就减，")
-                    append("和持仓市值没有关系。")
-                    if (unallocatedCents < 0L) {
-                        append("\n持仓市值比账户里的钱多 ")
-                        append(Money.withSymbol(-unallocatedCents))
-                        append("，那是浮盈。")
-                    }
+                    append("总资产 = 现金 + 持仓市值。从别的账户转进来，现金加；买入 / 定投是现金换成市值；")
+                    append("卖出是市值换回现金 —— 换形态不影响总资产，只有净值涨跌和分红才会让它变。")
                     if (account.countInNetWorth) {
-                        append("\n浮盈浮亏不进余额、也不进收支统计；卖出落袋那一刻自己记一笔收入，才真正算数。")
+                        append("\n净值涨跌不进收支统计，卖出落袋的收益才计入。")
                     } else {
-                        append("\n这个账户已关掉「计入净资产」：连余额都不计入，浮盈浮亏当然更不作数。")
+                        append("\n这个账户已关掉「计入净资产」：连总资产都不计入。")
                     }
                 }
                 Text(
@@ -317,9 +319,9 @@ internal fun profitColor(cents: Long): Color = when {
 @Composable
 private fun SummaryCard(
     account: Account,
-    balanceCents: Long,
+    totalCents: Long,
+    cashCents: Long,
     allocatedCents: Long,
-    unallocatedCents: Long,
     profitCents: Long,
     count: Int,
     updatedAt: Long
@@ -327,29 +329,25 @@ private fun SummaryCard(
     CardBox {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("账户余额", fontSize = TypeScale.sub, color = Sub)
+                Text("总资产", fontSize = TypeScale.sub, color = Sub)
                 Spacer(Modifier.weight(1f))
                 if (!account.countInNetWorth) TagLabel("不计净资产")
             }
             Spacer(Modifier.height(5.dp))
-            AmountText(balanceCents, fontSize = TypeScale.amount, color = Ink)
+            AmountText(totalCents, fontSize = TypeScale.amount, color = Ink)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "已分配 " + Money.text(allocatedCents),
+                    "现金 " + Money.text(cashCents),
                     fontSize = TypeScale.sub,
                     color = Sub
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    if (unallocatedCents >= 0L) {
-                        "未分配 " + Money.text(unallocatedCents)
-                    } else {
-                        "市值高于余额 " + Money.text(-unallocatedCents)
-                    },
+                    "市值 " + Money.text(allocatedCents),
                     fontSize = TypeScale.sub,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (unallocatedCents > 0L) Primary else profitColor(-unallocatedCents)
+                    color = Sub
                 )
             }
             Spacer(Modifier.height(11.dp))
