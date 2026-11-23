@@ -450,8 +450,15 @@ internal fun buildStatsBundle(
         val prevFirst = period.start.minusMonths(1)
         val days = minOf(cum.dayCount, prevFirst.lengthOfMonth())
         val prevEnd = DateFmt.toMillis(prevFirst.withDayOfMonth(days).plusDays(1))
-        val sub = counted.filter { it.dateMillis in DateFmt.toMillis(prevFirst) until prevEnd }
-        sub.filter { it.type == TxnType.INCOME }.sumOf { caliber.cents(it) } to
+        // ⚠️ v2.75.1：这里以前写的是 `counted`，而 counted 已经被裁成本月
+        // → 与上一月区间的交集恒为空 → 环比永远显示「上月同期无数据」。
+        // 必须从 list（fetchRange 已含上一期）里切，并单独过一遍计数口径。
+        val sub = list.filter { it.dateMillis in DateFmt.toMillis(prevFirst) until prevEnd }
+            .filter { Repository.countsInStats(it) }
+        val refund = if (caliber.refundAsIncome) {
+            sub.filter { it.type == TxnType.EXPENSE }.sumOf { it.refundCents }
+        } else 0L
+        sub.filter { it.type == TxnType.INCOME }.sumOf { caliber.cents(it) } + refund to
             sub.filter { it.type == TxnType.EXPENSE }.sumOf { caliber.cents(it) }
     } else {
         0L to 0L

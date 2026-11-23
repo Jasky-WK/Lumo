@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
@@ -484,6 +485,55 @@ fun XAxis(labels: List<String>, modifier: Modifier = Modifier) {
 private val BudgetLineColor = Color(0xFFB08A2E)
 
 /**
+ * v2.75.1：单调三次插值（Fritsch–Carlson）折线路径。
+ *
+ * 为什么不用趋势图那套 Catmull-Rom：累计曲线必须**单调不回头**，
+ * Catmull-Rom 在「平台 → 跳升」的拐点会过冲，画出一段实际不存在的回落。
+ * 这里对每段斜率做 Fritsch–Carlson 限制（`a²+b² > 9` 时按比例收回），
+ * 拐点自然圆顺、平台保持平直、跳升不会被拉成假的缓坡。
+ */
+private fun monotonePath(pts: List<Offset>): Path {
+    val n = pts.size
+    val path = Path()
+    path.moveTo(pts[0].x, pts[0].y)
+    if (n < 3) {
+        for (i in 1 until n) path.lineTo(pts[i].x, pts[i].y)
+        return path
+    }
+    val dx = FloatArray(n - 1) { pts[it + 1].x - pts[it].x }
+    val dy = FloatArray(n - 1) { i -> if (dx[i] == 0f) 0f else (pts[i + 1].y - pts[i].y) / dx[i] }
+    val m = FloatArray(n)
+    m[0] = dy[0]
+    m[n - 1] = dy[n - 2]
+    for (i in 1 until n - 1) m[i] = (dy[i - 1] + dy[i]) / 2f
+    for (i in 0 until n - 1) {
+        if (dy[i] == 0f) {
+            // 这一水平段两侧切线归零 → 平台保持平，不会被邻居带出鼓包
+            m[i] = 0f
+            m[i + 1] = 0f
+            continue
+        }
+        val a = m[i] / dy[i]
+        val b = m[i + 1] / dy[i]
+        val s = a * a + b * b
+        if (s > 9f) {
+            val tau = 3f / kotlin.math.sqrt(s)
+            m[i] = tau * a * dy[i]
+            m[i + 1] = tau * b * dy[i]
+        }
+    }
+    for (i in 0 until n - 1) {
+        val h = dx[i]
+        path.cubicTo(
+            pts[i].x + h / 3f, pts[i].y + m[i] * h / 3f,
+            pts[i + 1].x - h / 3f, pts[i + 1].y - m[i + 1] * h / 3f,
+            pts[i + 1].x, pts[i + 1].y
+        )
+    }
+    return path
+}
+
+/**
  * v2.9.0：月内累计曲线（收入 / 支出两条线 + 预算虚线）。
  *
  * 数据由 `AppViewModel.buildCumulativeSeries` 给出，两条线与当月已过天数等长。
@@ -542,29 +592,33 @@ fun CumulativeChart(
             )
         }
 
-        // 收入、支出两条折线（直线连接，累计值不需要平滑）
-        fun polyline(values: List<Long>, color: Color, width: Float) {
-            if (values.size < 2) return
-            val p = Path()
-            values.forEachIndexed { i, v ->
-                if (i == 0) p.moveTo(xOf(i), yOf(v)) else p.lineTo(xOf(i), yOf(v))
-            }
-            drawPath(p, color, style = Stroke(width = width, cap = StrokeCap.Round))
-            drawCircle(color, 3.4.dp.toPx(), Offset(xOf(values.lastIndex), yOf(values.last())))
+        // 收入、支出两条折线
+        // v2.75.1：从直线改为**单调三次**平滑。累计序列天生是「一段平台 + 一次跳升」，
+        // 直连起来就是台阶状（用户反馈「不够缓和」）。不能用趋势图那套 Catmull-Rom：
+        // 它会在跳点前后过冲，累计值往回弯是错的；Fritsch–Carlson 限制斜率，保证曲线单调。
+        val incomePts = cumIncome.mapIndexed { i, v -> Offset(xOf(i), yOf(v)) }
+        val expensePts = cumExpense.mapIndexed { i, v -> Offset(xOf(i), yOf(v)) }
+
+        fun polyline(pts: List<Offset>, color: Color, width: Float) {
+            if (pts.size < 2) return
+            drawPath(monotonePath(pts), color, style = Stroke(width = width, cap = StrokeCap.Round))
+            drawCircle(color, 3.4.dp.toPx(), pts.last())
         }
-        polyline(cumIncome, incomeColor, 1.8.dp.toPx())
-        polyline(cumExpense, expenseColor, 2.2.dp.toPx())
+        polyline(incomePts, incomeColor, 1.8.dp.toPx())
+        polyline(expensePts, expenseColor, 2.2.dp.toPx())
 
         // 超出预算的那一段加粗描红（从预算线与支出线的交点起到末端）
         if (budgetCents > 0L && (cumExpense.lastOrNull() ?: 0L) > budgetCents) {
             val startIdx = cumExpense.indexOfFirst { it > budgetCents }
             if (startIdx >= 0 && startIdx < n - 1) {
-                val p = Path()
-                for (i in startIdx until n) {
-                    if (i == startIdx) p.moveTo(xOf(i), yOf(cumExpense[i]))
-                    else p.lineTo(xOf(i), yOf(cumExpense[i]))
+                // 用同一条平滑路径裁出后半段，否则加粗描红会和曲线错开
+                clipRect(left = xOf(startIdx) - 1.dp.toPx()) {
+                    drawPath(
+                        monotonePath(expensePts),
+                        expenseColor.copy(alpha = 0.55f),
+                        style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+                    )
                 }
-                drawPath(p, expenseColor.copy(alpha = 0.55f), style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round))
             }
         }
     }

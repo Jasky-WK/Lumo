@@ -8,6 +8,37 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.75.1 · 2026-11-23
+
+**三处修复：拟态净资产卡可读性、环比恒空、累计曲线台阶感**
+
+- **① 拟态主题下账户页净资产卡看不清**（`ui/AccountsScreen.kt`）
+  - 原因：这张卡的文字色是**写死的 `Color.White`**（`净资产` / 金额 / 总资产 / 总负债 / 图标 / 分隔线），
+    而 `v2.75.0` 给新拟态把 `hero` 改成了「同底色浅渐变」，白字压浅底 = 隐形。
+    首页结余卡当时已改用 `OnHero`，账户页这张漏了 —— 同一个语义色在两处写法不一致。
+  - 改法：全部换成 `OnHero`（拟态/明黄 → 墨色，其余主题仍是白），分隔线浓度按主题取 0.26 / 0.14；
+    拟态下再补一层 `neuRaised(Radius.pill)`，否则同色系卡面会糊进底色、边界看不出来。
+  - 教训：**凡是压在 `HeroGradient` 上的前景色只能读 `OnHero`**，不要再写 `Color.White`。
+
+- **② 总览 → 趋势 → 环比恒显示「上月同期无数据」**（`vm/StatsBundle.kt`）
+  - 原因：`prevSameExpense/prevSameIncome` 是从 `counted` 里切「上月同期」区间的，
+    而 `counted` 已经被裁成**本期**（`inRange.filter`）→ 与上月区间的交集恒为空 → 永远算不出环比。
+    上一期（`prevExpenseCents`）用的是 `list`，所以只有「同期」这一路是坏的。
+  - 改法：改从 `list`（`fetchRange` 已含上一期）里切，并单独过一遍 `countsInStats`；
+    顺手补上与 `prevIncome` 一致的退款计入收入口径（`caliber.refundAsIncome`）。
+  - 测试：`StatsBundleTest` 新增「环比 上月同期能查到数据」（今天 11-15 → 上月同期 10/1~10/15 圈住 10/12 那笔 6000）。
+
+- **③ 本月累计两条线「不够缓和」**（`ui/components/Charts.kt`）
+  - 原因：累计序列天生是「一段平台 + 一次跳升」，原来用 `lineTo` 直连，跳点就是两个直角，
+    看起来像台阶而不是曲线。
+  - 改法：新增 `monotonePath()`（Fritsch–Carlson 单调三次插值）替换两条线的直线连接。
+    **不能用趋势图那套 Catmull-Rom** —— 它会在拐点过冲，累计值往回弯是错的；
+    F-C 对每段斜率做限制（`a²+b² > 9` 时按比例收回），平台保持平、跳升自然圆顺、绝不回落。
+    预算超支那段加粗描红改用同一条平滑路径 + `clipRect` 裁后半段，避免与曲线错开。
+  - 说明：曲线只在「跳升那一天的相邻两段」里做圆顺，不会把单日大额摊成假的缓坡，读数是准的。
+
+---
+
 ## v2.75 · 2026-11-23
 
 **新拟态（Neumorphism）主题（`ThemeColor.NEUMORPH` / `ui/theme/Neumorph.kt`）**

@@ -204,10 +204,17 @@ fun AccountsScreen(
                 .padding(top = chromeHeight, bottom = 96.dp)
         ) {
         Column(Modifier.padding(horizontal = 14.dp)) {
+            // v2.75.1：卡面文字色必须走 OnHero。以前这里写死 Color.White，
+            // 新拟态/明黄这类「浅底结余卡」上白字等于隐形（净资产卡看不清）。
+            val neuHero = IsNeumorph
+            val heroGlow = if (neuHero) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.13f)
+            val heroRule = OnHero.copy(alpha = if (neuHero) 0.14f else 0.26f)
             // 净资产卡：长按显示 / 隐藏隐藏账户
             Box(
                 Modifier
                     .fillMaxWidth()
+                    // 新拟态下卡面是同色系浅渐变，不给光影的话边界会糊进底色里
+                    .then(if (neuHero) Modifier.neuRaised(Radius.pill) else Modifier)
                     .clip(RoundedCornerShape(Radius.pill))
                     .background(HeroGradient)
                     .pointerInput(Unit) {
@@ -220,50 +227,50 @@ fun AccountsScreen(
                         .offset(x = 44.dp, y = (-56).dp)
                         .size(160.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.13f))
+                        .background(heroGlow)
                 )
                 Column(Modifier.padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("净资产", fontSize = TypeScale.sub, color = Color.White.copy(alpha = 0.9f))
+                        Text("净资产", fontSize = TypeScale.sub, color = OnHero.copy(alpha = 0.9f))
                         Spacer(Modifier.weight(1f))
                         Icon(
                             if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                             // v2.9.1 无障碍：这个图标是唯一的「隐藏账户是否显示」指示，必须朗读出来
                             contentDescription = if (showHidden) "隐藏账户已显示" else "隐藏账户已隐藏",
-                            tint = Color.White.copy(alpha = 0.9f),
+                            tint = OnHero.copy(alpha = 0.9f),
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     Spacer(Modifier.height(6.dp))
-                    AmountText(net.netCents, color = Color.White, fontSize = TypeScale.hero)
+                    AmountText(net.netCents, color = OnHero, fontSize = TypeScale.hero)
                     Spacer(Modifier.height(14.dp))
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(Color.White.copy(alpha = 0.26f))
+                            .background(heroRule)
                     )
                     Spacer(Modifier.height(11.dp))
                     Row {
                         Column {
-                            Text("总资产", fontSize = TypeScale.caption, color = Color.White.copy(alpha = 0.85f))
+                            Text("总资产", fontSize = TypeScale.caption, color = OnHero.copy(alpha = 0.85f))
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 Money.text(net.assetsCents),
                                 fontSize = TypeScale.body,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = OnHero
                             )
                         }
                         Spacer(Modifier.weight(1f))
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("总负债", fontSize = TypeScale.caption, color = Color.White.copy(alpha = 0.85f))
+                            Text("总负债", fontSize = TypeScale.caption, color = OnHero.copy(alpha = 0.85f))
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 Money.text(net.debtsCents),
                                 fontSize = TypeScale.body,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = OnHero
                             )
                         }
                     }

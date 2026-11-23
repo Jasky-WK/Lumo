@@ -2,10 +2,14 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.75.0（versionCode 178，数据库 v30）**，产物 `Lumo-v2.75.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.75.1（versionCode 179，数据库 v30）**，产物 `Lumo-v2.75.1.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.75.1**：拟态净资产卡可读性 + 环比恒空 + 累计曲线台阶感（数据库不动）
+>   - 账户页净资产卡前景色改为 `OnHero`（原来写死 `Color.White`，浅底拟态下等于隐形），拟态下补 `neuRaised`。
+>   - 「环比 · 上月同期」原来从 `counted`（已裁成本期）里切 → 交集恒空 → 永远「无数据」，改从 `list` 切。
+>   - 月内累计两条线改用 `monotonePath()`（Fritsch–Carlson 单调三次），不用会过冲的 Catmull-Rom。
 > - **v2.75**：**新拟态主题**（数据库不动）
 >   - 主题色第五档 `ThemeColor.NEUMORPH`（追加在枚举末尾，老用户序数不位移）。`bg == card`，
 >     层级交给双侧光影；`field` 压深承担内凹槽，`hero` 改同底色浅渐变且 `onHero` 换墨色。
@@ -544,6 +548,7 @@
   - **光影**：`ui/theme/Neumorph.kt` 的 `Modifier.neuRaised` 画 10 层尺寸递增、位置按比例外扩的圆角矩形，每层低 alpha，靠重叠累积出「右下暗、左上亮」的柔和浮雕；`Modifier.neuSunken` 用两条对角渐变做内凹。**不用** `Modifier.shadow`（单方向单色，做不出双侧）与 `Paint.setShadowLayer`（硬件加速下按 API 降级，28 以下被忽略会静默失效）
   - **覆盖范围**：`CardBox`（全站卡片）、`GlassSegBar`（跳过 `barGlass`，槽改内凹）、`KeyButton`（记一笔键盘键底改 `#F6F9FC` 并凸起）、首页模块卡 `CardFace`（彩色渐变改为同底色 + 墨色字，识别色只留进度条与 BETA 徽标）
   - **与外观的互斥**：新拟态下强制关闭**卡片玻璃**（`LocalGlassCard` 与 `!IsNeumorph` 取与），底栏玻璃保留（悬浮胶囊本身即凸起语义）
+  - **⚠️ 压在 `HeroGradient` 上的前景色只能读 `OnHero`**：拟态/明黄是浅底，写死 `Color.White` 等于隐形（v2.75.1 修的就是账户页净资产卡这处漏网）。同理，拟态下同色系卡面要给 `neuRaised`，否则边界糊进底色
 - **深浅模式**：跟随系统 / 浅色 / 深色
 - **实现口径**：主题层提供语义色表 `AppColors`（bg / card / ink / sub / sub2 / line / field / chevron / muted / track / warn / hero / splash + isDark + neumorph），全部 UI 只引用语义色，不再写死颜色；深色下主色自动提亮一档保证对比度，状态栏图标自动切换明暗。「怎么画」的分支只读 `IsNeumorph`，不在页面里判断 `themeColor`（二级页拿不到枚举）
 - **持久化**：选择存在 SharedPreferences（`bookkeeping_prefs`：`theme_mode` / `theme_color`），下次启动沿用；不涉及数据库，无需迁移。`theme_color` 存枚举序数，**新值一律追加在末尾**

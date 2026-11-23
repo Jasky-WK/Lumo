@@ -166,6 +166,19 @@ class StatsBundleTest {
         assertEquals(4100L, b.prevExpenseCents)   // 9/3 那笔，以前恒为 0
     }
 
+    /**
+     * v2.75.1 回归：环比「上月同期」以前取的是 `counted`，
+     * 而 counted 已被裁成本月 → 与上月区间交集恒为空，
+     * 界面上永远显示「上月同期无数据」。必须从 list（fetchRange 含上一期）里切。
+     */
+    @Test
+    fun `环比 上月同期能查到数据`() {
+        val b = bundle(StatsPeriod.month(today))
+        // 今天 11-15 → 上月同期 = 10/1 ~ 10/15，圈住 10/12 那笔
+        assertEquals(6000L, b.prevSameExpenseCents)
+        assertEquals(0L, b.prevSameIncomeCents)   // 上月没有收入
+    }
+
     /** 分类逐月趋势：以前「按月」窗口只给了 6 个月，12 个月里有 6 个月恒为 0 */
     @Test
     fun `分类逐月趋势 12 个月都在窗口内`() {
