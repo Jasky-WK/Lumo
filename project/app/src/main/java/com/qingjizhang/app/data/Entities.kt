@@ -25,8 +25,8 @@ object AccountType {
     /**
      * v2.76.0：投资理财账户（基金 / 股票 / 余额宝这类平台账户）。
      *
-     * 它是**账户**，不是新模块：市值即账户余额，天然进净资产；
-     * 关掉账户的「计入净资产」开关后浮亏浮盈都不作数，卖出落袋才作数。
+     * 它是**账户**，不是新模块：余额照旧由流水算（转账进来就加），
+     * 持仓只是「这笔钱分配给了哪些产品」，浮盈浮亏不参与余额与净资产。
      */
     const val INVEST = "投资理财"
 
@@ -42,8 +42,15 @@ object AccountType {
      * N19 起类型名用户可改，所以用「包含匹配」——和信用卡（[Account.isCreditCard]）同一套判断。
      * 改成「理财」「投资」都认，改成「基金账户」也认。
      */
-    fun isInvest(typeName: String): Boolean =
-        typeName == INVEST || typeName.contains("理财") || typeName.contains("投资")
+    /**
+     * v2.76.1：**只认类型名完全等于 [INVEST]**。
+     *
+     * ⚠️ 别再加 `contains("理财")` / `contains("投资")` 这种模糊匹配。
+     * 老用户手里普遍存在「理财」「理财-基金」这类自定义账户类型的账户，
+     * 模糊匹配会把它们一并当成本功能账户 —— 点进去是空持仓页，逐月账单一条都看不到，
+     * 用户看到的就是「我的账户没了」。类型名是用户起的，不能拿来猜语义。
+     */
+    fun isInvest(typeName: String): Boolean = typeName.trim() == INVEST
 }
 
 /** 分类类型：支出 / 收入 */

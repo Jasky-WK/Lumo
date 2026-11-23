@@ -697,19 +697,18 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             .stateInShared(null)
 
     /**
-     * 当前账本的投资理财持仓（v2.76.0）。
+     * 当前账本的投资理财持仓（v2.76.0 / 口径改于 v2.76.1）。
      *
-     * 持仓是投资理财账户余额的唯一来源：[balances] 会把该账户的余额覆盖成持仓市值合计，
-     * 所以「改市值 = 改余额 = 改净资产」，不需要额外写调整流水。
-     *
-     * ⚠️ 必须声明在 [balances] 之前：Kotlin 属性按声明顺序初始化，反过来会拿到 null。
+     * 持仓**不参与** [balances]：余额永远是「初始余额 + 流水」，所以从别的账户转进来
+     * 的钱一定在账上。持仓只表示「这笔钱分配给了哪些产品」，未分配额度由
+     * `InvestLogic.unallocatedCents(余额, 已分配)` 现算。
      */
     val holdings: StateFlow<List<Holding>> =
         key.flatMapLatest { (db, id) -> db.holdingDao().observeByLedger(id) }
             .stateInShared(emptyList())
 
     val balances: StateFlow<List<AccountBalance>> =
-        combine(accounts, txns, holdings) { a, t, h -> repo().balancesOf(a, t, h) }
+        combine(accounts, txns) { a, t -> repo().balancesOf(a, t) }
             .stateInLazy(emptyList())
 
     val netWorth: StateFlow<NetWorth> =

@@ -36,7 +36,7 @@ class Repository(private val db: AppDatabase) {
     fun accountTypes(ledgerId: Long): Flow<List<AccountTypeEntity>> =
         db.accountTypeDao().observeByLedger(ledgerId)
 
-    /** 当前账本的全部投资理财持仓（v2.76.0）：按账户分组后的市值合计即该账户余额 */
+    /** 当前账本的全部投资理财持仓（v2.76.0）：只表示「钱分配给了哪些产品」，不参与余额 */
     fun holdings(ledgerId: Long): Flow<List<Holding>> = db.holdingDao().observeByLedger(ledgerId)
 
     fun txns(ledgerId: Long): Flow<List<Txn>> = db.txnDao().observeByLedger(ledgerId)
@@ -870,22 +870,16 @@ class Repository(private val db: AppDatabase) {
     }
 
     /**
-     * 含持仓市值的余额计算（v2.76.0）。
+     * 单个账户的余额。
      *
-     * 投资理财账户的余额 = 它下面所有持仓 `valueCents` 的合计（**有持仓时才覆盖**）；
-     * 没有持仓的理财账户退回「初始余额 + 流水」，当普通余额账户用。
-     * 别的类型的账户永远走原算法，不受影响。
+     * v2.76.1：**投资理财账户也走这一条**。v2.76.0 曾经让持仓市值覆盖余额，
+     * 结果是「从银行卡转进来的钱在余额里消失了」—— 转账账单生成了、钱却不在账上，
+     * 用户以为丢钱。现在余额只认「初始余额 + 流水」，持仓只是这笔钱分给了哪些产品，
+     * 未分配额度见 [InvestLogic.unallocatedCents]。
      */
-    fun balancesOf(
-        accounts: List<Account>,
-        txns: List<Txn>,
-        holdings: List<Holding>
-    ): List<AccountBalance> = applyHoldingValues(balancesOf(accounts, txns), holdings)
-
-    /** 单个账户的余额 */
+    /** 单个账户的余额（[Account.initialBalanceCents] + 流水净影响） */
     fun balanceOf(account: Account, txns: List<Txn>): Long =
         account.initialBalanceCents + (accountDeltas(txns)[account.id] ?: 0L)
-
     /** 某笔流水对某个账户的影响（正负） */
     private fun deltaFor(accountId: Long, t: Txn): Long = when (t.type) {
         TxnType.EXPENSE -> if (t.accountId == accountId) -effectiveCents(t) else 0L
@@ -943,30 +937,6 @@ class Repository(private val db: AppDatabase) {
     companion object {
         /** v2.15.25：「无」二级占位分类的名字（用户可删可改名，重建时仍用这个名字） */
         const val PLACEHOLDER_CHILD = "无"
-
-        /**
-         * v2.76.0：把持仓市值合并进账户余额（纯函数，方便单测）。
-         *
-         * 规则只有两条：
-         * 1. **只有投资理财账户**会被覆盖，别的类型即使库里有脏持仓行也不动；
-         * 2. **只有真的有持仓时**才覆盖 —— 空持仓退回归属算法（初始余额 + 流水），
-         *    这样一个刚建好还没加持仓的理财账户仍然能当普通账户用。
-         *
-         * 市值合计为 0 也算「有持仓」（用户可能把市值清成 0），此时余额就是 0。
-         */
-        fun applyHoldingValues(
-            base: List<AccountBalance>,
-            holdings: List<Holding>
-        ): List<AccountBalance> {
-            if (holdings.isEmpty()) return base
-            val valueByAccount = holdings.groupBy { it.accountId }
-                .mapValues { (_, list) -> list.sumOf { it.valueCents } }
-            return base.map { ab ->
-                if (ab.account.isInvest && valueByAccount.containsKey(ab.account.id)) {
-                    ab.copy(balanceCents = valueByAccount.getValue(ab.account.id))
-                } else ab
-            }
-        }
 
         /** v2.69.0：报销收入用的分类名（懒创建，见 [ensureReimburseCategory]） */
         const val REIMBURSE_CATEGORY = "报销款"

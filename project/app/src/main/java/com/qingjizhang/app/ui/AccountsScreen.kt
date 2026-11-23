@@ -410,16 +410,28 @@ fun AccountsScreen(
                                                     )
                                                 }
                                             }
-                                            // v2.76.0：投资理财账户补一句「N 只持仓」，
-                                            // 否则列表里只有一个平台名，看不出里面装了几样东西
-                                            val investCount =
-                                                if (ab.account.isInvest) holdings.count { it.accountId == ab.account.id } else 0
+                                            // v2.76.0：投资理财账户补一句持仓数；
+                                            // v2.76.1：改成优先显示「还有多少钱没分配」——
+                                            // 那才是用户真正需要知道的事（余额照旧由流水算）
+                                            val mineHoldings =
+                                                if (ab.account.isInvest) holdings.filter { it.accountId == ab.account.id }
+                                                else emptyList()
+                                            val investCount = mineHoldings.size
+                                            val unallocated = if (ab.account.isInvest) {
+                                                InvestLogic.reminderCents(
+                                                    ab.balanceCents,
+                                                    InvestLogic.allocatedCents(mineHoldings)
+                                                )
+                                            } else 0L
                                             if (ab.account.hidden || !ab.account.countInNetWorth ||
-                                                (ab.account.isInvest && investCount > 0)
+                                                (ab.account.isInvest && investCount > 0) || unallocated > 0L
                                             ) {
                                                 Spacer(Modifier.height(3.dp))
                                                 Row {
-                                                    if (ab.account.isInvest && investCount > 0) {
+                                                    if (unallocated > 0L) {
+                                                        TagChip("未分配 " + Money.short(unallocated))
+                                                        Spacer(Modifier.width(5.dp))
+                                                    } else if (ab.account.isInvest && investCount > 0) {
                                                         TagChip("$investCount 只持仓")
                                                         Spacer(Modifier.width(5.dp))
                                                     }

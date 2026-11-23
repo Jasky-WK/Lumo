@@ -590,7 +590,10 @@ fun AppRoot(
                             vm = vm,
                             accountId = id,
                             onBack = { safeBack() },
-                            onEditAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/" + id) }
+                            onEditAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/" + id) },
+                            // v2.76.1：持仓页顶栏留「账单」入口 —— 转账/买卖都记在逐月流水里，
+                            // 万一账户被错分到这一页，用户也永远能找到自己的账单
+                            onOpenMonthly = { nav.navigate(Routes.ACCOUNT_MONTHLY + "/" + id) }
                         )
                     }
                     composable(Routes.ACCOUNT_EDIT + "/{accountId}") { entry ->

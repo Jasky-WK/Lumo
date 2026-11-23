@@ -1,22 +1,48 @@
 package com.qingjizhang.app
 
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
 import com.qingjizhang.app.data.Account
-import com.qingjizhang.app.data.AccountBalance
 import com.qingjizhang.app.data.AccountType
+import com.qingjizhang.app.data.AppDatabase
 import com.qingjizhang.app.data.Holding
+import com.qingjizhang.app.data.InvestLogic
 import com.qingjizhang.app.data.Repository
+import com.qingjizhang.app.data.Txn
+import com.qingjizhang.app.data.TxnType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
- * 投资理财持仓的单测（v2.76.0）。
+ * 投资理财持仓的单测（v2.76.0 建立 / v2.76.1 改口径）。
  *
- * 只测纯逻辑：类型判定 + 余额合并口径 + 盈亏计算。
+ * 只测纯逻辑：类型判定 + 资金分配口径（余额、已分配、未分配、提醒）+ 盈亏计算。
  * 数据库那条链由 MigrationTest 覆盖（v30 → v31 建表 + 补类型）。
+ *
+ * ⚠️ 两条不能破的红线：
+ * 1. 余额只认「初始余额 + 流水」，**持仓不参与**（v2.76.0 覆盖余额导致转账进来的钱消失）；
+ * 2. 类型判定只认 `投资理财` 这四个字，**不能按名字模糊匹配**
+ *    （老用户的「理财」「理财-基金」自定义类型会被误判，账单全看不到）。
+ *
+ * [Repository.balancesOf] 是纯函数，但仍然挂在 Repository 上，所以这里开一个
+ * 内存库只为拿到实例，不往里写任何数据。
  */
+@RunWith(RobolectricTestRunner::class)
 class HoldingTest {
+
+    private val repo: Repository by lazy {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Repository(
+            Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+        )
+    }
 
     private fun acc(
         id: Long,
@@ -32,19 +58,35 @@ class HoldingTest {
         costCents = cost
     )
 
+    private fun transferIn(fromId: Long, toId: Long, cents: Long) = Txn(
+        ledgerId = 1L,
+        accountId = fromId,
+        transferToAccountId = toId,
+        type = TxnType.TRANSFER,
+        amountCents = cents,
+        dateMillis = 1_700_000_000_000L
+    )
+
     // ---------------- 类型判定 ----------------
 
     @Test
-    fun isInvest_recognizes_preset_and_custom_names() {
+    fun isInvest_only_accepts_the_exact_preset_name() {
         assertTrue(AccountType.isInvest(AccountType.INVEST))
-        // 用户可能自己改名，包含匹配要认
-        assertTrue(AccountType.isInvest("理财账户"))
-        assertTrue(AccountType.isInvest("投资账户"))
-        // 别的类型不能被误判
+        assertTrue(AccountType.isInvest(" 投资理财 ")) // 用户改名时多打空格
+        // 别的类型不能被误判，尤其是老用户的自定义类型
         assertFalse(AccountType.isInvest(AccountType.BANK_CARD))
         assertFalse(AccountType.isInvest(AccountType.NETWORK))
         assertFalse(AccountType.isInvest(AccountType.LEND))
         assertFalse(AccountType.isInvest("信用卡"))
+    }
+
+    /** 回归：老用户把钱放在自定义类型「理财」「理财-基金」里，不能被新功能吞掉 */
+    @Test
+    fun isInvest_does_not_swallow_legacy_custom_types() {
+        assertFalse(AccountType.isInvest("理财"))
+        assertFalse(AccountType.isInvest("理财-基金"))
+        assertFalse(AccountType.isInvest("投资"))
+        assertFalse(AccountType.isInvest("基金理财"))
     }
 
     @Test
@@ -54,40 +96,57 @@ class HoldingTest {
         assertEquals(6, AccountType.presets.size)
     }
 
-    // ---------------- 余额合并口径 ----------------
+    // ---------------- 余额口径（持仓不参与） ----------------
 
+    /** 回归 v2.76.0 的 bug：从银行卡转 7.8w 进理财账户，余额必须到账 */
     @Test
-    fun invest_account_balance_is_overridden_by_holding_value() {
-        val base = listOf(AccountBalance(acc(1, AccountType.INVEST, initial = 100_00L), 100_00L))
-        val out = Repository.applyHoldingValues(
-            base,
-            listOf(holding(1, 300_00L), holding(1, 200_00L))
+    fun transfer_into_invest_account_lands_in_balance() {
+        val accounts = listOf(
+            acc(1, AccountType.BANK_CARD, initial = 100_000_00L),
+            acc(2, AccountType.INVEST, initial = 0L)
         )
-        // 有持仓就不再是初始余额，而是市值合计
-        assertEquals(500_00L, out.single().balanceCents)
+        val out = repo.balancesOf(accounts, listOf(transferIn(1, 2, 78_000_00L)))
+        assertEquals(22_000_00L, out.first { it.account.id == 1L }.balanceCents)
+        assertEquals(78_000_00L, out.first { it.account.id == 2L }.balanceCents)
+    }
+
+    /** 持仓只影响「已分配」，不参与余额 —— 这也是老账户余额不被抹平的原因 */
+    @Test
+    fun holding_value_never_touches_balance() {
+        val balance = repo.balanceOf(acc(1, initial = 78_000_00L), emptyList())
+        assertEquals(78_000_00L, balance)
+        val holdings = listOf(holding(1, 50_000_00L), holding(1, 10_000_00L))
+        assertEquals(60_000_00L, InvestLogic.allocatedCents(holdings))
+        assertEquals(18_000_00L, InvestLogic.unallocatedCents(balance, InvestLogic.allocatedCents(holdings)))
+        // 余额算了两遍也不受持仓影响
+        assertEquals(78_000_00L, balance)
+    }
+
+    // ---------------- 未分配口径 ----------------
+
+    @Test
+    fun unallocated_is_balance_minus_allocated() {
+        assertEquals(28_000_00L, InvestLogic.unallocatedCents(78_000_00L, 50_000_00L))
+        assertEquals(0L, InvestLogic.unallocatedCents(50_000_00L, 50_000_00L))
+        // 市值涨过账户里的钱：负数是浮盈，不算「待分配」
+        assertEquals(-12_000_00L, InvestLogic.unallocatedCents(78_000_00L, 90_000_00L))
     }
 
     @Test
-    fun invest_account_without_holding_falls_back_to_initial_balance() {
-        val base = listOf(AccountBalance(acc(1, AccountType.INVEST, initial = 88_00L), 88_00L))
-        val out = Repository.applyHoldingValues(base, emptyList())
-        assertEquals(88_00L, out.single().balanceCents)
+    fun reminder_ignores_surplus() {
+        assertEquals(28_000_00L, InvestLogic.reminderCents(78_000_00L, 50_000_00L))
+        assertEquals(0L, InvestLogic.reminderCents(50_000_00L, 50_000_00L))
+        assertEquals(0L, InvestLogic.reminderCents(78_000_00L, 90_000_00L))
     }
 
     @Test
-    fun normal_account_is_not_touched_even_with_stray_holdings() {
-        val base = listOf(AccountBalance(acc(2, AccountType.BANK_CARD, initial = 1000_00L), 1000_00L))
-        val out = Repository.applyHoldingValues(base, listOf(holding(2, 999_00L)))
-        // 银行卡的余额永远只由初始余额 + 流水决定
-        assertEquals(1000_00L, out.single().balanceCents)
-    }
-
-    @Test
-    fun zero_value_holding_still_counts_as_present() {
-        val base = listOf(AccountBalance(acc(1, AccountType.INVEST, initial = 500_00L), 500_00L))
-        val out = Repository.applyHoldingValues(base, listOf(holding(1, 0L)))
-        // 用户把市值清成 0 是明确意图，不能回落成初始余额
-        assertEquals(0L, out.single().balanceCents)
+    fun allocated_groups_by_account() {
+        val map = InvestLogic.allocatedByAccount(
+            listOf(holding(1, 100_00L), holding(1, 50_00L), holding(2, 7_00L))
+        )
+        assertEquals(150_00L, map.getValue(1L))
+        assertEquals(7_00L, map.getValue(2L))
+        assertEquals(null, map[3L])
     }
 
     // ---------------- 盈亏 ----------------
