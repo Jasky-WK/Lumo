@@ -130,7 +130,7 @@ internal fun HomeModuleSheet(
                                 i == 0 -> "排在第 1 位"
                                 else -> "第 " + (i + 1) + " 位"
                             },
-                            fontSize = 11.sp,
+                            fontSize = TypeScale.caption,
                             color = if (isHidden) Muted else Sub2
                         )
                     }

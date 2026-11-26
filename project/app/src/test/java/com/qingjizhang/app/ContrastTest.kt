@@ -163,4 +163,52 @@ class ContrastTest {
         assertTrue("Expense on dark card", contrast(0xE87461, darkCard) >= 3.0)
         assertTrue("Income on dark card", contrast(0x2E9E6B, darkCard) >= 3.0)
     }
+
+    // ---------------- v2.80.0 新增两套主题 ----------------
+
+    /** 黑白灰：灰阶层级全部要能读（muted 只做占位，不参与断言） */
+    @Test
+    fun `黑白灰主题正文对比度达标`() {
+        // 浅色：ink #1B2029 / sub #5F6875 压在白卡 #FFFFFF 与底色 #F6F7F9
+        assertTrue("mono light ink/card", contrast(0x1B2029, 0xFFFFFF) >= 12.0)
+        assertTrue("mono light ink/bg", contrast(0x1B2029, 0xF6F7F9) >= 12.0)
+        assertTrue("mono light sub/card", contrast(0x5F6875, 0xFFFFFF) >= 4.5)
+        assertTrue("mono light sub/bg", contrast(0x5F6875, 0xF6F7F9) >= 4.5)
+        // 深色：ink #EEF0F4 / sub #9FA8B5 压在卡片 #1E2229 与底色 #15181D
+        assertTrue("mono dark ink/card", contrast(0xEEF0F4, 0x1E2229) >= 12.0)
+        assertTrue("mono dark ink/bg", contrast(0xEEF0F4, 0x15181D) >= 12.0)
+        assertTrue("mono dark sub/card", contrast(0x9FA8B5, 0x1E2229) >= 4.5)
+        assertTrue("mono dark sub/bg", contrast(0x9FA8B5, 0x15181D) >= 4.5)
+        // 结余卡是白底墨字：渐变两端都要 > 7:1
+        assertTrue("mono hero white", contrast(0x1B2029, 0xFFFFFF) >= 7.0)
+        assertTrue("mono hero bottom", contrast(0x1B2029, 0xF7F8FA) >= 7.0)
+    }
+
+    /** 莫兰迪：米白底 + 灰绿强调，正文与主按钮都要达标 */
+    @Test
+    fun `莫兰迪主题正文与主按钮对比度达标`() {
+        assertTrue("morandi light ink/card", contrast(0x272D28, 0xFBFAF7) >= 12.0)
+        assertTrue("morandi light ink/bg", contrast(0x272D28, 0xF4F1EC) >= 12.0)
+        assertTrue("morandi light sub/card", contrast(0x626D65, 0xFBFAF7) >= 4.5)
+        assertTrue("morandi light sub/bg", contrast(0x626D65, 0xF4F1EC) >= 4.5)
+        // 深色
+        assertTrue("morandi dark ink/card", contrast(0xF2F4ED, 0x292E28) >= 12.0)
+        assertTrue("morandi dark ink/bg", contrast(0xF2F4ED, 0x20241F) >= 12.0)
+        assertTrue("morandi dark sub/card", contrast(0xA8B2A6, 0x292E28) >= 4.5)
+        assertTrue("morandi dark sub/bg", contrast(0xA8B2A6, 0x20241F) >= 4.5)
+        // 主按钮：白字压灰绿 #6B7F70（浅色）/ 深墨字压亮灰绿 #9DB69F（深色）
+        assertTrue("morandi 主按钮", contrast(0xFFFFFF, 0x6B7F70) >= 3.0)
+        assertTrue("morandi dark 主按钮", contrast(0x20241F, 0x9DB69F) >= 3.0)
+        // 结余卡：白卡墨字
+        assertTrue("morandi hero", contrast(0x272D28, 0xFBFAF7) >= 7.0)
+    }
+
+    /** 拟态（v2.80.0 调色后）：同色底 + 墨字，正文仍要够 */
+    @Test
+    fun `拟态主题调色后正文对比度达标`() {
+        assertTrue("neu light ink/bg", contrast(0x212A36, 0xEEF1F5) >= 12.0)
+        assertTrue("neu light sub/bg", contrast(0x5B6879, 0xEEF1F5) >= 4.5)
+        assertTrue("neu dark ink/bg", contrast(0xE6EBF2, 0x222936) >= 12.0)
+        assertTrue("neu dark sub/bg", contrast(0xA0ADBE, 0x222936) >= 4.5)
+    }
 }

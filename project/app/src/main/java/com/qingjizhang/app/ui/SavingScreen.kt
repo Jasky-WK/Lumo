@@ -193,14 +193,14 @@ private fun TotalSavingCard(list: List<SavingProgress>) {
             Spacer(Modifier.width(6.dp))
             Text(
                 "进行中的计划",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.88f)
             )
             Spacer(Modifier.weight(1f))
             Text(
                 if (active.isEmpty()) "—" else active.size.toString() + " 项",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.9f)
             )
@@ -209,7 +209,7 @@ private fun TotalSavingCard(list: List<SavingProgress>) {
         if (active.isEmpty()) {
             Text(
                 "还没开始攒",
-                fontSize = 26.sp,
+                fontSize = TypeScale.display,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.6).sp,
                 color = Color.White
@@ -224,7 +224,7 @@ private fun TotalSavingCard(list: List<SavingProgress>) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     "¥" + amountText(saved),
-                    fontSize = 26.sp,
+                    fontSize = TypeScale.display,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.6).sp,
                     color = Color.White
@@ -232,7 +232,7 @@ private fun TotalSavingCard(list: List<SavingProgress>) {
                 Spacer(Modifier.width(4.dp))
                 Text(
                     "/ " + amountText(target),
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.body,
                     fontWeight = FontWeight.Bold,
                     color = Color.White.copy(alpha = 0.82f),
                     modifier = Modifier.padding(bottom = 3.dp)
@@ -332,7 +332,7 @@ private fun SavingRow(
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 "¥" + amountText(p.savedCents),
-                fontSize = 19.sp,
+                fontSize = TypeScale.title,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.3).sp,
                 color = if (done) Sub else Ink
@@ -391,7 +391,7 @@ private fun SavingRow(
             Spacer(Modifier.height(3.dp))
             Text(
                 "共 " + p.hitCount + " 笔进账计入",
-                fontSize = 10.sp,
+                fontSize = TypeScale.caption,
                 color = Muted
             )
         }
@@ -898,7 +898,7 @@ private fun PickerField(text: String, muted: Boolean, onClick: () -> Unit) {
             color = if (muted) Muted else Ink,
             modifier = Modifier.weight(1f)
         )
-        Text("›", fontSize = 16.sp, color = Muted)
+        Text("›", fontSize = TypeScale.body, color = Muted)
     }
 }
 

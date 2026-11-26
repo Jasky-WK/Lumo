@@ -53,12 +53,14 @@ data class NeuShadow(
 
 private val NeuLayers = 10
 
-/** 浅色新拟态：底色 #EEF2F7，亮边近白、暗影带一点蓝灰（纯黑会显脏） */
+/** 浅色新拟态：底色 #EEF1F5，亮边近白、暗影带一点蓝灰（纯黑会显脏） */
 private val NeuLight = NeuShadow(
     light = Color(0xFFFDFEFF),
-    dark = Color(0xFF8FA1BD),
-    offset = 4.dp,
-    spread = 13.dp,
+    dark = Color(0xFF9AACC4),
+    // v2.80.0：offset / spread 都收一档 —— v2.75 的 4/13dp 在真机上「每块都在凸」，
+    // 满屏阴影反而变成噪点；收成 3.5/10 后边缘利落，层级靠留白和字号而不是光影。
+    offset = 3.5.dp,
+    spread = 10.dp,
     layers = NeuLayers
 )
 
@@ -66,8 +68,8 @@ private val NeuLight = NeuShadow(
 private val NeuDark = NeuShadow(
     light = Color(0xFF4A5466),
     dark = Color(0xFF090D14),
-    offset = 3.dp,
-    spread = 12.dp,
+    offset = 2.5.dp,
+    spread = 9.dp,
     layers = NeuLayers
 )
 
@@ -97,7 +99,7 @@ fun Modifier.neuRaised(radius: Dp = 16.dp, strength: Float = 1f): Modifier = com
             off = off,
             spread = spread,
             layers = s.layers,
-            perLayerAlpha = 0.30f * strength * per,
+            perLayerAlpha = 0.21f * strength * per,
             color = s.dark
         )
         drawLayers(
@@ -105,7 +107,7 @@ fun Modifier.neuRaised(radius: Dp = 16.dp, strength: Float = 1f): Modifier = com
             off = -off * 0.85f,
             spread = spread * 0.92f,
             layers = s.layers,
-            perLayerAlpha = 0.62f * strength * per,
+            perLayerAlpha = 0.44f * strength * per,
             color = s.light
         )
     }
@@ -132,8 +134,8 @@ fun Modifier.neuSunken(
     val lo = s.dark
     clip(RoundedCornerShape(r))
         .drawBehind {
-            val darkA = if (dark) 0.30f else 0.22f
-            val lightA = if (dark) 0.10f else 0.55f
+            val darkA = if (dark) 0.24f else 0.17f
+            val lightA = if (dark) 0.09f else 0.42f
             drawRect(fill)
             drawRect(
                 Brush.linearGradient(

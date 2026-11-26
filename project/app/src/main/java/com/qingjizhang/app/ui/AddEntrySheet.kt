@@ -1292,9 +1292,9 @@ fun AddEntrySheet(
                             Text(
                                 amountShown,
                                 fontSize = when {
-                                    amountShown.length <= 9 -> TypeScale.hero
-                                    amountShown.length <= 12 -> TypeScale.large
-                                    else -> TypeScale.title
+                                    amountShown.length <= 9 -> TypeScale.display
+                                    amountShown.length <= 13 -> TypeScale.title
+                                    else -> TypeScale.body
                                 },
                                 fontWeight = FontWeight.Bold,
                                 color = amountColor,

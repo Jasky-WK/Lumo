@@ -348,7 +348,7 @@ fun AccountMonthlyScreen(
                                     ) {
                                         Text(
                                             account.name,
-                                            fontSize = 12.5.sp,
+                                            fontSize = TypeScale.caption,
                                             fontWeight = FontWeight.Medium,
                                             letterSpacing = 0.4.sp,
                                             color = Color.White.copy(alpha = 0.88f),
@@ -359,7 +359,7 @@ fun AccountMonthlyScreen(
                                         Spacer(Modifier.width(10.dp))
                                         Text(
                                             (if (balance < 0) "-¥" else "¥") + Money.text(kotlin.math.abs(balance)),
-                                            fontSize = 17.sp,
+                                            fontSize = TypeScale.title,
                                             fontWeight = FontWeight.SemiBold,
                                             letterSpacing = (-0.3).sp,
                                             color = Color.White,

@@ -643,7 +643,7 @@ fun AccountEditScreen(
                                 Spacer(Modifier.height(3.dp))
                                 Text(
                                     st.label,
-                                    fontSize = 10.sp,
+                                    fontSize = TypeScale.caption,
                                     color = if (on) Ink else Sub,
                                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1

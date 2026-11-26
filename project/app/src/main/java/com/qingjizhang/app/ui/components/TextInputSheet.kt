@@ -300,7 +300,7 @@ private fun TextInputPanel(
                         value = draft,
                         onValueChange = onDraftChange,
                         singleLine = singleLine,
-                        textStyle = TextStyle(fontSize = 17.sp, color = Ink, lineHeight = 24.sp),
+                        textStyle = TextStyle(fontSize = TypeScale.title, color = Ink, lineHeight = 24.sp),
                         cursorBrush = SolidColor(Primary),
                         keyboardOptions = if (numberOnly) {
                             KeyboardOptions(keyboardType = KeyboardType.Number)

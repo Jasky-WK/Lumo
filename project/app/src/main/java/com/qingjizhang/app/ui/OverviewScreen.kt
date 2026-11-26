@@ -266,7 +266,7 @@ fun OverviewScreen(
                     ) {
                         Text(
                             periodLabel,
-                            fontSize = 13.sp,
+                            fontSize = TypeScale.body,
                             fontWeight = FontWeight.Bold,
                             color = Ink,
                             maxLines = 1,
@@ -339,7 +339,7 @@ fun OverviewScreen(
                 scope.launch { scrollState.scrollTo(0) }
             },
             height = 44.dp,
-            fontSize = 13.sp,
+            fontSize = TypeScale.body,
             // 底部留 4dp：滚动区就在胶囊下面开始裁，紧贴着胶囊底边会像「内容被切了一刀」，
             // 留一点页面底色再接内容，胶囊才是浮在上面的
             modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)

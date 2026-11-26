@@ -28,6 +28,7 @@ import com.qingjizhang.app.ui.theme.PrimaryText
 import com.qingjizhang.app.ui.theme.Sub
 import com.qingjizhang.app.ui.theme.Sub2
 import com.qingjizhang.app.ui.theme.SubtitleStyle
+import com.qingjizhang.app.ui.theme.TypeScale
 
 /**
  * 小标题（v2.61.0）：按 [SubtitleStyle] 渲染成四种样子之一。
@@ -66,28 +67,28 @@ fun SubtitleTitle(
                 Spacer(Modifier.width(if (dense) 6.dp else 8.dp))
                 Text(
                     text,
-                    fontSize = if (dense) 11.5.sp else 15.sp,
+                    fontSize = if (dense) TypeScale.body else TypeScale.title,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.2).sp,
                     color = Ink
                 )
                 if (sup != null) {
                     Spacer(Modifier.width(4.dp))
-                    Text(sup, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Sub)
+                    Text(sup, fontSize = TypeScale.caption, fontWeight = FontWeight.SemiBold, color = Sub)
                 }
             }
 
             SubtitleStyle.TAG -> {
                 Text(
                     text,
-                    fontSize = if (dense) 10.sp else 12.5.sp,
+                    fontSize = TypeScale.caption,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = if (dense) 1.3.sp else 1.6.sp,
                     color = Sub2
                 )
                 if (sup != null) {
                     Spacer(Modifier.width(6.dp))
-                    Text(sup, fontSize = 11.sp, color = Sub)
+                    Text(sup, fontSize = TypeScale.caption, color = Sub)
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(
@@ -106,7 +107,7 @@ fun SubtitleTitle(
                 Text(
                     text,
                     fontFamily = FontFamily.Serif,
-                    fontSize = if (dense) 12.5.sp else 16.sp,
+                    fontSize = if (dense) TypeScale.body else TypeScale.title,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.3.sp,
                     color = Ink
@@ -116,7 +117,7 @@ fun SubtitleTitle(
                     // 下一行的细线会压到它头上
                     Text(
                         sup,
-                        fontSize = 9.sp,
+                        fontSize = TypeScale.caption,
                         fontWeight = FontWeight.Bold,
                         color = Primary,
                         modifier = Modifier.padding(start = 3.dp, bottom = 8.dp)
@@ -133,14 +134,14 @@ fun SubtitleTitle(
                 ) {
                     Text(
                         text,
-                        fontSize = if (dense) 11.sp else 12.5.sp,
+                        fontSize = if (dense) TypeScale.caption else TypeScale.body,
                         fontWeight = FontWeight.Bold,
                         color = PrimaryText
                     )
                 }
                 if (sup != null) {
                     Spacer(Modifier.width(5.dp))
-                    Text(sup, fontSize = 11.sp, color = Sub)
+                    Text(sup, fontSize = TypeScale.caption, color = Sub)
                 }
             }
         }

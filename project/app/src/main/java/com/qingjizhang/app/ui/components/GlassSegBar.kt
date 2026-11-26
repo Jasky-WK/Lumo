@@ -48,6 +48,7 @@ import com.qingjizhang.app.ui.theme.Sub
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.qingjizhang.app.ui.theme.TypeScale
 
 /**
  * v2.70.0 · **底栏同款的分段切换条**。
@@ -89,7 +90,7 @@ fun GlassSegBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = 44.dp,
-    fontSize: TextUnit = 13.sp,
+    fontSize: TextUnit = TypeScale.body,
     shape: Shape = CircleShape,
     slot: Color? = null
 ) {

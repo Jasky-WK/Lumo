@@ -189,7 +189,7 @@ fun HeatmapChart(
 
             // 星期标签：只画一/三/五/日，7 行全画会挤成一片
             listOf(0 to "一", 2 to "三", 4 to "五", 6 to "日").forEach { (row, label) ->
-                val layout = textMeasurer.measure(label, TextStyle(fontSize = 8.sp, color = subColor))
+                val layout = textMeasurer.measure(label, TextStyle(fontSize = TypeScale.caption, color = subColor))
                 drawText(
                     textLayoutResult = layout,
                     topLeft = Offset(
@@ -201,7 +201,7 @@ fun HeatmapChart(
 
             // 月份标记
             model.marks.forEach { mark ->
-                val layout = textMeasurer.measure(mark.label, TextStyle(fontSize = 8.sp, color = subColor))
+                val layout = textMeasurer.measure(mark.label, TextStyle(fontSize = TypeScale.caption, color = subColor))
                 drawText(textLayoutResult = layout, topLeft = Offset(gutter + mark.week * pitch, 0f))
             }
 

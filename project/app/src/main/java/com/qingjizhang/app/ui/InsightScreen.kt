@@ -223,7 +223,7 @@ private fun InsightFullRow(item: InsightItem, onDrill: (InsightEvidence) -> Unit
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 item.ruleId,
-                fontSize = 10.sp,
+                fontSize = TypeScale.caption,
                 fontWeight = FontWeight.Bold,
                 color = Muted2,
                 modifier = Modifier

@@ -302,14 +302,14 @@ private fun MonthBudgetCard(
             Spacer(Modifier.width(6.dp))
             Text(
                 "本月总预算",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.88f)
             )
             Spacer(Modifier.weight(1f))
             Text(
                 if (budget <= 0L) "点这里设置 ›" else "修改 ›",
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.9f)
             )
@@ -319,7 +319,7 @@ private fun MonthBudgetCard(
         if (budget <= 0L) {
             Text(
                 "还没设",
-                fontSize = 26.sp,
+                fontSize = TypeScale.display,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.6).sp,
                 color = Color.White
@@ -334,7 +334,7 @@ private fun MonthBudgetCard(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     "¥" + amountText(used),
-                    fontSize = 26.sp,
+                    fontSize = TypeScale.display,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.6).sp,
                     color = Color.White
@@ -342,7 +342,7 @@ private fun MonthBudgetCard(
                 Spacer(Modifier.width(4.dp))
                 Text(
                     "/ " + amountText(budget),
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.body,
                     fontWeight = FontWeight.Bold,
                     color = Color.White.copy(alpha = 0.82f),
                     modifier = Modifier.padding(bottom = 3.dp)
@@ -411,7 +411,7 @@ private fun MonthBudgetCard(
                     else -> "已分配 " + amountText(alloc.allocated) +
                         " · 未分配 " + amountText(alloc.unallocated)
                 },
-                fontSize = 10.5.sp,
+                fontSize = TypeScale.caption,
                 fontWeight = if (alloc.over) FontWeight.Bold else FontWeight.Medium,
                 color = Color.White.copy(alpha = if (alloc.over) 1f else 0.8f)
             )
@@ -527,7 +527,7 @@ private fun BudgetPausedTag() {
             .background(Muted.copy(alpha = 0.14f))
             .padding(horizontal = 5.dp, vertical = 1.dp)
     ) {
-        Text("已暂停", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Sub)
+        Text("已暂停", fontSize = TypeScale.caption, fontWeight = FontWeight.Bold, color = Sub)
     }
 }
 
@@ -572,7 +572,7 @@ private fun AllocationSummary(alloc: BudgetAllocation) {
             ) {
                 Text(
                     "超额",
-                    fontSize = 9.5.sp,
+                    fontSize = TypeScale.caption,
                     fontWeight = FontWeight.Bold,
                     color = Expense
                 )

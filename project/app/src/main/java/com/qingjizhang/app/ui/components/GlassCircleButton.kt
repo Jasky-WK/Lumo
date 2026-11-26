@@ -44,6 +44,7 @@ import com.qingjizhang.app.ui.theme.Ink
 import com.qingjizhang.app.ui.theme.OnPrimary
 import com.qingjizhang.app.ui.theme.liquidGlass
 import com.qingjizhang.app.ui.theme.rememberInteractiveGlass
+import com.qingjizhang.app.ui.theme.TypeScale
 
 /**
  * v2.45.0 · 顶栏玻璃圆钮。
@@ -269,7 +270,7 @@ fun BoxScope.CountBadge(count: Int) {
     ) {
         Text(
             if (count > 9) "9+" else "$count",
-            fontSize = 9.sp,
+            fontSize = TypeScale.caption,
             fontWeight = FontWeight.Bold,
             color = OnPrimary,
             modifier = Modifier.padding(horizontal = 3.dp)

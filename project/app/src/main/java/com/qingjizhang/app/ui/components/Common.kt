@@ -234,7 +234,7 @@ fun AmountText(
     cents: Long,
     modifier: Modifier = Modifier,
     color: Color = Ink,
-    fontSize: TextUnit = 16.sp,
+    fontSize: TextUnit = TypeScale.body,
     fontWeight: FontWeight = FontWeight.Bold,
     forceSign: Boolean = false
 ) {
@@ -295,7 +295,8 @@ fun TextBadge(text: String, color: Color, size: Dp = 36.dp, radius: Dp = 12.dp) 
         Text(
             text = text,
             color = color,
-            fontSize = (size.value * 0.34f).sp,
+            // v2.80.0：不再按容器比例算字（会算出 12.24sp 这种第五档），只按大小取两档
+            fontSize = if (size <= 40.dp) TypeScale.body else TypeScale.title,
             fontWeight = FontWeight.Bold
         )
     }
@@ -620,7 +621,7 @@ fun BackTopBar(
         // 19sp 略小于主页面的 21sp（有返回箭头并排，尺寸要收一点才不挤）。
         Text(
             title,
-            fontSize = 19.sp,
+            fontSize = TypeScale.title,
             letterSpacing = (-0.2).sp,
             fontWeight = FontWeight.Bold,
             color = Ink,

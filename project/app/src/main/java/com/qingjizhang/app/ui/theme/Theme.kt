@@ -53,11 +53,28 @@ enum class ThemeColor(val label: String) {
      *
      * 必须追加在末尾：`theme_color` 存的是枚举序数。
      */
-    NEUMORPH("拟态");
+    NEUMORPH("拟态"),
+
+    /**
+     * v2.80.0 · 黑白灰极简。
+     *
+     * 近无彩：墨色由深到浅建立层级，**只有一个强调色系**（深墨 [Color] 0xFF2D3542）。
+     * 卡片为纯白 + 细线 + 极淡投影，和「白」主题的区别是：底偏冷灰、主色是墨而不是蓝灰、
+     * 结余卡是白底墨字（不再是品牌色渐变）。
+     */
+    MONO("黑白灰"),
+
+    /**
+     * v2.80.0 · 莫兰迪温润。
+     *
+     * 米白暖灰底 + 唯一灰绿强调（0xFF6B7F70）。所有颜色都掺灰、低饱和，
+     * 温度来自色相而不是饱和度；图表 / 热力图一律用这个绿的明度阶梯，不再多色并置。
+     */
+    MORANDI("莫兰迪");
 
     companion object {
         /** 设置页色点的展示顺序（与存储顺序无关） */
-        val displayOrder = listOf(BLUE, GREEN, YELLOW, WHITE, NEUMORPH)
+        val displayOrder = listOf(BLUE, GREEN, YELLOW, WHITE, MONO, MORANDI, NEUMORPH)
     }
 }
 
@@ -193,8 +210,12 @@ private fun accentOf(c: ThemeColor): Color = when (c) {
     ThemeColor.GREEN -> Income
     ThemeColor.WHITE -> Color(0xFF5A6472)
     ThemeColor.YELLOW -> BrandYellow
-    // 新拟态仍需要一个主色（按钮、选中态、图表）；用雾蓝，压在浅底上不抢戏
-    ThemeColor.NEUMORPH -> Color(0xFF6E8FD6)
+    // 新拟态仍需要一个主色（按钮、选中态、图表）；用蓝灰，压在浅底上不抢戏
+    ThemeColor.NEUMORPH -> Color(0xFF5A6B82)
+    // 黑白灰：深墨即是强调色，全站只有这一种「彩色」（其实是无彩）
+    ThemeColor.MONO -> Color(0xFF2D3542)
+    // 莫兰迪：灰绿
+    ThemeColor.MORANDI -> Color(0xFF6B7F70)
 }
 
 /**
@@ -221,19 +242,19 @@ private fun neumorphColors(dark: Boolean, accent: Color): AppColors {
             primaryDeep = lerp(accent, Color.White, 0.44f),
             primaryText = lerp(accent, Color.White, 0.40f),
             // 底色与卡片同色：深色下用带一点蓝的炭灰，纯黑会让光影发脏
-            bg = Color(0xFF262D3A),
-            card = Color(0xFF262D3A),
-            ink = Color(0xFFE6ECF7),
-            sub = Color(0xFFA9B5C9),
-            sub2 = Color(0xFFBFC9D9),
-            line = Color(0xFF2E3644),
+            bg = Color(0xFF222936),
+            card = Color(0xFF222936),
+            ink = Color(0xFFE6EBF2),
+            sub = Color(0xFFA0ADBE),
+            sub2 = Color(0xFFB6C2D2),
+            line = Color(0xFF2B3340),
             // 内凹槽：比底色更深（深色主题里「凹下去」= 更暗）
-            field = Color(0xFF212834),
-            fieldAlt = Color(0xFF232A36),
-            chevron = Color(0xFF6E7A8E),
-            muted = Color(0xFF7F8DA4),
-            muted2 = Color(0xFF8896AC),
-            track = Color(0xFF323B49),
+            field = Color(0xFF1B212C),
+            fieldAlt = Color(0xFF1E2430),
+            chevron = Color(0xFF6A7789),
+            muted = Color(0xFF6F7D90),
+            muted2 = Color(0xFF7C8A9C),
+            track = Color(0xFF2D3644),
             warnBg = Color(0xFF33291A),
             warnFg = Color(0xFFE5B25F),
             warnIcon = Color(0xFFEFAE4E),
@@ -253,25 +274,154 @@ private fun neumorphColors(dark: Boolean, accent: Color): AppColors {
         primaryDeep = lerp(accent, Color.Black, 0.2f),
         primaryText = lerp(accent, Color.Black, 0.34f),
         // ⚠️ 与 card 必须完全相等，否则卡片会重新「白」出来，光影立刻失效
-        bg = Color(0xFFEEF2F7),
-        card = Color(0xFFEEF2F7),
-        ink = Color(0xFF2C3852),
-        sub = Color(0xFF6B7A92),
-        sub2 = Color(0xFF55637A),
-        line = Color(0xFFE4EAF2),
-        field = Color(0xFFE7ECF4),
-        fieldAlt = Color(0xFFEAEFF6),
-        chevron = Color(0xFFA9B5C7),
-        muted = Color(0xFF9AA7BA),
-        muted2 = Color(0xFF95A2B6),
+        bg = Color(0xFFEEF1F5),
+        card = Color(0xFFEEF1F5),
+        ink = Color(0xFF212A36),
+        sub = Color(0xFF5B6879),
+        sub2 = Color(0xFF4E5B6E),
+        line = Color(0xFFE7ECF2),
+        field = Color(0xFFE4EAF1),
+        fieldAlt = Color(0xFFE8EDF3),
+        chevron = Color(0xFFA6B2C2),
+        muted = Color(0xFF9AA6B6),
+        muted2 = Color(0xFF8C99AA),
         track = Color(0xFFDDE4EE),
         warnBg = Color(0xFFFCF3E2),
         warnFg = Color(0xFFA9722A),
         warnIcon = Color(0xFFF09B2E),
-        hero = listOf(lerp(accent, Color(0xFFEEF2F7), 0.88f), Color(0xFFEEF2F7)),
-        onHero = Color(0xFF2C3852),
+        hero = listOf(lerp(accent, Color(0xFFEEF1F5), 0.88f), Color(0xFFEEF1F5)),
+        onHero = Color(0xFF212A36),
         splash = listOf(lerp(accent, Color.Black, 0.16f), lerp(accent, Color.Black, 0.26f), lerp(accent, Color.Black, 0.38f)),
         neumorph = true
+    )
+}
+
+/**
+ * v2.80.0 · 黑白灰极简色板。
+ *
+ * 只靠灰阶建立层级：`ink` 近黑、`sub` 中灰、`muted` 浅灰；强调色是深墨本身（无彩）。
+ * 结余卡是白底墨字 —— 和另外几套「品牌色渐变 + 白字」不同，这一套的焦点只在金额数字上。
+ */
+private fun monoColors(dark: Boolean): AppColors {
+    if (dark) {
+        return AppColors(
+            isDark = true,
+            primary = Color(0xFFB8C1CF),
+            onPrimary = Color(0xFF15181D),
+            primaryLight = Color(0xFFCDD5E1),
+            primaryLighter = Color(0xFFDDE3EC),
+            primaryBg = Color(0xFF2A313D),
+            primaryDeep = Color(0xFFD7DEEA),
+            primaryText = Color(0xFFC3CBD8),
+            bg = Color(0xFF15181D),
+            card = Color(0xFF1E2229),
+            ink = Color(0xFFEEF0F4),
+            sub = Color(0xFF9FA8B5),
+            sub2 = Color(0xFFB7BFCA),
+            line = Color(0xFF2A2F38),
+            field = Color(0xFF1A1E24),
+            fieldAlt = Color(0xFF1C2128),
+            chevron = Color(0xFF5B6472),
+            muted = Color(0xFF6D7683),
+            muted2 = Color(0xFF7C8492),
+            track = Color(0xFF2C323B),
+            warnBg = Color(0xFF2A2519),
+            warnFg = Color(0xFFD9B26A),
+            warnIcon = Color(0xFFE0B968),
+            hero = listOf(Color(0xFF1E2229), Color(0xFF171B21)),
+            onHero = Color(0xFFEEF0F4),
+            splash = listOf(Color(0xFFB8C1CF), Color(0xFF8A95A4), Color(0xFF5A6472))
+        )
+    }
+    return AppColors(
+        isDark = false,
+        primary = Color(0xFF2D3542),
+        onPrimary = Color.White,
+        primaryLight = Color(0xFF48525F),
+        primaryLighter = Color(0xFF6C7787),
+        primaryBg = Color(0xFFEDF0F4),
+        primaryDeep = Color(0xFF1B2029),
+        primaryText = Color(0xFF2D3542),
+        bg = Color(0xFFF6F7F9),
+        card = Color(0xFFFFFFFF),
+        ink = Color(0xFF1B2029),
+        sub = Color(0xFF5F6875),
+        sub2 = Color(0xFF4C5563),
+        line = Color(0xFFE8EAEE),
+        field = Color(0xFFF5F6F8),
+        fieldAlt = Color(0xFFF1F3F6),
+        chevron = Color(0xFFC2C8D1),
+        muted = Color(0xFF98A0AB),
+        muted2 = Color(0xFF8A929E),
+        track = Color(0xFFE6E9EE),
+        warnBg = Color(0xFFFAF5EA),
+        warnFg = Color(0xFF8A6A2A),
+        warnIcon = Color(0xFFC79A3E),
+        hero = listOf(Color(0xFFFFFFFF), Color(0xFFF7F8FA)),
+        onHero = Color(0xFF1B2029),
+        splash = listOf(Color(0xFF2D3542), Color(0xFF1B2029), Color(0xFF11151B))
+    )
+}
+
+/** v2.80.0 · 莫兰迪温润色板：米白暖灰底 + 唯一灰绿强调，所有色相都掺灰 */
+private fun morandiColors(dark: Boolean): AppColors {
+    if (dark) {
+        return AppColors(
+            isDark = true,
+            primary = Color(0xFF9DB69F),
+            onPrimary = Color(0xFF20241F),
+            primaryLight = Color(0xFFB5C9B6),
+            primaryLighter = Color(0xFFCBD9CB),
+            primaryBg = Color(0xFF354034),
+            primaryDeep = Color(0xFFC3D2C4),
+            primaryText = Color(0xFFAEC1AF),
+            bg = Color(0xFF20241F),
+            card = Color(0xFF292E28),
+            ink = Color(0xFFF2F4ED),
+            sub = Color(0xFFA8B2A6),
+            sub2 = Color(0xFFC0C8BE),
+            line = Color(0xFF363D34),
+            field = Color(0xFF242922),
+            fieldAlt = Color(0xFF272C26),
+            chevron = Color(0xFF6E7A6C),
+            muted = Color(0xFF798476),
+            muted2 = Color(0xFF88927F),
+            track = Color(0xFF393F36),
+            warnBg = Color(0xFF2E2A1D),
+            warnFg = Color(0xFFD3B87E),
+            warnIcon = Color(0xFFD8BE84),
+            hero = listOf(Color(0xFF292E28), Color(0xFF222720)),
+            onHero = Color(0xFFF2F4ED),
+            splash = listOf(Color(0xFF9DB69F), Color(0xFF6F8672), Color(0xFF3C4A3E))
+        )
+    }
+    return AppColors(
+        isDark = false,
+        primary = Color(0xFF6B7F70),
+        onPrimary = Color.White,
+        primaryLight = Color(0xFF829383),
+        primaryLighter = Color(0xFFA3B0A1),
+        primaryBg = Color(0xFFE7ECE6),
+        primaryDeep = Color(0xFF4C6354),
+        primaryText = Color(0xFF4F6656),
+        bg = Color(0xFFF4F1EC),
+        card = Color(0xFFFBFAF7),
+        ink = Color(0xFF272D28),
+        sub = Color(0xFF626D65),
+        sub2 = Color(0xFF4B564E),
+        line = Color(0xFFE4DED4),
+        field = Color(0xFFF7F4EE),
+        fieldAlt = Color(0xFFF1EDE5),
+        chevron = Color(0xFFC6C0B4),
+        muted = Color(0xFFA3ACA4),
+        muted2 = Color(0xFF96A096),
+        track = Color(0xFFE3DED4),
+        warnBg = Color(0xFFF8F1E2),
+        warnFg = Color(0xFF8A6C36),
+        warnIcon = Color(0xFFC09A55),
+        hero = listOf(Color(0xFFFBFAF7), Color(0xFFF2EFE7)),
+        onHero = Color(0xFF272D28),
+        splash = listOf(Color(0xFF6B7F70), Color(0xFF4C6354), Color(0xFF333A35))
     )
 }
 
@@ -283,6 +433,9 @@ private fun colorsFor(mode: ThemeMode, theme: ThemeColor, systemDark: Boolean): 
     }
     val accent = accentOf(theme)
     if (theme == ThemeColor.NEUMORPH) return neumorphColors(dark, accent)
+    // v2.80.0：黑白灰 / 莫兰迪有专属色板（白底墨字 / 米白灰绿），不走「品牌色渐变」那套
+    if (theme == ThemeColor.MONO) return monoColors(dark)
+    if (theme == ThemeColor.MORANDI) return morandiColors(dark)
     // 明黄这类高亮度主色：白字压上去只有 1.7:1，前景统一换深墨、深版再多压一档
     val bright = accentIsBright(accent)
     return if (dark) {
@@ -402,13 +555,33 @@ val OnHero: Color @Composable @ReadOnlyComposable get() = LocalAppColors.current
 val SplashGradient: Brush
     @Composable @ReadOnlyComposable get() = Brush.linearGradient(LocalAppColors.current.splash)
 
+/**
+ * v2.80.0：**所有** Material 样式都映射到四档字号。
+ *
+ * 只覆盖 titleLarge/bodyMedium 是不够的 —— Material3 的 Button 用 labelLarge(14sp)、
+ * Chip/Badge 用 labelMedium(12sp)、AlertDialog 标题用 headlineSmall(24sp)，
+ * 这些默认值会绕过「每页只有四档」的规则，冒出第 5、第 6 种字号。
+ * 这里逐档收敛：大数字 → display，标题类 → title，正文/按钮 → body，标签 → caption。
+ */
 private val appTypography = Typography().let { t ->
+    fun style(size: androidx.compose.ui.unit.TextUnit, weight: FontWeight = FontWeight.Normal) =
+        TextStyle(fontWeight = weight, fontSize = size)
     t.copy(
-        titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = TypeScale.large),
-        titleMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = TypeScale.title),
-        bodyLarge = TextStyle(fontSize = TypeScale.title),
-        bodyMedium = TextStyle(fontSize = TypeScale.body),
-        bodySmall = TextStyle(fontSize = TypeScale.sub)
+        displayLarge = style(TypeScale.display, FontWeight.Bold),
+        displayMedium = style(TypeScale.display, FontWeight.Bold),
+        displaySmall = style(TypeScale.display, FontWeight.Bold),
+        headlineLarge = style(TypeScale.title, FontWeight.Bold),
+        headlineMedium = style(TypeScale.title, FontWeight.Bold),
+        headlineSmall = style(TypeScale.title, FontWeight.Bold),
+        titleLarge = style(TypeScale.title, FontWeight.Bold),
+        titleMedium = style(TypeScale.title, FontWeight.SemiBold),
+        titleSmall = style(TypeScale.title, FontWeight.SemiBold),
+        bodyLarge = style(TypeScale.body),
+        bodyMedium = style(TypeScale.body),
+        bodySmall = style(TypeScale.body),
+        labelLarge = style(TypeScale.body, FontWeight.SemiBold),
+        labelMedium = style(TypeScale.caption),
+        labelSmall = style(TypeScale.caption)
     )
 }
 

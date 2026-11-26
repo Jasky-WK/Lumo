@@ -582,7 +582,8 @@ internal fun KeyButton(
         } else {
             Text(
                 label ?: "",
-                fontSize = if (small) 13.sp else if (primary) 15.sp else 18.sp,
+                // v2.80.0：字号只允许四档 —— 小键走正文、数字键与确认键走小标题
+                fontSize = if (small) TypeScale.body else TypeScale.title,
                 fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold,
                 color = if (primary) MaterialTheme.colorScheme.onPrimary else if (opKey) Primary else Ink,
                 textAlign = TextAlign.Center,

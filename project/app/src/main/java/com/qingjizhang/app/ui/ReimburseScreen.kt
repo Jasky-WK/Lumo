@@ -584,7 +584,7 @@ private fun PendingTxnRow(
                     ) {
                         Text(
                             "待报销",
-                            fontSize = 10.sp,
+                            fontSize = TypeScale.caption,
                             fontWeight = FontWeight.Bold,
                             color = Income,
                             maxLines = 1

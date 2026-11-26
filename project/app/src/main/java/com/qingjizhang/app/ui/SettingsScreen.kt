@@ -598,11 +598,11 @@ fun SettingsScreen(
                 Spacer(Modifier.weight(1f))
                 ThemeColor.displayOrder.forEach { c ->
                     val on = c == themeColor
-                    // v2.74.0：点击区从 26 提到 40dp（只有 4 个色点，横向放得下），
-                    // 26dp 的圆点拇指经常点偏；视觉圆大小没变，只是外面多了一圈透明命中区
+                    // v2.80.0：色点从 5 个增到 7 个，命中区从 40dp 收到 36dp（触摸目标下限），
+                    // 否则 360dp 宽屏上「黑白灰 / 莫兰迪 / 拟态」会挤到换行。视觉圆仍是 26dp。
                     Box(
                         Modifier
-                            .size(40.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .clickable(onClickLabel = "主题色 " + c.label) { vm.setThemeColor(c) },
                         contentAlignment = Alignment.Center
@@ -852,7 +852,7 @@ fun SettingsScreen(
                     ) {
                         // 样品区固定宽度：四行左端对齐，才比得出字重 / 字距的差别
                         Box(Modifier.width(94.dp), contentAlignment = Alignment.CenterStart) {
-                            PageTitle("账户", style = st, fontSize = 19.sp)
+                            PageTitle("账户", style = st, fontSize = TypeScale.title)
                         }
                         Column(Modifier.weight(1f).padding(start = 4.dp)) {
                             Text(
@@ -1243,7 +1243,10 @@ private fun themeSwatch(c: ThemeColor): Color = when (c) {
     ThemeColor.WHITE -> Color(0xFF5A6472)
     ThemeColor.YELLOW -> BrandYellow
     // v2.75.0 新拟态没有「主色点」可展示，用它的底色（略压深一档，否则在白卡上看不见）
-    ThemeColor.NEUMORPH -> Color(0xFFDCE3EC)
+    ThemeColor.NEUMORPH -> Color(0xFFDDE3EA)
+    // v2.80.0：黑白灰用墨色点、莫兰迪用灰绿点
+    ThemeColor.MONO -> Color(0xFF2D3542)
+    ThemeColor.MORANDI -> Color(0xFF6B7F70)
 }
 
 /** 色点上的勾：明黄底用深墨，其余用白（白勾压黄只有 1.7:1，等于看不见） */

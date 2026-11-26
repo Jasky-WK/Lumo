@@ -300,7 +300,7 @@ fun GravityBubbleChart(
                 ) {
                     when (level) {
                         LabelLevel.FULL, LabelLevel.LABELED -> {
-                            fitLabel(slice.label, textWidth, if (level == LabelLevel.FULL) 13f else 11f, 8.5f)
+                            fitLabel(slice.label, textWidth)
                                 ?.let { (txt, size) ->
                                     Text(
                                         txt,
@@ -315,7 +315,7 @@ fun GravityBubbleChart(
                                 }
                         }
                         LabelLevel.MINI -> {
-                            fitLabel(slice.label.take(2), textWidth, 9f, 7.5f)?.let { (txt, size) ->
+                            fitLabel(slice.label.take(2), textWidth)?.let { (txt, size) ->
                                 Text(
                                     txt,
                                     fontSize = size,
@@ -328,7 +328,7 @@ fun GravityBubbleChart(
                                 )
                             } ?: Text(
                                 "${percent.roundToInt()}%",
-                                fontSize = 9.sp,
+                                fontSize = TypeScale.caption,
                                 color = labelColor.copy(alpha = 0.8f),
                                 maxLines = 1,
                                 softWrap = false,
@@ -341,7 +341,7 @@ fun GravityBubbleChart(
                     if (level == LabelLevel.FULL) {
                         Text(
                             "¥" + Money.text(slice.valueCents),
-                            fontSize = 12.sp,
+                            fontSize = TypeScale.caption,
                             fontWeight = FontWeight.SemiBold,
                             color = numberColor,
                             maxLines = 1,
@@ -353,7 +353,7 @@ fun GravityBubbleChart(
                     if (level == LabelLevel.FULL || level == LabelLevel.LABELED) {
                         Text(
                             "${percent.roundToInt()}%",
-                            fontSize = if (level == LabelLevel.FULL) 10.5.sp else 9.5.sp,
+                            fontSize = TypeScale.caption,
                             color = labelColor.copy(alpha = 0.78f),
                             maxLines = 1,
                             softWrap = false,
@@ -651,7 +651,13 @@ private fun tryPack(radii: List<Float>, width: Float, height: Float): List<Packe
  * 中文分类名以 2 字和 4 字为主，前两字几乎总是完整的词（餐饮 / 交通 / 购物 / 人情），
  * 所以退字时直接跳到 2 字。3 字名（其他 / 通讯费）本身就在「完整名」这一步处理掉了。
  */
-private fun fitLabel(label: String, textWidth: Dp, maxSp: Float, minSp: Float): Pair<String, TextUnit>? {
+/**
+ * v2.80.0：标签只允许两档字号（正文 / 辅助），放不下就**截字**而不是算出一个中间值。
+ *
+ * 以前按 `宽度 / 字数` 算 sp，会得到 8.5 / 9.7 / 12.3 这类任意字号 —— 一屏气泡里就有四五种字号。
+ * 现在先试正文档，放不下退辅助档，还放不下继续截字；都不行就不画（返回 null）。
+ */
+private fun fitLabel(label: String, textWidth: Dp): Pair<String, TextUnit>? {
     // 自定义分类名可能很长，先封到 4 字：再长缩下去字号会小到看不清
     val full = if (label.length > 4) label.take(4) else label
     val candidates = buildList {
@@ -660,8 +666,9 @@ private fun fitLabel(label: String, textWidth: Dp, maxSp: Float, minSp: Float): 
         if (full.length > 1) add(full.take(1))
     }
     for (c in candidates) {
-        val size = (textWidth.value * 0.94f / c.length).coerceAtMost(maxSp)
-        if (size >= minSp) return c to TextUnit(size, TextUnitType.Sp)
+        val fit = textWidth.value * 0.94f / c.length
+        if (fit >= TypeScale.body.value) return c to TypeScale.body
+        if (fit >= TypeScale.caption.value) return c to TypeScale.caption
     }
     return null
 }

@@ -55,6 +55,7 @@ import com.qingjizhang.app.ui.theme.Muted
 import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.ui.theme.Sub
 import com.qingjizhang.app.ui.theme.Sub2
+import com.qingjizhang.app.ui.theme.TypeScale
 
 /**
  * v2.67.0 · **首页那条横向模块带**。
@@ -199,7 +200,7 @@ internal fun HomeModuleStrip(
         ) {
             Text(
                 "我的模块",
-                fontSize = 15.sp,
+                fontSize = TypeScale.body,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.2).sp,
                 color = Ink
@@ -210,7 +211,7 @@ internal fun HomeModuleStrip(
                     !open -> if (visible.isEmpty()) "全部收起" else visible.size.toString() + " 个模块"
                     else -> "左右滑动"
                 },
-                fontSize = 11.sp,
+                fontSize = TypeScale.caption,
                 color = Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -219,7 +220,7 @@ internal fun HomeModuleStrip(
             // 「排序」是独立点击区（子节点先吃事件，不会连带把整行折叠掉）
             Text(
                 "排序",
-                fontSize = 12.sp,
+                fontSize = TypeScale.caption,
                 fontWeight = FontWeight.SemiBold,
                 color = Sub,
                 modifier = Modifier
@@ -256,7 +257,7 @@ internal fun HomeModuleStrip(
                     .clickable(onClick = onOpenEditor),
                 contentAlignment = Alignment.Center
             ) {
-                Text("点「排序」把模块放回来", fontSize = 12.sp, color = Sub)
+                Text("点「排序」把模块放回来", fontSize = TypeScale.caption, color = Sub)
             }
             return@Column
         }
@@ -311,19 +312,19 @@ private fun SummaryRow(visible: List<ModuleCard>, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(9.dp))
         if (visible.isEmpty()) {
-            Text("没有显示的模块", fontSize = 11.5.sp, color = Muted)
+            Text("没有显示的模块", fontSize = TypeScale.caption, color = Muted)
         } else {
             val first = visible.first()
             Text(
                 first.module.label,
-                fontSize = 11.5.sp,
+                fontSize = TypeScale.caption,
                 color = Sub,
                 maxLines = 1
             )
             Spacer(Modifier.weight(1f))
             Text(
                 first.amount,
-                fontSize = 13.sp,
+                fontSize = TypeScale.body,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.3).sp,
                 color = Ink,
@@ -479,7 +480,7 @@ private fun CardFace(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
-                    fontSize = 11.sp,
+                    fontSize = TypeScale.caption,
                     fontWeight = FontWeight.SemiBold,
                     color = fgTitle,
                     maxLines = 1,
@@ -492,7 +493,7 @@ private fun CardFace(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         "BETA",
-                        fontSize = 8.sp,
+                        fontSize = TypeScale.caption,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.4.sp,
                         color = fgSoft,
@@ -518,7 +519,7 @@ private fun CardFace(
 
             Text(
                 amount,
-                fontSize = 22.sp,
+                fontSize = TypeScale.display,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.7).sp,
                 color = fgStrong,
@@ -527,7 +528,7 @@ private fun CardFace(
             )
             Text(
                 sub,
-                fontSize = 10.5.sp,
+                fontSize = TypeScale.caption,
                 color = fgSoft,
                 letterSpacing = (-0.1).sp,
                 maxLines = 1,
@@ -584,7 +585,7 @@ private fun PagerStepper(
         StepperArrow(Icons.Rounded.ChevronLeft, index > 0) { onPick(index - 1) }
         Text(
             (index + 1).toString() + "/" + count,
-            fontSize = 8.5.sp,
+            fontSize = TypeScale.caption,
             fontWeight = FontWeight.SemiBold,
             color = Color.White.copy(alpha = 0.95f),
             maxLines = 1

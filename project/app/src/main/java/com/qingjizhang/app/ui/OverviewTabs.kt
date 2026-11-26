@@ -121,7 +121,7 @@ internal fun StatCardRow(cards: List<StatCard>, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(3.dp))
                 Text(
                     card.value,
-                    fontSize = 14.sp,
+                    fontSize = TypeScale.body,
                     fontWeight = FontWeight.Bold,
                     color = card.accent,
                     maxLines = 1,
@@ -130,7 +130,7 @@ internal fun StatCardRow(cards: List<StatCard>, modifier: Modifier = Modifier) {
                 if (card.hint != null) {
                     Text(
                         card.hint,
-                        fontSize = 10.sp,
+                        fontSize = TypeScale.caption,
                         color = card.accent.copy(alpha = 0.7f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -184,7 +184,7 @@ internal fun VBarChart(
                     ) {
                         Text(
                             item.valueText,
-                            fontSize = 10.sp,
+                            fontSize = TypeScale.caption,
                             color = Sub2,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -207,7 +207,7 @@ internal fun VBarChart(
             items.forEach { item ->
                 Text(
                     item.label,
-                    fontSize = 10.sp,
+                    fontSize = TypeScale.caption,
                     color = Sub,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -298,7 +298,7 @@ internal fun RankRow(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     subText,
-                    fontSize = 10.sp,
+                    fontSize = TypeScale.caption,
                     color = Muted2,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -340,7 +340,7 @@ private fun RankCard(
             }
             if (note != null) {
                 Spacer(Modifier.height(6.dp))
-                Text(note, fontSize = 10.sp, color = Muted2, lineHeight = 14.sp)
+                Text(note, fontSize = TypeScale.caption, color = Muted2, lineHeight = 14.sp)
             }
             if (footer != null) {
                 Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(1.dp).background(Line))
@@ -545,7 +545,7 @@ internal fun CategoryTab(vm: AppViewModel, onDrillDown: (TxnListSpec) -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "气泡大小表示金额占比 · 共 ${bundle.slices.size} 类",
-                    fontSize = 10.sp,
+                    fontSize = TypeScale.caption,
                     color = Muted2
                 )
             }
@@ -739,17 +739,17 @@ internal fun AccountTab(vm: AppViewModel, onDrillDown: (TxnListSpec) -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "$typeText · ${f.count} 笔",
-                            fontSize = 10.sp,
+                            fontSize = TypeScale.caption,
                             color = Muted2,
                             maxLines = 1
                         )
                         Spacer(Modifier.weight(1f))
                         if (f.inc > 0L) {
-                            Text("入 " + Money.short(f.inc), fontSize = 10.sp, color = Income)
+                            Text("入 " + Money.short(f.inc), fontSize = TypeScale.caption, color = Income)
                             Spacer(Modifier.width(6.dp))
                         }
                         if (f.out > 0L) {
-                            Text("出 " + Money.short(f.out), fontSize = 10.sp, color = Expense)
+                            Text("出 " + Money.short(f.out), fontSize = TypeScale.caption, color = Expense)
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -785,7 +785,7 @@ internal fun AccountTab(vm: AppViewModel, onDrillDown: (TxnListSpec) -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "信用卡的「出」是本期消费，「入」是还款到账",
-                    fontSize = 10.sp,
+                    fontSize = TypeScale.caption,
                     color = Muted2
                 )
             }
@@ -825,7 +825,7 @@ internal fun TagTab(vm: AppViewModel, onDrillDown: (TxnListSpec) -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "同一笔账单可包含多个标签，标签金额不可直接相加",
-                    fontSize = 10.sp,
+                    fontSize = TypeScale.caption,
                     color = Muted2,
                     lineHeight = 14.sp
                 )

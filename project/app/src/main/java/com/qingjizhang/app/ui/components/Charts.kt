@@ -237,7 +237,7 @@ fun DonutChart(
             val text = Money.text(totalCents)
             Text(
                 text,
-                fontSize = if (text.length > 7) 11.5.sp else 13.5.sp,
+                fontSize = if (text.length > 7) TypeScale.caption else TypeScale.body,
                 fontWeight = FontWeight.Bold,
                 color = Ink
             )
