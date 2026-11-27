@@ -9,9 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +37,26 @@ import com.qingjizhang.app.vm.toggleCategoryHidden
  * - 一级 / 二级都可以上移、下移（各自独立排序，持久化到 sortOrder）
  * - 可以隐藏 / 取消隐藏（隐藏项在选择入口不出现，这里仍全量展示并打「已隐藏」标签）
  * - 可以把某个分类合并到同类型的另一个分类（账单整体归入目标分类，原分类删除）
+ *
+ * ## v2.80.1：修「滑到下面点不动」
+ *
+ * 用户反馈：列表往下滚之后，下面那部分分类的「添加 / 修改 / 删除」点了没反应。
+ *
+ * 根因有两个，都是这版一起改掉的：
+ *
+ * 1. **一排放了 4 个 44dp 的点击区**（＋ / ↑ / ↓ / ⋯），加起来 164dp 压在卡片右侧，
+ *    行首还有 34dp 图标 + 11dp 间距，一行里可点目标挤成一团；再加上外层还有一层
+ *    `Row.clickable`（展开/收起），手指稍微偏一点就落到相邻按钮或整行上 ——
+ *    表现就是「点了没反应」（其实是点到了别的动作）。
+ *    现在行内只留「⋯」一项，其余动作全部收进操作面板。
+ *
+ * 2. **行内用的是 `DropdownMenu`（Popup）**。它不是画在页面里的，而是独立窗口，
+ *    位置靠锚点矩形算；锚点在 `verticalScroll` 容器里时，滚动后锚点坐标与菜单实际
+ *    显示位置会错开，菜单弹到屏幕外就是「点了没反应」。
+ *    现在换成页面级 `AppDialog`（走玻璃浮层，位置固定居中，不受滚动影响）。
+ *
+ * 另外底部补了系统导航栏内边距：以前末尾只有 30dp，滚到底时最后一行正好压在
+ * 手势条上，那一条系统会先吃掉触摸。
  */
 @Composable
 fun CategoryScreen(
@@ -57,7 +74,8 @@ fun CategoryScreen(
     var delete by remember { mutableStateOf<Category?>(null) }
     var mergeFrom by remember { mutableStateOf<Category?>(null) }
     var mergeTo by remember { mutableStateOf<Category?>(null) }
-    var openMenu by remember { mutableStateOf(0L) }
+    /** 操作面板：点行尾「⋯」打开，null = 关闭。以前是 Long 的 openMenu + 行内 DropdownMenu */
+    var actionsFor by remember { mutableStateOf<Category?>(null) }
     val expanded = remember { mutableStateMapOf<Long, Boolean>() }
 
     if (addTopLevel) {
@@ -140,6 +158,31 @@ fun CategoryScreen(
     val level1 = categories.filter { it.type == type && it.parentId == 0L }
         .sortedWith(compareBy({ it.sortOrder }, { it.id }))
 
+    // 操作面板：位置固定居中，不依赖锚点，滚动到什么位置都不影响
+    actionsFor?.let { c ->
+        val isTop = c.parentId == 0L
+        val siblings = categories
+            .filter { it.type == c.type && it.parentId == c.parentId }
+            .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+        val at = siblings.indexOfFirst { it.id == c.id }
+        CategoryActionsDialog(
+            c = c,
+            canUp = at > 0,
+            canDown = at >= 0 && at < siblings.lastIndex,
+            onEdit = { rename = c },
+            onAddChild = if (isTop) ({ addParentFor = c }) else null,
+            onUp = { vm.moveCategory(c, true) },
+            onDown = { vm.moveCategory(c, false) },
+            onToggleHidden = { vm.toggleCategoryHidden(c) },
+            onMerge = { mergeFrom = c },
+            onDelete = { delete = c },
+            onDismiss = { actionsFor = null }
+        )
+    }
+
+    // 底部要避开系统手势条：以前只有 30dp，滚到底时最后一行正好压在手势条上
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     // v2.65.0：顶栏钉住 + 模糊，内容从下面穿过
     GlassPageScaffold(
         title = "分类管理",
@@ -171,120 +214,102 @@ fun CategoryScreen(
                         val icon = categoryIcon(parent) ?: Icons.Rounded.Circle
                         val color = categoryColor(parent)
                         val isOpen = expanded[parent.id] != false
-                        Column {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { expanded[parent.id] = !isOpen }
-                                    .padding(start = 15.dp, end = 2.dp, top = 12.dp, bottom = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconBadge(icon, color, size = 34.dp, iconSize = 18.dp, radius = 11.dp)
-                                Spacer(Modifier.width(11.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            parent.name,
-                                            fontSize = TypeScale.body,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (parent.hidden) Sub2 else Ink
-                                        )
-                                        if (parent.hidden) HiddenTag()
-                                    }
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        if (kids.isEmpty()) "暂无二级分类" else "${kids.size} 个二级分类",
-                                        fontSize = TypeScale.caption,
-                                        color = Sub
-                                    )
-                                }
-                                IconAction(Icons.Rounded.Add, { addParentFor = parent }, tint = Sub, size = 19.dp)
-                                MoveArrow(Icons.Rounded.KeyboardArrowUp, index > 0) {
-                                    vm.moveCategory(parent, true)
-                                }
-                                MoveArrow(Icons.Rounded.KeyboardArrowDown, index < level1.lastIndex) {
-                                    vm.moveCategory(parent, false)
-                                }
-                                CategoryMenuAnchor(
-                                    expanded = openMenu == parent.id,
-                                    hidden = parent.hidden,
-                                    onOpen = { openMenu = parent.id },
-                                    onDismiss = { openMenu = 0L },
-                                    canUp = index > 0,
-                                    canDown = index < level1.lastIndex,
-                                    onEdit = { rename = parent },
-                                    onUp = { vm.moveCategory(parent, true) },
-                                    onDown = { vm.moveCategory(parent, false) },
-                                    onToggleHidden = { vm.toggleCategoryHidden(parent) },
-                                    onMerge = { mergeFrom = parent },
-                                    onDelete = { delete = parent }
-                                )
-                            }
-                            if (isOpen) {
-                                Column(
+                        key(parent.id) {
+                            Column {
+                                Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 60.dp, end = 6.dp, bottom = 8.dp)
+                                        .heightIn(min = 58.dp)
+                                        .clickable { expanded[parent.id] = !isOpen }
+                                        .padding(start = 15.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    kids.forEachIndexed { kIndex, k ->
+                                    IconBadge(icon, color, size = 34.dp, iconSize = 18.dp, radius = 11.dp)
+                                    Spacer(Modifier.width(11.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                parent.name,
+                                                fontSize = TypeScale.body,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (parent.hidden) Sub2 else Ink
+                                            )
+                                            if (parent.hidden) HiddenTag()
+                                        }
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            if (kids.isEmpty()) "暂无二级分类" else "${kids.size} 个二级分类",
+                                            fontSize = TypeScale.caption,
+                                            color = Sub
+                                        )
+                                    }
+                                    Icon(
+                                        if (isOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = Chevron,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(2.dp))
+                                    // v2.80.1：一行只留一个操作入口，其它动作收进操作面板
+                                    IconAction(
+                                        Icons.Rounded.MoreVert,
+                                        { actionsFor = parent },
+                                        tint = Sub,
+                                        size = 19.dp
+                                    )
+                                }
+                                if (isOpen) {
+                                    Column(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 60.dp, end = 6.dp, bottom = 8.dp)
+                                    ) {
+                                        kids.forEachIndexed { kIndex, k ->
+                                            key(k.id) {
+                                                Row(
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 44.dp)
+                                                        .clip(RoundedCornerShape(Radius.sm))
+                                                        .clickable { actionsFor = k }
+                                                        .padding(start = 9.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        k.name,
+                                                        fontSize = TypeScale.body,
+                                                        color = if (k.hidden) Muted else Sub2,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    if (k.hidden) HiddenTag()
+                                                    Spacer(Modifier.width(2.dp))
+                                                    Icon(
+                                                        Icons.Rounded.MoreVert,
+                                                        contentDescription = "更多",
+                                                        tint = Chevron,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.height(4.dp))
                                         Row(
                                             Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 2.dp),
+                                                .heightIn(min = 38.dp)
+                                                .clip(RoundedCornerShape(Radius.sm))
+                                                .background(PrimaryBg)
+                                                .clickable { addParentFor = parent }
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Box(Modifier.weight(1f)) {
-                                                Text(
-                                                    k.name,
-                                                    fontSize = TypeScale.body,
-                                                    color = if (k.hidden) Muted else Sub2,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(Radius.sm))
-                                                        .clickable {
-                                                            openMenu = if (openMenu == k.id) 0L else k.id
-                                                        }
-                                                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                                                )
-                                            }
-                                            if (k.hidden) HiddenTag()
-                                            MoveArrow(Icons.Rounded.KeyboardArrowUp, kIndex > 0) {
-                                                vm.moveCategory(k, true)
-                                            }
-                                            MoveArrow(Icons.Rounded.KeyboardArrowDown, kIndex < kids.lastIndex) {
-                                                vm.moveCategory(k, false)
-                                            }
-                                            CategoryMenuAnchor(
-                                                expanded = openMenu == k.id,
-                                                hidden = k.hidden,
-                                                onOpen = { openMenu = k.id },
-                                                onDismiss = { openMenu = 0L },
-                                                canUp = kIndex > 0,
-                                                canDown = kIndex < kids.lastIndex,
-                                                onEdit = { rename = k },
-                                                onUp = { vm.moveCategory(k, true) },
-                                                onDown = { vm.moveCategory(k, false) },
-                                                onToggleHidden = { vm.toggleCategoryHidden(k) },
-                                                onMerge = { mergeFrom = k },
-                                                onDelete = { delete = k }
-                                            )
+                                            Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(13.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("添加", fontSize = TypeScale.sub, color = Primary, fontWeight = FontWeight.SemiBold)
                                         }
                                     }
-                                    Spacer(Modifier.height(4.dp))
-                                    Row(
-                                        Modifier
-                                            .clip(RoundedCornerShape(Radius.sm))
-                                            .background(PrimaryBg)
-                                            .clickable { addParentFor = parent }
-                                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(12.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("添加", fontSize = TypeScale.sub, color = Primary, fontWeight = FontWeight.SemiBold)
-                                    }
                                 }
+                                if (index != level1.lastIndex) RowDivider()
                             }
-                            if (index != level1.lastIndex) RowDivider()
                         }
                     }
                     if (level1.isEmpty()) {
@@ -299,7 +324,7 @@ fun CategoryScreen(
                     Modifier
                         .fillMaxWidth()
                         .clickable { addTopLevel = true }
-                        .padding(14.dp),
+                        .padding(16.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -308,9 +333,96 @@ fun CategoryScreen(
                     Text("添加一级分类", fontSize = TypeScale.body, color = Primary, fontWeight = FontWeight.Bold)
                 }
             }
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(navBottom + 26.dp))
         }
     }
+    }
+}
+
+/**
+ * 分类操作面板（v2.80.1）。
+ *
+ * 为什么不用行内 `DropdownMenu`：它是独立 Popup 窗口，位置靠锚点矩形算出来的，
+ * 而锚点在一个 `verticalScroll` 容器里 —— 滚动之后锚点坐标和菜单真实位置会错开，
+ * 菜单飘到屏幕外，用户看到的就是「点了没反应」。
+ * 这里走 `AppDialog`（玻璃浮层，画在主窗口里、位置固定居中），滚动与否都不受影响。
+ */
+@Composable
+private fun CategoryActionsDialog(
+    c: Category,
+    canUp: Boolean,
+    canDown: Boolean,
+    onEdit: () -> Unit,
+    /** 只有一级分类能「添加二级分类」，二级分类传 null */
+    onAddChild: (() -> Unit)?,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onToggleHidden: () -> Unit,
+    onMerge: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AppDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardWhite,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = Sub) } },
+        title = {
+            Text(
+                if (c.parentId == 0L) c.name else "　└ " + c.name,
+                fontSize = TypeScale.title,
+                fontWeight = FontWeight.Bold,
+                color = Ink
+            )
+        },
+        text = {
+            Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                ActionRow(Icons.Rounded.Edit, "编辑", onClick = onEdit, close = onDismiss)
+                if (onAddChild != null) {
+                    ActionRow(Icons.Rounded.AddCircleOutline, "添加二级分类", onClick = onAddChild, close = onDismiss)
+                }
+                ActionRow(Icons.Rounded.KeyboardArrowUp, "上移", enabled = canUp, onClick = onUp, close = onDismiss)
+                ActionRow(Icons.Rounded.KeyboardArrowDown, "下移", enabled = canDown, onClick = onDown, close = onDismiss)
+                ActionRow(
+                    if (c.hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                    if (c.hidden) "取消隐藏" else "隐藏",
+                    onClick = onToggleHidden,
+                    close = onDismiss
+                )
+                ActionRow(Icons.Rounded.CallMerge, "合并到其他分类…", onClick = onMerge, close = onDismiss)
+                ActionRow(Icons.Rounded.Delete, "删除", danger = true, onClick = onDelete, close = onDismiss)
+            }
+        }
+    )
+}
+
+/** 操作面板里的一行：整行可点，高度 48dp（触摸目标够大，不会和相邻项抢） */
+@Composable
+private fun ActionRow(
+    icon: ImageVector,
+    text: String,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+    close: () -> Unit
+) {
+    val tint = when {
+        danger -> Expense
+        !enabled -> Muted
+        else -> Ink
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(Radius.md))
+            .then(if (enabled) Modifier.clickable { close(); onClick() } else Modifier)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(11.dp))
+        Text(text, fontSize = TypeScale.body, color = tint)
     }
 }
 
@@ -318,16 +430,6 @@ fun CategoryScreen(
 private fun mergeTargetsOf(from: Category, all: List<Category>): List<Category> {
     val sameType = all.filter { it.type == from.type && it.id != from.id }
     return if (from.parentId == 0L) sameType.filter { it.parentId == 0L } else sameType
-}
-
-/** 「上移 / 下移」按钮：不可用时用等宽占位，保证每行操作区对齐 */
-@Composable
-private fun MoveArrow(icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
-    if (enabled) {
-        IconAction(icon, onClick, tint = Sub, size = 19.dp)
-    } else {
-        Box(Modifier.size(38.dp))
-    }
 }
 
 /** 「已隐藏」小标签 */
@@ -343,62 +445,6 @@ private fun HiddenTag() {
             .clip(RoundedCornerShape(Radius.sm))
             .background(FieldBg)
             .padding(horizontal = 5.dp, vertical = 1.dp)
-    )
-}
-
-/** 每个分类行的操作入口：编辑 / 隐藏 / 上移 / 下移 / 合并 / 删除 */
-@Composable
-private fun CategoryMenuAnchor(
-    expanded: Boolean,
-    hidden: Boolean,
-    onOpen: () -> Unit,
-    onDismiss: () -> Unit,
-    canUp: Boolean,
-    canDown: Boolean,
-    onEdit: () -> Unit,
-    onUp: () -> Unit,
-    onDown: () -> Unit,
-    onToggleHidden: () -> Unit,
-    onMerge: () -> Unit,
-    onDelete: () -> Unit
-) {
-    Box {
-        IconAction(Icons.Rounded.MoreVert, onOpen, tint = Sub, size = 19.dp)
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = onDismiss
-        ) {
-            MenuItem("编辑") { onDismiss(); onEdit() }
-            MenuItem("上移", enabled = canUp) { onDismiss(); onUp() }
-            MenuItem("下移", enabled = canDown) { onDismiss(); onDown() }
-            MenuItem(if (hidden) "取消隐藏" else "隐藏") { onDismiss(); onToggleHidden() }
-            MenuItem("合并到…", enabled = true) { onDismiss(); onMerge() }
-            MenuItem("删除", danger = true) { onDismiss(); onDelete() }
-        }
-    }
-}
-
-@Composable
-private fun MenuItem(
-    text: String,
-    enabled: Boolean = true,
-    danger: Boolean = false,
-    onClick: () -> Unit
-) {
-    DropdownMenuItem(
-        text = {
-            Text(
-                text,
-                fontSize = TypeScale.body,
-                color = when {
-                    danger -> Expense
-                    !enabled -> Muted
-                    else -> Ink
-                }
-            )
-        },
-        enabled = enabled,
-        onClick = onClick
     )
 }
 
