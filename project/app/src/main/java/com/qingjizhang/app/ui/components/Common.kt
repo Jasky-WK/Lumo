@@ -618,11 +618,14 @@ fun BackTopBar(
         IconAction(Icons.Rounded.ArrowBack, onBack)
         // v2.48.0：二级页标题从 16sp 提到 19sp。返回栏里那个标题同样是「页面名」，
         // 16sp 和列表项一样大，进详情页第一眼反而找不到自己点开了什么。
-        // 19sp 略小于主页面的 21sp（有返回箭头并排，尺寸要收一点才不挤）。
+        //
+        // v2.81.0：19 用的是硬编码 sp，随「四档」一起被压到 17 —— 结果页面标题和卡片标题
+        // 又回到一样大上面。现在走页面标题档（22sp），并且**字数多时自动收字距**，
+        // 长标题（「账单导入预览」）在 360dp 屏上也能放下。
         Text(
             title,
-            fontSize = TypeScale.title,
-            letterSpacing = (-0.2).sp,
+            fontSize = TypeScale.page,
+            letterSpacing = if (title.length <= 4) (-0.3).sp else (-0.6).sp,
             fontWeight = FontWeight.Bold,
             color = Ink,
             maxLines = 1,
@@ -807,10 +810,18 @@ fun EmptyState(icon: ImageVector, title: String, hint: String? = null, action: (
     ) {
         Icon(icon, contentDescription = null, tint = Chevron, modifier = Modifier.size(46.dp))
         Spacer(Modifier.height(12.dp))
-        Text(title, fontSize = TypeScale.body, color = Sub2, textAlign = TextAlign.Center)
+        // v2.81.0：空态标题原来和正文一样大（14sp）且是灰的，整块看上去像一句提示。
+        // 标题就该像标题：小标题档 + 半粗 + 墨色；说明仍留在辅助档、次要色。
+        Text(
+            title,
+            fontSize = TypeScale.title,
+            fontWeight = FontWeight.SemiBold,
+            color = Ink,
+            textAlign = TextAlign.Center
+        )
         if (hint != null) {
             Spacer(Modifier.height(6.dp))
-            Text(hint, fontSize = TypeScale.sub, color = Sub, textAlign = TextAlign.Center)
+            Text(hint, fontSize = TypeScale.body, color = Sub, textAlign = TextAlign.Center)
         }
         if (action != null) {
             Spacer(Modifier.height(16.dp))

@@ -556,12 +556,13 @@ val SplashGradient: Brush
     @Composable @ReadOnlyComposable get() = Brush.linearGradient(LocalAppColors.current.splash)
 
 /**
- * v2.80.0：**所有** Material 样式都映射到四档字号。
+ * v2.81.0：**所有** Material 样式都映射到五档字号。
  *
  * 只覆盖 titleLarge/bodyMedium 是不够的 —— Material3 的 Button 用 labelLarge(14sp)、
  * Chip/Badge 用 labelMedium(12sp)、AlertDialog 标题用 headlineSmall(24sp)，
- * 这些默认值会绕过「每页只有四档」的规则，冒出第 5、第 6 种字号。
- * 这里逐档收敛：大数字 → display，标题类 → title，正文/按钮 → body，标签 → caption。
+ * 这些默认值会绕过「每页最多四档」的规则，冒出第 6、第 7 种字号。
+ * 这里逐档收敛：大数字 → display，页面级标题 → page，小标题 → title，
+ * 正文/按钮 → body，标签 → caption。
  */
 private val appTypography = Typography().let { t ->
     fun style(size: androidx.compose.ui.unit.TextUnit, weight: FontWeight = FontWeight.Normal) =
@@ -570,8 +571,8 @@ private val appTypography = Typography().let { t ->
         displayLarge = style(TypeScale.display, FontWeight.Bold),
         displayMedium = style(TypeScale.display, FontWeight.Bold),
         displaySmall = style(TypeScale.display, FontWeight.Bold),
-        headlineLarge = style(TypeScale.title, FontWeight.Bold),
-        headlineMedium = style(TypeScale.title, FontWeight.Bold),
+        headlineLarge = style(TypeScale.page, FontWeight.Bold),
+        headlineMedium = style(TypeScale.page, FontWeight.Bold),
         headlineSmall = style(TypeScale.title, FontWeight.Bold),
         titleLarge = style(TypeScale.title, FontWeight.Bold),
         titleMedium = style(TypeScale.title, FontWeight.SemiBold),

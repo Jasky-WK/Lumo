@@ -79,7 +79,8 @@ fun OnboardingScreen(
             Icon(p.icon, contentDescription = null, tint = Primary, modifier = Modifier.size(42.dp))
         }
         Spacer(Modifier.height(34.dp))
-        Text(p.title, fontSize = TypeScale.large, fontWeight = FontWeight.Bold, color = Ink, lineHeight = 34.sp)
+        // v2.81.0：引导页大字是整屏唯一标题，走页面标题档（22sp）
+        Text(p.title, fontSize = TypeScale.page, fontWeight = FontWeight.Bold, color = Ink, lineHeight = 30.sp)
         Spacer(Modifier.height(14.dp))
         Text(p.body, fontSize = TypeScale.body, color = Sub2, lineHeight = 23.sp)
         Spacer(Modifier.weight(1f))

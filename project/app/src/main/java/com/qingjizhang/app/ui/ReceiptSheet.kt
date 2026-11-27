@@ -151,6 +151,7 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
             Text(
                 "小票",
                 fontSize = TypeScale.title,
+                fontWeight = FontWeight.SemiBold,
                 color = Ink,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center
