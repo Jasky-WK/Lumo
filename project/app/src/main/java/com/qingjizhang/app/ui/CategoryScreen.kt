@@ -9,9 +9,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,23 +40,29 @@ import com.qingjizhang.app.vm.toggleCategoryHidden
  * - 可以隐藏 / 取消隐藏（隐藏项在选择入口不出现，这里仍全量展示并打「已隐藏」标签）
  * - 可以把某个分类合并到同类型的另一个分类（账单整体归入目标分类，原分类删除）
  *
- * ## v2.82.0：再修一次「滑到下面点不动」（v2.80.1 没修干净）
+ * ## v2.83.0：第三次修「点不动」——把窗口从点击链路上彻底摘掉
  *
- * 用户第二次反馈，并且确认了现象：**上面几行点得动，往下滑之后下面的行点不动**。
- * 说明点击链条本身是通的，是「下面那一片被什么东西吃掉了」。三个原因，全改：
+ * 用户第三次反馈，并附了录屏。录屏里一个细节定案了：
+ * **行尾那颗箭头（最右边 44dp）在列表的任何位置都点得动，而行名 / 图标那片区域点不动。**
+ * 全宽遮罩会连箭头一起吃掉，所以「被一层全屏遮罩盖住」这个假设排除 ——
+ * 被盖住的是**屏幕中间一块矩形**，最右边留了一条缝。
  *
- * 1. **操作面板走的是「页面内玻璃浮层」**。浮层的遮罩是一层全屏 `clickable` 的 Box，
- *    面板本体一旦因为绘制 / 采样 / 动画没显示出来（alpha 停在 0 就是全透明），
- *    屏幕中间就留下一个**看不见但吃所有触摸**的遮罩 —— 点哪都没反应。
- *    现在这两块面板都 `forceWindow = true`，走独立窗口（系统 Dialog）：
- *    窗口在就必然可见，窗口一关触摸立刻回到页面。
+ * 那个矩形的尺寸正好是 `AppDialog` 默认窗口（280dp 宽、居中）：操作面板弹出后，
+ * 卡片盖在列表中间，用户点列表时手指落在**上面那层窗口**里，事件根本到不了列表，
+ * 表现就是「点了没反应」，而且屏幕上完全看不出多了个东西。
  *
- * 2. **面板里套了一层 `verticalScroll`，而它的滚动范围是 0**。滚动容器会先抢走
- *    手指位移，点击只要抖几像素就被判成拖动 → 行点不动。已经去掉，交给
- *    AppDialog 自己的滚动容器。
+ * 所以这版不再用「居中弹窗」当操作面板，改成**底部面板**（`ModalBottomSheet`）：
+ * 整宽、贴底、带遮罩，弹出来就是一大块，不存在「弹了但看不见 / 看不见还在吃触摸」。
+ * 同时把点击语义改回用户直觉：
  *
- * 3. **一行两个点击区还紧挨着**（整行＝展开/收起，行尾 ⋯＝面板）。现在**整行只做一件事：
- *    打开操作面板**；展开/收起挪到行尾那颗独立的 44dp 箭头，是唯一的内层目标。
+ * | 位置 | 动作 |
+ * |---|---|
+ * | 整行 | **展开 / 收起二级分类**（纯内存状态，不建窗口，点了必有反应） |
+ * | 行尾箭头 | 同上（点歪了结果也一样，不会误触别的） |
+ * | 行尾 ⋯ | 底部操作面板：编辑 / 加二级 / 上移 / 下移 / 隐藏 / 合并 / 删除 |
+ * | 二级分类整行 | 该二级分类的操作面板 |
+ *
+ * 合并目标选择（`CategoryPickSheet`）同理从居中弹窗改成底部面板。
  *
  * 另外底部补了系统导航栏内边距：以前末尾只有 30dp，滚到底时最后一行正好压在
  * 手势条上，那一条系统会先吃掉触摸。
@@ -127,7 +135,7 @@ fun CategoryScreen(
     val pickingFrom = mergeFrom
     val pickedTo = mergeTo
     if (pickingFrom != null && pickedTo == null) {
-        CategoryPickDialog(
+        CategoryPickSheet(
             title = "把「${pickingFrom.name}」合并到",
             subtitle = if (pickingFrom.parentId == 0L) "只能合并到一级分类；原有的二级分类会整体挂到目标分类下"
             else "可合并到一级或二级分类",
@@ -159,15 +167,16 @@ fun CategoryScreen(
     val level1 = categories.filter { it.type == type && it.parentId == 0L }
         .sortedWith(compareBy({ it.sortOrder }, { it.id }))
 
-    // 操作面板：位置固定居中，不依赖锚点，滚动到什么位置都不影响
+    // 操作面板：底部面板，整宽贴底，不依赖任何锚点 / 浮层
     actionsFor?.let { c ->
         val isTop = c.parentId == 0L
         val siblings = categories
             .filter { it.type == c.type && it.parentId == c.parentId }
             .sortedWith(compareBy({ it.sortOrder }, { it.id }))
         val at = siblings.indexOfFirst { it.id == c.id }
-        CategoryActionsDialog(
+        CategoryActionsSheet(
             c = c,
+            childCount = categories.count { it.parentId == c.id },
             canUp = at > 0,
             canDown = at >= 0 && at < siblings.lastIndex,
             onEdit = { rename = c },
@@ -199,7 +208,7 @@ fun CategoryScreen(
             SegTabs(listOf("支出分类", "收入分类"), tab) { tab = it }
             Spacer(Modifier.height(12.dp))
             Text(
-                "预设分类可以直接删除，也可以自己加；每个分类都能上移 / 下移、隐藏或合并到同类分类。",
+                "点整行展开 / 收起二级分类；点行尾的 ⋯ 可以编辑、加二级、排序、隐藏、合并、删除。",
                 fontSize = TypeScale.caption,
                 color = Sub,
                 lineHeight = 17.sp,
@@ -221,13 +230,14 @@ fun CategoryScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 58.dp)
-                                        // v2.82.0：**整行就是操作入口**（点一下弹操作面板）。
-                                        // 以前整行是「展开/收起」，面板藏在行尾那颗 ⋯ 里 ——
-                                        // 一行两个目标、还紧挨着，滚到下面之后点歪一点就没反应。
-                                        // 现在整行只做一件事：弹面板；展开收起挪到行尾那颗独立的
-                                        // 44dp 箭头（它是唯一的内层点击区，目标大、形状明确）。
-                                        .clickable { actionsFor = parent }
-                                        .padding(start = 15.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
+                                        // v2.83.0：**整行点击 = 展开 / 收起**。
+                                        // 这是用户对「点开分类」的直觉动作，而且它只是改一个内存里的
+                                        // 布尔值 —— 不弹窗、不建窗口、不依赖任何浮层，点了必有反应。
+                                        // 操作面板挪到行尾最右边的 ⋯（44dp 独立目标）。
+                                        // ⚠️ 别再把「添加 / 上移 / 下移」也塞回行内：一行四颗图标
+                                        // （合计 164dp）会互相抢触摸，用户报过「点了没反应」。
+                                        .clickable { expanded[parent.id] = !isOpen }
+                                        .padding(start = 15.dp, end = 2.dp, top = 11.dp, bottom = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     IconBadge(icon, color, size = 34.dp, iconSize = 18.dp, radius = 11.dp)
@@ -249,13 +259,22 @@ fun CategoryScreen(
                                             color = Sub
                                         )
                                     }
-                                    // 展开 / 收起：独立 44dp 目标，只有它做这件事
+                                    // 展开 / 收起：和整行同一个动作（点歪了结果也一样，不会误触别的）
                                     IconAction(
                                         if (isOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                                         { expanded[parent.id] = !isOpen },
                                         tint = Chevron,
                                         size = 20.dp,
                                         contentDescription = if (isOpen) "收起二级分类" else "展开二级分类"
+                                    )
+                                    // 操作面板：**贴在行尾最右边**（这一带的触摸一直是可靠的，
+                                    // 也是用户手指最自然落下的位置）
+                                    IconAction(
+                                        Icons.Rounded.MoreVert,
+                                        { actionsFor = parent },
+                                        tint = Chevron,
+                                        size = 19.dp,
+                                        contentDescription = "编辑、排序、删除"
                                     )
                                 }
                                 if (isOpen) {
@@ -340,20 +359,25 @@ fun CategoryScreen(
 }
 
 /**
- * 分类操作面板（v2.80.1 起不用行内 `DropdownMenu`，v2.82.0 起强制独立窗口）。
+ * 分类操作面板（v2.83.0 起改成**底部面板**）。
  *
- * 为什么不用行内 `DropdownMenu`：它是独立 Popup 窗口，位置靠锚点矩形算出来的，
- * 而锚点在一个 `verticalScroll` 容器里 —— 滚动之后锚点坐标和菜单真实位置会错开，
- * 菜单飘到屏幕外，用户看到的就是「点了没反应」。
+ * 这块地方连着翻过三次车，别退回旧做法：
  *
- * 为什么现在连玻璃浮层也不用：浮层的遮罩是全屏 `clickable`，面板一旦没画出来
- * （alpha 停在 0）就成了「看不见但吃触摸」的透明板，半个屏幕都点不动。
- * `forceWindow = true` 走系统 Dialog —— 窗口可见性由 WindowManager 保证，
- * 关掉即消失，不会有残留遮罩。
+ * 1. **行内 `DropdownMenu`（Popup）**：锚点在滚动容器里，滚动后锚点矩形与真实落点错开，
+ *    菜单飘到屏幕外 = 点了没反应。
+ * 2. **页面内玻璃浮层**：遮罩是一层全屏 `clickable` 的 Box，面板本体一旦没画出来
+ *    （动画停在 alpha 0），就留下一块**看不见却会吃掉所有触摸**的透明板。
+ * 3. **居中 `AppDialog`**：窗口只有 280dp 宽、盖在列表正中间，用户点列表时手指落在这层
+ *    窗口上，事件根本到不了列表 —— 表现还是「点了没反应」，而且屏幕上完全看不出多了东西。
+ *
+ * 现在的选择是**底部面板**：整宽、贴底、带遮罩，弹出来就是一大块，绝不会「弹了但看不见」；
+ * 每项行高 52dp，动作之外不留可点空区。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoryActionsDialog(
+private fun CategoryActionsSheet(
     c: Category,
+    childCount: Int,
     canUp: Boolean,
     canDown: Boolean,
     onEdit: () -> Unit,
@@ -366,47 +390,66 @@ private fun CategoryActionsDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AppDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = CardWhite,
-        // v2.82.0：强制独立窗口。浮层那条路一旦面板没画出来，会留下一块
-        // 全屏的透明遮罩把下面所有触摸都吃掉（用户说的「点了没反应」）。
-        forceWindow = true,
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = Sub) } },
-        title = {
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = CardWhite
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
+        ) {
             Text(
-                if (c.parentId == 0L) c.name else "　└ " + c.name,
+                if (c.parentId == 0L) c.name else "　└ ${c.name}",
                 fontSize = TypeScale.title,
                 fontWeight = FontWeight.Bold,
                 color = Ink
             )
-        },
-        text = {
-            // v2.82.0：去掉内层 `verticalScroll`。AppDialog 自己的容器已经能滚，
-            // 这里再套一层「有范围 = 0 的滚动容器」会把手抖几像素的点击判成拖动，
-            // 行点不动有很大一部分是它（滚动容器抢了 clickable 的手势）。
-            Column {
-                ActionRow(Icons.Rounded.Edit, "编辑", onClick = onEdit, close = onDismiss)
-                if (onAddChild != null) {
-                    ActionRow(Icons.Rounded.AddCircleOutline, "添加二级分类", onClick = onAddChild, close = onDismiss)
-                }
-                ActionRow(Icons.Rounded.KeyboardArrowUp, "上移", enabled = canUp, onClick = onUp, close = onDismiss)
-                ActionRow(Icons.Rounded.KeyboardArrowDown, "下移", enabled = canDown, onClick = onDown, close = onDismiss)
-                ActionRow(
-                    if (c.hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    if (c.hidden) "取消隐藏" else "隐藏",
-                    onClick = onToggleHidden,
-                    close = onDismiss
-                )
-                ActionRow(Icons.Rounded.CallMerge, "合并到其他分类…", onClick = onMerge, close = onDismiss)
-                ActionRow(Icons.Rounded.Delete, "删除", danger = true, onClick = onDelete, close = onDismiss)
+            Spacer(Modifier.height(3.dp))
+            Text(
+                if (c.parentId == 0L) {
+                    if (childCount == 0) "暂无二级分类" else "$childCount 个二级分类"
+                } else {
+                    "二级分类"
+                },
+                fontSize = TypeScale.caption,
+                color = Sub
+            )
+            Spacer(Modifier.height(10.dp))
+            ActionRow(Icons.Rounded.Edit, "编辑名称", onClick = onEdit, close = onDismiss)
+            if (onAddChild != null) {
+                ActionRow(Icons.Rounded.AddCircleOutline, "添加二级分类", onClick = onAddChild, close = onDismiss)
+            }
+            ActionRow(Icons.Rounded.KeyboardArrowUp, "上移", enabled = canUp, onClick = onUp, close = onDismiss)
+            ActionRow(Icons.Rounded.KeyboardArrowDown, "下移", enabled = canDown, onClick = onDown, close = onDismiss)
+            ActionRow(
+                if (c.hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                if (c.hidden) "取消隐藏" else "隐藏",
+                onClick = onToggleHidden,
+                close = onDismiss
+            )
+            ActionRow(Icons.Rounded.CallMerge, "合并到其他分类…", onClick = onMerge, close = onDismiss)
+            ActionRow(Icons.Rounded.Delete, "删除", danger = true, onClick = onDelete, close = onDismiss)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .clip(RoundedCornerShape(Radius.md))
+                    .background(FieldBg)
+                    .clickable { onDismiss() },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("取消", fontSize = TypeScale.body, color = Sub2, fontWeight = FontWeight.SemiBold)
             }
         }
-    )
+    }
 }
 
-/** 操作面板里的一行：整行可点，高度 48dp（触摸目标够大，不会和相邻项抢） */
+/** 操作面板里的一行：整行可点，高度 52dp（触摸目标够大，不会和相邻项抢） */
 @Composable
 private fun ActionRow(
     icon: ImageVector,
@@ -424,7 +467,7 @@ private fun ActionRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(Radius.md))
             .then(if (enabled) Modifier.clickable { close(); onClick() } else Modifier)
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -458,37 +501,56 @@ private fun HiddenTag() {
     )
 }
 
-/** 合并目标选择弹窗 */
+/**
+ * 合并目标选择（v2.83.0：和操作面板一样改成底部面板）。
+ *
+ * 原来走 `AppDialog`（280dp 居中卡片）。既然操作面板已经证实「居中窗口盖在列表上」
+ * 会让下面的列表点不动，这个同源的弹窗也一并换掉 —— 分类可能有几十个，
+ * 底部面板还顺便给了它一个能滚的容器。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoryPickDialog(
+private fun CategoryPickSheet(
     title: String,
     subtitle: String,
     options: List<Category>,
     onPick: (Category) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AppDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = CardWhite,
-        // 同上：合并目标列表也可能很长，走独立窗口，靠 AppDialog 自己的容器滚动
-        forceWindow = true,
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = Sub) } },
-        title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
-        text = {
-            Column {
-                Text(subtitle, fontSize = TypeScale.caption, color = Sub, lineHeight = 17.sp)
-                Spacer(Modifier.height(10.dp))
-                if (options.isEmpty()) {
-                    Text("没有可合并到的分类", fontSize = TypeScale.body, color = Sub2)
-                } else {
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = CardWhite
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
+        ) {
+            Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, fontSize = TypeScale.caption, color = Sub, lineHeight = 17.sp)
+            Spacer(Modifier.height(10.dp))
+            if (options.isEmpty()) {
+                Text("没有可合并到的分类", fontSize = TypeScale.body, color = Sub2)
+            } else {
+                Column(
+                    Modifier
+                        .heightIn(max = 420.dp)
+                        // ⚠️ 面板里的滚动区必须挂 consumeSheetDrag（写在 verticalScroll 之前）：
+                        // M3 会把内层没吃掉的纵向位移交给面板，内容不满一屏时面板会跟着手指
+                        // 下坠再弹回 —— 就是用户说的「抽搐」
+                        .consumeSheetDrag()
+                        .verticalScroll(rememberScrollState())
+                ) {
                     options.forEach { c ->
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 46.dp)
+                                .heightIn(min = 50.dp)
                                 .clip(RoundedCornerShape(Radius.md))
-                                .clickable { onPick(c) }
+                                .clickable { onDismiss(); onPick(c) }
                                 .padding(horizontal = 10.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -508,6 +570,19 @@ private fun CategoryPickDialog(
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .clip(RoundedCornerShape(Radius.md))
+                    .background(FieldBg)
+                    .clickable { onDismiss() },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("取消", fontSize = TypeScale.body, color = Sub2, fontWeight = FontWeight.SemiBold)
+            }
         }
-    )
+    }
 }
