@@ -38,22 +38,23 @@ import com.qingjizhang.app.vm.toggleCategoryHidden
  * - 可以隐藏 / 取消隐藏（隐藏项在选择入口不出现，这里仍全量展示并打「已隐藏」标签）
  * - 可以把某个分类合并到同类型的另一个分类（账单整体归入目标分类，原分类删除）
  *
- * ## v2.80.1：修「滑到下面点不动」
+ * ## v2.82.0：再修一次「滑到下面点不动」（v2.80.1 没修干净）
  *
- * 用户反馈：列表往下滚之后，下面那部分分类的「添加 / 修改 / 删除」点了没反应。
+ * 用户第二次反馈，并且确认了现象：**上面几行点得动，往下滑之后下面的行点不动**。
+ * 说明点击链条本身是通的，是「下面那一片被什么东西吃掉了」。三个原因，全改：
  *
- * 根因有两个，都是这版一起改掉的：
+ * 1. **操作面板走的是「页面内玻璃浮层」**。浮层的遮罩是一层全屏 `clickable` 的 Box，
+ *    面板本体一旦因为绘制 / 采样 / 动画没显示出来（alpha 停在 0 就是全透明），
+ *    屏幕中间就留下一个**看不见但吃所有触摸**的遮罩 —— 点哪都没反应。
+ *    现在这两块面板都 `forceWindow = true`，走独立窗口（系统 Dialog）：
+ *    窗口在就必然可见，窗口一关触摸立刻回到页面。
  *
- * 1. **一排放了 4 个 44dp 的点击区**（＋ / ↑ / ↓ / ⋯），加起来 164dp 压在卡片右侧，
- *    行首还有 34dp 图标 + 11dp 间距，一行里可点目标挤成一团；再加上外层还有一层
- *    `Row.clickable`（展开/收起），手指稍微偏一点就落到相邻按钮或整行上 ——
- *    表现就是「点了没反应」（其实是点到了别的动作）。
- *    现在行内只留「⋯」一项，其余动作全部收进操作面板。
+ * 2. **面板里套了一层 `verticalScroll`，而它的滚动范围是 0**。滚动容器会先抢走
+ *    手指位移，点击只要抖几像素就被判成拖动 → 行点不动。已经去掉，交给
+ *    AppDialog 自己的滚动容器。
  *
- * 2. **行内用的是 `DropdownMenu`（Popup）**。它不是画在页面里的，而是独立窗口，
- *    位置靠锚点矩形算；锚点在 `verticalScroll` 容器里时，滚动后锚点坐标与菜单实际
- *    显示位置会错开，菜单弹到屏幕外就是「点了没反应」。
- *    现在换成页面级 `AppDialog`（走玻璃浮层，位置固定居中，不受滚动影响）。
+ * 3. **一行两个点击区还紧挨着**（整行＝展开/收起，行尾 ⋯＝面板）。现在**整行只做一件事：
+ *    打开操作面板**；展开/收起挪到行尾那颗独立的 44dp 箭头，是唯一的内层目标。
  *
  * 另外底部补了系统导航栏内边距：以前末尾只有 30dp，滚到底时最后一行正好压在
  * 手势条上，那一条系统会先吃掉触摸。
@@ -220,7 +221,12 @@ fun CategoryScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 58.dp)
-                                        .clickable { expanded[parent.id] = !isOpen }
+                                        // v2.82.0：**整行就是操作入口**（点一下弹操作面板）。
+                                        // 以前整行是「展开/收起」，面板藏在行尾那颗 ⋯ 里 ——
+                                        // 一行两个目标、还紧挨着，滚到下面之后点歪一点就没反应。
+                                        // 现在整行只做一件事：弹面板；展开收起挪到行尾那颗独立的
+                                        // 44dp 箭头（它是唯一的内层点击区，目标大、形状明确）。
+                                        .clickable { actionsFor = parent }
                                         .padding(start = 15.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -243,19 +249,13 @@ fun CategoryScreen(
                                             color = Sub
                                         )
                                     }
-                                    Icon(
-                                        if (isOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        tint = Chevron,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(2.dp))
-                                    // v2.80.1：一行只留一个操作入口，其它动作收进操作面板
+                                    // 展开 / 收起：独立 44dp 目标，只有它做这件事
                                     IconAction(
-                                        Icons.Rounded.MoreVert,
-                                        { actionsFor = parent },
-                                        tint = Sub,
-                                        size = 19.dp
+                                        if (isOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                        { expanded[parent.id] = !isOpen },
+                                        tint = Chevron,
+                                        size = 20.dp,
+                                        contentDescription = if (isOpen) "收起二级分类" else "展开二级分类"
                                     )
                                 }
                                 if (isOpen) {
@@ -340,12 +340,16 @@ fun CategoryScreen(
 }
 
 /**
- * 分类操作面板（v2.80.1）。
+ * 分类操作面板（v2.80.1 起不用行内 `DropdownMenu`，v2.82.0 起强制独立窗口）。
  *
  * 为什么不用行内 `DropdownMenu`：它是独立 Popup 窗口，位置靠锚点矩形算出来的，
  * 而锚点在一个 `verticalScroll` 容器里 —— 滚动之后锚点坐标和菜单真实位置会错开，
  * 菜单飘到屏幕外，用户看到的就是「点了没反应」。
- * 这里走 `AppDialog`（玻璃浮层，画在主窗口里、位置固定居中），滚动与否都不受影响。
+ *
+ * 为什么现在连玻璃浮层也不用：浮层的遮罩是全屏 `clickable`，面板一旦没画出来
+ * （alpha 停在 0）就成了「看不见但吃触摸」的透明板，半个屏幕都点不动。
+ * `forceWindow = true` 走系统 Dialog —— 窗口可见性由 WindowManager 保证，
+ * 关掉即消失，不会有残留遮罩。
  */
 @Composable
 private fun CategoryActionsDialog(
@@ -365,6 +369,9 @@ private fun CategoryActionsDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
+        // v2.82.0：强制独立窗口。浮层那条路一旦面板没画出来，会留下一块
+        // 全屏的透明遮罩把下面所有触摸都吃掉（用户说的「点了没反应」）。
+        forceWindow = true,
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = Sub) } },
         title = {
@@ -376,7 +383,10 @@ private fun CategoryActionsDialog(
             )
         },
         text = {
-            Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+            // v2.82.0：去掉内层 `verticalScroll`。AppDialog 自己的容器已经能滚，
+            // 这里再套一层「有范围 = 0 的滚动容器」会把手抖几像素的点击判成拖动，
+            // 行点不动有很大一部分是它（滚动容器抢了 clickable 的手势）。
+            Column {
                 ActionRow(Icons.Rounded.Edit, "编辑", onClick = onEdit, close = onDismiss)
                 if (onAddChild != null) {
                     ActionRow(Icons.Rounded.AddCircleOutline, "添加二级分类", onClick = onAddChild, close = onDismiss)
@@ -460,11 +470,13 @@ private fun CategoryPickDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
+        // 同上：合并目标列表也可能很长，走独立窗口，靠 AppDialog 自己的容器滚动
+        forceWindow = true,
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = Sub) } },
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold) },
         text = {
-            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+            Column {
                 Text(subtitle, fontSize = TypeScale.caption, color = Sub, lineHeight = 17.sp)
                 Spacer(Modifier.height(10.dp))
                 if (options.isEmpty()) {
@@ -474,6 +486,7 @@ private fun CategoryPickDialog(
                         Row(
                             Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 46.dp)
                                 .clip(RoundedCornerShape(Radius.md))
                                 .clickable { onPick(c) }
                                 .padding(horizontal = 10.dp, vertical = 12.dp),

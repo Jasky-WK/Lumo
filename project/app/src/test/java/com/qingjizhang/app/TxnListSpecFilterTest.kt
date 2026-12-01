@@ -4,8 +4,10 @@ import com.qingjizhang.app.data.Category
 import com.qingjizhang.app.data.CategoryType
 import com.qingjizhang.app.data.Txn
 import com.qingjizhang.app.data.TxnType
+import com.qingjizhang.app.ui.TxnListSpecs
 import com.qingjizhang.app.ui.matchesSpec
 import com.qingjizhang.app.vm.TxnListSpec
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -112,5 +114,22 @@ class TxnListSpecFilterTest {
         val spec = TxnListSpec(monthStart = oct1, monthEnd = nov1)
         assertTrue(matchesSpec(lunchOnChild, spec, catById, emptyMap()))
         assertTrue(matchesSpec(transfer, spec, catById, emptyMap()))
+    }
+
+    /**
+     * v2.82.0：首页「全部账单」入口必须是**全量**。
+     *
+     * 以前这个入口走 `month()`，可旁边那句「共 N 笔」是整本账的总笔数（`vm.txnCount`）——
+     * 数字是全量、列表只有本月，用户以为更早的账单丢了。
+     */
+    @Test fun allSpec_includesOlderThanThisMonth() {
+        val spec = TxnListSpecs.all()
+        assertEquals(0, spec.filter)
+        assertEquals(0L, spec.monthStart)
+        // 去年的一笔必须还在列表里
+        val lastYear = oct15 - 400L * 86_400_000L
+        val old = txn(90, TxnType.EXPENSE, categoryId = 1, date = lastYear)
+        assertTrue(matchesSpec(old, spec, catById, emptyMap()))
+        assertTrue(matchesSpec(lunchOnChild, spec, catById, emptyMap()))
     }
 }

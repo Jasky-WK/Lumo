@@ -496,8 +496,10 @@ fun AppRoot(
                             onAddEntry = { openEntry(lastType) },
                             onOpenUnassigned = { showUnassigned = true },
                             onOpenTxn = { nav.navigate(Routes.DETAIL + "/" + it) },
+                            // v2.82.0：首页「更多明细」给的是**全部账单**（原来只给本月，
+                            // 而旁边那句「共 N 笔」是整本账的总数，数字和列表对不上）
                             onOpenMonthTxns = {
-                                vm.openTxnList(TxnListSpecs.month(0, "本月 1 号以来"))
+                                vm.openTxnList(TxnListSpecs.all())
                             },
                             onOpenSearch = { nav.navigate(Routes.SEARCH) },
                             onOpenRecurring = { nav.navigate(Routes.RECURRING) },

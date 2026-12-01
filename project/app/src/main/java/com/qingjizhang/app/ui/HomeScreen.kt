@@ -769,7 +769,9 @@ fun HomeScreen(
                         Modifier.clickable { onOpenMonthTxns() },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("更多明细（共 $txnCount 笔）", fontSize = TypeScale.body, color = Sub)
+                        // v2.82.0：这里写着「共 N 笔」（N = 整本账总笔数），点进去就必须是
+                        // 全部账单；以前只给本月，用户会以为更早的账单不见了
+                        Text("全部账单（共 $txnCount 笔）", fontSize = TypeScale.body, color = Sub)
                         Icon(
                             Icons.Rounded.KeyboardArrowRight,
                             null,

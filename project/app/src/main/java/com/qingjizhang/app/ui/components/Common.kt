@@ -1117,7 +1117,22 @@ fun AppDialog(
      * 自动判定宿主窗口**（[inMainWindow]），独立窗口里的弹窗不用再手写这一条。
      * 保留它是给「明确知道自己要被嵌进别的窗口」的调用方做显式兜底。
      */
-    inSheet: Boolean = false
+    inSheet: Boolean = false,
+    /**
+     * v2.82.0：**强制走系统 Dialog（独立窗口）**，无条件跳过玻璃浮层那条路。
+     *
+     * 和 [inSheet] 的区别只是措辞与用途：[inSheet] 是「我知道自己在别的窗口里」，
+     * 这个是「我就是不想走浮层」。
+     *
+     * 为什么要它：浮层是画在主 Window 上的一块自绘内容，**遮罩是一层全屏
+     * `clickable` 的 Box**。只要面板本体因为采样 / 动画 / 绘制的原因没显示出来
+     * （alpha 没推到 1 就是全透明），屏幕中间就会留下一个**看不见但会吃掉所有触摸**
+     * 的遮罩 —— 用户看到的就是「点了没反应，然后半个屏幕都点不动」。
+     * 独立窗口没有这个风险：窗口在就必然可见，窗口没了触摸立刻回到页面。
+     *
+     * 分类管理的操作面板 / 合并目标选择用它，是因为它们就出过这个问题（v2.80.1 未修干净）。
+     */
+    forceWindow: Boolean = false
 ) {
     val c = LocalAppColors.current
 
@@ -1154,6 +1169,7 @@ fun AppDialog(
         glassCard &&
         !keyboard &&
         !inSheet &&
+        !forceWindow &&
         (containerColor == Color.Unspecified || containerColor == CardWhite)
 
     if (useOverlay && overlay != null) {

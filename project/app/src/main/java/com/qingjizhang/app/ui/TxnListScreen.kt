@@ -388,6 +388,22 @@ object TxnListSpecs {
         tagName = name
     )
 
+    /**
+     * v2.82.0：**不限时间**的全部账单（首页「更多明细」用）。
+     *
+     * 以前首页那个入口走的是 [month]，可它旁边写的是 `共 N 笔`，而 N 是
+     * `vm.txnCount`（整本账的总笔数）—— 数字是全量、列表只有本月，
+     * 用户点进去找不到上个月那几笔，还会以为账单丢了。
+     * 现在首页进来就是全量；本月想看哪个月，用页面里的类型筛选和日期分组。
+     */
+    fun all(): TxnListSpec = TxnListSpec(
+        title = "全部账单",
+        subtitle = "全部时间 · 收入 / 支出 / 互转 / 借贷，可切类型与排序",
+        filter = 0,
+        monthStart = 0L,
+        monthEnd = Long.MAX_VALUE
+    )
+
     fun month(filter: Int, label: String): TxnListSpec {
         val now = java.time.LocalDate.now()
         val start = now.withDayOfMonth(1)

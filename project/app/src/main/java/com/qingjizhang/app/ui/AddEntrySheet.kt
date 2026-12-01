@@ -45,6 +45,7 @@ import com.qingjizhang.app.ui.components.LocalGlassOverlay
 import com.qingjizhang.app.ui.components.LocalKeyHaptic
 import com.qingjizhang.app.ui.components.LocalKeySound
 import com.qingjizhang.app.ui.components.SwitchRow
+import com.qingjizhang.app.ui.components.consumeSheetDrag
 import com.qingjizhang.app.ui.components.RowDivider
 import com.qingjizhang.app.ui.components.TextBadge
 import com.qingjizhang.app.ui.components.TextInputSheet
@@ -1170,9 +1171,14 @@ fun AddEntrySheet(
             }
 
             // 3) 内容区：先按内容取高，超过上限才滚动（fill = false 见上面高度的注释）
+            //
+            // v2.82.0：`consumeSheetDrag()` 必须在 `verticalScroll` **前面**（= 外层）。
+            // 不挂它的话，内层滚不动的那些位移会漏给 ModalBottomSheet，整块面板跟着手指
+            // 往下走再弹回来 —— 用户反馈的「往上滑页面抽搐」就是它（见 SheetScroll.kt）。
             Column(
                 Modifier
                     .weight(1f)
+                    .consumeSheetDrag()
                     .verticalScroll(scrollState)
                     .padding(horizontal = 16.dp)
             ) {
