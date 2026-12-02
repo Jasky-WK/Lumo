@@ -6,18 +6,18 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 分类管理「点不动」三轮修复的静态守卫（v2.83.0）。
+ * 分类管理「点不动」四轮修复的静态守卫（v2.84.0）。
  *
- * 这个页面在 v2.80.1 / v2.82.0 / v2.83.0 连着修了三次，每次都是同一类病：
- * **把点击落点交给一个会浮动或会残留在屏幕上的东西**。踩过的三种：
+ * 这个页面连着修了四次，每次都是同一类病：**把「点完之后要看到的东西」交给一个窗口**。
+ * 踩过的四种：
  *
  * 1. 行内 `DropdownMenu`（Popup）—— 锚点在滚动容器里，滚动后菜单算到屏幕外；
  * 2. 页面内玻璃浮层 —— 遮罩是全屏 `clickable`，面板没画出来就变成「看不见但吃触摸」的板；
- * 3. 居中 `AppDialog`（280dp 卡片）—— 盖在列表中间，点列表时事件落在窗口上，
- *    表现就是「下面那片点不动」，而且屏幕上完全看不出多了个窗口。
+ * 3. 居中 `AppDialog`（280dp 卡片）—— 盖在列表中间，点列表时事件落在窗口上；
+ * 4. `ModalBottomSheet`—— 用户实测点行尾 ⋯ 依然不出面板。
  *
- * 这类错误编译能过、单测能过，只有真机上用手指才发现，所以在这里做源码静态检查：
- * 守住「不用 Popup / 不用居中窗口当操作面板 / 整行点击必须是展开收起」这三条。
+ * v2.84.0 的结论：**操作面板不再交给任何窗口，就地在行下面展开**。
+ * 这类错误编译能过、单测能过，只有真机上用手指才发现，所以在这里做源码静态检查。
  */
 class CategoryTapRegressionTest {
 
@@ -34,32 +34,35 @@ class CategoryTapRegressionTest {
             .replace(Regex("//[^\\n]*"), " ")
     }
 
-    /** ① 滚动容器里禁止 Popup 系（DropdownMenu / 裸 Popup）：锚点矩形滚动后与真实落点错开 */
+    /** ① 操作入口必须就地展开：不许再用任何浮层 / 弹窗承载操作按钮 */
     @Test
-    fun `分类页不使用Popup系菜单`() {
-        assertFalse(
-            "分类管理页不允许出现 DropdownMenu / Popup：它们按锚点矩形定位，" +
-                "在 verticalScroll 里滚动后会和真实落点错开（菜单飘到屏幕外 = 点了没反应）",
-            source.contains("DropdownMenu(") || source.contains("Popup(")
-        )
+    fun `分类页操作区不使用任何弹窗或浮层`() {
+        listOf(
+            "ModalBottomSheet(" to "底部面板在真机上出不来（v2.83.0 实测），别再用",
+            "DropdownMenu(" to "锚点在滚动容器里，滚动后会和真实落点错开",
+            "Popup(" to "同上，锚点矩形不可靠",
+            "AlertDialog(" to "裸 AlertDialog 不跟主题，且同样是居中窗口",
+            "ConfirmDialog(" to "删除 / 合并确认已改成就地二次确认，不要再弹确认框",
+            "GlassOverlay(" to "浮层遮罩会吃掉下层触摸"
+        ).forEach { (token, why) ->
+            assertFalse("分类管理页不允许出现 $token —— $why", source.contains(token))
+        }
     }
 
-    /** ② 操作面板必须是底部面板：整宽贴底，出现就是一大块，不存在「弹了看不见还在吃触摸」 */
+    /** ② 操作区必须是行内组件，且 ⋯ 专门负责切换它 */
     @Test
-    fun `操作面板与合并选择走底部面板`() {
+    fun `点行尾省略号就地展开操作区`() {
         assertTrue(
-            "操作面板 / 合并目标选择必须用 ModalBottomSheet（整宽贴底），" +
-                "不能再回到居中 AppDialog —— 280dp 的居中窗口盖在列表正中间，" +
-                "会让用户点列表时事件落到窗口上，表现成「下面点不动」",
-            source.contains("ModalBottomSheet(")
+            "操作区必须由 CategoryInlineActions 就地渲染（同一 Column 里多出来的一段）",
+            source.contains("CategoryInlineActions(")
         )
-        listOf("CategoryActionsSheet", "CategoryPickSheet").forEach { fn ->
-            val body = functionBody(fn)
-            assertTrue("$fn 应该用 ModalBottomSheet 实现", body.contains("ModalBottomSheet("))
-            assertFalse(
-                "$fn 不允许用 AppDialog：居中窗口会盖住列表并吃掉下面的触摸",
-                body.contains("AppDialog(")
-            )
+        assertTrue(
+            "行尾 ⋯ 的点击必须切换 actionFor（纯内存状态，点了必然有视觉变化）",
+            source.contains("actionFor = if (actionOpen) null else parent.id")
+        )
+        // 操作区要能覆盖到原来的全部动作
+        listOf("编辑", "加二级", "上移", "下移", "隐藏", "合并", "删除").forEach { label ->
+            assertTrue("操作区缺少「$label」入口", source.contains("\"$label\""))
         }
     }
 
@@ -67,27 +70,29 @@ class CategoryTapRegressionTest {
     @Test
     fun `一级分类整行点击是展开收起`() {
         assertTrue(
-            "一级分类的整行 clickable 必须是展开 / 收起（纯内存状态，点了必有反应）；" +
-                "弹操作面板走行尾独立的 ⋯",
+            "一级分类的整行 clickable 必须是展开 / 收起（纯内存状态，点了必有反应）",
             source.contains("clickable { expanded[parent.id] = !isOpen }")
         )
         assertFalse(
-            "整行点击不能直接弹操作面板：整行弹窗会把行本身变成「看不见的触发器」，" +
-                "而且和行尾 ⋯ 抢同一个动作",
-            source.contains("clickable { actionsFor = parent }")
+            "整行点击不能弹操作面板：整行弹窗会把行本身变成「看不见的触发器」",
+            source.contains("clickable { actionFor = parent.id }")
         )
         // 行尾必须同时有「箭头」和「⋯」两个独立 44dp 目标
         assertTrue("行尾要保留展开箭头", source.contains("KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown"))
         assertTrue("行尾要有操作入口 ⋯", source.contains("Icons.Rounded.MoreVert"))
     }
 
-    /** 取某个顶层函数的函数体（按 4 空格缩进的 `}` 收尾，够用且不依赖语法树） */
-    private fun functionBody(name: String): String {
-        val lines = source.lines()
-        val start = lines.indexOfFirst { it.contains("fun $name(") }
-        require(start >= 0) { "找不到函数 $name" }
-        var end = start + 1
-        while (end < lines.size && lines[end] != "}") end++
-        return lines.subList(start, minOf(end + 1, lines.size)).joinToString("\n")
+    /** ④ 整行 clickable 只能挂在左侧内容区上，不能挂在容纳图标的 Row 上 */
+    @Test
+    fun `点击区三段互不重叠`() {
+        val idx = source.indexOf("clickable { expanded[parent.id] = !isOpen }")
+        require(idx > 0) { "找不到整行 clickable" }
+        // 往前 200 字符内必须出现 weight(1f)：说明 clickable 挂在左侧内容区
+        val before = source.substring(maxOf(0, idx - 200), idx)
+        assertTrue(
+            "整行 clickable 必须挂在 weight(1f) 的左侧内容区上；" +
+                "挂到含箭头 / ⋯ 的外层 Row 上会让父子两层抢同一个点击",
+            before.contains("weight(1f)")
+        )
     }
 }
