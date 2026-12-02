@@ -8,6 +8,33 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.84.1 · 2026-12-02
+
+**分类管理「点不动」真正的原因：不是弹窗，是「长 Column + 滚动容器」和太薄的底部留白。**
+
+### 决定性线索
+
+用户补充：**默认 10 个一级分类全展开时，第 9、10 个（及其二级）点不动；随手收起前面某个二级分类（整块上移 44dp）就又能点了。**
+
+三个推论：
+1. 与弹窗**完全无关** —— 前面四版改窗口（DropdownMenu → 玻璃浮层 → 居中 AppDialog → ModalBottomSheet）方向从一开始就错了；
+2. 与屏幕上的 **y 位置强相关**，44dp 就能跨过边界；
+3. 这一页是当时全 App **唯一**用 `Column + verticalScroll` 装几十行的页面（账单 / 账户 / 设置全是 `LazyColumn`）：一个两千多 dp 高的 Column 塞在一个七百 dp 的滚动容器里，内容长到一定程度后，落在视口外的那几行**看得见、滚得动，但触摸打不到**。
+
+### 改法
+
+| 项 | 改前 | 改后 |
+|---|---|---|
+| 列表容器 | `Column(Modifier.fillMaxSize().verticalScroll(...))` | `LazyColumn` + `contentPadding` |
+| 结构 | 全部 10 个分类塞一张 `CardBox`，分隔线串起来 | 一个一级分类一张卡（独立 item，`spacedBy(10dp)`） |
+| 底部留白 | `navBottom + 26dp` | `max(navBottom, 24dp) + 96dp` |
+
+- 底部留白的原因：手势导航最下面那条（导航条 + 系统边缘触摸区）会先吃掉触摸，列表最后 1~2 行贴在那儿就是「点了没反应」
+- 行内操作区（v2.84.0 的就地展开）保持不变
+- 守卫 `CategoryTapRegressionTest` 新增：必须 `LazyColumn`、禁止 `Column(verticalScroll)` 当列表容器、底部留白必须含 `bottomPad`
+
+---
+
 ## v2.84.0 · 2026-12-02
 
 **分类管理「点不动」第四次修复 —— 操作面板不再交给任何弹窗，改为行内就地展开。**

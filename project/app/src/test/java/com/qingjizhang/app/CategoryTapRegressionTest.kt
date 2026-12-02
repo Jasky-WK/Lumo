@@ -95,4 +95,24 @@ class CategoryTapRegressionTest {
             before.contains("weight(1f)")
         )
     }
+
+    /**
+     * ⑤ 列表容器必须是 LazyColumn，且底部留白要够厚（v2.84.1）。
+     *
+     * 这是「点不动」的真正原因：整页一个两千多 dp 高的 `Column(verticalScroll)` 里塞
+     * 几十行，超出视口的那几行看得见、滚得动，但触摸打不到（10 个分类全展开时是第 9、10 个）。
+     * 同时底部只留 `navBottom + 26dp`，最后 1~2 行还压在系统手势的触摸区里。
+     */
+    @Test
+    fun `列表用LazyColumn且底部留白足够`() {
+        assertTrue("分类列表必须用 LazyColumn", source.contains("LazyColumn("))
+        assertFalse(
+            "分类列表不能退回 Column + verticalScroll：长内容会让视口外的行触摸失效",
+            Regex("Column\\([^)]*verticalScroll").containsMatchIn(source)
+        )
+        assertTrue(
+            "底部留白必须 ≥ 96dp（手势导航最下面那条会吃掉触摸），当前写法要含 bottomPad",
+            source.contains("+ 96.dp") && source.contains("bottom = bottomPad")
+        )
+    }
 }

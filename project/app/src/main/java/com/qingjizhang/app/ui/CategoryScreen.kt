@@ -4,6 +4,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -70,6 +72,23 @@ import com.qingjizhang.app.vm.toggleCategoryHidden
  * ⚠️ 别把这里改回任何 `ModalBottomSheet` / `AppDialog` / `DropdownMenu`：
  * `CategoryTapRegressionTest` 会拦住。代码能编译、单测能过、真机上点不动的东西，
  * 这一页已经踩过三次了。
+ *
+ * ## v2.84.1：找到真凶 —— 不是窗口，是「长 Column + 滚动容器」和太薄的底部留白
+ *
+ * 用户补了一条决定性线索：**默认 10 个一级分类全展开时，第 9、10 个（及其二级）点不动；
+ * 随手收起前面某个二级分类（整块上移 44dp）就又能点了。**
+ *
+ * 这说明三件事：
+ * 1. 与「弹窗」完全无关 —— 前面四版改窗口的方向从一开始就是错的；
+ * 2. 与**屏幕上的 y 位置**强相关，44dp 就能跨过边界；
+ * 3. 这一页当时是全 App 唯一用 `Column + verticalScroll` 装几十行的页面（其他页都是
+ *    `LazyColumn`）：一个两千多 dp 高的 Column 塞在一个七百 dp 的滚动容器里，
+ *    内容长到一定程度后，落在视口外的那几行**看得见、滚得动，但触摸打不到**。
+ *
+ * 两条一起改：
+ * - 列表换成 `LazyColumn`，一个一级分类一张卡（只对可见项做布局与命中测试）；
+ * - 底部留白从 `navBottom + 26dp` 提到 `navBottom + 96dp`：手势导航最下面那条
+ *   （导航条 + 系统边缘触摸区）会先吃掉触摸，列表最后 1~2 行贴在那儿就是「点了没反应」。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -133,8 +152,12 @@ fun CategoryScreen(
     val level1 = categories.filter { it.type == type && it.parentId == 0L }
         .sortedWith(compareBy({ it.sortOrder }, { it.id }))
 
-    // 底部要避开系统手势条：以前只有 30dp，滚到底时最后一行正好压在手势条上
+    // ⚠️ v2.84.1：底部留白必须够厚。手势导航时代，屏幕最下面那条（导航条 + 系统的边缘
+    // 触摸区）会先把触摸吃掉，列表最后 1~2 行贴在那里就是「怎么点都没反应」。
+    // 用户反馈正好对上：10 个分类全展开时第 9、10 个点不动，随手收起前面某个二级分类
+    // （整块上移 44dp）就又能点了 —— 那 44dp 就是把它从那条带子里挪出来的距离。
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomPad = navBottom.coerceAtLeast(24.dp) + 96.dp
 
     // v2.65.0：顶栏钉住 + 模糊，内容从下面穿过
     GlassPageScaffold(
@@ -142,224 +165,235 @@ fun CategoryScreen(
         onBack = onBack,
         actions = { IconAction(Icons.Rounded.Add, { addTopLevel = true }) }
     ) { chromeTop ->
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-    ) {
-        Column(Modifier.padding(horizontal = 14.dp).padding(top = chromeTop)) {
-            SegTabs(listOf("支出分类", "收入分类"), tab) { tab = it }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "点整行展开 / 收起二级分类；点行尾的 ⋯，操作按钮会直接在下面展开。",
-                fontSize = TypeScale.caption,
-                color = Sub,
-                lineHeight = 17.sp,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-            Spacer(Modifier.height(12.dp))
-
-            CardBox {
+        // ⚠️ v2.84.1：必须是 LazyColumn，不能退回 `Column + verticalScroll`。
+        //
+        // 这一页曾是全 App 唯一用 `Column(verticalScroll)` 装几十行的页面：一个两千多 dp 高
+        // 的 Column 挂在一个七百 dp 的滚动容器里。内容长到一定程度之后，落在视口外的
+        // 那几行**视觉能看到、滚动也正常，但触摸打不到** —— 10 个分类全展开时正好是
+        // 第 9、10 个（及其二级）。LazyColumn 只对可见项做布局与命中测试，
+        // 和其他页面（账单 / 账户 / 设置）是同一套，不会有这个边界。
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = chromeTop,
+                bottom = bottomPad
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item(key = "tabs") {
                 Column {
-                    level1.forEachIndexed { index, parent ->
-                        val kids = categories.filter { it.parentId == parent.id }
-                            .sortedWith(compareBy({ it.sortOrder }, { it.id }))
-                        val icon = categoryIcon(parent) ?: Icons.Rounded.Circle
-                        val color = categoryColor(parent)
-                        val isOpen = expanded[parent.id] != false
-                        val actionOpen = actionFor == parent.id
-                        key(parent.id) {
-                            Column {
+                    SegTabs(listOf("支出分类", "收入分类"), tab) { tab = it }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "点整行展开 / 收起二级分类；点行尾的 ⋯，操作按钮会直接在下面展开。",
+                        fontSize = TypeScale.caption,
+                        color = Sub,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            // 一个一级分类一张卡片（以前是全塞进一张大卡片再用分隔线串起来）：
+            // 每张卡是独立的 item，展开 / 收起只影响它自己，长列表也不会堆成一个巨型 Column。
+            itemsIndexed(level1, key = { _, c -> c.id }) { index, parent ->
+                val kids = categories.filter { it.parentId == parent.id }
+                    .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+                val icon = categoryIcon(parent) ?: Icons.Rounded.Circle
+                val color = categoryColor(parent)
+                val isOpen = expanded[parent.id] != false
+                val actionOpen = actionFor == parent.id
+
+                CardBox {
+                    Column {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // 左侧内容区 = 展开 / 收起。
+                            // ⚠️ clickable 只挂在这一段（weight(1f)）上，不挂整行：
+                            // 现在三个区域是并排的三个兄弟，互不重叠，出问题时能一眼定位
+                            // 点击落到了哪一层。
+                            Row(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(Radius.sm))
+                                    .clickable { expanded[parent.id] = !isOpen }
+                                    .padding(start = 15.dp, top = 11.dp, bottom = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconBadge(icon, color, size = 34.dp, iconSize = 18.dp, radius = 11.dp)
+                                Spacer(Modifier.width(11.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            parent.name,
+                                            fontSize = TypeScale.body,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (parent.hidden) Sub2 else Ink
+                                        )
+                                        if (parent.hidden) HiddenTag()
+                                    }
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        if (kids.isEmpty()) "暂无二级分类" else "${kids.size} 个二级分类",
+                                        fontSize = TypeScale.caption,
+                                        color = Sub
+                                    )
+                                }
+                            }
+                            IconAction(
+                                if (isOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                { expanded[parent.id] = !isOpen },
+                                tint = Chevron,
+                                size = 20.dp,
+                                contentDescription = if (isOpen) "收起二级分类" else "展开二级分类"
+                            )
+                            // v2.84.0：⋯ = 就地展开操作区（不是弹面板）；展开时图标转主题色
+                            IconAction(
+                                Icons.Rounded.MoreVert,
+                                { actionFor = if (actionOpen) null else parent.id },
+                                tint = if (actionOpen) Primary else Chevron,
+                                size = 19.dp,
+                                contentDescription = "编辑、排序、删除"
+                            )
+                        }
+
+                        if (actionOpen) {
+                            CategoryInlineActions(
+                                c = parent,
+                                categories = categories,
+                                canUp = index > 0,
+                                canDown = index < level1.lastIndex,
+                                onEdit = { rename = parent },
+                                onAddChild = { addParentFor = parent },
+                                onUp = { vm.moveCategory(parent, true) },
+                                onDown = { vm.moveCategory(parent, false) },
+                                onToggleHidden = { vm.toggleCategoryHidden(parent) },
+                                onMerge = { target ->
+                                    vm.mergeCategory(parent, target)
+                                    actionFor = null
+                                },
+                                onDelete = {
+                                    vm.deleteCategory(parent)
+                                    actionFor = null
+                                },
+                                usageOf = { vm.categoryUsage(it) },
+                                childCountOf = { vm.categoryChildCount(it) },
+                                onClose = { actionFor = null }
+                            )
+                        }
+
+                        if (isOpen) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 60.dp, end = 6.dp, bottom = 8.dp)
+                            ) {
+                                kids.forEach { k ->
+                                    key(k.id) {
+                                        val kOpen = actionFor == k.id
+                                        Column {
+                                            Row(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 44.dp)
+                                                    .clip(RoundedCornerShape(Radius.sm))
+                                                    // 二级行整行 = 展开它自己的操作区
+                                                    .clickable { actionFor = if (kOpen) null else k.id }
+                                                    .padding(start = 9.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    k.name,
+                                                    fontSize = TypeScale.body,
+                                                    color = if (k.hidden) Muted else Sub2,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (k.hidden) HiddenTag()
+                                                Spacer(Modifier.width(2.dp))
+                                                Icon(
+                                                    Icons.Rounded.MoreVert,
+                                                    contentDescription = "更多",
+                                                    tint = if (kOpen) Primary else Chevron,
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            }
+                                            if (kOpen) {
+                                                val at = kids.indexOfFirst { it.id == k.id }
+                                                CategoryInlineActions(
+                                                    c = k,
+                                                    categories = categories,
+                                                    canUp = at > 0,
+                                                    canDown = at >= 0 && at < kids.lastIndex,
+                                                    onEdit = { rename = k },
+                                                    onAddChild = null,
+                                                    onUp = { vm.moveCategory(k, true) },
+                                                    onDown = { vm.moveCategory(k, false) },
+                                                    onToggleHidden = { vm.toggleCategoryHidden(k) },
+                                                    onMerge = { target ->
+                                                        vm.mergeCategory(k, target)
+                                                        actionFor = null
+                                                    },
+                                                    onDelete = {
+                                                        vm.deleteCategory(k)
+                                                        actionFor = null
+                                                    },
+                                                    usageOf = { vm.categoryUsage(it) },
+                                                    childCountOf = { vm.categoryChildCount(it) },
+                                                    onClose = { actionFor = null }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
                                 Row(
-                                    Modifier.fillMaxWidth(),
+                                    Modifier
+                                        .heightIn(min = 38.dp)
+                                        .clip(RoundedCornerShape(Radius.sm))
+                                        .background(PrimaryBg)
+                                        .clickable { addParentFor = parent }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    // 左侧内容区 = 展开 / 收起。
-                                    // ⚠️ clickable 只挂在这一段（weight(1f)）上，不挂整行：
-                                    // 挂整行会让行尾的箭头 / ⋯ 变成「父子两层都能接点击」，
-                                    // 出问题时根本无法判断点击落到了哪一层。现在三个区域
-                                    // 在布局上是并排的三个兄弟，互不重叠。
-                                    Row(
-                                        Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(Radius.sm))
-                                            .clickable { expanded[parent.id] = !isOpen }
-                                            .padding(start = 15.dp, top = 11.dp, bottom = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        IconBadge(icon, color, size = 34.dp, iconSize = 18.dp, radius = 11.dp)
-                                        Spacer(Modifier.width(11.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(
-                                                    parent.name,
-                                                    fontSize = TypeScale.body,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (parent.hidden) Sub2 else Ink
-                                                )
-                                                if (parent.hidden) HiddenTag()
-                                            }
-                                            Spacer(Modifier.height(3.dp))
-                                            Text(
-                                                if (kids.isEmpty()) "暂无二级分类" else "${kids.size} 个二级分类",
-                                                fontSize = TypeScale.caption,
-                                                color = Sub
-                                            )
-                                        }
-                                    }
-                                    // 展开 / 收起（和左侧同一个动作，点歪了结果也一样）
-                                    IconAction(
-                                        if (isOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                        { expanded[parent.id] = !isOpen },
-                                        tint = Chevron,
-                                        size = 20.dp,
-                                        contentDescription = if (isOpen) "收起二级分类" else "展开二级分类"
-                                    )
-                                    // v2.84.0：⋯ = **就地展开操作区**（不是弹面板）。
-                                    // 展开时图标转成主题色，用户能一眼看出「点到了」。
-                                    IconAction(
-                                        Icons.Rounded.MoreVert,
-                                        { actionFor = if (actionOpen) null else parent.id },
-                                        tint = if (actionOpen) Primary else Chevron,
-                                        size = 19.dp,
-                                        contentDescription = "编辑、排序、删除"
-                                    )
+                                    Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("添加", fontSize = TypeScale.sub, color = Primary, fontWeight = FontWeight.SemiBold)
                                 }
-
-                                // 操作区：紧贴在行下面，和二级列表同一个 Column，不建窗口
-                                if (actionOpen) {
-                                    CategoryInlineActions(
-                                        c = parent,
-                                        categories = categories,
-                                        canUp = index > 0,
-                                        canDown = index < level1.lastIndex,
-                                        onEdit = { rename = parent },
-                                        onAddChild = { addParentFor = parent },
-                                        onUp = { vm.moveCategory(parent, true) },
-                                        onDown = { vm.moveCategory(parent, false) },
-                                        onToggleHidden = { vm.toggleCategoryHidden(parent) },
-                                        onMerge = { target ->
-                                            vm.mergeCategory(parent, target)
-                                            actionFor = null
-                                        },
-                                        onDelete = {
-                                            vm.deleteCategory(parent)
-                                            actionFor = null
-                                        },
-                                        usageOf = { vm.categoryUsage(it) },
-                                        childCountOf = { vm.categoryChildCount(it) },
-                                        onClose = { actionFor = null }
-                                    )
-                                }
-
-                                if (isOpen) {
-                                    Column(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 60.dp, end = 6.dp, bottom = 8.dp)
-                                    ) {
-                                        kids.forEachIndexed { _, k ->
-                                            key(k.id) {
-                                                val kOpen = actionFor == k.id
-                                                Column {
-                                                    Row(
-                                                        Modifier
-                                                            .fillMaxWidth()
-                                                            .heightIn(min = 44.dp)
-                                                            .clip(RoundedCornerShape(Radius.sm))
-                                                            // 二级行整行 = 展开它自己的操作区
-                                                            // （二级没有「展开」，所以没有第二个动作可抢）
-                                                            .clickable { actionFor = if (kOpen) null else k.id }
-                                                            .padding(start = 9.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Text(
-                                                            k.name,
-                                                            fontSize = TypeScale.body,
-                                                            color = if (k.hidden) Muted else Sub2,
-                                                            modifier = Modifier.weight(1f)
-                                                        )
-                                                        if (k.hidden) HiddenTag()
-                                                        Spacer(Modifier.width(2.dp))
-                                                        Icon(
-                                                            Icons.Rounded.MoreVert,
-                                                            contentDescription = "更多",
-                                                            tint = if (kOpen) Primary else Chevron,
-                                                            modifier = Modifier.size(17.dp)
-                                                        )
-                                                    }
-                                                    if (kOpen) {
-                                                        val at = kids.indexOfFirst { it.id == k.id }
-                                                        CategoryInlineActions(
-                                                            c = k,
-                                                            categories = categories,
-                                                            canUp = at > 0,
-                                                            canDown = at >= 0 && at < kids.lastIndex,
-                                                            onEdit = { rename = k },
-                                                            onAddChild = null,
-                                                            onUp = { vm.moveCategory(k, true) },
-                                                            onDown = { vm.moveCategory(k, false) },
-                                                            onToggleHidden = { vm.toggleCategoryHidden(k) },
-                                                            onMerge = { target ->
-                                                                vm.mergeCategory(k, target)
-                                                                actionFor = null
-                                                            },
-                                                            onDelete = {
-                                                                vm.deleteCategory(k)
-                                                                actionFor = null
-                                                            },
-                                                            usageOf = { vm.categoryUsage(it) },
-                                                            childCountOf = { vm.categoryChildCount(it) },
-                                                            onClose = { actionFor = null }
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(
-                                            Modifier
-                                                .heightIn(min = 38.dp)
-                                                .clip(RoundedCornerShape(Radius.sm))
-                                                .background(PrimaryBg)
-                                                .clickable { addParentFor = parent }
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(13.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("添加", fontSize = TypeScale.sub, color = Primary, fontWeight = FontWeight.SemiBold)
-                                        }
-                                    }
-                                }
-                                if (index != level1.lastIndex) RowDivider()
                             }
                         }
                     }
-                    if (level1.isEmpty()) {
+                }
+            }
+
+            if (level1.isEmpty()) {
+                item(key = "empty") {
+                    CardBox {
                         InlineEmpty(Icons.Rounded.Category, "还没有分类", "点右上角 ＋ 添加")
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
 
-            CardBox {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { addTopLevel = true }
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("添加一级分类", fontSize = TypeScale.body, color = Primary, fontWeight = FontWeight.Bold)
+            item(key = "add") {
+                CardBox {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { addTopLevel = true }
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Add, null, tint = Primary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("添加一级分类", fontSize = TypeScale.body, color = Primary, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-            Spacer(Modifier.height(navBottom + 26.dp))
         }
-    }
     }
 }
 
