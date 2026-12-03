@@ -21,6 +21,7 @@ import com.qingjizhang.app.ui.theme.Ink
 import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 统一按压反馈（v2.30.0）。
@@ -53,7 +54,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 fun Modifier.pressable(
     onClick: () -> Unit,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(Radius.md),
+    shape: Shape = ContShapes.of(Radius.md),
     /** 不透明底色。传 [Color.Unspecified] 表示「背景是别人画的」，只叠按压色 */
     background: Color = Color.Unspecified,
     /** 按压时叠加的颜色，默认取当前主题的墨色（浅色主题=黑，深色主题=白） */

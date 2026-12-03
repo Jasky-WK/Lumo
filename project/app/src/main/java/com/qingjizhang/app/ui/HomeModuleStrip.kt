@@ -56,6 +56,7 @@ import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.ui.theme.Sub
 import com.qingjizhang.app.ui.theme.Sub2
 import com.qingjizhang.app.ui.theme.TypeScale
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * v2.67.0 · **首页那条横向模块带**。
@@ -194,7 +195,7 @@ internal fun HomeModuleStrip(
             Modifier
                 .fillMaxWidth()
                 .height(30.dp)
-                .clip(RoundedCornerShape(Radius.sm))
+                .clip(ContShapes.of(Radius.sm))
                 .clickable { onOpenChange(!open) },
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -224,7 +225,7 @@ internal fun HomeModuleStrip(
                 fontWeight = FontWeight.SemiBold,
                 color = Sub,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.xs))
+                    .clip(ContShapes.of(Radius.xs))
                     .clickable(onClick = onOpenEditor)
                     .padding(horizontal = 6.dp, vertical = 5.dp)
             )
@@ -252,7 +253,7 @@ internal fun HomeModuleStrip(
                 Modifier
                     .fillMaxWidth()
                     .height(CARD_H)
-                    .clip(RoundedCornerShape(Radius.lg))
+                    .clip(ContShapes.of(Radius.lg))
                     .background(Color.White.copy(alpha = 0.55f))
                     .clickable(onClick = onOpenEditor),
                 contentAlignment = Alignment.Center
@@ -294,7 +295,7 @@ private fun SummaryRow(visible: List<ModuleCard>, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .height(SUMMARY_H)
-            .clip(RoundedCornerShape(Radius.lg))
+            .clip(ContShapes.of(Radius.lg))
             .background(CardWhite.copy(alpha = 0.9f))
             .clickable(onClick = onClick)
             .padding(horizontal = 13.dp),
@@ -360,7 +361,7 @@ private fun ModuleCardView(
             .width(CARD_W)
             .height(CARD_H)
             .then(if (neu) Modifier.neuRaised(18.dp) else Modifier)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(ContShapes.of(18.dp))
             .clickable(onClick = onClick)
     ) {
         when {
@@ -498,7 +499,7 @@ private fun CardFace(
                         letterSpacing = 0.4.sp,
                         color = fgSoft,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(ContShapes.of(4.dp))
                             .background(if (neu) PrimaryBg else Color.White.copy(alpha = 0.18f))
                             .padding(horizontal = 3.dp, vertical = 1.dp)
                     )
@@ -543,14 +544,14 @@ private fun CardFace(
                         .fillMaxWidth()
                         .padding(top = 7.dp)
                         .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(ContShapes.of(2.dp))
                         .background(if (neu) Track else Color.White.copy(alpha = 0.28f))
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth(progress.coerceIn(0f, 1f))
                             .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(ContShapes.of(2.dp))
                             .background(if (neu) Primary else Color.White.copy(alpha = 0.92f))
                     )
                 }
@@ -578,7 +579,7 @@ private fun PagerStepper(
     Row(
         modifier
             .height(18.dp)
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(ContShapes.of(Radius.pill))
             .background(Color.White.copy(alpha = 0.18f)),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -599,7 +600,7 @@ private fun StepperArrow(icon: ImageVector, enabled: Boolean, onClick: () -> Uni
     Box(
         Modifier
             .size(width = 17.dp, height = 18.dp)
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(ContShapes.of(Radius.pill))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -624,7 +625,7 @@ private fun Artwork(modifier: Modifier = Modifier) {
                     Box(
                         Modifier
                             .size(12.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(ContShapes.of(4.dp))
                             .background(
                                 if (neu) Track.copy(alpha = if (i == 1) 0.7f else 1f)
                                 else Color.White.copy(alpha = if (i == 1) 0.09f else 0.16f)

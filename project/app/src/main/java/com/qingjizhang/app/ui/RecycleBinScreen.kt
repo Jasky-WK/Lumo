@@ -36,6 +36,7 @@ import com.qingjizhang.app.vm.purgeTxn
 import com.qingjizhang.app.vm.restoreAccount
 import com.qingjizhang.app.vm.restoreLedger
 import com.qingjizhang.app.vm.restoreTxn
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 回收站：删除的账单、账户与账本先放这里，保留 30 天，期间可还原或彻底删除。
@@ -246,9 +247,9 @@ fun RecycleBinScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.lg))
+                            .clip(ContShapes.of(Radius.lg))
                             .clickable { clearAll = true },
-                        shape = RoundedCornerShape(Radius.lg),
+                        shape = ContShapes.of(Radius.lg),
                         color = Expense.copy(alpha = 0.08f)
                     ) {
                         Text(
@@ -357,9 +358,9 @@ private fun TrashRow(
 private fun TinyButton(text: String, color: Color, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(ContShapes.of(Radius.sm))
             .clickable { onClick() },
-        shape = RoundedCornerShape(Radius.sm),
+        shape = ContShapes.of(Radius.sm),
         color = color.copy(alpha = 0.12f)
     ) {
         Text(

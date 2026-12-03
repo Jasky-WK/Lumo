@@ -34,6 +34,7 @@ import com.qingjizhang.app.vm.moveCategory
 import com.qingjizhang.app.vm.renameCategory
 import com.qingjizhang.app.vm.setCategoryIcon
 import com.qingjizhang.app.vm.toggleCategoryHidden
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 分类管理（N1 + N27）：
@@ -219,7 +220,7 @@ fun CategoryScreen(
                             Row(
                                 Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(Radius.sm))
+                                    .clip(ContShapes.of(Radius.sm))
                                     .clickable { expanded[parent.id] = !isOpen }
                                     .padding(start = 15.dp, top = 11.dp, bottom = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -300,7 +301,7 @@ fun CategoryScreen(
                                                 Modifier
                                                     .fillMaxWidth()
                                                     .heightIn(min = 44.dp)
-                                                    .clip(RoundedCornerShape(Radius.sm))
+                                                    .clip(ContShapes.of(Radius.sm))
                                                     // 二级行整行 = 展开它自己的操作区
                                                     .clickable { actionFor = if (kOpen) null else k.id }
                                                     .padding(start = 9.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -353,7 +354,7 @@ fun CategoryScreen(
                                 Row(
                                     Modifier
                                         .heightIn(min = 38.dp)
-                                        .clip(RoundedCornerShape(Radius.sm))
+                                        .clip(ContShapes.of(Radius.sm))
                                         .background(PrimaryBg)
                                         .clickable { addParentFor = parent }
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -440,7 +441,7 @@ private fun CategoryInlineActions(
         Modifier
             .fillMaxWidth()
             .padding(start = 15.dp, end = 8.dp, bottom = 10.dp)
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBg.copy(alpha = 0.55f))
             .padding(horizontal = 10.dp, vertical = 9.dp)
     ) {
@@ -494,7 +495,7 @@ private fun CategoryInlineActions(
                                 Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 40.dp)
-                                    .clip(RoundedCornerShape(Radius.sm))
+                                    .clip(ContShapes.of(Radius.sm))
                                     .clickable {
                                         target = t
                                         mode = InlineMode.MERGE_CONFIRM
@@ -602,7 +603,7 @@ private fun ActionChip(
     Row(
         Modifier
             .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(ContShapes.of(Radius.sm))
             .background(if (danger) Expense.copy(alpha = 0.10f) else CardWhite)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 11.dp, vertical = 8.dp),
@@ -632,7 +633,7 @@ private fun HiddenTag() {
         fontWeight = FontWeight.SemiBold,
         color = Muted,
         modifier = Modifier
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(ContShapes.of(Radius.sm))
             .background(FieldBg)
             .padding(horizontal = 5.dp, vertical = 1.dp)
     )

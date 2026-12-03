@@ -38,6 +38,7 @@ import com.qingjizhang.app.vm.setPeriodKind
 import com.qingjizhang.app.vm.shiftAnchorMonths
 import com.qingjizhang.app.vm.shiftPeriod
 import kotlinx.coroutines.launch
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 总览（v2.32.0 三合一，方案 B「一页多视图」）
@@ -259,7 +260,7 @@ fun OverviewScreen(
                     }
                     Row(
                         Modifier
-                            .clip(RoundedCornerShape(Radius.sm))
+                            .clip(ContShapes.of(Radius.sm))
                             .clickable { showPeriodPicker = true }
                             .padding(horizontal = 3.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -306,7 +307,7 @@ fun OverviewScreen(
                         color = Primary,
                         maxLines = 1,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.sm))
+                            .clip(ContShapes.of(Radius.sm))
                             .clickable { vm.resetPeriod() }
                             .padding(horizontal = 6.dp, vertical = 6.dp)
                     )
@@ -506,7 +507,7 @@ private fun PeriodPickerDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
-        shape = RoundedCornerShape(Radius.pill),
+        shape = ContShapes.of(Radius.pill),
         title = {
             Text("统计区间", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
         },
@@ -517,7 +518,7 @@ private fun PeriodPickerDialog(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .then(if (on) Modifier.background(PrimaryBg) else Modifier)
                             .clickable { onPick(k) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -582,7 +583,7 @@ fun RangePickerDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
-        shape = RoundedCornerShape(Radius.pill),
+        shape = ContShapes.of(Radius.pill),
         title = {
             Text("自定义时间跨度", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
         },
@@ -595,7 +596,7 @@ fun RangePickerDialog(
                             fontSize = TypeScale.sub,
                             color = Primary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(Radius.pill))
+                                .clip(ContShapes.of(Radius.pill))
                                 .background(PrimaryBg)
                                 .clickable {
                                     start = range.first
@@ -644,7 +645,7 @@ private fun RangeRow(label: String, date: java.time.LocalDate, onClick: () -> Un
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBgAlt)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -713,7 +714,7 @@ internal fun ChartIcon(
     Box(
         Modifier
             .size(36.dp)
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(ContShapes.of(Radius.sm))
             .background(if (on) Primary else FieldBg)
             .clickable(onClickLabel = label) { onClick() },
         contentAlignment = Alignment.Center

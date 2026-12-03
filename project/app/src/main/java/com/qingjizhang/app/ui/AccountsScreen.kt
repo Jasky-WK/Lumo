@@ -41,6 +41,7 @@ import com.qingjizhang.app.vm.deleteAccount
 import com.qingjizhang.app.vm.toggleHiddenAccounts
 import com.qingjizhang.app.vm.txnCountOfAccount
 import kotlinx.coroutines.launch
+import com.qingjizhang.app.ui.theme.ContShapes
 
 @Composable
 fun AccountsScreen(
@@ -186,7 +187,7 @@ fun AccountsScreen(
                     .fillMaxWidth()
                     // 新拟态下卡面是同色系浅渐变，不给光影的话边界会糊进底色里
                     .then(if (neuHero) Modifier.neuRaised(Radius.pill) else Modifier)
-                    .clip(RoundedCornerShape(Radius.pill))
+                    .clip(ContShapes.of(Radius.pill))
                     .background(HeroGradient)
                     .pointerInput(Unit) {
                         detectTapGestures(onLongPress = { vm.toggleHiddenAccounts() })
@@ -377,7 +378,7 @@ fun AccountsScreen(
                                                 Modifier
                                                     .width(3.dp)
                                                     .height(34.dp)
-                                                    .clip(RoundedCornerShape(Radius.xs))
+                                                    .clip(ContShapes.of(Radius.xs))
                                                     .background(cardAccentOf(ab.account))
                                             )
                                             Spacer(Modifier.width(9.dp))
@@ -464,7 +465,7 @@ fun AccountsScreen(
 
 @Composable
 internal fun TagChip(text: String) {
-    Surface(shape = RoundedCornerShape(Radius.sm), color = FieldBg) {
+    Surface(shape = ContShapes.of(Radius.sm), color = FieldBg) {
         Text(
             text,
             fontSize = TypeScale.caption,

@@ -36,6 +36,7 @@ import com.qingjizhang.app.vm.includeAllCsvRows
 import com.qingjizhang.app.vm.setCsvField
 import com.qingjizhang.app.vm.toggleCsvRow
 import com.qingjizhang.app.ui.components.GlassPageScaffold
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * CSV 导入预览（M2）：先看清列对应关系与逐行解析结果，确认后再入库。
@@ -266,7 +267,7 @@ private fun CsvPreviewRow(index: Int, preview: CsvManager.RowPreview, skipped: B
         Modifier
             .fillMaxWidth()
             .padding(bottom = 6.dp)
-            .clip(RoundedCornerShape(Radius.lg))
+            .clip(ContShapes.of(Radius.lg))
             .background(CardWhite)
             .clickable { onToggle() }
             .padding(horizontal = 13.dp, vertical = 12.dp),
@@ -348,7 +349,7 @@ private fun SmallChip(text: String, onClick: () -> Unit) {
         fontSize = TypeScale.caption,
         color = Primary,
         modifier = Modifier
-            .clip(RoundedCornerShape(Radius.lg))
+            .clip(ContShapes.of(Radius.lg))
             .background(PrimaryBg)
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 7.dp)
@@ -360,7 +361,7 @@ private fun RowScope.BottomButton(text: String, bg: Color, fg: Color, enabled: B
     Box(
         Modifier
             .weight(1f)
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(bg)
             .clickable(enabled = enabled) { onClick() }
             .padding(vertical = 12.dp),

@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.ui.theme.*
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 删除账单：先问一句「账户余额怎么处理」，再进回收站。
@@ -134,9 +135,9 @@ private fun DeleteOption(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .clickable { onClick() },
-        shape = RoundedCornerShape(Radius.md),
+        shape = ContShapes.of(Radius.md),
         color = if (selected) PrimaryBg else FieldBgAlt,
         border = if (selected) BorderStroke(1.4.dp, Primary) else null
     ) {

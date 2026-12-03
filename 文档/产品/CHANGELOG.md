@@ -8,6 +8,70 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.85.0 · 2026-12-03
+
+**液态玻璃重做：双层叠加 + 亮度重映射 + 全站连续圆角。三项均来自 Cresto/Glasense 的成像思路，参数按我们的底色重调。**
+
+### 1. 双层玻璃（等价于 Cresto 的 SRC_OVER 双分支）
+
+Cresto 的 `multiLayerGlass` 建两条独立 RenderEffect 链 —— `blur 2dp / α1` 与 `blur 16dp / α0.8` —— 再 `createBlendModeEffect(..., SRC_OVER)` 合成，一块玻璃里同时有锐像和雾。
+
+我们没有去拼 RenderEffect（那要自己写 lens 的 AGSL，还要跟库的采样域对齐），改成**串两层 `drawBackdrop`**：上层 α 盖在下层上，与 SRC_OVER 的 `upper·α + lower·(1-α)` 是同一个式子。
+
+| | 糊层 | 锐层 |
+|---|---|---|
+| blur | 档位基准（3~6dp），按压时退到 15% | `max(基准 × 0.34, 1.5dp)` |
+| 折射 | 全量 | 50% |
+| 膜 | 档位 tint | 同色 × 0.22（深色 0.16） |
+| 高光/光斑 | 有 | 无 |
+
+启用条件：`Full` 档 + 非 `Thick` + 非 `clear` + 非 `round`。降档到 `LensOff`/`Fake` 时锐层与 tone map 一起关。
+
+**收益**：单层玻璃只有「糊的程度」一个旋钮 —— 糊少了像透明塑料，糊多了背后全抹平。锐层让底下的色块边界、滚过的卡片边**隐隐留在玻璃里**，玻璃才有厚度。
+
+### 2. 亮度重映射 + 抖动（新增 `ui/theme/GlassTone.kt`）
+
+原来只有 `colorControls(brightness, saturation)` —— **线性**调整，背景亮一点玻璃就发白、暗一点就发灰，同一块玻璃在首页和账单页是两种颜色。
+
+现在按 Cresto 的思路做 tone mapping：`取 luma → 过三次贝塞尔 → 按 mapIntensity 混回 rgb`，把背景压向中间调；末尾叠交错梯度噪声抖动（`1/255`）压色带。链尾位置（lens 之后），与 Cresto 把 `materialEffect` 放多层合成之后一致。
+
+两处刻意不同于原版：
+
+- **保留原 alpha**（`vec4(rgb, src.a)`）。Cresto 硬写 `a = 1.0` 靠 shape 裁剪兜底，我们不赌 —— 万一哪条路径没裁，整个图层会变成黑方块。
+- **saturation 固定 1.0**。`colorControls` 已给 1.12~1.45，再叠会过饱和（品牌蓝发紫）。
+
+配方三档 × 深浅共六组，温和版（提亮约 0.15、intensity 0.38~0.60）。Cresto 浅色是大幅提亮（luma 0.5→0.87，intensity 0.6~0.88），因为他们的底色是纯白、需要玻璃"跳"出来；我们是暖浅灰 + 白卡片，照抄会糊成一片白雾。
+
+守卫：`ToneRecipeTest`（控制点/强度区间、浅色抬升深色压暗的方向、Thin 强度 > Thick）。
+
+### 3. 全站圆角收编到连续曲率
+
+`ContShapes`（Capsule 库 `ContinuousRoundedRectangle`）本来就有，但只有 12 处在用，其余 **337 处**是普通 `RoundedCornerShape`（一段固定半径圆弧，直边接进来时曲率从 0 突然跳到 1/r，看得出拐点）。
+
+这一版把 323 处单参数写法批量收编，覆盖 65 个文件，总计 **340 处**走连续曲率：
+
+- `RoundedCornerShape(12.dp)` → `ContShapes.of(12.dp)`
+- `RoundedCornerShape(Radius.md)` → `ContShapes.of(Radius.md)`
+- `RoundedCornerShape(50)` → `ContShapes.pill()`
+- `RoundedCornerShape(radius)`（`CardBox` 形参）→ `ContShapes.of(radius)`
+
+**保留原样**（动态半径或单边圆角，换成 squircle 会在动画中每帧重建 Path）：
+
+- `AnchorMenu` 的锚点形变面板（半径随动画每帧变）
+- `Neumorph.kt` 的拟态层
+- `OverviewTabs` / `UnassignedAccountScreen` 的单边圆角
+- `GlassShapes.Round`（`percent = 50`，本来就是正圆）
+
+**风险复核**：squircle 的 outline 是 `Outline.Generic`（Path），在 minSdk 26 的旧机上 `Modifier.shadow` 可能不显示。已确认全项目**没有「ContShapes + shadow」的组合** —— 两处非零 `shadowElevation` 的 `Surface` 都没传 shape（默认矩形），`Modifier.shadow` 里只有 2 处与 ContShapes 相邻且是玻璃自身的 `showShadow` 分支（`round` 时跳过）。
+
+### 未做
+
+- Cresto 的 `glow` / `RotatingGlow` 旋转光斑（属它自己的视觉语言，不通用）
+- 位图 rim（`glass_top_rim_light` PNG 正反贴）—— 我们已有双层路径 rim，且不想为此新增资源
+- 它的 `liteMode` 单开关 —— 我们已有三档 + 帧率自动降档
+
+---
+
 ## v2.84.1 · 2026-12-02
 
 **分类管理「点不动」真正的原因：不是弹窗，是「长 Column + 滚动容器」和太薄的底部留白。**

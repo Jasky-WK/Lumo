@@ -56,6 +56,7 @@ import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * v2.16.2：补账户。
@@ -95,7 +96,7 @@ fun UnassignedAccountScreen(
                         Box(
                             Modifier
                                 .size(width = 38.dp, height = 4.dp)
-                                .clip(RoundedCornerShape(Radius.xs))
+                                .clip(ContShapes.of(Radius.xs))
                                 .background(Track)
                         )
                     }

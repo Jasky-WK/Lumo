@@ -35,6 +35,7 @@ import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.BudgetProgress
 import com.qingjizhang.app.vm.deleteBudget
 import com.qingjizhang.app.vm.toggleBudgetEnabled
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /** 总览页的自定义预算进度（N30）：没有自定义预算时什么都不显示，不占空间 */
 @Composable
@@ -176,7 +177,7 @@ internal fun BudgetCard(
                     fontWeight = FontWeight.SemiBold,
                     color = if (b.enabled) Sub2 else Primary,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.md))
+                        .clip(ContShapes.of(Radius.md))
                         .clickable { onToggle() }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 )
@@ -210,7 +211,7 @@ private fun BudgetBarLine(ratio: Float, color: Color) {
         Modifier
             .fillMaxWidth()
             .height(8.dp)
-            .clip(RoundedCornerShape(Radius.xs))
+            .clip(ContShapes.of(Radius.xs))
             .background(Track)
     ) {
         val r = ratio.coerceIn(0f, 1f)
@@ -219,7 +220,7 @@ private fun BudgetBarLine(ratio: Float, color: Color) {
                 Modifier
                     .fillMaxWidth(r)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(Radius.xs))
+                    .clip(ContShapes.of(Radius.xs))
                     .background(color)
             )
         }
@@ -228,7 +229,7 @@ private fun BudgetBarLine(ratio: Float, color: Color) {
 
 @Composable
 private fun BudgetTag(text: String) {
-    Surface(shape = RoundedCornerShape(Radius.sm), color = FieldBg) {
+    Surface(shape = ContShapes.of(Radius.sm), color = FieldBg) {
         Text(
             text,
             fontSize = TypeScale.caption,

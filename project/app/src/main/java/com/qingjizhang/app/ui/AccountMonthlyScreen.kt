@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.pow
 import com.qingjizhang.app.ui.components.GlassPageScaffold
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /** 全息卡的倾斜幅度上限（度）。档案 04 §6.5 用的就是 ±14°，再大就看出是假 3D 了 */
 private const val HOLO_MAX_DEG = 14f
@@ -231,7 +232,7 @@ fun AccountMonthlyScreen(
                                     .fillMaxWidth()
                                     .height(drawerH)
                                     .then(
-                                        if (clipping) Modifier.clip(RoundedCornerShape(Radius.pill))
+                                        if (clipping) Modifier.clip(ContShapes.of(Radius.pill))
                                         else Modifier
                                     )
                                     // v2.50.0 · bug a：这层底色不再恒定存在，而是跟着抽屉进度淡出。
@@ -382,7 +383,7 @@ fun AccountMonthlyScreen(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(Radius.sm))
+                                    .clip(ContShapes.of(Radius.sm))
                                     .clickable { cardExpanded = !cardExpanded }
                                     .padding(vertical = 7.dp),
                                 horizontalArrangement = Arrangement.Center,

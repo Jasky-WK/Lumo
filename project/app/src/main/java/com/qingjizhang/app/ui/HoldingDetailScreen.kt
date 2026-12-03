@@ -95,6 +95,7 @@ import com.qingjizhang.app.vm.deleteHolding
 import com.qingjizhang.app.vm.sellHolding
 import com.qingjizhang.app.vm.updateHoldingQuote
 import java.time.LocalDate
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 单只持仓 = **子账户**（v2.76.2 建立 / v2.78.0 加流水）。
@@ -303,7 +304,7 @@ fun HoldingDetailScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Radius.md))
+                    .clip(ContShapes.of(Radius.md))
                     .clickable { deleteOpen = true }
                     .padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.Center
@@ -560,7 +561,7 @@ private fun LogRow(log: HoldingLog, onClick: () -> Unit) {
         Box(
             Modifier
                 .size(30.dp)
-                .clip(RoundedCornerShape(Radius.sm))
+                .clip(ContShapes.of(Radius.sm))
                 .background(FieldBg),
             contentAlignment = Alignment.Center
         ) {
@@ -652,7 +653,7 @@ private fun QuoteSheet(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable { valueText = Money.text(autoValue) }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -920,7 +921,7 @@ private fun SellSheet(
 private fun ModeChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(if (on) Primary.copy(alpha = 0.12f) else FieldBg)
             .clickable(onClick = onClick)
             .padding(vertical = 11.dp),
@@ -960,7 +961,7 @@ private fun DatePickRow(label: String, date: LocalDate, onPick: (LocalDate) -> U
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBg)
             .clickable {
                 android.app.DatePickerDialog(
@@ -1079,7 +1080,7 @@ private fun AddPositionSheet(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Radius.md))
+                    .clip(ContShapes.of(Radius.md))
                     .background(FieldBg)
                     .padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1243,7 +1244,7 @@ private fun AutoInvestSheet(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Radius.md))
+                    .clip(ContShapes.of(Radius.md))
                     .background(Primary.copy(alpha = 0.08f))
                     .padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically

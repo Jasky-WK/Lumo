@@ -28,6 +28,7 @@ import com.qingjizhang.app.ui.theme.FieldBg
 import com.qingjizhang.app.ui.theme.Ink
 import com.qingjizhang.app.ui.theme.Primary
 import kotlin.math.abs
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * N36：报表明细页的排序方式（时间 / 金额，各两个方向）。
@@ -95,7 +96,7 @@ fun TxnSortChip(
     Box(modifier) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(Radius.sm))
+                .clip(ContShapes.of(Radius.sm))
                 .background(FieldBg)
                 .clickable { open = true }
                 .padding(start = 7.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),

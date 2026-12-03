@@ -21,6 +21,7 @@ import com.qingjizhang.app.ui.components.IconAction
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.vm.AppNotice
 import com.qingjizhang.app.vm.NoticeLevel
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 通知面板内容（v2.39.0 · 总清单 §9）。
@@ -63,7 +64,7 @@ internal fun NotificationPanelBody(
                 fontWeight = FontWeight.SemiBold,
                 color = Primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.sm))
+                    .clip(ContShapes.of(Radius.sm))
                     .clickable { onAckAll() }
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             )
@@ -142,7 +143,7 @@ private fun NoticeRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBgAlt)
             .padding(horizontal = 11.dp, vertical = 10.dp)
     ) {
@@ -175,7 +176,7 @@ private fun NoticeRow(
                         fontWeight = FontWeight.SemiBold,
                         color = Primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.sm))
+                            .clip(ContShapes.of(Radius.sm))
                             .background(PrimaryBg)
                             .clickable { onAction() }
                             .padding(horizontal = 9.dp, vertical = 4.dp)
@@ -188,7 +189,7 @@ private fun NoticeRow(
                         fontSize = TypeScale.caption,
                         color = Sub,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.sm))
+                            .clip(ContShapes.of(Radius.sm))
                             .clickable { onSecondary() }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )

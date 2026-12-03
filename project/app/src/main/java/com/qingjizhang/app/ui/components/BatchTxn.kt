@@ -63,6 +63,7 @@ import com.qingjizhang.app.vm.changeTxnsTag
 import com.qingjizhang.app.vm.deleteTxns
 import com.qingjizhang.app.vm.moveTxnsToLedger
 import com.qingjizhang.app.vm.settleLendsBatch
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 多选状态（N28）。
@@ -125,7 +126,7 @@ fun TxnSelectableRow(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Radius.lg))
+                .clip(ContShapes.of(Radius.lg))
                 .background(if (checked) PrimaryBg else CardWhite)
                 // v2.9.1 无障碍：整行是一个可勾选的开关，TalkBack 需要知道当前是否已选中
                 .semantics {
@@ -227,7 +228,7 @@ private fun TextAction(text: String, onClick: () -> Unit) {
         color = Primary,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(ContShapes.of(Radius.sm))
             .clickable { onClick() }
             .padding(horizontal = 8.dp, vertical = 4.dp)
     )
@@ -236,7 +237,7 @@ private fun TextAction(text: String, onClick: () -> Unit) {
 @Composable
 private fun BarChip(text: String, icon: ImageVector, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(Radius.md),
+        shape = ContShapes.of(Radius.md),
         color = FieldBg,
         modifier = Modifier
             .padding(end = 8.dp)
@@ -285,7 +286,7 @@ fun BatchPickDialog(
                         color = Ink,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.sm))
+                            .clip(ContShapes.of(Radius.sm))
                             .background(FieldBgAlt)
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     )
@@ -298,7 +299,7 @@ fun BatchPickDialog(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(Radius.md))
+                                .clip(ContShapes.of(Radius.md))
                                 .clickable { onPick(id) }
                                 .padding(horizontal = 10.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -616,7 +617,7 @@ private fun BatchDeleteDialog(
                         color = Ink,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.sm))
+                            .clip(ContShapes.of(Radius.sm))
                             .background(FieldBgAlt)
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     )
@@ -659,9 +660,9 @@ private fun BatchDeleteOption(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .clickable { onClick() },
-        shape = RoundedCornerShape(Radius.md),
+        shape = ContShapes.of(Radius.md),
         color = if (selected) PrimaryBg else FieldBgAlt,
         border = if (selected) BorderStroke(1.4.dp, Primary) else null
     ) {

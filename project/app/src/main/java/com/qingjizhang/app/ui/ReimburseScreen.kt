@@ -45,6 +45,7 @@ import com.qingjizhang.app.vm.clearReimburseDraft
 import com.qingjizhang.app.vm.deleteReimbursement
 import com.qingjizhang.app.vm.toggleReimburseDraft
 import java.time.LocalDate
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 报销管理（v2.69.0，v2.70.0 重做列表与筛选）。
@@ -433,9 +434,9 @@ private fun CustomRangeRow(fromMillis: Long, toMillis: Long, onChange: (Long, Lo
 private fun DateChip(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBg)
-            .pressable(onClick = onClick, shape = RoundedCornerShape(Radius.md), scale = false, ripple = false)
+            .pressable(onClick = onClick, shape = ContShapes.of(Radius.md), scale = false, ripple = false)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -450,7 +451,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp)
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBg)
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -549,7 +550,7 @@ private fun PendingTxnRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .pressable(onClick = onToggle, shape = RoundedCornerShape(0.dp), scale = false, ripple = false)
+            .pressable(onClick = onToggle, shape = ContShapes.of(0.dp), scale = false, ripple = false)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -578,7 +579,7 @@ private fun PendingTxnRow(
                     Spacer(Modifier.width(6.dp))
                     Box(
                         Modifier
-                            .clip(RoundedCornerShape(Radius.xs))
+                            .clip(ContShapes.of(Radius.xs))
                             .background(Income.copy(alpha = 0.14f))
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
@@ -609,7 +610,7 @@ private fun RecordRow(reimburse: Reimburse, count: Int, accountName: String, onC
     Row(
         Modifier
             .fillMaxWidth()
-            .pressable(onClick = onClick, shape = RoundedCornerShape(0.dp), scale = false)
+            .pressable(onClick = onClick, shape = ContShapes.of(0.dp), scale = false)
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -774,7 +775,7 @@ private fun DetailLine(
     Row(
         Modifier
             .fillMaxWidth()
-            .pressable(onClick = onClick, shape = RoundedCornerShape(0.dp), scale = false, ripple = false)
+            .pressable(onClick = onClick, shape = ContShapes.of(0.dp), scale = false, ripple = false)
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -68,6 +68,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 分类气泡图。
@@ -379,7 +380,7 @@ fun GravityBubbleChart(
                 Box(
                     Modifier
                         .size(28.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(ContShapes.of(9.dp))
                         .background(colors.field.copy(alpha = 0.72f)),
                     contentAlignment = Alignment.Center
                 ) {

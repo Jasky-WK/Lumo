@@ -32,6 +32,7 @@ import com.qingjizhang.app.vm.toast
 import com.qingjizhang.app.vm.toggleRule
 import java.time.LocalDate
 import java.time.LocalDateTime
+import com.qingjizhang.app.ui.theme.ContShapes
 
 @Composable
 fun RecurringListScreen(
@@ -85,7 +86,7 @@ fun RecurringListScreen(
                     fg = WarnFg,
                     action = {
                         Surface(
-                            shape = RoundedCornerShape(Radius.sm),
+                            shape = ContShapes.of(Radius.sm),
                             color = WarnIcon,
                             modifier = Modifier.clickable { vm.catchUpNow() }
                         ) {
@@ -109,7 +110,7 @@ fun RecurringListScreen(
                     hint = "房租、工资、会员费这类固定支出，设一次就会自动记账",
                     action = {
                         Surface(
-                            shape = RoundedCornerShape(Radius.lg),
+                            shape = ContShapes.of(Radius.lg),
                             color = Primary,
                             modifier = Modifier.clickable { onEdit(null) }
                         ) {
@@ -159,7 +160,7 @@ fun RecurringListScreen(
                                         if (!r.enabled) {
                                             Spacer(Modifier.width(6.dp))
                                             Surface(
-                                                shape = RoundedCornerShape(Radius.sm),
+                                                shape = ContShapes.of(Radius.sm),
                                                 color = FieldBg
                                             ) {
                                                 Text(
@@ -314,7 +315,7 @@ fun RecurringEditScreen(
                     fontWeight = FontWeight.Bold,
                     color = Primary,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.md))
+                        .clip(ContShapes.of(Radius.md))
                         .clickable {
                             if (amountCents <= 0L) {
                                 vm.toast("请输入金额")
@@ -428,7 +429,7 @@ fun RecurringEditScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .background(FieldBgAlt)
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -494,7 +495,7 @@ fun RecurringEditScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { onBack() },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = CardWhite
                 ) {
                     Text(
@@ -524,7 +525,7 @@ fun RecurringEditScreen(
                                 onBack()
                             }
                         },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = Primary
                 ) {
                     Text(
@@ -718,9 +719,9 @@ private fun CategoryPickerRow(
                                         Surface(
                                             modifier = Modifier
                                                 .padding(end = 8.dp)
-                                                .clip(RoundedCornerShape(Radius.md))
+                                                .clip(ContShapes.of(Radius.md))
                                                 .clickable { onPick(k.id); show = false },
-                                            shape = RoundedCornerShape(Radius.md),
+                                            shape = ContShapes.of(Radius.md),
                                             color = FieldBg
                                         ) {
                                             Text(

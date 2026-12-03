@@ -62,6 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import com.qingjizhang.app.ui.components.GlassPageScaffold
+import com.qingjizhang.app.ui.theme.ContShapes
 
 @Composable
 fun DetailScreen(
@@ -311,7 +312,7 @@ fun DetailScreen(
                             Box(
                                 Modifier
                                     .size(72.dp)
-                                    .clip(RoundedCornerShape(Radius.md))
+                                    .clip(ContShapes.of(Radius.md))
                                     .background(FieldBg)
                                     .clickable { showReceiptPicker = true },
                                 contentAlignment = Alignment.Center
@@ -374,7 +375,7 @@ fun DetailScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { showSettle = true },
-                                shape = RoundedCornerShape(Radius.md),
+                                shape = ContShapes.of(Radius.md),
                                 color = Primary
                             ) {
                                 Text(
@@ -521,7 +522,7 @@ fun DetailScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { showDelete = true },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = CardWhite
                 ) {
                     Text(
@@ -538,7 +539,7 @@ fun DetailScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { showEdit = true },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = Primary
                 ) {
                     Text(
@@ -583,7 +584,7 @@ private fun ReceiptThumb(path: String, onClick: () -> Unit, onLongClick: () -> U
     Box(
         Modifier
             .size(72.dp)
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBg)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center

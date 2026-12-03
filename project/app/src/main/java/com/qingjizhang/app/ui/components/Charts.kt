@@ -49,6 +49,7 @@ import com.qingjizhang.app.ui.theme.Ink
 import com.qingjizhang.app.ui.theme.Sub
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.util.ReportMonth
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 环形图/图例的一片。
@@ -258,7 +259,7 @@ fun LegendList(
             // 不可点的行传 null 且不开 visualOnly —— 绝不会出现「看起来能点却没反应」
             PressLens(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(Radius.sm),
+                shape = ContShapes.of(Radius.sm),
                 onClick = onSliceClick?.let { cb -> { cb(s) } }
             ) {
                 Row(
@@ -324,7 +325,7 @@ fun CompareBars(
                     .fillMaxWidth()
                     .then(
                         if (onRowClick != null) Modifier
-                            .clip(RoundedCornerShape(Radius.sm))
+                            .clip(ContShapes.of(Radius.sm))
                             .clickable { onRowClick(index) }
                         else Modifier
                     )
@@ -336,14 +337,14 @@ fun CompareBars(
                     modifier = Modifier
                         .weight(1f)
                         .height(9.dp)
-                        .clip(RoundedCornerShape(Radius.xs))
+                        .clip(ContShapes.of(Radius.xs))
                         .background(FieldBg)
                 ) {
                     Box(
                         Modifier
                             .fillMaxHeight()
                             .fillMaxWidth((Math.abs(value).toFloat() / max).coerceIn(0f, 1f))
-                            .clip(RoundedCornerShape(Radius.xs))
+                            .clip(ContShapes.of(Radius.xs))
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(color.copy(alpha = 0.75f), color)

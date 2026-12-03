@@ -62,6 +62,7 @@ import com.qingjizhang.app.vm.setVibrateFeedback
 import com.qingjizhang.app.vm.switchLedger
 import com.qingjizhang.app.vm.toast
 import com.qingjizhang.app.vm.trashAllTxns
+import com.qingjizhang.app.ui.theme.ContShapes
 
 @Composable
 fun SettingsScreen(
@@ -643,7 +644,7 @@ fun SettingsScreen(
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .clip(RoundedCornerShape(Radius.pill))
+                            .clip(ContShapes.of(Radius.pill))
                             .background(if (on) PrimaryBg else FieldBg)
                             .clickable { vm.setThemeMode(m) }
                             .padding(horizontal = 11.dp, vertical = 6.dp)
@@ -722,7 +723,7 @@ fun SettingsScreen(
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                             modifier = Modifier
                                 .padding(end = 8.dp)
-                                .clip(RoundedCornerShape(Radius.pill))
+                                .clip(ContShapes.of(Radius.pill))
                                 .background(if (on) PrimaryBg else FieldBg)
                                 .clickable { glassPerf.choose(q) }
                                 .padding(horizontal = 13.dp, vertical = 6.dp)
@@ -747,7 +748,7 @@ fun SettingsScreen(
                         lineHeight = 16.sp,
                         modifier = Modifier
                             .padding(top = 10.dp)
-                            .clip(RoundedCornerShape(Radius.pill))
+                            .clip(ContShapes.of(Radius.pill))
                             .background(PrimaryBg)
                             .clickable { glassPerf.redetect() }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
@@ -778,7 +779,7 @@ fun SettingsScreen(
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                             modifier = Modifier
                                 .padding(end = 8.dp)
-                                .clip(RoundedCornerShape(Radius.pill))
+                                .clip(ContShapes.of(Radius.pill))
                                 .background(if (on) PrimaryBg else FieldBg)
                                 .clickable { vm.setBottomBeadMode(value) }
                                 .padding(horizontal = 14.dp, vertical = 6.dp)
@@ -813,7 +814,7 @@ fun SettingsScreen(
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                             modifier = Modifier
                                 .padding(end = 8.dp)
-                                .clip(RoundedCornerShape(Radius.pill))
+                                .clip(ContShapes.of(Radius.pill))
                                 .background(if (on) PrimaryBg else FieldBg)
                                 .clickable { vm.setMotionLevel(level) }
                                 .padding(horizontal = 14.dp, vertical = 6.dp)
@@ -844,7 +845,7 @@ fun SettingsScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .clickable { vm.setTitleStyle(st) }
                             .background(if (on) PrimaryBg else Color.Transparent)
                             .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -900,7 +901,7 @@ fun SettingsScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .clickable { vm.setSubtitleStyle(st) }
                             .background(if (on) PrimaryBg else Color.Transparent)
                             .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -976,7 +977,7 @@ fun SettingsScreen(
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .clip(RoundedCornerShape(Radius.pill))
+                            .clip(ContShapes.of(Radius.pill))
                             .background(if (on) PrimaryBg else FieldBg)
                             .clickable { vm.setChartStyle(value) }
                             .padding(horizontal = 11.dp, vertical = 6.dp)
@@ -1006,7 +1007,7 @@ fun SettingsScreen(
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .clip(RoundedCornerShape(Radius.pill))
+                            .clip(ContShapes.of(Radius.pill))
                             .background(if (on) PrimaryBg else FieldBg)
                             .clickable { vm.setCatPickStyle(value) }
                             .padding(horizontal = 11.dp, vertical = 6.dp)
@@ -1063,7 +1064,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp, bottom = 12.dp),
-                shape = RoundedCornerShape(Radius.lg),
+                shape = ContShapes.of(Radius.lg),
                 color = CardWhite,
                 shadowElevation = 1.dp
             ) {
@@ -1107,7 +1108,7 @@ fun SettingsScreen(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .align(Alignment.End)
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable {
                             vm.markIaMoveHintShown()
                             showIaHint = false

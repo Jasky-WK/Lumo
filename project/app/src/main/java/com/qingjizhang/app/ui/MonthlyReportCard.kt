@@ -47,6 +47,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 月度记账报告卡（P1-1）：把「这个月过得怎么样」浓缩成一张可以存下来、发出去的图。
@@ -176,7 +177,7 @@ private fun ActionPill(
 ) {
     Row(
         Modifier
-            .clip(RoundedCornerShape(Radius.lg))
+            .clip(ContShapes.of(Radius.lg))
             .background(CardWhite)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -209,7 +210,7 @@ private fun ReportCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(ContShapes.of(Radius.pill))
             .background(CardWhite)
             .padding(18.dp)
     ) {
@@ -217,7 +218,7 @@ private fun ReportCard(
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Radius.pill))
+                .clip(ContShapes.of(Radius.pill))
                 .background(Brush.linearGradient(listOf(Primary, PrimaryLight)))
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
@@ -282,14 +283,14 @@ private fun ReportCard(
                         Modifier
                             .weight(1f)
                             .height(9.dp)
-                            .clip(RoundedCornerShape(Radius.xs))
+                            .clip(ContShapes.of(Radius.xs))
                             .background(Track)
                     ) {
                         Box(
                             Modifier
                                 .fillMaxWidth((cents.toFloat() / max).coerceIn(0.04f, 1f))
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(Radius.xs))
+                                .clip(ContShapes.of(Radius.xs))
                                 .background(Expense.copy(alpha = 0.85f))
                         )
                     }
@@ -326,14 +327,14 @@ private fun ReportCard(
                 Modifier
                     .fillMaxWidth()
                     .height(8.dp)
-                    .clip(RoundedCornerShape(Radius.xs))
+                    .clip(ContShapes.of(Radius.xs))
                     .background(Track)
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth((percent.toFloat() / 100f).coerceIn(0.02f, 1f))
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(Radius.xs))
+                        .clip(ContShapes.of(Radius.xs))
                         .background(if (budgetUsed > budgetCents) Expense else Primary)
                 )
             }

@@ -64,6 +64,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import com.qingjizhang.app.ui.components.InlineEmpty
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * v2.10.0：从 AddEntrySheet 拆出的独立弹窗与键盘（纯 UI，不碰页面状态）。
@@ -220,7 +221,7 @@ internal fun AccountPickerDialog(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.sm))
+                            .clip(ContShapes.of(Radius.sm))
                             .clickable { collapsed[group] = open }
                             .padding(top = 8.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -244,7 +245,7 @@ internal fun AccountPickerDialog(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(Radius.md))
+                                    .clip(ContShapes.of(Radius.md))
                                     .background(if (on) PrimaryBg else Color.Transparent)
                                     .clickable(enabled = !disabled) { if (!disabled) onPick(a) }
                                     .padding(horizontal = 6.dp, vertical = 10.dp),
@@ -547,7 +548,7 @@ internal fun KeyButton(
                 sound(soundScene)
                 onClick()
             },
-            shape = RoundedCornerShape(Radius.md),
+            shape = ContShapes.of(Radius.md),
             background = bg,
             scale = true,
             ripple = false,

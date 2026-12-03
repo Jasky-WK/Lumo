@@ -42,6 +42,7 @@ import com.qingjizhang.app.vm.saveAccount
 import com.qingjizhang.app.vm.toast
 import com.qingjizhang.app.vm.txnCountOfAccount
 import com.qingjizhang.app.ui.components.GlassPageScaffold
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 编辑账户：
@@ -456,9 +457,9 @@ fun AccountEditScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .padding(end = 6.dp)
-                                        .clip(RoundedCornerShape(Radius.md))
+                                        .clip(ContShapes.of(Radius.md))
                                         .clickable { type = t },
-                                    shape = RoundedCornerShape(Radius.md),
+                                    shape = ContShapes.of(Radius.md),
                                     color = if (on) Primary else FieldBg
                                 ) {
                                     Text(
@@ -483,7 +484,7 @@ fun AccountEditScreen(
                     ) {
                         Row(
                             Modifier
-                                .clip(RoundedCornerShape(Radius.sm))
+                                .clip(ContShapes.of(Radius.sm))
                                 .clickable { showNewType = true }
                                 .padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -495,7 +496,7 @@ fun AccountEditScreen(
                         Spacer(Modifier.weight(1f))
                         Row(
                             Modifier
-                                .clip(RoundedCornerShape(Radius.sm))
+                                .clip(ContShapes.of(Radius.sm))
                                 .clickable { showTypeManager = true }
                                 .padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -617,7 +618,7 @@ fun AccountEditScreen(
                                 Box(
                                     Modifier
                                         .size(width = 58.dp, height = 36.dp)
-                                        .clip(RoundedCornerShape(Radius.sm))
+                                        .clip(ContShapes.of(Radius.sm))
                                         .background(
                                             if (st == CardStyle.AUTO) {
                                                 Brush.linearGradient(listOf(Primary, PrimaryDeep))
@@ -626,7 +627,7 @@ fun AccountEditScreen(
                                             }
                                         )
                                         .then(
-                                            if (on) Modifier.border(2.dp, Ink, RoundedCornerShape(Radius.sm))
+                                            if (on) Modifier.border(2.dp, Ink, ContShapes.of(Radius.sm))
                                             else Modifier
                                         )
                                         .clickable {
@@ -805,12 +806,12 @@ fun AccountEditScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .padding(end = 8.dp)
-                                        .clip(RoundedCornerShape(Radius.md))
+                                        .clip(ContShapes.of(Radius.md))
                                         .clickable {
                                             chosenLedgers = if (on) chosenLedgers - l.id
                                             else chosenLedgers + l.id
                                         },
-                                    shape = RoundedCornerShape(Radius.md),
+                                    shape = ContShapes.of(Radius.md),
                                     color = if (on) Primary else FieldBg
                                 ) {
                                     Row(
@@ -952,7 +953,7 @@ fun AccountEditScreen(
                                     generateTxnOnAdjust = false
                                     showAdjustConfirm = true
                                 },
-                                shape = RoundedCornerShape(Radius.md),
+                                shape = ContShapes.of(Radius.md),
                                 color = Primary
                             ) {
                                 Text(
@@ -981,7 +982,7 @@ fun AccountEditScreen(
             Row {
                 Surface(
                     modifier = Modifier.weight(1f).clickable { onBack() },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = CardWhite
                 ) {
                     Text(
@@ -1005,7 +1006,7 @@ fun AccountEditScreen(
                             doSaveAccount(account.initialBalanceCents)
                         }
                     },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = Primary
                 ) {
                     Text(
@@ -1073,7 +1074,7 @@ private fun DueDayPickerDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
-        shape = RoundedCornerShape(Radius.pill),
+        shape = ContShapes.of(Radius.pill),
         title = { Text(title, fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink) },
         text = {
             Column(
@@ -1085,7 +1086,7 @@ private fun DueDayPickerDialog(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.md))
+                        .clip(ContShapes.of(Radius.md))
                         .clickable { onPick(0) }
                         .padding(horizontal = 6.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1102,7 +1103,7 @@ private fun DueDayPickerDialog(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .clickable { onPick(day) }
                             .padding(horizontal = 6.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1138,7 +1139,7 @@ private fun CardImageSection(
             Modifier
                 .fillMaxWidth()
                 .height(104.dp)
-                .clip(RoundedCornerShape(Radius.md))
+                .clip(ContShapes.of(Radius.md))
                 .background(FieldBg)
                 .clickable { onPick() },
             contentAlignment = Alignment.Center
@@ -1169,7 +1170,7 @@ private fun CardImageSection(
             Modifier
                 .width(118.dp)
                 .aspectRatio(1.586f)
-                .clip(RoundedCornerShape(Radius.sm))
+                .clip(ContShapes.of(Radius.sm))
                 .background(FieldBg)
         ) {
             thumb?.let {
@@ -1190,7 +1191,7 @@ private fun CardImageSection(
                     color = Primary,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable { onPick() }
                         .padding(horizontal = 8.dp, vertical = 5.dp)
                 )
@@ -1200,7 +1201,7 @@ private fun CardImageSection(
                     fontSize = TypeScale.sub,
                     color = Sub,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable { onRemove() }
                         .padding(horizontal = 8.dp, vertical = 5.dp)
                 )

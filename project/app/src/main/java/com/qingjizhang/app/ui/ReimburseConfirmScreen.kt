@@ -37,6 +37,7 @@ import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.submitReimburse
 import java.time.LocalDate
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 确认报销（v2.69.0）。
@@ -222,7 +223,7 @@ internal fun ReimburseConfirmScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Box(
                                         Modifier
-                                            .clip(RoundedCornerShape(Radius.sm))
+                                            .clip(ContShapes.of(Radius.sm))
                                             .background(PrimaryBg)
                                             .pressable(
                                                 onClick = {
@@ -233,7 +234,7 @@ internal fun ReimburseConfirmScreen(
                                                     }
                                                     shareInput = ""
                                                 },
-                                                shape = RoundedCornerShape(Radius.sm),
+                                                shape = ContShapes.of(Radius.sm),
                                                 scale = false,
                                                 ripple = false
                                             )
@@ -307,7 +308,7 @@ internal fun ReimburseConfirmScreen(
                                         .weight(1f)
                                         .pressable(
                                             onClick = { pickingAccount = true },
-                                            shape = RoundedCornerShape(0.dp),
+                                            shape = ContShapes.of(0.dp),
                                             scale = false,
                                             ripple = false
                                         )
@@ -343,7 +344,7 @@ internal fun ReimburseConfirmScreen(
                                                     d.dayOfMonth
                                                 ).show()
                                             },
-                                            shape = RoundedCornerShape(0.dp),
+                                            shape = ContShapes.of(0.dp),
                                             scale = false,
                                             ripple = false
                                         )

@@ -97,6 +97,7 @@ import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.addHoldingGroup
 import com.qingjizhang.app.vm.deleteHolding
 import com.qingjizhang.app.vm.saveHolding
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 投资理财账户详情（v2.76.0 建立 / v2.78.0 定稿）。
@@ -230,7 +231,7 @@ fun InvestAccountScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = WarnFg,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(Radius.sm))
+                                    .clip(ContShapes.of(Radius.sm))
                                     .clickable {
                                         editing = null
                                         sheetOpen = true
@@ -453,7 +454,7 @@ private fun SumCell(label: String, value: String, modifier: Modifier = Modifier)
 private fun TagLabel(text: String) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(ContShapes.of(Radius.sm))
             .background(FieldBg)
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
@@ -477,7 +478,7 @@ private fun GroupHeader(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(ContShapes.of(Radius.sm))
             .clickable(onClick = onToggle)
             .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -728,7 +729,7 @@ internal fun HoldingSheet(
                     color = Primary,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable {
                             valueText = Money.text(Math.round(units * net * 100))
                         }
@@ -798,7 +799,7 @@ internal fun HoldingSheet(
 private fun GroupChip(text: String, on: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(ContShapes.of(Radius.pill))
             .background(if (on) Primary.copy(alpha = 0.12f) else FieldBg)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -819,7 +820,7 @@ internal fun KindChip(text: String, on: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(if (on) Primary.copy(alpha = 0.12f) else FieldBg)
             .clickable(onClick = onClick)
             .padding(vertical = 9.dp),
@@ -864,7 +865,7 @@ internal fun InvestField(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.md))
+                        .clip(ContShapes.of(Radius.md))
                         .background(FieldBg)
                         .padding(horizontal = 12.dp, vertical = 11.dp)
                 ) {

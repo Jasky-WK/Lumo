@@ -51,6 +51,7 @@ import com.qingjizhang.app.vm.saveBudget
 import com.qingjizhang.app.vm.toast
 import java.time.LocalDate
 import kotlinx.coroutines.launch
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 新建 / 编辑自定义预算面板（N30）。
@@ -218,7 +219,7 @@ internal fun BudgetEditSheet(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.md))
+                        .clip(ContShapes.of(Radius.md))
                         .background(FieldBgAlt)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -241,7 +242,7 @@ internal fun BudgetEditSheet(
             Text("上级预算", fontSize = TypeScale.section, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
             Surface(
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = FieldBg,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -283,12 +284,12 @@ internal fun BudgetEditSheet(
                     Surface(
                         modifier = Modifier
                             .padding(end = 8.dp)
-                            .clip(RoundedCornerShape(Radius.pill))
+                            .clip(ContShapes.of(Radius.pill))
                             .clickable {
                                 startDate = range.first
                                 endDate = range.second
                             },
-                        shape = RoundedCornerShape(Radius.pill),
+                        shape = ContShapes.of(Radius.pill),
                         color = PrimaryBg
                     ) {
                         Text(
@@ -362,7 +363,7 @@ internal fun BudgetEditSheet(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { close() },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = FieldBg
                 ) {
                     Text(
@@ -378,7 +379,7 @@ internal fun BudgetEditSheet(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { save() },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = Primary
                 ) {
                     Text(

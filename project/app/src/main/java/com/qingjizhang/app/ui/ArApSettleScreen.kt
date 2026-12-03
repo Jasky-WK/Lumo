@@ -37,6 +37,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import com.qingjizhang.app.ui.components.GlassPageScaffold
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 收款 / 付款结算界面（N45 修正 2，参照「收款界面 / 付款界面」参考图）。
@@ -320,7 +321,7 @@ fun ArApSettleScreen(
                         }
                     },
                     enabled = canConfirm,
-                    shape = RoundedCornerShape(Radius.pill),
+                    shape = ContShapes.of(Radius.pill),
                     colors = ButtonDefaults.buttonColors(containerColor = Primary),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -365,7 +366,7 @@ private fun KeypadButton(key: String, modifier: Modifier = Modifier, onClick: ()
         modifier = modifier
             .padding(3.dp)
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(if (isBackspace) PrimaryBg else CardWhite)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
@@ -389,7 +390,7 @@ private fun AccountPickDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
-        shape = RoundedCornerShape(Radius.pill),
+        shape = ContShapes.of(Radius.pill),
         title = { Text("选择账户", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink) },
         text = {
             Column(
@@ -402,7 +403,7 @@ private fun AccountPickDialog(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .clickable { onPick(acc.id) }
                             .padding(horizontal = 6.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically

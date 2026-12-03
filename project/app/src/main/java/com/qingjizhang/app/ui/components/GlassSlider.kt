@@ -50,6 +50,7 @@ import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.liquidGlass
 import com.qingjizhang.app.ui.theme.rememberInteractiveGlass
 import kotlin.math.roundToInt
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 液态玻璃滑块（v2.26.0）。
@@ -276,7 +277,7 @@ fun GlassSlider(
                     .graphicsLayer { alpha = bubbleAlpha }
                     .width(bubbleW)
                     .height(bubbleArea)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(ContShapes.of(7.dp))
                     .background(c.primaryBg),
                 contentAlignment = Alignment.Center
             ) {

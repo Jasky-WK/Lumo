@@ -274,7 +274,7 @@ fun IconBadge(
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(radius))
+            .clip(ContShapes.of(radius))
             .background(color.copy(alpha = 0.12f)),
         contentAlignment = Alignment.Center
     ) {
@@ -288,7 +288,7 @@ fun TextBadge(text: String, color: Color, size: Dp = 36.dp, radius: Dp = 12.dp) 
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(radius))
+            .clip(ContShapes.of(radius))
             .background(color.copy(alpha = 0.12f)),
         contentAlignment = Alignment.Center
     ) {
@@ -887,7 +887,7 @@ fun TipBanner(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Radius.lg),
+        shape = ContShapes.of(Radius.lg),
         color = bg,
         border = if (bg == PrimaryBg) null else BorderStroke(1.dp, bg.copy(alpha = 0.9f))
     ) {
@@ -1065,7 +1065,7 @@ fun InputDialog(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.md))
+                        .clip(ContShapes.of(Radius.md))
                         .background(FieldBg)
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 )

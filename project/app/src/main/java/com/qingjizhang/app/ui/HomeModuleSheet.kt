@@ -48,6 +48,7 @@ import com.qingjizhang.app.vm.nudgeHomeModule
 import com.qingjizhang.app.vm.resetHomeModules
 import com.qingjizhang.app.vm.setHomeModuleVisible
 import kotlinx.coroutines.launch
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * v2.68.0 · **首页模块的排序 / 显隐面板**。
@@ -172,7 +173,7 @@ internal fun HomeModuleSheet(
                     fontWeight = FontWeight.SemiBold,
                     color = Sub,
                     modifier = Modifier
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable {
                             vm.resetHomeModules()
                             close()

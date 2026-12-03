@@ -45,6 +45,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 账户卡面（v2.15.1 起；**v2.52.0 按厘米记账重绘**）。
@@ -599,7 +600,7 @@ fun AccountCardFace(
 ) {
     val paint = cardPaintOf(account)
     val texture = cardTextureOf(account)
-    val shape = RoundedCornerShape(Radius.pill)
+    val shape = ContShapes.of(Radius.pill)
 
     // v2.15.16：有自定义卡面图就显示图，没有才用程序卡面
     val appCtx = LocalContext.current
@@ -761,7 +762,7 @@ fun AccountCardBack(
 ) {
     val paint = cardPaintOf(account)
     val texture = cardTextureOf(account)
-    val shape = RoundedCornerShape(Radius.pill)
+    val shape = ContShapes.of(Radius.pill)
 
     val motion = LocalAppMotion.current
     val rawX = if (tilt != null && tilt.available) (if (mirrorTiltX) -tilt.x else tilt.x) else 0f

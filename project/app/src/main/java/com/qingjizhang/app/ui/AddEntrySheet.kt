@@ -77,6 +77,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import com.qingjizhang.app.ui.theme.ContShapes
 
 data class AddSheetRequest(
     val editing: Txn? = null,
@@ -1017,7 +1018,7 @@ fun AddEntrySheet(
                 Modifier
                     .padding(top = 10.dp, bottom = 6.dp)
                     .size(width = 38.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(Radius.xs))
+                    .clip(ContShapes.of(Radius.xs))
                     .background(Track)
             )
         }
@@ -1192,7 +1193,7 @@ fun AddEntrySheet(
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         Row(
                             Modifier
-                                .clip(RoundedCornerShape(50))
+                                .clip(ContShapes.pill())
                                 .background(PrimaryBg)
                                 .clickable {
                                     val cat = categories.firstOrNull { it.id == s.categoryId }
@@ -1246,7 +1247,7 @@ fun AddEntrySheet(
                 ) {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .clickable(enabled = isIncomeType) { catsExpanded = !catsExpanded }
                             .padding(vertical = 3.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1278,7 +1279,7 @@ fun AddEntrySheet(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .clickable { exitTextInput() }
                             .padding(vertical = 2.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.End
@@ -1459,9 +1460,9 @@ fun AddEntrySheet(
                                 val on = k.name == transferKind
                                 Surface(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(Radius.lg))
+                                        .clip(ContShapes.of(Radius.lg))
                                         .clickable { transferKind = k.name },
-                                    shape = RoundedCornerShape(Radius.lg),
+                                    shape = ContShapes.of(Radius.lg),
                                     color = if (on) Primary else FieldBg
                                 ) {
                                     Text(
@@ -1558,7 +1559,7 @@ fun AddEntrySheet(
                                         .weight(1f)
                                         .padding(end = if (d == Direction.LEND) 10.dp else 0.dp)
                                         .clickable { direction = d },
-                                    shape = RoundedCornerShape(Radius.md),
+                                    shape = ContShapes.of(Radius.md),
                                     color = if (on) (if (d == Direction.LEND) Expense else Income) else FieldBg
                                 ) {
                                     Text(
@@ -1811,7 +1812,7 @@ fun AddEntrySheet(
                             val on = isPrice == discountByPrice
                             Surface(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(Radius.pill))
+                                    .clip(ContShapes.of(Radius.pill))
                                     .clickable {
                                         if (isPrice != discountByPrice) {
                                             // 两个口径互为补数（原价 + 优惠 = 金额），所以换算是同一个式子；
@@ -1822,7 +1823,7 @@ fun AddEntrySheet(
                                             setDraft(Money.text((cents - cur).coerceAtLeast(0L)))
                                         }
                                     },
-                                shape = RoundedCornerShape(Radius.pill),
+                                shape = ContShapes.of(Radius.pill),
                                 color = if (on) Primary else FieldBg
                             ) {
                                 Text(
@@ -1969,7 +1970,7 @@ fun AddEntrySheet(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(Radius.md))
+                                    .clip(ContShapes.of(Radius.md))
                                     .background(if (on) PrimaryBg else Color.Transparent)
                                     .clickable {
                                         if (!on) {
@@ -2109,7 +2110,7 @@ fun AddEntrySheet(
 private fun CompactGroup(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Radius.lg),
+        shape = ContShapes.of(Radius.lg),
         color = FieldBgAlt
     ) {
         Column(Modifier.padding(horizontal = 12.dp), content = content)
@@ -2189,7 +2190,7 @@ private fun CategoryAddTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -2233,7 +2234,7 @@ private fun CategoryGridItem(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -2289,7 +2290,7 @@ private fun SubCategoryPanel(
     val sound = LocalKeySound.current
     Surface(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Radius.lg),
+        shape = ContShapes.of(Radius.lg),
         color = FieldBg
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) {
@@ -2314,13 +2315,13 @@ private fun SubCategoryPanel(
                     val isNone = c.name == Repository.PLACEHOLDER_CHILD
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.pill))
+                            .clip(ContShapes.of(Radius.pill))
                             .clickable {
                                 haptic()
                                 sound(KeySound.Scene.CATEGORY)
                                 onPick(c.id)
                             },
-                        shape = RoundedCornerShape(Radius.pill),
+                        shape = ContShapes.of(Radius.pill),
                         color = when {
                             on -> Primary
                             isNone -> CardWhite
@@ -2343,9 +2344,9 @@ private fun SubCategoryPanel(
                     // 与这里的二级胶囊同形（CardWhite 底 + 细边框），只是内容换成「＋ 新建」
                     Surface(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.pill))
+                            .clip(ContShapes.of(Radius.pill))
                             .clickable { haptic(); onAdd() },
-                        shape = RoundedCornerShape(Radius.pill),
+                        shape = ContShapes.of(Radius.pill),
                         color = CardWhite,
                         border = BorderStroke(1.dp, Line)
                     ) {
@@ -2396,13 +2397,13 @@ private fun CategoryChips(
             val on = c.id == selectedId
             Surface(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.lg))
+                    .clip(ContShapes.of(Radius.lg))
                     .clickable {
                         haptic()
                         sound(KeySound.Scene.CATEGORY)
                         onPick(c.id)
                     },
-                shape = RoundedCornerShape(Radius.lg),
+                shape = ContShapes.of(Radius.lg),
                 color = if (on) Primary else FieldBg
             ) {
                 Row(
@@ -2433,9 +2434,9 @@ private fun CategoryChips(
             // 只是文字换成「＋ 新建」。看起来就是「这一排的最后一颗」。
             Surface(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.lg))
+                    .clip(ContShapes.of(Radius.lg))
                     .clickable { haptic(); onAdd() },
-                shape = RoundedCornerShape(Radius.lg),
+                shape = ContShapes.of(Radius.lg),
                 color = FieldBg
             ) {
                 Row(
@@ -2535,7 +2536,7 @@ private fun NoteRow(value: String, placeholder: String, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .padding(vertical = 5.dp)
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBg)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -2564,9 +2565,9 @@ private fun NoteRow(value: String, placeholder: String, onClick: () -> Unit) {
 private fun AttrChip(text: String, highlighted: Boolean = false, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(Radius.lg))
+            .clip(ContShapes.of(Radius.lg))
             .clickable { onClick() },
-        shape = RoundedCornerShape(Radius.lg),
+        shape = ContShapes.of(Radius.lg),
         color = if (highlighted) PrimaryBg else FieldBg
     ) {
         Text(
@@ -2602,7 +2603,7 @@ private fun TemplateChip(
 ) {
     Row(
         Modifier
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(ContShapes.of(Radius.pill))
             .background(if (add || ledger) PrimaryBg else FieldBg)
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 7.dp),

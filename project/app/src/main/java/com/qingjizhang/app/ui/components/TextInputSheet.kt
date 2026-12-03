@@ -61,6 +61,7 @@ import com.qingjizhang.app.ui.theme.Ink
 import com.qingjizhang.app.ui.theme.Muted
 import com.qingjizhang.app.ui.theme.Primary
 import com.qingjizhang.app.ui.theme.Sub2
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 文本输入公共组件（M5）：所有需要唤起系统输入法的输入都走这里，禁止再各自手写键盘逻辑。
@@ -133,7 +134,7 @@ fun TextInputSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .wrapContentHeight(),
-            shape = RoundedCornerShape(Radius.pill),
+            shape = ContShapes.of(Radius.pill),
             color = CardWhite
         ) {
             TextInputPanel(
@@ -231,7 +232,7 @@ private fun TextInputPanel(
         modifier = modifier.fillMaxWidth(),
         // v2.15.13：改成四角圆角。原来只圆上面两角（底部面板的形态），
         // 放进对话框后下面两个角是直角，很扎眼
-        shape = RoundedCornerShape(Radius.pill),
+        shape = ContShapes.of(Radius.pill),
         // v2.5.1：输入面板必须不透明（半透明会让背景文字透上来）
         color = CardWhite,
         shadowElevation = 12.dp
@@ -292,7 +293,7 @@ private fun TextInputPanel(
                         .heightIn(min = 56.dp, max = 132.dp)
                         // v2.15.13：输入区做填充式（浅灰底 + 圆角），
                         // 和「填卡号」的弹窗同一套，不再直接浮在白底上
-                        .clip(RoundedCornerShape(Radius.md))
+                        .clip(ContShapes.of(Radius.md))
                         .background(FieldBg)
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
@@ -332,7 +333,7 @@ private fun TextInputPanel(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(Radius.sm))
+                                .clip(ContShapes.of(Radius.sm))
                                 .background(FieldBg)
                                 .clickable { onPickCandidate(c) }
                                 .padding(horizontal = 12.dp, vertical = 7.dp)
@@ -354,7 +355,7 @@ private fun TextInputPanel(
                     fontSize = TypeScale.body,
                     color = Sub,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable { onCancel() }
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 )
@@ -365,7 +366,7 @@ private fun TextInputPanel(
                     fontWeight = FontWeight.Bold,
                     color = Primary,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable { onConfirm() }
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 )

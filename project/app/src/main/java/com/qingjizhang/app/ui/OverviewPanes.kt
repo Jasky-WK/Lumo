@@ -48,6 +48,7 @@ import com.qingjizhang.app.vm.setCatMode
 import com.qingjizhang.app.vm.setFlowMode
 import java.time.LocalDate
 import java.time.ZoneId
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * v2.32.0：总览页「概览」视图段。
@@ -200,7 +201,7 @@ internal fun OverviewPane(
                 fontSize = TypeScale.hero,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Radius.sm))
+                    .clip(ContShapes.of(Radius.sm))
                     .clickable {
                         onDrillDown(
                             TxnListSpecs.period(
@@ -235,7 +236,7 @@ internal fun OverviewPane(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable { showCaliber = true }
                         .padding(vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -282,14 +283,14 @@ internal fun OverviewPane(
                     Modifier
                         .fillMaxWidth()
                         .height(5.dp)
-                        .clip(RoundedCornerShape(Radius.xs))
+                        .clip(ContShapes.of(Radius.xs))
                         .background(Track)
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth((pct / 100f).coerceIn(0.01f, 1f))
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(Radius.xs))
+                            .clip(ContShapes.of(Radius.xs))
                             .background(if (budgetUsed > budget) Expense else Primary)
                     )
                 }
@@ -468,7 +469,7 @@ internal fun TrendPane(
                 Box(
                     Modifier
                         .size(7.dp)
-                        .clip(RoundedCornerShape(Radius.xs))
+                        .clip(ContShapes.of(Radius.xs))
                         .background(if (flowMode == 1) Income else Expense)
                 )
                 Spacer(Modifier.width(7.dp))
@@ -565,7 +566,7 @@ internal fun TrendPane(
                             color = if (on) OnPrimary else Ink,
                             modifier = Modifier
                                 .padding(end = 8.dp)
-                                .clip(RoundedCornerShape(Radius.md))
+                                .clip(ContShapes.of(Radius.md))
                                 .background(if (on) Primary else FieldBg)
                                 .clickable { trendCatId = row.id }
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -595,7 +596,7 @@ internal fun TrendPane(
                     color = Primary,
                     modifier = Modifier
                         .padding(start = 12.dp, top = 4.dp)
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable {
                             val end = LocalDate.now().withDayOfMonth(1).plusMonths(1)
                             val start = end.minusMonths(12)
@@ -867,7 +868,7 @@ private fun InsightRow(
                 color = Primary,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(ContShapes.of(8.dp))
                     .clickable { onAction() }
                     .padding(horizontal = 6.dp, vertical = 3.dp)
             )
@@ -911,7 +912,7 @@ internal fun CaliberDetailDialog(
     AppDialog(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
-        shape = RoundedCornerShape(Radius.lg),
+        shape = ContShapes.of(Radius.lg),
         title = {
             Text("这笔数怎么来的", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Ink)
         },
@@ -932,7 +933,7 @@ internal fun CaliberDetailDialog(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.md))
+                        .clip(ContShapes.of(Radius.md))
                         .background(FieldBgAlt)
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
@@ -1037,7 +1038,7 @@ private fun InsightBriefRow(item: InsightItem, onDrill: (InsightEvidence) -> Uni
                     fontWeight = FontWeight.SemiBold,
                     color = Primary,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable { onDrill(ev) }
                         .padding(vertical = 2.dp, horizontal = 2.dp)
                 )
@@ -1063,7 +1064,7 @@ private fun FootAmount(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(ContShapes.of(Radius.sm))
             .clickable { onClick() }
     ) {
         Text(label, fontSize = TypeScale.caption, color = Sub)

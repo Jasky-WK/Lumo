@@ -31,6 +31,7 @@ import com.qingjizhang.app.ui.theme.LocalReduceEffects
 import com.qingjizhang.app.ui.theme.Radius
 import kotlinx.coroutines.launch
 import kotlin.math.min
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * v2.44.0 · 点击涟漪透镜。
@@ -60,7 +61,7 @@ import kotlin.math.min
  * ## 用法
  * 把原来 `Modifier.clickable { ... }` 的元素换成：
  * ```
- * PressLens(shape = RoundedCornerShape(Radius.pill), onClick = { ... }) {
+ * PressLens(shape = ContShapes.of(Radius.pill), onClick = { ... }) {
  *     // 原来的内容
  * }
  * ```
@@ -69,7 +70,7 @@ import kotlin.math.min
 @Composable
 fun PressLens(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(Radius.lg),
+    shape: Shape = ContShapes.of(Radius.lg),
     onClick: (() -> Unit)? = null,
     /**
      * 只要视觉、不要点击（例如本身已有长按手势的卡片）。

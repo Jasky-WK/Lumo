@@ -62,6 +62,7 @@ import com.qingjizhang.app.vm.toast
 import com.qingjizhang.app.vm.undoCatchUp
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /** 首页只显示最近几笔账单（v2.7.0） */
 private const val HOME_RECENT_LIMIT = 5
@@ -410,7 +411,7 @@ fun HomeScreen(
                         .pointerInput(Unit) {
                             detectTapGestures(onLongPress = { showReceipt = true })
                         },
-                    shape = RoundedCornerShape(Radius.pill),
+                    shape = ContShapes.of(Radius.pill),
                     color = Color.Transparent
                 ) {
                     // v2.44.0：按下时以触点为圆心长出一圈透镜（PressLens）。
@@ -419,8 +420,8 @@ fun HomeScreen(
                     PressLens(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(HeroGradient, RoundedCornerShape(Radius.pill)),
-                        shape = RoundedCornerShape(Radius.pill),
+                            .background(HeroGradient, ContShapes.of(Radius.pill)),
+                        shape = ContShapes.of(Radius.pill),
                         onClick = null,
                         visualOnly = true
                     ) {
@@ -670,7 +671,7 @@ fun HomeScreen(
                         fg = WarnFg,
                         action = {
                             Surface(
-                                shape = RoundedCornerShape(Radius.sm),
+                                shape = ContShapes.of(Radius.sm),
                                 color = WarnIcon,
                                 modifier = Modifier.clickable { onOpenRecurring() }
                             ) {
@@ -696,7 +697,7 @@ fun HomeScreen(
                     hint = "点右下角 ＋ 记第一笔；也可以到「设置 → 数据」生成一份示例账本先看看",
                     action = {
                         Surface(
-                            shape = RoundedCornerShape(Radius.lg),
+                            shape = ContShapes.of(Radius.lg),
                             color = Primary,
                             modifier = Modifier.clickable {
                                 keyDing(KeySound.Scene.ENTER)
@@ -951,14 +952,14 @@ fun BudgetBar(used: Long, budget: Long) {
             Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(RoundedCornerShape(Radius.xs))
+                .clip(ContShapes.of(Radius.xs))
                 .background(FieldBg)
         ) {
             Box(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(p)
-                    .clip(RoundedCornerShape(Radius.xs))
+                    .clip(ContShapes.of(Radius.xs))
                     .background(if (over) Expense else Primary)
             )
         }
@@ -990,7 +991,7 @@ internal fun DayHeader(date: LocalDate, list: List<Txn>, excludedAccountIds: Set
         Box(
             Modifier
                 .size(24.dp)
-                .clip(RoundedCornerShape(Radius.sm))
+                .clip(ContShapes.of(Radius.sm))
                 .background(PrimaryBg),
             contentAlignment = Alignment.Center
         ) {
@@ -1137,7 +1138,7 @@ private fun LedgerSwitchSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.md))
+                        .clip(ContShapes.of(Radius.md))
                         .background(if (on) PrimaryBg else Color.Transparent)
                         .clickable {
                             vm.switchLedger(l.id)

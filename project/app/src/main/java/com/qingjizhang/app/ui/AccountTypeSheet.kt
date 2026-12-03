@@ -31,6 +31,7 @@ import com.qingjizhang.app.vm.deleteAccountType
 import com.qingjizhang.app.vm.moveAccountType
 import com.qingjizhang.app.vm.renameAccountType
 import kotlinx.coroutines.launch
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 账户类型管理面板（N19）：对当前账本的类型做新建 / 重命名 / 删除。
@@ -187,7 +188,7 @@ internal fun AccountTypeManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { creating = true },
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = PrimaryBg
             ) {
                 Row(
@@ -205,7 +206,7 @@ internal fun AccountTypeManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { close() },
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = FieldBg
             ) {
                 Text(
@@ -253,9 +254,9 @@ private fun MigrateTypeDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .clickable { onPick(t) },
-                        shape = RoundedCornerShape(Radius.md),
+                        shape = ContShapes.of(Radius.md),
                         color = FieldBg
                     ) {
                         Row(

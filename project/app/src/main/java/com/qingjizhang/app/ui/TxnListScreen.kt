@@ -31,6 +31,7 @@ import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.deleteTxn
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 通用账单明细页：首页「更多明细」、总览的收支 / 分类 / 借贷下钻都用它。
@@ -206,7 +207,7 @@ fun TxnListScreen(
                                 Box(
                                     Modifier
                                         .size(8.dp)
-                                        .clip(RoundedCornerShape(Radius.xs))
+                                        .clip(ContShapes.of(Radius.xs))
                                         .background(catStyle(name).color)
                                 )
                                 Spacer(Modifier.width(9.dp))

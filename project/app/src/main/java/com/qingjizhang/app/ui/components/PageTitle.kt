@@ -31,6 +31,7 @@ import com.qingjizhang.app.ui.theme.LocalTitleStyle
 import com.qingjizhang.app.ui.theme.Primary
 import com.qingjizhang.app.ui.theme.TitleStyle
 import com.qingjizhang.app.ui.theme.TypeScale
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 顶栏标题（v2.58.0）：按 [TitleStyle] 渲染成四种样子之一。
@@ -109,7 +110,7 @@ private fun InkedTitle(text: String, modifier: Modifier, fontSize: TextUnit, ink
                 .offset(x = 1.dp)
                 .width(barW)
                 .height(2.dp)
-                .background(accent, RoundedCornerShape(2.dp))
+                .background(accent, ContShapes.of(2.dp))
         )
         Box(
             Modifier
@@ -180,7 +181,7 @@ private fun SerifTitle(text: String, modifier: Modifier, fontSize: TextUnit, ink
             Modifier
                 .width(3.dp)
                 .height((fontSize.value * 0.90f).dp)
-                .background(accent, RoundedCornerShape(2.dp))
+                .background(accent, ContShapes.of(2.dp))
         )
         Spacer(Modifier.width((fontSize.value * 0.42f).dp))
         Text(

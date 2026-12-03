@@ -2,10 +2,17 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.79.0（versionCode 184，数据库 v35）**，产物 `Lumo-v2.79.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.85.0（versionCode 192，数据库 v35）**，产物 `Lumo-v2.85.0.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.85.0**：**玻璃成像重做 + 全站连续圆角**（数据库不动）
+>   - 玻璃从单层采样改成**双层叠加**：糊层（档位 blur）+ 锐层（`max(基准×0.34, 1.5dp)`，折射走 50%，膜 ×0.22）。
+>     等价于 Cresto 的 `SRC_OVER` 双分支 RenderEffect，实现上串两层 `drawBackdrop`。只在 `Full` 档、非 `Thick`、非 `clear`、非 `round` 时启用。
+>   - 新增 `ui/theme/GlassTone.kt`：**亮度贝塞尔重映射 + 交错梯度噪声抖动**，插在 effects 链尾。
+>     解决 `colorControls` 线性调整导致的「背景一变玻璃就发白/发灰」。⚠️ alpha 必须跟原图（不能像原版写死 1.0）。
+>   - 圆角收编：323 处单参数 `RoundedCornerShape` → `ContShapes.of`，总计 340 处走连续曲率（覆盖 65 个文件）。
+>     动态半径（`AnchorMenu` 形变面板、`Neumorph`）与单边圆角保持原样。
 > - **v2.79.0**：**理财流水可改可删 + 基金分组**（数据库 v35）
 >   - 子账户流水点开就能改金额 / 净值 / 份额 / 市值 / 日期 / 备注；改完从建仓起重放，份额与成本自动对齐。
 >   - 删一条流水连带删它写的账单；建仓那条不许删。新表 `holding_groups`：分组像账户分类一样可新建 / 改名 / 排序 / 删除。
@@ -572,6 +579,43 @@
 - **深浅模式**：跟随系统 / 浅色 / 深色
 - **实现口径**：主题层提供语义色表 `AppColors`（bg / card / ink / sub / sub2 / line / field / chevron / muted / track / warn / hero / splash + isDark + neumorph），全部 UI 只引用语义色，不再写死颜色；深色下主色自动提亮一档保证对比度，状态栏图标自动切换明暗。「怎么画」的分支只读 `IsNeumorph`，不在页面里判断 `themeColor`（二级页拿不到枚举）
 - **持久化**：选择存在 SharedPreferences（`bookkeeping_prefs`：`theme_mode` / `theme_color`），下次启动沿用；不涉及数据库，无需迁移。`theme_color` 存枚举序数，**新值一律追加在末尾**
+
+### 4.16.1 液态玻璃的成像（v2.85.0 重做）
+
+入口不变（设置 → 外观 → 液态玻璃：总开关 / 底栏 / 卡片 / 性能三档）。这一节只管**画出来的东西**。
+
+**① 双层叠加（`LiquidGlass.kt` 真折射分支）**
+
+一块玻璃画两层 `drawBackdrop`，上层 α 盖在下层上：
+
+| | 糊层 | 锐层 |
+|---|---|---|
+| blur | 档位基准（3~6dp），按压退到 15% | `max(基准 × 0.34, 1.5dp)` |
+| lens | 全量（按压 +25% 带 / +20% 位移） | 带与位移各 50%，无色散 |
+| 膜 tint | 档位 tint | 同色 × 0.22（深色 0.16） |
+| highlight / 跟手光斑 | 有 | 无 |
+
+- 启用条件：`GlassPerf.Full` **且** 非 `Thick` **且** 非 `clear` **且** 非 `round`
+- ⚠️ **别改成手拼 `RenderEffect.createBlendModeEffect`**：两条链的 lens 需要自己写 AGSL 并对齐库的采样域，串两层 Modifier 在数学上等价（SRC_OVER = `upper·α + lower·(1-α)`），风险低一个量级
+- 降档到 `LensOff` / `Fake` 时锐层与 tone map **一起关**，只留单层 blur——这两项都是全屏多一次采样，属于锦上添花
+
+**② 亮度重映射（`ui/theme/GlassTone.kt`）**
+
+`取 luma → 三次贝塞尔 → 按 mapIntensity 混回 rgb`，末尾叠交错梯度噪声抖动（强度 `1/255`）压色带。插在 effects 链**尾**（colorControls → blur → lens → tone）。
+
+- 目的：替代 `colorControls` 的线性亮度调整。线性调整下背景一变玻璃就发白或发灰，同一块材料在不同页面是两个颜色；曲线映射把它钉在中间调
+- 六组配方（Thin / Regular / Thick × 浅 / 深），浅色抬升中间调、深色压低，`intensity` 0.38~0.60
+- ⚠️ **alpha 必须跟随原图**（`vec4(rgb, src.a)`）。Cresto 原版硬写 `a = 1.0` 靠 shape 裁剪兜底；一旦哪条路径没裁，整个图层会变成黑方块
+- ⚠️ **saturation 固定 1.0**：`colorControls` 已给 1.12~1.45，再叠会过饱和（品牌蓝发紫）
+- ⚠️ **brightness 必须 0**：加性亮度是色带头号来源，靠曲线就够
+- 守卫：`ToneRecipeTest`（区间、浅升深压方向、Thin > Thick）
+
+**③ 圆角一律连续曲率**
+
+- 全站 340 处走 `ContShapes.of(半径)`（Capsule 库 `ContinuousRoundedRectangle`），只有 `GlassShapes.Round`（`percent = 50`，正圆）例外
+- ⚠️ **动态半径不要用 squircle**：`AnchorMenu` 的锚点形变面板半径逐帧变，每帧重建 Path；`Neumorph.kt` 同理由普通圆角承担
+- ⚠️ **squircle + `Modifier.shadow` 要复核**：outline 是 `Outline.Generic`（Path），minSdk 26 的旧机上阴影可能不显示。目前全项目没有这个组合（两处非零 `shadowElevation` 的 `Surface` 都没传 shape）
+- 新增单边圆角时用 `ContShapes.topRounded(...)`，不要手写四个角
 
 ### 4.17 小票模式（v1.9.0，N6）
 - **入口**：**长按首页「本月结余」卡**（卡片右上角有「长按看小票」提示）

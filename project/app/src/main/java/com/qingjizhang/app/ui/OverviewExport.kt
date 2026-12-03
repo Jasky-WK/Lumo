@@ -27,6 +27,7 @@ import com.qingjizhang.app.util.shareFile
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.exportExcel
 import java.io.File
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * v2.32.0：导出弹窗（原来在报表页底部的那块，现在挂到总览顶栏常驻）。
@@ -87,7 +88,7 @@ internal fun ExportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .background(FieldBgAlt)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -115,7 +116,7 @@ internal fun ExportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                             fontWeight = FontWeight.SemiBold,
                             color = Primary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(Radius.md))
+                                .clip(ContShapes.of(Radius.md))
                                 .clickable {
                                     runCatching {
                                         shareFile(
@@ -153,7 +154,7 @@ private fun ExportRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBgAlt)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),

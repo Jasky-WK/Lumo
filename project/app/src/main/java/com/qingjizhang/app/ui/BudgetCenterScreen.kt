@@ -46,6 +46,7 @@ import com.qingjizhang.app.vm.toggleBudgetEnabled
 import java.time.LocalDate
 import androidx.compose.material.icons.rounded.ChevronRight
 import com.qingjizhang.app.ui.components.InlineEmpty
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 预算中心（v2.62.0 建，v2.63.0 改成「总额 + 分配」的读法）。
@@ -287,7 +288,7 @@ private fun MonthBudgetCard(
         Modifier
             .fillMaxWidth()
             .padding(top = 4.dp)
-            .clip(RoundedCornerShape(Radius.lg))
+            .clip(ContShapes.of(Radius.lg))
             .background(Brush.linearGradient(colors))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 15.dp)
@@ -353,14 +354,14 @@ private fun MonthBudgetCard(
                 Modifier
                     .fillMaxWidth()
                     .height(5.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(ContShapes.of(3.dp))
                     .background(Color.White.copy(alpha = 0.28f))
             ) {
                 Box(
                     Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(ratio.coerceIn(0f, 1f))
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(ContShapes.of(3.dp))
                         .background(Color.White)
                 )
             }
@@ -390,14 +391,14 @@ private fun MonthBudgetCard(
                 Modifier
                     .fillMaxWidth()
                     .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(ContShapes.of(2.dp))
                     .background(Color.White.copy(alpha = 0.28f))
             ) {
                 Box(
                     Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(alloc.ratio)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(ContShapes.of(2.dp))
                         .background(Color.White.copy(alpha = 0.62f))
                 )
             }
@@ -475,14 +476,14 @@ private fun CategoryBudgetRow(
             Modifier
                 .fillMaxWidth()
                 .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(ContShapes.of(2.dp))
                 .background(if (b.enabled) Line else Line.copy(alpha = 0.6f))
         ) {
             Box(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(if (b.enabled) p.ratio else 0f)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(ContShapes.of(2.dp))
                     .background(barColor)
             )
         }
@@ -501,7 +502,7 @@ private fun CategoryBudgetRow(
                 fontSize = TypeScale.caption,
                 color = Sub,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.xs))
+                    .clip(ContShapes.of(Radius.xs))
                     .clickable { onToggle() }
                     .padding(horizontal = 6.dp, vertical = 3.dp)
             )
@@ -511,7 +512,7 @@ private fun CategoryBudgetRow(
                 fontSize = TypeScale.caption,
                 color = Sub,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.xs))
+                    .clip(ContShapes.of(Radius.xs))
                     .clickable { onDelete() }
                     .padding(horizontal = 6.dp, vertical = 3.dp)
             )
@@ -523,7 +524,7 @@ private fun CategoryBudgetRow(
 private fun BudgetPausedTag() {
     Box(
         Modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(ContShapes.of(4.dp))
             .background(Muted.copy(alpha = 0.14f))
             .padding(horizontal = 5.dp, vertical = 1.dp)
     ) {
@@ -566,7 +567,7 @@ private fun AllocationSummary(alloc: BudgetAllocation) {
         if (warn) {
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(ContShapes.of(4.dp))
                     .background(Expense.copy(alpha = 0.12f))
                     .padding(horizontal = 5.dp, vertical = 1.dp)
             ) {
@@ -709,7 +710,7 @@ private fun CategoryBudgetDialog(
                             val on = picked?.id == c.id
                             Box(
                                 Modifier
-                                    .clip(RoundedCornerShape(Radius.pill))
+                                    .clip(ContShapes.of(Radius.pill))
                                     .background(if (on) PrimaryBg else Bg.copy(alpha = 0.9f))
                                     .clickable { picked = c }
                                     .padding(horizontal = 12.dp, vertical = 7.dp)

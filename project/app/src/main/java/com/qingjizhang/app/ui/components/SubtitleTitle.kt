@@ -29,6 +29,7 @@ import com.qingjizhang.app.ui.theme.Sub
 import com.qingjizhang.app.ui.theme.Sub2
 import com.qingjizhang.app.ui.theme.SubtitleStyle
 import com.qingjizhang.app.ui.theme.TypeScale
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 小标题（v2.61.0）：按 [SubtitleStyle] 渲染成四种样子之一。
@@ -57,7 +58,7 @@ fun SubtitleTitle(
                     Modifier
                         .width(if (dense) 2.dp else 3.dp)
                         .height(if (dense) 11.dp else 15.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(ContShapes.of(2.dp))
                         .background(
                             Brush.verticalGradient(
                                 listOf(Primary, Primary.copy(alpha = 0f))
@@ -128,7 +129,7 @@ fun SubtitleTitle(
             SubtitleStyle.CHIP -> {
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(ContShapes.pill())
                         .background(PrimaryBg)
                         .padding(horizontal = if (dense) 8.dp else 10.dp, vertical = if (dense) 2.dp else 3.dp)
                 ) {

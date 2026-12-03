@@ -34,6 +34,7 @@ import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.saveTag
 import kotlinx.coroutines.launch
 import com.qingjizhang.app.ui.components.InlineEmpty
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 标签选择 / 快捷新建（N38）：记一笔底部的「标签」胶囊点击后弹它。
@@ -115,7 +116,7 @@ internal fun TagPickerDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 3.dp)
-                                .clip(RoundedCornerShape(Radius.md))
+                                .clip(ContShapes.of(Radius.md))
                                 .background(if (on) PrimaryBg else FieldBg)
                                 .clickable {
                                     haptic()
@@ -158,9 +159,9 @@ internal fun TagPickerDialog(
                 Surface(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.md))
+                        .clip(ContShapes.of(Radius.md))
                         .clickable { haptic(); creating = true },
-                    shape = RoundedCornerShape(Radius.md),
+                    shape = ContShapes.of(Radius.md),
                     color = FieldBgAlt
                 ) {
                     Row(

@@ -54,6 +54,7 @@ import com.qingjizhang.app.vm.toast
 import com.qingjizhang.app.vm.toggleSavingDone
 import java.time.LocalDate
 import kotlinx.coroutines.launch
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 攒钱计划（v2.64.0）。
@@ -179,7 +180,7 @@ private fun TotalSavingCard(list: List<SavingProgress>) {
         Modifier
             .fillMaxWidth()
             .padding(top = 4.dp)
-            .clip(RoundedCornerShape(Radius.lg))
+            .clip(ContShapes.of(Radius.lg))
             .background(Brush.linearGradient(SavingGreen))
             .padding(horizontal = 16.dp, vertical = 15.dp)
     ) {
@@ -243,14 +244,14 @@ private fun TotalSavingCard(list: List<SavingProgress>) {
                 Modifier
                     .fillMaxWidth()
                     .height(5.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(ContShapes.of(3.dp))
                     .background(Color.White.copy(alpha = 0.28f))
             ) {
                 Box(
                     Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(ratio)
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(ContShapes.of(3.dp))
                         .background(Color.White)
                 )
             }
@@ -357,14 +358,14 @@ private fun SavingRow(
             Modifier
                 .fillMaxWidth()
                 .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(ContShapes.of(2.dp))
                 .background(if (done) Line.copy(alpha = 0.6f) else Line)
         ) {
             Box(
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(p.ratio)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(ContShapes.of(2.dp))
                     .background(barColor)
             )
         }
@@ -604,7 +605,7 @@ private fun SavingPlanSheet(
                         fontSize = TypeScale.caption,
                         color = Sub,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.xs))
+                            .clip(ContShapes.of(Radius.xs))
                             .clickable { targetDate = null }
                             .padding(horizontal = 8.dp, vertical = 6.dp)
                     )
@@ -730,7 +731,7 @@ private fun SavingPlanSheet(
                                 vm.deleteSavingPlan(editing)
                                 close()
                             },
-                        shape = RoundedCornerShape(Radius.lg),
+                        shape = ContShapes.of(Radius.lg),
                         color = Expense.copy(alpha = 0.10f)
                     ) {
                         Text(
@@ -748,7 +749,7 @@ private fun SavingPlanSheet(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { close() },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = FieldBg
                 ) {
                     Text(
@@ -764,7 +765,7 @@ private fun SavingPlanSheet(
                     modifier = Modifier
                         .weight(1f)
                         .clickable { save() },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = SavingGreen.first()
                 ) {
                     Text(
@@ -832,7 +833,7 @@ private fun SourceToggleRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBgAlt)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -864,7 +865,7 @@ private fun MultiChips(
             val on = id in selected
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(Radius.lg))
+                    .clip(ContShapes.of(Radius.lg))
                     .background(if (on) PrimaryBg else FieldBg)
                     .clickable { onToggle(id) }
                     .padding(horizontal = 11.dp, vertical = 7.dp)
@@ -886,7 +887,7 @@ private fun PickerField(text: String, muted: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBg)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 11.dp),

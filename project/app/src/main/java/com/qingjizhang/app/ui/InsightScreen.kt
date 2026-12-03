@@ -32,6 +32,7 @@ import com.qingjizhang.app.vm.InsightItem
 import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.insightRangeText
 import com.qingjizhang.app.vm.toast
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 洞察全文页（v2.39.0 · 总清单 §10）。
@@ -227,7 +228,7 @@ private fun InsightFullRow(item: InsightItem, onDrill: (InsightEvidence) -> Unit
                 fontWeight = FontWeight.Bold,
                 color = Muted2,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.xs))
+                    .clip(ContShapes.of(Radius.xs))
                     .background(FieldBgAlt)
                     .padding(horizontal = 5.dp, vertical = 2.dp)
             )
@@ -255,7 +256,7 @@ private fun InsightFullRow(item: InsightItem, onDrill: (InsightEvidence) -> Unit
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Radius.sm))
+                    .clip(ContShapes.of(Radius.sm))
                     .background(PrimaryBg)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.Top
@@ -285,7 +286,7 @@ private fun InsightFullRow(item: InsightItem, onDrill: (InsightEvidence) -> Unit
                 fontWeight = FontWeight.SemiBold,
                 color = Primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.sm))
+                    .clip(ContShapes.of(Radius.sm))
                     .clickable { onDrill(ev) }
                     .padding(vertical = 3.dp, horizontal = 2.dp)
             )

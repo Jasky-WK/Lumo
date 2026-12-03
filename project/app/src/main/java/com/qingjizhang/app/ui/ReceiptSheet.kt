@@ -47,6 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /** 小票时间范围 */
 private val receiptRanges = listOf("本月", "上月", "今年")
@@ -123,7 +124,7 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState())
-                .clip(RoundedCornerShape(Radius.pill))
+                .clip(ContShapes.of(Radius.pill))
                 .background(CardWhite)
                 .padding(horizontal = 18.dp, vertical = 16.dp)
         ) {
@@ -300,7 +301,7 @@ fun ReceiptSheet(vm: AppViewModel, onDismiss: () -> Unit) {
 private fun Pill(text: String, clickable: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(Radius.pill))
+            .clip(ContShapes.of(Radius.pill))
             .background(FieldBg)
             .then(if (clickable) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 11.dp, vertical = 6.dp),
@@ -372,7 +373,7 @@ private fun RowScope.ReceiptButton(text: String, icon: androidx.compose.ui.graph
     Row(
         modifier = Modifier
             .weight(1f)
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(if (enabled) PrimaryBg else FieldBg)
             .clickable(enabled = enabled) { onClick() }
             .padding(vertical = 12.dp),

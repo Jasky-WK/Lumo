@@ -43,6 +43,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 账户顺序调整（A+A1 方案，v2.6.0 重写）。
@@ -274,7 +275,7 @@ fun AccountSortScreen(
                 fontWeight = FontWeight.Bold,
                 color = Primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.lg))
+                    .clip(ContShapes.of(Radius.lg))
                     .clickable { onBack() }
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             )
@@ -444,8 +445,8 @@ private fun AccountSortRow(
             Modifier
                 .fillMaxWidth()
                 .height(rowHeight)
-                .then(if (dragging) Modifier.shadow(10.dp, RoundedCornerShape(Radius.lg)) else Modifier)
-                .background(if (dragging) PrimaryBg else CardWhite, RoundedCornerShape(Radius.lg))
+                .then(if (dragging) Modifier.shadow(10.dp, ContShapes.of(Radius.lg)) else Modifier)
+                .background(if (dragging) PrimaryBg else CardWhite, ContShapes.of(Radius.lg))
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -489,7 +490,7 @@ private fun AccountSortRow(
             Box(
                 Modifier
                     .size(width = 48.dp, height = 44.dp)
-                    .clip(RoundedCornerShape(Radius.md))
+                    .clip(ContShapes.of(Radius.md))
                     .background(if (dragging) Primary.copy(alpha = 0.14f) else Color.Transparent)
                     .pointerInput(account.id) {
                         detectDragGestures(

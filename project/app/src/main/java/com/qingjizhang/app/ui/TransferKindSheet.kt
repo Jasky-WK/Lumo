@@ -32,6 +32,7 @@ import com.qingjizhang.app.vm.deleteTransferKind
 import com.qingjizhang.app.vm.renameTransferKind
 import com.qingjizhang.app.vm.transferKindUsage
 import kotlinx.coroutines.launch
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 互转类型管理面板（N26）：对当前账本的互转胶囊做新建 / 重命名 / 删除。
@@ -158,7 +159,7 @@ internal fun TransferKindManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { creating = true },
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = PrimaryBg
             ) {
                 Row(
@@ -176,7 +177,7 @@ internal fun TransferKindManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { close() },
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = FieldBg
             ) {
                 Text(
@@ -224,9 +225,9 @@ private fun MigrateTransferKindDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .clickable { onPick(t) },
-                        shape = RoundedCornerShape(Radius.md),
+                        shape = ContShapes.of(Radius.md),
                         color = FieldBg
                     ) {
                         Row(

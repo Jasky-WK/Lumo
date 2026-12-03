@@ -37,6 +37,7 @@ import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.exportDiagnostics
 import com.qingjizhang.app.vm.toast
 import java.io.File
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 帮助与反馈（O1）：常见问题 + 更新日志 + 本地数据说明（N29）。
@@ -253,7 +254,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                                         fontSize = TypeScale.caption,
                                         color = if (e.status.startsWith("已打包")) Income else Sub,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(Radius.sm))
+                                            .clip(ContShapes.of(Radius.sm))
                                             .background(if (e.status.startsWith("已打包")) FieldBg else FieldBg)
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
@@ -274,7 +275,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
                                             Modifier
                                                 .padding(top = 6.dp, end = 7.dp)
                                                 .size(4.dp)
-                                                .clip(RoundedCornerShape(Radius.xs))
+                                                .clip(ContShapes.of(Radius.xs))
                                                 .background(Primary)
                                         )
                                         Text(
@@ -420,7 +421,7 @@ fun HelpScreen(vm: AppViewModel, onBack: () -> Unit) {
 @Composable
 private fun SmallButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(Radius.md),
+        shape = ContShapes.of(Radius.md),
         color = PrimaryBg,
         modifier = Modifier.clickable { onClick() }
     ) {

@@ -46,6 +46,7 @@ import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.ui.theme.TypeScale
 import kotlin.math.max
 import kotlin.math.roundToInt
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 卡面图裁剪（v2.15.16）。
@@ -100,7 +101,7 @@ fun CardImageCropDialog(
                     Modifier
                         .fillMaxWidth()
                         .aspectRatio(1.586f)
-                        .clip(RoundedCornerShape(Radius.pill))
+                        .clip(ContShapes.of(Radius.pill))
                         .background(Color(0xFF15171A))
                         .onSizeChanged { frame = it }
                         .pointerInput(Unit) {
@@ -161,7 +162,7 @@ fun CardImageCropDialog(
                         fontSize = TypeScale.body,
                         color = Color.White.copy(alpha = 0.75f),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.sm))
+                            .clip(ContShapes.of(Radius.sm))
                             .clickable { onCancel() }
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                     )
@@ -172,7 +173,7 @@ fun CardImageCropDialog(
                         fontWeight = FontWeight.Bold,
                         color = Primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.sm))
+                            .clip(ContShapes.of(Radius.sm))
                             .clickable {
                                 val fw = frame.width
                                 val fh = frame.height

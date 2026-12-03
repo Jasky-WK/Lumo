@@ -24,6 +24,7 @@ import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.DayStat
 import com.qingjizhang.app.vm.openTxnList
 import java.time.LocalDate
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * v2.32.0：总览页「日历」视图段 —— 原来的收支日历页 + 报表页的记账热力图。
@@ -218,7 +219,7 @@ private fun CalLegendDot(color: Color, label: String) {
         Box(
             Modifier
                 .size(8.dp)
-                .clip(RoundedCornerShape(Radius.xs))
+                .clip(ContShapes.of(Radius.xs))
                 .background(color)
         )
         Spacer(Modifier.width(5.dp))
@@ -258,7 +259,7 @@ private fun CalDayCell(
     Column(
         modifier = modifier
             .heightIn(min = 50.dp)
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(bg)
             .clickable(enabled = stat.hasData) { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally

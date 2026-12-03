@@ -88,6 +88,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 鼓起 / 滑动 / 落回三段的时长（ms）。
@@ -400,7 +401,7 @@ fun AppRoot(
                 SnackbarHost(snackbarHostState) { data ->
                     Snackbar(
                         snackbarData = data,
-                        shape = RoundedCornerShape(Radius.lg),
+                        shape = ContShapes.of(Radius.lg),
                         containerColor = Ink,
                         contentColor = CardWhite,
                         actionColor = Primary,

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.ui.theme.*
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * v2.9.0：首启三屏引导（只对全新安装出现一次）。
@@ -101,12 +102,12 @@ fun OnboardingScreen(
 
         if (page < PAGES.lastIndex) {
             Surface(
-                shape = RoundedCornerShape(Radius.lg),
+                shape = ContShapes.of(Radius.lg),
                 color = Primary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 10.dp)
-                    .clip(RoundedCornerShape(Radius.lg))
+                    .clip(ContShapes.of(Radius.lg))
             ) {
                 Text(
                     "下一步",
@@ -132,11 +133,11 @@ fun OnboardingScreen(
             )
         } else {
             Surface(
-                shape = RoundedCornerShape(Radius.lg),
+                shape = ContShapes.of(Radius.lg),
                 color = Primary,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Radius.lg))
+                    .clip(ContShapes.of(Radius.lg))
             ) {
                 Text(
                     "开始记账",

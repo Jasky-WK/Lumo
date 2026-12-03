@@ -46,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 数据备份与恢复（N23）。
@@ -309,7 +310,7 @@ fun BackupScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clickable(enabled = !busy && !localBusy) { exportFull() },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = Primary
                 ) {
                     Text(
@@ -326,7 +327,7 @@ fun BackupScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clickable(enabled = !busy && !localBusy) { picker.launch(arrayOf("*/*")) },
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = CardWhite
                 ) {
                     Text(
@@ -382,7 +383,7 @@ fun BackupScreen(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Surface(
-                                    shape = RoundedCornerShape(Radius.sm),
+                                    shape = ContShapes.of(Radius.sm),
                                     color = PrimaryBg,
                                     modifier = Modifier.clickable(enabled = !busy && !localBusy) { openPreview(f.file) }
                                 ) {
@@ -455,7 +456,7 @@ fun BackupScreen(
                             modifier = Modifier.weight(1f)
                         )
                         Surface(
-                            shape = RoundedCornerShape(Radius.sm),
+                            shape = ContShapes.of(Radius.sm),
                             color = PrimaryBg,
                             modifier = Modifier.clickable(enabled = !localBusy) { vm.autoBackupNow() }
                         ) {
@@ -511,7 +512,7 @@ fun BackupScreen(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Surface(
-                                    shape = RoundedCornerShape(Radius.sm),
+                                    shape = ContShapes.of(Radius.sm),
                                     color = PrimaryBg,
                                     modifier = Modifier.clickable(enabled = !localBusy) { openAutoPreview(e) }
                                 ) {
@@ -567,7 +568,7 @@ fun BackupScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = !busy && !localBusy) { vm.backupNow() },
-                shape = RoundedCornerShape(Radius.lg),
+                shape = ContShapes.of(Radius.lg),
                 color = CardWhite
             ) {
                 Text(
@@ -620,7 +621,7 @@ fun BackupScreen(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Surface(
-                                    shape = RoundedCornerShape(Radius.sm),
+                                    shape = ContShapes.of(Radius.sm),
                                     color = PrimaryBg,
                                     modifier = Modifier.clickable(enabled = !busy) { restoreTarget = b }
                                 ) {
@@ -764,7 +765,7 @@ private fun RestoreImpactBlock(
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(Radius.md),
+        shape = ContShapes.of(Radius.md),
         color = bg
     ) {
         Column(Modifier.padding(12.dp)) {

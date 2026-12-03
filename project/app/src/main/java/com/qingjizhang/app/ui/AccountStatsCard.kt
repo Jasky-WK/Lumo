@@ -40,6 +40,7 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import java.time.LocalDate
 import java.time.YearMonth
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 单账户统计卡（v2.41.0 · 总清单 §4.2）。
@@ -129,7 +130,7 @@ internal fun AccountStatsCard(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable { open = !open },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -206,7 +207,7 @@ internal fun AccountStatsCard(
                             Modifier
                                 .weight(1f)
                                 .fillMaxHeight((v.toFloat() / maxDay).coerceIn(0.04f, 1f))
-                                .clip(RoundedCornerShape(Radius.xs))
+                                .clip(ContShapes.of(Radius.xs))
                                 .background(
                                     if (i == perDay.lastIndex) Expense
                                     else Expense.copy(alpha = 0.34f)

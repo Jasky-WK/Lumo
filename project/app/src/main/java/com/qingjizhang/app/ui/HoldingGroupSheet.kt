@@ -61,6 +61,7 @@ import com.qingjizhang.app.vm.deleteHoldingGroup
 import com.qingjizhang.app.vm.moveHoldingGroup
 import com.qingjizhang.app.vm.renameHoldingGroup
 import kotlinx.coroutines.launch
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 基金分组管理面板（v2.79.0）。
@@ -231,7 +232,7 @@ internal fun HoldingGroupManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { creating = true },
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = PrimaryBg
             ) {
                 Row(
@@ -249,7 +250,7 @@ internal fun HoldingGroupManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { close() },
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = FieldBg
             ) {
                 Text(

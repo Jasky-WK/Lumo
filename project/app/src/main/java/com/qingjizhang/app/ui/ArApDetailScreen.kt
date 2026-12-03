@@ -25,6 +25,7 @@ import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.writeOffArAps
 import com.qingjizhang.app.ui.components.GlassPageScaffold
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 应收 / 应付详情（F53）。
@@ -136,10 +137,10 @@ fun ArApDetailScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 Surface(
-                    shape = RoundedCornerShape(50),
+                    shape = ContShapes.pill(),
                     color = Expense.copy(alpha = 0.10f),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(ContShapes.pill())
                         .clickable(enabled = remain > 0L) { showWriteOff = true }
                 ) {
                     Text(
@@ -163,7 +164,7 @@ fun ArApDetailScreen(
             Button(
                 onClick = onSettle,
                 enabled = remain > 0L,
-                shape = RoundedCornerShape(Radius.pill),
+                shape = ContShapes.of(Radius.pill),
                 colors = ButtonDefaults.buttonColors(containerColor = Primary),
                 modifier = Modifier
                     .fillMaxWidth()

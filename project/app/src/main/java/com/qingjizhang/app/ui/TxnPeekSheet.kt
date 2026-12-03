@@ -28,6 +28,7 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.TxnListSpec
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /** 面板里最多先显示几笔（再多也没人在这里翻，留给整页） */
 private const val PEEK_LIMIT = 20
@@ -152,7 +153,7 @@ internal fun TxnPeekBody(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Radius.md))
+                .clip(ContShapes.of(Radius.md))
                 .clickable { onOpenTxn(t.id) }
                 .padding(horizontal = 6.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -233,7 +234,7 @@ internal fun TxnPeekBody(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(PrimaryBg)
             .clickable { onOpenFull() }
             .padding(vertical = 11.dp),

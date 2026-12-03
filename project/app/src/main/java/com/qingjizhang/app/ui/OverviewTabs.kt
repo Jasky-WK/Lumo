@@ -42,6 +42,7 @@ import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.setCatMode
 import com.qingjizhang.app.vm.setFlowMode
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * v2.53.0 · 总览页重构为「六个页签」。
@@ -106,7 +107,7 @@ internal fun StatCardRow(cards: List<StatCard>, modifier: Modifier = Modifier) {
                 Modifier
                     .weight(1f)
                     .height(74.dp)
-                    .clip(RoundedCornerShape(Radius.md))
+                    .clip(ContShapes.of(Radius.md))
                     .background(lerp(CardWhite, card.accent, 0.12f))
                     .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalArrangement = Arrangement.Center
@@ -242,7 +243,7 @@ internal fun RankRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.sm))
+            .clip(ContShapes.of(Radius.sm))
             .clickable { onClick() }
             .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -283,14 +284,14 @@ internal fun RankRow(
                 Modifier
                     .fillMaxWidth()
                     .height(5.dp)
-                    .clip(RoundedCornerShape(Radius.xs))
+                    .clip(ContShapes.of(Radius.xs))
                     .background(Track)
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth(fraction.coerceIn(0.02f, 1f))
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(Radius.xs))
+                        .clip(ContShapes.of(Radius.xs))
                         .background(barColor)
                 )
             }
@@ -706,7 +707,7 @@ internal fun AccountTab(vm: AppViewModel, onDrillDown: (TxnListSpec) -> Unit) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable {
                             onDrillDown(
                                 TxnListSpecs.account(
@@ -758,7 +759,7 @@ internal fun AccountTab(vm: AppViewModel, onDrillDown: (TxnListSpec) -> Unit) {
                         Modifier
                             .fillMaxWidth()
                             .height(6.dp)
-                            .clip(RoundedCornerShape(Radius.xs))
+                            .clip(ContShapes.of(Radius.xs))
                             .background(Track)
                     ) {
                         Row(Modifier.fillMaxSize()) {

@@ -37,6 +37,7 @@ import com.qingjizhang.app.ui.theme.Sub
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.qingjizhang.app.ui.theme.ContShapes
 
 // ---- 左滑行几何与阈值（v2.52.0 手感重写）----
 
@@ -157,7 +158,7 @@ fun SwipeRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.lg))
+            .clip(ContShapes.of(Radius.lg))
             .background(Color(0xFF8C97AC))
     ) {
         // 背后按钮层
@@ -283,7 +284,7 @@ fun TxnRowContent(
                         fontWeight = FontWeight.SemiBold,
                         color = if (tag == "不计预算") Primary else Sub,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.sm))
+                            .clip(ContShapes.of(Radius.sm))
                             .background(if (tag == "不计预算") PrimaryBg else FieldBg)
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     )

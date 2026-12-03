@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.ui.theme.*
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 分类的新建 / 修改对话框（N1）。
@@ -199,10 +200,10 @@ private fun IconTile(
     Surface(
         modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .clickable(onClick = onClick)
             .semantics { contentDescription = label },
-        shape = RoundedCornerShape(Radius.md),
+        shape = ContShapes.of(Radius.md),
         color = if (on) PrimaryBg else FieldBg,
         border = if (on) BorderStroke(1.4.dp, Primary) else null
     ) {
@@ -305,8 +306,8 @@ internal fun QuickAddCategoryDialog(
 @Composable
 private fun PlaceChip(text: String, on: Boolean, onClick: () -> Unit) {
     Surface(
-        modifier = Modifier.clip(RoundedCornerShape(Radius.lg)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(Radius.lg),
+        modifier = Modifier.clip(ContShapes.of(Radius.lg)).clickable(onClick = onClick),
+        shape = ContShapes.of(Radius.lg),
         color = if (on) Primary else FieldBg
     ) {
         Text(

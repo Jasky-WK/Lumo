@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -28,6 +29,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
+import com.kyant.backdrop.effects.effect
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
@@ -310,6 +312,32 @@ fun Modifier.liquidGlass(
                 .shadow(spec.shadowFar, shape, clip = false)
                 .shadow(spec.shadowNear, shape, clip = false)
         }
+
+        // ---------------- v2.85.0：双层（锐层 + 糊层） ----------------
+        //
+        // 抄的是 Cresto 的 `multiLayerGlass`：它建两条独立 RenderEffect 链
+        // （`blur2dp/α1` 和 `blur16dp/α0.8`），再 `createBlendModeEffect(..., SRC_OVER)` 合成。
+        // 我们不去拼 RenderEffect（那要自己写 lens 的 AGSL，还得跟库的采样域对齐），
+        // 改成**串两层 drawBackdrop** —— 结果是等价的：
+        // 上层 `α` 盖在下层上，与 SRC_OVER 的 `upper·α + lower·(1-α)` 是同一个式子。
+        //
+        // 观感差别（这是这一版的主要目的）：单层玻璃只有「糊的程度」一个旋钮，
+        // 糊少了像一块透明塑料，糊多了背后全抹平。叠一层 blur≈1.5dp 的锐像之后，
+        // 底下的色块边界、滚动过去的卡片边会**隐隐留在玻璃里**，玻璃才有厚度。
+        //
+        // 什么时候不叠：
+        // - `Thick`（FAB / 珠子 / 小圆）：面积小，看不出锐像，白付一次采样
+        // - `clear`（透明玻璃珠）：本来就靠折射表达形状，再糊一层会变浑浊
+        // - 降档到 LensOff / Fake：这一层纯属锦上添花，先砍它保帧率
+        val doubleLayer = level != GlassLevel.Thick && !clear && !round && perf.allowLens
+        val sharpAlpha = if (dark) 0.16f else 0.22f
+
+        // 亮度重映射（见 GlassTone.kt）。只在 Full 档挂：它是全屏一次采样，
+        // 和 lens 同价位，降档时一起关。
+        val toneEffect = if (perf.allowLens) {
+            remember(level, dark) { toneRenderEffectOrNull(toneRecipeOf(level, dark)) }
+        } else null
+
         m = m.drawBackdrop(
             backdrop = backdropSource,
             shape = { shape },
@@ -333,6 +361,9 @@ fun Modifier.liquidGlass(
                         chromaticAberration = dispersion ?: spec.dispersion
                     )
                 }
+                // 亮度重映射放链尾（Cresto 也是把 materialEffect 放在多层合成之后）：
+                // 它作用的是「已经糊过、折过」的最终成像，把整体拉到中间调。
+                toneEffect?.let { effect(it) }
             },
             // 镜面高光：光源固定在左上 45°，比手画的渐变自然。
             // width 是亮边宽度，blur 决定「糊」的程度，alpha 统一由材质档位给。
@@ -371,6 +402,33 @@ fun Modifier.liquidGlass(
                 }
             }
         )
+
+        // 锐层：同一块形状上再叠一层「几乎不糊」的采样，只铺一层很淡的膜。
+        // 上限 22% 白 —— 再多就不再是「玻璃里隐约有东西」，而是把背后内容直接透出来。
+        // 不铺 highlight（下层那条镜面边已经给足了），不铺光斑（下层跟手就够）。
+        if (doubleLayer) {
+            m = m.drawBackdrop(
+                backdrop = backdropSource,
+                shape = { shape },
+                effects = {
+                    blur(maxOf((blurOverride ?: spec.blur) * 0.34f, 1.5.dp).toPx())
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        lens(
+                            // 锐层的折射只给一半：位移按全量走会变成「放大镜里的放大镜」
+                            refractionHeight = (refractionHeightOverride ?: spec.refractionHeight)
+                                .toPx() * 0.5f,
+                            refractionAmount = spec.refractionAmount.toPx() * 0.5f,
+                            chromaticAberration = false
+                        )
+                    }
+                },
+                highlight = { null },
+                onDrawSurface = {
+                    drawRect(tint, alpha = sharpAlpha)
+                }
+            )
+        }
+
         // 圆形不加整圈描边：边界由 shape 的裁剪表达，再描一圈浅色边反而显脏。
         // 纯透明玻璃同理——描边会把「透明的珠子」框成一块有边界的色块。
         //

@@ -31,6 +31,7 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.deleteArAp
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 应收应付列表（N44 / N45 修正 2 / 修正 3）。
@@ -260,7 +261,7 @@ fun ArApScreen(
                     Button(
                         onClick = { settleTarget = selectedItems },
                         enabled = selectedItems.isNotEmpty(),
-                        shape = RoundedCornerShape(Radius.pill),
+                        shape = ContShapes.of(Radius.pill),
                         colors = ButtonDefaults.buttonColors(containerColor = Primary)
                     ) {
                         Text(verb, fontSize = TypeScale.body, fontWeight = FontWeight.Bold)
@@ -291,7 +292,7 @@ private fun TotalCell(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .clickable { onClick() }
             .padding(horizontal = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -315,7 +316,7 @@ private fun MonthHeader(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(ContShapes.of(Radius.md))
             .background(FieldBg)
             .clickable { onToggleAll() }
             .padding(horizontal = 10.dp, vertical = 9.dp),

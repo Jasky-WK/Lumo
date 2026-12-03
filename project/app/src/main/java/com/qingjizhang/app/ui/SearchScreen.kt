@@ -46,6 +46,7 @@ import com.qingjizhang.app.vm.setSearchQuery
 import com.qingjizhang.app.vm.tagUsage
 import java.time.LocalDate
 import com.qingjizhang.app.ui.components.GlassPageScaffold
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 首页右上角搜索：按金额 / 备注 / 类型 / 分类 / 账户搜已记的账。
@@ -145,7 +146,7 @@ fun SearchScreen(
             Surface(
                 // v2.11.5：搜索框是输入区，回实心——透光时背后的文字会干扰阅读
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(Radius.lg),
+                shape = ContShapes.of(Radius.lg),
                 color = CardWhite,
                 shadowElevation = 2.dp
             ) {
@@ -193,7 +194,7 @@ fun SearchScreen(
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    shape = RoundedCornerShape(Radius.lg),
+                    shape = ContShapes.of(Radius.lg),
                     color = if (filter.active) PrimaryBg else FieldBg,
                     modifier = Modifier.clickable { filterOpen = !filterOpen }
                 ) {
@@ -228,7 +229,7 @@ fun SearchScreen(
                         fontSize = TypeScale.sub,
                         color = Sub,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .clickable {
                                 vm.clearSearchFilter()
                                 filterOpen = false
@@ -261,7 +262,7 @@ fun SearchScreen(
                             ) {
                                 saved.forEach { s ->
                                     Surface(
-                                        shape = RoundedCornerShape(Radius.md),
+                                        shape = ContShapes.of(Radius.md),
                                         color = FieldBg
                                     ) {
                                         Row(
@@ -283,7 +284,7 @@ fun SearchScreen(
                                                 // v2.74.0：26 → 36dp 触摸区（图标本身仍按 6dp 内缩画）
                                                 modifier = Modifier
                                                     .size(36.dp)
-                                                    .clip(RoundedCornerShape(Radius.sm))
+                                                    .clip(ContShapes.of(Radius.sm))
                                                     .clickable(onClickLabel = "删除 " + s.name) {
                                                         vm.deleteSavedSearch(s.id)
                                                     }
@@ -459,7 +460,7 @@ private fun FlowRowChips(items: List<String>, onPick: (String) -> Unit) {
     ) {
         items.forEach { k ->
             Surface(
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = FieldBg,
                 modifier = Modifier.clickable { onPick(k) }
             ) {
@@ -537,7 +538,7 @@ private fun SearchFilterPanel(
                     fontSize = TypeScale.caption,
                     color = Primary,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable { showCustom = true }
                         .padding(vertical = 4.dp, horizontal = 2.dp)
                 )
@@ -605,7 +606,7 @@ private fun SearchFilterPanel(
             Text("排除关键词", fontSize = TypeScale.caption, color = Sub)
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(Radius.sm), color = FieldBg) {
+                Surface(shape = ContShapes.of(Radius.sm), color = FieldBg) {
                     TextField(
                         value = filter.excludeWords,
                         onValueChange = { onChange(filter.copy(excludeWords = it)) },
@@ -634,7 +635,7 @@ private fun SearchFilterPanel(
                     fontWeight = FontWeight.SemiBold,
                     color = if (filter.active) Primary else Muted2,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.sm))
+                        .clip(ContShapes.of(Radius.sm))
                         .clickable(enabled = filter.active) { onSave() }
                         .padding(horizontal = 8.dp, vertical = 5.dp)
                 )
@@ -671,7 +672,7 @@ private fun FilterMulti(
         labels.forEachIndexed { i, label ->
             val on = isOn(i)
             Surface(
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = if (on) PrimaryBg else FieldBg,
                 modifier = Modifier.clickable { onToggle(i) }
             ) {
@@ -709,7 +710,7 @@ private fun FilterGroup(
         labels.forEachIndexed { i, label ->
             val on = i == selected
             Surface(
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = if (on) PrimaryBg else FieldBg,
                 modifier = Modifier.clickable { onPick(i) }
             ) {
@@ -737,7 +738,7 @@ private fun AmountBound(label: String, cents: Long, onChange: (Long) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = TypeScale.sub, color = Sub2)
         Spacer(Modifier.width(6.dp))
-        Surface(shape = RoundedCornerShape(Radius.sm), color = FieldBg) {
+        Surface(shape = ContShapes.of(Radius.sm), color = FieldBg) {
             Row(
                 Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically

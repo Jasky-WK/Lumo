@@ -34,6 +34,7 @@ import com.qingjizhang.app.vm.saveTag
 import com.qingjizhang.app.vm.setTagColor
 import com.qingjizhang.app.vm.tagUsage
 import kotlinx.coroutines.launch
+import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
  * 标签管理面板（N38）：对当前账本的标签做新建 / 重命名 / 删除。
@@ -146,7 +147,7 @@ internal fun TagManagerSheet(
                     Row(
                         Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(Radius.md))
+                            .clip(ContShapes.of(Radius.md))
                             .clickable(enabled = count > 0) {
                                 close()
                                 onOpenTag(t)
@@ -194,7 +195,7 @@ internal fun TagManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { creating = true },
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = PrimaryBg
             ) {
                 Row(
@@ -212,7 +213,7 @@ internal fun TagManagerSheet(
                 Modifier
                     .fillMaxWidth()
                     .clickable { close() },
-                shape = RoundedCornerShape(Radius.md),
+                shape = ContShapes.of(Radius.md),
                 color = FieldBg
             ) {
                 Text(
