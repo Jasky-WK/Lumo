@@ -112,4 +112,30 @@ class EntryValidationTest {
             assertTrue("提示不能是空白", it!!.isNotBlank())
         }
     }
+
+    // ---------------- v2.86.1：退款 + 优惠不能超过金额 ----------------
+
+    @Test
+    fun 退款与优惠之和超过金额要拦下() {
+        // 账单 100、退款 80、优惠 80：两项各自都没超，加起来 160 超了。
+        // 以前会静默落库成 0 元账单，退款列还写着 80，对账永远对不上。
+        assertEquals(
+            "退款和优惠加起来不能超过账单金额",
+            EntryValidation.error(TxnType.EXPENSE, 100_00L, 1L, 0L, 0L, refundCents = 80_00L, discountCents = 80_00L)
+        )
+    }
+
+    @Test
+    fun 退款与优惠之和正好等于金额可以存() {
+        // 实计 0 元是合法的（全额退款），不该拦
+        assertNull(
+            EntryValidation.error(TxnType.EXPENSE, 100_00L, 1L, 0L, 0L, refundCents = 60_00L, discountCents = 40_00L)
+        )
+    }
+
+    @Test
+    fun 退款优惠校验不影响其它类型() {
+        // 互转 / 借贷没有退款优惠字段，传 0 时行为不变
+        assertNull(EntryValidation.error(TxnType.TRANSFER, 100_00L, 1L, 2L, 0L))
+    }
 }

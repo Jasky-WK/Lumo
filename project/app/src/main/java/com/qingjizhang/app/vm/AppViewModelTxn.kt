@@ -58,15 +58,14 @@ internal suspend fun AppViewModel.saveTxnAwait(
 
     /**
      * 真正落库（保存 / 再记共用）：写入账单与它的标签，并记住「分类 → 账户」的搭配。
-     * N38：新增账单要等拿到自增 id 之后才能写关联表，所以先取 id 再 setTxnTags。
+     *
+     * v2.86.1：账单与标签关联在**同一个事务**里写（[Repository.addTxnWithTags] /
+     * [Repository.updateTxnWithTags]）。以前先插账单、再单独写标签，中间失败会留下一笔
+     * 没标签的账，而面板已经关了 —— 用户只会以为标签没生效，再记一次就重复了。
      * 失败时给出原因并返回 false，调用方据此决定要不要清空面板。
      */
 internal suspend fun AppViewModel.writeTxn(txn: Txn, isNew: Boolean, tagIds: List<Long>): Boolean = runCatching {
-        val id = if (isNew) repo().addTxn(txn) else {
-            repo().updateTxn(txn)
-            txn.id
-        }
-        repo().setTxnTags(id, tagIds)
+        if (isNew) repo().addTxnWithTags(txn, tagIds) else repo().updateTxnWithTags(txn, tagIds)
         // 只有收入 / 支出才有「分类 → 账户」的记忆；
         // 傻瓜模式记的账没有账户（accountId = 0），不能把「0」记进搭配表，
         // 否则完整模式下次选这个分类会带出一个不存在的账户

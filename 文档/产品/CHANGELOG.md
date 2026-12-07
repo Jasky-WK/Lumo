@@ -8,6 +8,95 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.86.1 · 2026-12-07
+
+**全量走查后的一次「补漏」版：11 处潜在 bug 一次修完（数据库结构不变）。**
+
+> 这一版没有新功能，全部是「以前会算错 / 点不动 / 会丢」的地方。
+> 每一条都对应一个能复现的现象，写在这里是为了以后改到相关代码时知道为什么这么写。
+
+### A 组 · 分类
+
+1. **删一级分类留下孤儿账单**
+   - 以前 `deleteCategory` 只 `deleteChildren` + `detachTransactions(一级 id)`：二级分类被删了，
+     但它们名下的账单 `categoryId` 还指着已经不存在的行。列表里显示「未分类」（`CategoryTree` 兜底），
+     统计里落进 0 号桶，用户在分类里永远找不到它们。
+   - 现在一级删除时把**所有子分类的账单一起解绑**，单事务；删的是占位「无」时，
+     账单直接归到它的一级分类（「无」的语义就是「这个大类没细分」，不该变成未分类）。
+
+2. **未分类下钻是空的 / 是全部**
+   - 排行「未分类」行的 id 是 0，而 `matchesSpec` 把 `categoryId == 0` 当成「没带分类条件」，
+     名字兜底又拿「未分类」去比真实分类名 —— 结果要么全放行、要么全不匹配。
+   - `TxnListSpec` 新增 `categoryScope`（`TxnCategoryScope.TREE / UNREFINED / UNCATEGORIZED`），
+     未分类按「`categoryId == 0` 或分类已删」过滤，并且不再参与名字兜底。
+   - 新增 `TxnListSpecs.uncategorized`；排行（大类 / 明细）、气泡图、图例、洞察证据、未分类 slice 全部改走它。
+
+3. **「未细分」下钻金额偏大**
+   - 明细档里「未细分」那一行带的是**一级分类 id**，走默认范围就会它的所有二级一起算。
+   - `TxnListSpecs.category(..., unrefined = true)` → `scope = UNREFINED`，
+     判定与排行同源（`CategoryTree.subId(账单分类) == 一级 id`），只含「一级直挂 + 占位无」。
+   - 这一档不再显示二级小计（它本身就是一个桶）。
+
+4. **Excel 实计金额不跟退款口径**
+   - `XlsxExporter.build` 以前写死 `Repository.effectiveCents`（退款冲减支出）。
+     用户切到「退款计入收入」后 App 的支出 = 金额 − 优惠 + 手续费，Excel 还是减了退款，两个数。
+   - 现在传入 `effectiveCents` 函数，`exportExcel` 传 `StatsCaliber(refundAsIncome).cents`。
+   - 追加一列 **不计净资产**：App 的统计还排除「不计入净资产」账户的流水，不标出来对账永远差一点。
+
+5. **删 / 合并 / 降格分类不清引用**
+   - `budgets` / `bill_template` / `recurring_rule` / `receivables` / `saving_plan` 里还挂着已删分类的 id：
+     分类预算永远 0 已用、周期规则补出来的账没有分类、攒钱计划里出现不认识的 id。
+   - 新增 DAO 批量方法：预算 **整条删除**（清 0 会变成「不限分类的时段预算」），
+     其余清成 0（0 = 未选，语义正确）；攒钱计划是多选 CSV，只摘掉消失的 id。
+   - 合并时把指向 `from` 的引用改指到 `to`；`from` 的子分类是整体挂过去的（id 没变），**不能动它们的引用**
+     —— 否则「餐饮 → 咖啡」的预算会被改成绑「餐饮」大类，已用当场变大。
+   - 降格时被并入的子分类会被删除，它们身上的引用一起清。
+
+### B 组 · 写入与账户口径
+
+6. **删账户保留账单会重新计入统计**
+   - `statsExcludedAccountIds` 以前读 `accounts`（只含活着的账户）。一个「不计入净资产」的账户
+     被「删除但保留账单」之后，活账户集合里读不到它的 `countInNetWorth`，它名下的账**重新回到统计**。
+   - 改读 `accountsWithDeleted`：删除只改变「账户在不在列表里」，不该改变账单口径。
+     普通账户删了但保留账单，账仍然计入（这是原本的设计）。
+
+7. **账单与标签不在同一事务**
+   - 以前 `addTxn` 提交一次、`setTxnTags` 再提交一次。中间失败就留下一笔没标签的账，而面板已经关了，
+     用户会以为没保存，再记一次 → 重复记账。
+   - 新增 `Repository.addTxnWithTags` / `updateTxnWithTags`（单事务），`writeTxn` 与 CSV 导入都改走它们。
+
+### C 组 · 显示与校验
+
+8. **跨天不刷新**
+   - `_anchor` 是 App 启动那一刻的日期，后台过夜后回到前台还是昨天。「今日支出」、总览区间、
+     预算剩余天数全部停在昨天。
+   - 新增 `_today` + `AppViewModel.onAppResumed()`：`AppRoot` 在 `ON_RESUME` 调它，
+     只有在用户**还停留在跟着今天走的视图**（日 / 月 / 年，且 anchor 就是旧今天）时才推进；
+     自定义区间和手动翻到的历史月份不动。月结提醒也改为依赖 `_today`。
+
+9. **退款 + 优惠之和超过金额**
+   - 两项各自 `coerceIn(0, 金额)`，看起来安全，但同时生效：账单 100 / 退款 80 / 优惠 80
+     → 实计被夹成 0 元，退款列还写着 80。现在 `EntryValidation.error` 多两个参数，
+     超过金额直接拦下并说明原因。
+
+10. **「其他」切片下钻成全部账单**
+    - 「其他」和「未分类」以前共用 `id = 0`，`drillSlice` 见到 0 就跳「整段时间全部账单」。
+    - `DonutSlice` 加 `drillable`；「其他」用 `id = -1` 且 `drillable = false`，点了给一句说明；
+      `id = 0` 留给「未分类」，点它下钻未分类。
+
+11. **备份引用规则缺两处**
+    - `REF_RULES` 补 `holding.groupId → holding_groups`（否则恢复后出现没有名字的分组头）
+      与 `receipt_photos.txnId → txn`（照片行一直留在备份里，越滚越多）。
+
+### 守卫测试
+- `ScopeSummaryTest` 增：未细分下钻 = 排行行（≠ 整棵树）；未分类下钻只含 0 / 悬空；
+  「其他」不可下钻且 id < 0、未分类可下钻。
+- `TxnListSpecFilterTest` 增：未分类 / 未细分 / 占位「无」四种谓词分支；默认 scope 行为不变。
+- `CategoryReparentTest` 增：删一级不留悬空 + 五张表引用清理；删「无」账单回一级；合并改指预算。
+- `EntryValidationTest` 增：退款 + 优惠超金额拦下、正好相等放行。
+
+---
+
 ## v2.86.0 · 2026-12-07
 
 **统计口径统一 + 分类一二级互转。四条用户反馈一次修完（数据库不动）。**

@@ -174,6 +174,25 @@ data class ImportReport(val success: Int, val skipped: Int, val details: List<St
 
 /** 报表区间（N9） */
 
+/**
+ * 下钻时的「分类范围」（v2.86.1）。
+ *
+ * 以前只靠 `categoryId`，而 0 既是「未分类」的桶 id、又是「没有分类条件」的默认值，
+ * 于是排行里点「未分类」既不按未分类过滤、也不是完全不过滤；「未细分」那一行
+ * 带的是**一级分类 id**，一过滤就把它的二级分类全带上了 —— 金额比那一行大。
+ * 三种语义必须分开表达。
+ */
+object TxnCategoryScope {
+    /** 默认：这个分类 + 它下面的二级（一级分类下钻用，「餐饮」= 整个餐饮） */
+    const val TREE = 0
+
+    /** 只要「这个一级分类没细分」的部分：直接挂在一级上的账 + 占位「无」上的账 */
+    const val UNREFINED = 1
+
+    /** 未分类：`categoryId` 为 0，或指向已经删掉的分类（悬空） */
+    const val UNCATEGORIZED = 2
+}
+
 /** 通用账单明细页的筛选规格（首页更多明细 / 总览各栏目下钻都用它） */
 data class TxnListSpec(
     /** v2.8.0：分类名兜底过滤用（id 反查失败时按名字匹配，保证下钻一定有结果） */
@@ -183,6 +202,8 @@ data class TxnListSpec(
     /** 0 全部 1 支出 2 收入 3 互转 */
     val filter: Int = 0,
     val categoryId: Long = 0L,
+    /** v2.86.1：分类过滤的范围，见 [TxnCategoryScope] */
+    val categoryScope: Int = TxnCategoryScope.TREE,
     /** 按账户过滤（F17）：>0 时只显示该账户的账单（图例「账户」口径下钻用） */
     val accountId: Long = 0L,
     val lendOnly: Boolean = false,
@@ -234,6 +255,41 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
 
     internal val _anchor = MutableStateFlow(LocalDate.now())
     val anchor: StateFlow<LocalDate> = _anchor
+
+    /**
+     * v2.86.1：「今天」的缓存。
+     *
+     * 以前只有 [_anchor]（App 启动那一刻的日期），App 一直挂在后台过夜、第二天回到前台时
+     * 它还是昨天：首页那条「今日支出」、总览的区间、预算剩余天数全部停在昨天，
+     * 直到用户手动切一次区间或重启。界面观察这个流（[onAppResumed] 推进它），
+     * 依赖「今天」的派生数据才会跟着重算。
+     */
+    internal val _today = MutableStateFlow(LocalDate.now())
+    val today: StateFlow<LocalDate> = _today
+
+    /**
+     * v2.86.1：回到前台时对齐「今天」（AppRoot 在 ON_RESUME 调）。
+     *
+     * 只在用户**还停留在跟着今天走的视图**时才推进区间：
+     * - 按日：选中的就是旧今天 → 跟到新今天；
+     * - 按月：选中的还是旧今天那个月 → 跟到新今天那个月（跨月时尤其重要）；
+     * - 按年：选中的还是旧今天那一年 → 跟上；
+     * - 自定义区间 / 用户手动翻到的历史月份 → 不动，不能把正在看的数据翻走。
+     */
+    fun onAppResumed() {
+        val now = LocalDate.now()
+        val old = _today.value
+        if (now == old) return
+        _today.value = now
+        val a = _anchor.value
+        val follow = when (_periodKind.value) {
+            0 -> a == old
+            1 -> a.year == old.year && a.monthValue == old.monthValue
+            2 -> a.year == old.year
+            else -> false
+        }
+        if (follow) _anchor.value = now
+    }
 
     // 自定义区间（periodKind == 3 时生效，含首尾两天）
     internal val _rangeStart = MutableStateFlow(LocalDate.now().withDayOfMonth(1))
@@ -766,9 +822,15 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      * N20：当前账本下「不计入净资产」的账户 id 集合。
      * 这些账户的余额与流水照常展示、可以记账、可以看流水，但不参与任何统计口径。
      * 界面层自己做的汇总（首页每日表头、明细页摘要、小票、桌面小组件）也用它过滤。
+     * v2.86.1：**数据源必须是含回收站的那份**（`accountsWithDeleted`）。
+     *
+     * 以前读的是 `accounts`（只含活着的账户）。「删除账户但保留账单」时账户进回收站、
+     * 账单留在流水里 —— 活账户集合里再也读不到它的 `countInNetWorth`，
+     * 于是一个本来「不计入净资产」的账户被删掉之后，它名下那些账单**重新回到了统计里**，
+     * 分类排行 / 支出合计当场变大。删除只该改变「账户本身在不在列表里」，不该改变账单口径。
      */
     val statsExcludedAccountIds: StateFlow<Set<Long>> =
-        accounts.map { Repository.statsExcludedAccountIds(it) }
+        accountsWithDeleted.map { Repository.statsExcludedAccountIds(it) }
             .stateInShared(emptySet())
 
     /**
@@ -1412,9 +1474,9 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      * 日期跨天时不主动重算（App 一直在前台跨月是极小概率），下次启动自然会重来。
      */
     internal val monthCloseNotice: StateFlow<MonthCloseInfo?> =
-        txns.map { list ->
+        combine(txns, _today) { list, today ->
             MonthClose.evaluate(
-                today = LocalDate.now(),
+                today = today,
                 recorded = list.map { DateFmt.dateOf(it.dateMillis) }.toSet()
             )
         }.stateInLazy(null)

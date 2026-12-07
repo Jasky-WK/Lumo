@@ -31,7 +31,10 @@ object XlsxExporter {
         "日期", "时间", "类型", "大类", "二级分类", "账户",
         "账单金额", "实计金额", "备注", "对方",
         "手续费", "优惠", "退款", "互转类型", "标签", "不计收支", "不计预算",
-        "商家", "到账金额", "报销状态"
+        "商家", "到账金额", "报销状态",
+        // v2.86.1：App 的统计还排除了「不计入净资产」账户的流水。不标出来，
+        // 用户对着「实计金额」求和永远比 App 大一点点，却找不到是哪几笔。
+        "不计净资产"
     )
 
     fun build(
@@ -45,7 +48,18 @@ object XlsxExporter {
          * 二级分类列怎么写。默认退回 [categoryName]；
          * 调用方应传「没细分 → 未细分」的那一版（见 [CategoryTree.isUnrefined]）。
          */
-        subLabel: (Long) -> String = categoryName
+        subLabel: (Long) -> String = categoryName,
+        /**
+         * v2.86.1：**实计金额的算法必须跟 App 当前口径一致**。
+         *
+         * 以前写死 `Repository.effectiveCents`（退款冲减支出）。用户在设置里切到
+         * 「退款计入收入」之后，App 的支出 = 金额 − 优惠 + 手续费、退款另算收入，
+         * 而 Excel 那一列还是减了退款 —— 同一批账单两个数，用户以为 App 算错了。
+         * 调用方传 `StatsCaliber(refundAsIncome).cents`，两者才真正同源。
+         */
+        effectiveCents: (Txn) -> Long = { Repository.effectiveCents(it) },
+        /** 不计入净资产的账户 id（v2.86.1）：命中就写进「不计净资产」列，方便对账筛选 */
+        excludedAccountIds: Set<Long> = emptySet()
     ): ByteArray {
         val rows = txns.sortedBy { it.dateMillis }.map { t ->
             val typeText = when (t.type) {
@@ -78,7 +92,7 @@ object XlsxExporter {
                 XlsxWriter.Cell.Num(t.amountCents / 100.0),
                 // 实计金额：与 App 的统计同一口径。互转 / 借贷不计收支，这一格留空，
                 // 免得用户一列求和把转账也算进去。
-                if (isFlow) XlsxWriter.Cell.Num(Repository.effectiveCents(t) / 100.0)
+                if (isFlow) XlsxWriter.Cell.Num(effectiveCents(t) / 100.0)
                 else XlsxWriter.Cell.Text(""),
                 XlsxWriter.Cell.Text(t.note),
                 XlsxWriter.Cell.Text(t.counterparty),
@@ -92,7 +106,11 @@ object XlsxExporter {
                 XlsxWriter.Cell.Text(t.merchant),
                 XlsxWriter.Cell.Num(t.toAmountCents / 100.0),
                 // v2.71.0：报销状态（与 CSV 同一套文案：待报销 / 已报 ¥x / 空）
-                XlsxWriter.Cell.Text(CsvManager.reimburseText(t))
+                XlsxWriter.Cell.Text(CsvManager.reimburseText(t)),
+                // v2.86.1：这笔是否落在「不计入净资产」的口径外（App 统计不含它）
+                XlsxWriter.Cell.Text(
+                    if (Repository.inStatsAccountScope(t, excludedAccountIds)) "" else "是"
+                )
             )
         }
         // 列宽：内容最大宽度 + 2（中文按 2 个字符宽），夹在 8~40 之间

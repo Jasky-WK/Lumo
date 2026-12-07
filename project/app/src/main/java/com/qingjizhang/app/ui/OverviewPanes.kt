@@ -46,6 +46,7 @@ import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.openTxnList
 import com.qingjizhang.app.vm.setCatMode
 import com.qingjizhang.app.vm.setFlowMode
+import com.qingjizhang.app.vm.toast
 import java.time.LocalDate
 import java.time.ZoneId
 import com.qingjizhang.app.ui.theme.ContShapes
@@ -84,24 +85,25 @@ internal fun OverviewPane(
     /**
      * 点图例下钻（F17）：直接用切片带的真实 id 过滤明细 ——
      * 分类 id（大类 / 小类都适用）或账户 id，不再按名字反查（名字反查只认一级分类，
-     * 小类与账户会匹配不到，落到「当期全部账单」）。合并出来的「其他」桶（id = 0）保持看全部。
+     * 小类与账户会匹配不到，落到「当期全部账单」）。
      * 口径 filter 跟随当前图表口径（1 支出 / 2 收入），否则收入分类点进去会是空的。
+     *
+     * v2.86.1：`id = 0` 现在明确是「未分类」（以前它和「其他」共用 0，点谁都跳成全部账单）；
+     * 「其他」是多个分类合并出来的，没有单一 id 可筛，点了给一句说明而不是误导性地跳页。
      */
     fun drillSlice(slice: DonutSlice) {
         val amountText = "¥" + Money.text(slice.valueCents)
         val filter = if (flowMode == 1) 2 else 1
         when {
-            slice.id == 0L -> onDrillDown(
-                TxnListSpecs.period(
-                    kind, anchor, filter,
-                    title = "${slice.label} · 明细",
-                    rangeStart = rangeStart,
-                    rangeEnd = rangeEnd
-                )
-            )
+            !slice.drillable -> vm.toast("「${slice.label}」是多类合并，请在排行里按类查看")
             slice.isAccount -> onDrillDown(
                 TxnListSpecs.account(
                     kind, anchor, slice.id, slice.label, amountText, rangeStart, rangeEnd, filter
+                )
+            )
+            slice.id == 0L -> onDrillDown(
+                TxnListSpecs.uncategorized(
+                    kind, anchor, amountText, rangeStart, rangeEnd, filter
                 )
             )
             else -> onDrillDown(

@@ -109,7 +109,10 @@ fun GravityBubbleChart(
                 label = "其他",
                 valueCents = rest.sumOf { it.valueCents },
                 color = rest.last().color,
-                id = 0L
+                // v2.86.1：「其他」是多类合并，没有单一 id。以前用 0，而 0 也是「未分类」的 id ——
+                // 调用方按 id 回查切片时会拿错片、或者把「其他」当未分类下钻。
+                id = -1L,
+                drillable = false
             )
         }
     }

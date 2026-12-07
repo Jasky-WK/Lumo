@@ -1,6 +1,9 @@
 package com.qingjizhang.app.ui
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.layout.offset
 import android.app.Activity
 import android.os.Build
@@ -176,6 +179,18 @@ fun AppRoot(
     val showChrome = route in mainRoutes
 
     val context = LocalContext.current
+
+    // v2.86.1：App 挂在后台过夜、第二天回到前台时，把「今天」推进到新的一天。
+    // 不做这件事的话，首页「今日支出」、总览区间、预算剩余天数会一直停在昨天，
+    // 直到用户手动切一次区间或重启 App（见 AppViewModel.onAppResumed）。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) vm.onAppResumed()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // N39：记一笔的「＋」按钮也带按键音，与记一笔页内的按键共用同一个开关
     val keySoundOn by vm.keySound.collectAsStateWithLifecycle()

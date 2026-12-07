@@ -2,10 +2,19 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.86.0（versionCode 193，数据库 v35）**，产物 `Lumo-v2.86.0.apk`（Release，已开启 R8）
+> 当前版本：**v2.86.1（versionCode 194，数据库 v35）**，产物 `Lumo-v2.86.1.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v2.86.1**：**全量走查后的 11 处补漏**（数据库不动，见 §4.46）
+>   - 分类：删一级分类不再把二级账单留成悬空 id；删「无」时账单归一级；预算 / 模板 / 周期规则 /
+>     应收应付 / 攒钱计划的分类引用一并清理（合并时改指、删除时清空）。
+>   - 下钻：`TxnListSpec.categoryScope`（TREE / UNREFINED / UNCATEGORIZED）三种语义分开表达。
+>     以前「未分类」点进去不是空列表就是全部账单，「未细分」把整个大类都算进来。
+>   - 「其他」切片改用 `id = -1` + `drillable = false`（不再和「未分类」共用 0）。
+>   - Excel 实计金额跟退款口径开关；追加「不计净资产」列。
+>   - `statsExcludedAccountIds` 改读含回收站账户；账单 + 标签合入同一事务；`onAppResumed` 跨天推进；
+>     退款 + 优惠超金额拦截；备份补两条引用规则。
 > - **v2.86.0**：**统计口径统一 + 分类一二级互转**（数据库不动，见 §4.44 / §4.45）
 >   - 排行 / 环形图 / 明细页全部改按 **id** 聚合（以前按名字），并新增 `data/CategoryTree.kt` 作为分类树唯一实现：
 >     占位「无」→ 显示父名并与「一级直挂」合并成「未细分」行。
@@ -1555,7 +1564,9 @@ RenderThread native 崩），于是只能走仿制路径 —— 半透明白膜 
 - `StatsBundle.rank` / `rankSub` 用 `groupBy(id)`，名字只用于显示。
 - 以前按名字聚合：所有一级的「无」并成一行、多处同名二级并成一行，而 `id` 只取第一笔
   → 行金额是几处之和，下钻只筛一个 id，数字必然不等。
-- 环形图分桶同样按 id（`mutableMapOf<Long, Long>`），「其他（N 类）」用 `id = 0` 且不可下钻。
+- 环形图分桶同样按 id（`mutableMapOf<Long, Long>`）。
+  ⚠️ v2.86.1 修正：「其他（N 类）」用 `id = -1` + `drillable = false`；`id = 0` 保留给「未分类」。
+  以前两者共用 0，点任一切片都会跳成「整段时间全部账单」（见 §4.46 第 10 条）。
 
 **下钻汇总的唯一入口**：`vm/TxnScopeSummary.kt:buildScopeSummary`
 - `TxnPeekBody`（下钻面板）与 `TxnListScreen`（整页）**必须**共用它，禁止各算一遍。
@@ -1596,6 +1607,76 @@ RenderThread native 崩），于是只能走仿制路径 —— 半透明白膜 
   - 占位「无」不提供这两个动作
   - 同名冲突只提示改名，**不自动合并**（合并会删分类，是另一个动作）
   - 全部走行内展开，不新增任何窗口（沿用 §4.32.1 的四条铁律）
+
+---
+
+### 4.46 走查补漏 11 条（v2.86.1，强约束）
+
+**背景**：v2.86.0 上线后做了一次全量走查，发现 11 处「平时看不出、碰到就错」的地方。
+这一节把结论固化成约束，改到相关代码时必须逐条对照。
+
+#### 分类引用与账单归属
+
+1. **删分类必须清悬空**（`Repository.deleteCategory`）
+   - 一级分类：`{自己} ∪ 全部子分类` 的账单一起 `detachTransactions`（→ 未分类），单事务。
+   - 占位「无」：账单 `reassignTransactions` 到它的 **一级分类**（不是 0 —— 「无」的语义是「这个大类没细分」）。
+   - 同时清理引用（见第 5 条）。
+2. **分类引用的两种处理**
+   - 删除 → `budgets` **整行删除**（`categoryId = 0` 在预算表里表示「不限分类的时段预算」，
+     清 0 等于凭空多一条额度）；`bill_template` / `recurring_rule` / `receivables` 清 0（0 = 未选）。
+   - 合并 → 指向 `from` 的引用 `remap` 到 `to`；**`from` 的子分类是整体挂过去的（id 未变），
+     它们的引用不能动**（否则「餐饮 → 咖啡」的预算会被改成绑大类，已用当场变大）。
+   - `saving_plan.categoryIdsCsv` 是多选：删除时摘掉消失的 id，合并时把 `from` 换成 `to`。
+   - 降格（§4.45）会删掉被并入的子分类 → 这些 id 的引用同样走「删除」清理。
+3. **`addTxn` 与 `setTxnTags` 必须同一事务**
+   - 用 `Repository.addTxnWithTags` / `updateTxnWithTags`。中间失败会留下「面板已关、账没标签」的状态，
+     用户重记一次就是重复记账。
+
+#### 下钻口径
+
+4. **`TxnListSpec.categoryScope` 三种语义分开**
+   - `TREE`（默认）：这个分类 + 它下面的二级 —— 一级分类下钻用它。
+   - `UNREFINED`：只「一级直挂 + 占位无」，判定必须与排行同源（`CategoryTree.subId(账单) == 一级 id`）。
+     ⚠️ 这一档**不显示二级小计**。
+   - `UNCATEGORIZED`：`categoryId == 0` **或指向已删除分类**（悬空），与 `StatsBundle` 的 0 号桶一致。
+   - ⚠️ `categoryId == 0` 只有在 `categoryScope == TREE && categoryName.isEmpty()` 时才表示「不带分类条件」。
+     这是「点未分类看到全部账单 / 空列表」的根因。
+   - ⚠️ 按名字兜底只在 `TREE` 生效：未分类 / 未细分的显示名是拼出来的，拿它比分类名永远匹配不上。
+   - 入口：`TxnListSpecs.uncategorized(...)` / `TxnListSpecs.category(..., unrefined = true)`。
+     排行（大类 / 明细）、气泡图、环形图图例、洞察证据、未分类 slice 全部改走它们。
+5. **「其他」不可下钻**
+   - `DonutSlice.drillable = false` + `id = -1`；点击给一句说明（`vm.toast`），不跳页。
+   - `drillable` 必须单独存在：不能用 `id == 0` 兼任，否则和「未分类」冲突。
+
+#### 账户口径与跨天
+
+6. **`statsExcludedAccountIds` 必须从 `accountsWithDeleted` 派生**
+   - 「删除账户但保留账单」时账户进回收站，活账户集合读不到它的 `countInNetWorth`
+     → 原本「不计净资产」的账户被删后，它名下账单**重新计入统计**。
+   - 判据仍然是 `!countInNetWorth`：删除只改变「账户在不在列表里」，不改变账单口径。
+7. **跨天必须推进「今天」**（`AppViewModel.onAppResumed`，由 `AppRoot` 在 `ON_RESUME` 调用）
+   - 只有用户**还停留在跟着今天走的视图**（日 / 月 / 年，且 anchor 就是旧今天）时才推进 anchor；
+     自定义区间与手动翻到的历史月份不动。
+   - 依赖「今天」的派生流（如 `monthCloseNotice`）要观察 `_today`，不能各自 `LocalDate.now()`。
+
+#### 校验与备份
+
+8. **退款 + 优惠不能超过金额**（`EntryValidation.error` 的 `refundCents` / `discountCents`）
+   - 两项各自 `coerceIn(0, 金额)` 会**同时**生效 → 实计被夹成 0 元、退款列还挂着金额，对账对不上。
+     保存前拦下并说明。
+9. **Excel 的实计金额必须跟随 `StatsCaliber`**
+   - `XlsxExporter.build(effectiveCents = { caliber.cents(it) })`；写死 `Repository.effectiveCents`
+     会在用户开「退款计入收入」后与 App 差一笔退款。
+   - 追加「不计净资产」列（`inStatsAccountScope`），让用户能筛掉 App 统计也不含的那几笔。
+10. **备份引用规则补全**（`BackupManager.REF_RULES`）
+    - `holding.groupId → holding_groups`；`receipt_photos.txnId → txn`。
+    - 新增表时必须同时登记 `REF_RULES` 与 `laterTables`（缺表提示）。
+
+**验证**
+- `ScopeSummaryTest`：未细分下钻 = 排行行（≠ 整棵树）；未分类只含 0 / 悬空；「其他」不可下钻、未分类可下钻。
+- `TxnListSpecFilterTest`：未分类 / 未细分 / 占位无 / 默认 scope 四处谓词分支。
+- `CategoryReparentTest`：删一级不留悬空 + 五张表引用清理；删「无」账单回一级；合并改指预算。
+- `EntryValidationTest`：退款 + 优惠超金额拦下、正好相等放行。
 
 ---
 
@@ -2337,6 +2418,20 @@ RenderThread native 崩），于是只能走仿制路径 —— 半透明白膜 
 - [ ] AC41 二级分类操作区有「转为一级」，点后它出现在一级分类列表末尾，账单不变
 - [ ] AC42 一级分类操作区有「移到分类下」，二次确认后它成为目标的二级分类；它原来的二级分类并入它自己，账单一条不丢、金额不变
 - [ ] AC43 占位「无」没有「转为一级 / 移到分类下」两个动作；一级或二级里已有同名分类时只提示改名，不自动合并
+
+**走查补漏（v2.86.1）**
+
+- [ ] AC44 删除一级分类后，它所有子分类名下的账单分类变为「未分类」，**不存在指向已删分类的悬空 `categoryId`**
+      （守卫 `CategoryReparentTest`）；删除占位「无」时，账单归到它的一级分类
+- [ ] AC45 删除 / 合并分类后，`budgets` / `bill_template` / `recurring_rule` / `receivables` / `saving_plan`
+      里没有指向已删分类的引用；合并时预算改指到目标分类；分类预算被删时**整行消失**（不会变成 0 元的时段预算）
+- [ ] AC46 排行点「未分类」进入明细，结果 = 该行金额 / 笔数（含悬空分类的账），不再是全部账单或空列表；
+      点「未细分」只含「一级直挂 + 占位无」，金额与排行行相等且不显示二级小计
+- [ ] AC47 环形图 / 图例点「其他」不跳页（提示「多类合并」）；点「未分类」下钻未分类账单
+- [ ] AC48 Excel「实计金额」在两种退款口径下都与 App 统计一致；表格含「不计净资产」列，筛掉该列后求和 = App 数字
+- [ ] AC49 后台过夜后回到前台，首页「今日」与总览区间为当天（手动选中的历史区间不被改写）；
+      退款 + 优惠之和超过金额时，保存被拦下并提示原因
+- [ ] AC50 「删除账户但保留账单」后，原本「不计入净资产」的账户名下账单仍未计入统计；普通账户的保留账单仍计入
 ---
 
 ## 附 A：构建方案（N15，性能排查前置）

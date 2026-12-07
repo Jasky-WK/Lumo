@@ -462,7 +462,13 @@ object BackupManager {
         RefRule("holding_log", "accountId", "account", false, "持仓流水的账户"),
         RefRule("holding_log", "holdingId", "holding", false, "持仓流水的持仓"),
         // v2.79.0：基金分组挂在账本上
-        RefRule("holding_groups", "ledgerId", "ledger", false, "基金分组的账本")
+        RefRule("holding_groups", "ledgerId", "ledger", false, "基金分组的账本"),
+        // v2.86.1：持仓的「属于哪个基金分组」以前没登记 —— 备份里 groupId 指向一个
+        // 恢复后不存在的分组时，界面上会出现一个没有名字的分组头（持仓看着像丢了归属）
+        RefRule("holding", "groupId", "holding_groups", false, "持仓所属的基金分组"),
+        // v2.86.1：小票照片表一直在备份里（整表导出），但 txndId 悬空没人查 ——
+        // 账单被彻底删掉后照片行还在，下次备份/恢复会把这条孤儿一路带下去
+        RefRule("receipt_photos", "txnId", "txn", false, "小票照片的账单")
     )
 
     // ---------------------------------------------------------------- 导出

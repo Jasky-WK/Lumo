@@ -780,7 +780,16 @@ fun AddEntrySheet(
      * 用户只差账户的时候会跑去反复检查金额，改半天才发现是账户没选。
      */
     fun validationError(amountCents: Long): String? =
-        EntryValidation.error(type, amountCents, accountId, toAccountId, loanAccountId)
+        EntryValidation.error(
+            type, amountCents, accountId, toAccountId, loanAccountId,
+            // v2.86.1：退款 + 优惠不能超过金额（超了会被静默夹成 0 元账单）
+            refundCents = if (isIncomeType) {
+                (Money.parse(refundText.ifBlank { "0" }) ?: 0L).coerceAtLeast(0L)
+            } else 0L,
+            discountCents = if (isIncomeType) {
+                (Money.parse(discountText.ifBlank { "0" }) ?: 0L).coerceAtLeast(0L)
+            } else 0L
+        )
 
     fun valid(amountCents: Long): Boolean = validationError(amountCents) == null
 

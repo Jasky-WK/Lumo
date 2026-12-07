@@ -65,6 +65,32 @@ class Repository(private val db: AppDatabase) {
 
     suspend fun addTxn(txn: Txn): Long = db.txnDao().insert(txn)
 
+    /**
+     * v2.86.1：新增账单 + 写标签关联，**同一个事务**。
+     *
+     * 以前是 `addTxn` 之后单独 `setTxnTags` 两次独立提交：中间进程被杀 / 磁盘写失败，
+     * 就会留下一笔「没有标签」的账（用户以为标签没保存，再点一次「保存」就成了两笔）。
+     * 标签关联需要账单的自增 id，所以只能先插再写，但两次写必须在一个事务里。
+     */
+    suspend fun addTxnWithTags(txn: Txn, tagIds: List<Long>): Long = db.withTransaction {
+        val id = db.txnDao().insert(txn)
+        val tags = tagIds.distinct().filter { it > 0L }
+        if (tags.isNotEmpty()) db.tagDao().insertLinks(tags.map { TxnTagEntity(id, it) })
+        id
+    }
+
+    /** v2.86.1：修改账单 + 重写标签关联，同一事务（理由同 [addTxnWithTags]） */
+    suspend fun updateTxnWithTags(txn: Txn, tagIds: List<Long>) = db.withTransaction {
+        val old = db.txnDao().byId(txn.id)
+        val safe = if (old != null && txn.reimbursedCents == 0L && old.reimbursedCents != 0L) {
+            txn.copy(reimbursedCents = old.reimbursedCents)
+        } else txn
+        db.txnDao().update(safe)
+        db.tagDao().clearTxnTags(txn.id)
+        val tags = tagIds.distinct().filter { it > 0L }
+        if (tags.isNotEmpty()) db.tagDao().insertLinks(tags.map { TxnTagEntity(txn.id, it) })
+    }
+
     /** N55：批量写入多笔账单（借贷批量收回用），同一事务内完成，避免只写进去一半 */
     suspend fun addTxns(list: List<Txn>) {
         if (list.isEmpty()) return
@@ -676,11 +702,76 @@ class Repository(private val db: AppDatabase) {
 
     suspend fun updateCategory(category: Category) = db.categoryDao().update(category)
 
-    suspend fun deleteCategory(category: Category) {
-        // 一级分类连带删除其二级分类，并解除流水上的分类引用
+    /**
+     * 删除分类。
+     *
+     * v2.86.1：以前这里只 `deleteChildren` + `detachTransactions(自己)`，二级分类虽然被删了，
+     * 但它们名下的账单 `categoryId` 还指着已经不存在的那一行 —— 账单在列表里显示「未分类」，
+     * 统计里归进 0 号桶，用户点分类却找不到它们（[CategoryTree] 只好把悬空 id 当未分类兜底）。
+     * 现在：
+     *
+     * 1. **二级分类的账单一起解绑**（一级连二级整棵删，账单落到「未分类」，不丢笔数）；
+     * 2. 删的是占位「无」时，账单**归到它的一级分类**而不是未分类 —— 「无」语义就是
+     *    「这个大类没细分」，把账变未分类等于凭空丢了分类归属（见 [CategoryTree.subId]）；
+     * 3. 预算 / 模板 / 周期规则 / 应收应付 / 攒钱计划里指向被删分类的引用一起收拾，
+     *    否则会出现「预算永远 0 已用」「周期规则补出来的账没有分类」这类悬空引用。
+     */
+    suspend fun deleteCategory(category: Category) = db.withTransaction {
+        val kids = db.categoryDao().byLedger(category.ledgerId).filter { it.parentId == category.id }
+        val removed = kids.map { it.id }.toSet() + category.id
+
+        when {
+            // 一级分类：它的二级全都会被删，账单统一解绑（含「无」占位）
+            category.parentId == 0L -> {
+                (kids.map { it.id } + category.id).forEach { db.categoryDao().detachTransactions(it) }
+            }
+            // 占位「无」：账归属一级分类，不是未分类
+            category.name == PLACEHOLDER_CHILD -> {
+                db.categoryDao().reassignTransactions(category.id, category.parentId)
+            }
+            else -> db.categoryDao().detachTransactions(category.id)
+        }
+
         db.categoryDao().deleteChildren(category.id)
-        db.categoryDao().detachTransactions(category.id)
         db.categoryDao().delete(category)
+        dropCategoryRefs(category.ledgerId, removed)
+    }
+
+    /**
+     * v2.86.1：分类被**删除**后清理其它表上的引用。
+     *
+     * 预算直接删行（清成 0 会变成「不限分类的时段预算」，等于凭空多一条额度）；
+     * 模板 / 周期规则 / 应收应付清成 0（0 = 未选，语义正确）；攒钱计划的数据源是多选 CSV，
+     * 只把消失的 id 摘掉。
+     */
+    private suspend fun dropCategoryRefs(ledgerId: Long, removed: Set<Long>) {
+        if (removed.isEmpty()) return
+        val ids = removed.toList()
+        db.budgetDao().dropByCategory(ids)
+        db.templateDao().clearCategory(ids)
+        db.ruleDao().clearCategory(ids)
+        db.arApDao().clearCategory(ids)
+        // 攒钱计划：选了被删分类的计划，把那个 id 从 CSV 里摘掉（空集合 = 所有收入分类，语义不变）
+        db.savingPlanDao().byLedger(ledgerId).forEach { plan ->
+            val kept = SavingLogic.csvIds(plan.categoryIdsCsv) - removed
+            val csv = SavingLogic.toCsv(kept)
+            if (csv != plan.categoryIdsCsv) db.savingPlanDao().update(plan.copy(categoryIdsCsv = csv))
+        }
+    }
+
+    /** v2.86.1：分类被**合并**后，把指向它的引用改指到 [toId] */
+    private suspend fun remapCategoryRefs(ledgerId: Long, from: Long, toId: Long) {
+        val ids = listOf(from)
+        db.budgetDao().remapCategory(ids, toId)
+        db.templateDao().remapCategory(ids, toId)
+        db.ruleDao().remapCategory(ids, toId)
+        db.arApDao().remapCategory(ids, toId)
+        db.savingPlanDao().byLedger(ledgerId).forEach { plan ->
+            val picked = SavingLogic.csvIds(plan.categoryIdsCsv)
+            if (from !in picked) return@forEach
+            val csv = SavingLogic.toCsv(picked - from + toId)
+            db.savingPlanDao().update(plan.copy(categoryIdsCsv = csv))
+        }
     }
 
     // ---------- 分类管理（N27：排序 / 隐藏 / 合并） ----------
@@ -699,12 +790,16 @@ class Repository(private val db: AppDatabase) {
      *   A 的二级分类语义属于 A，直接换父级即可；若逐个并入 B，会与 B 下同名二级分类混在一起，
      *   相当于凭空丢掉一层分类信息。
      */
-    suspend fun mergeCategory(from: Category, to: Category) {
+    suspend fun mergeCategory(from: Category, to: Category) = db.withTransaction {
         db.categoryDao().reassignTransactions(from.id, to.id)
         if (from.parentId == 0L) {
             db.categoryDao().reassignChildren(from.id, to.id)
         }
         db.categoryDao().delete(from)
+        // v2.86.1：预算 / 模板 / 周期规则 / 应收应付 / 攒钱计划指向 from 的一起改到 to。
+        // from 的二级分类是整体挂过去的（id 没变），它们的引用**不能动**，否则
+        // 「餐饮 → 咖啡」的预算会被改成绑「餐饮」这个大类，已用金额当场变大。
+        remapCategoryRefs(from.ledgerId, from.id, to.id)
     }
 
     // ---------- 一级 / 二级互转（v2.86.0） ----------
@@ -740,6 +835,9 @@ class Repository(private val db: AppDatabase) {
             kids.forEach { db.categoryDao().reassignTransactions(it.id, from.id) }
             kids.forEach { db.categoryDao().delete(it) }
             db.categoryDao().update(from.copy(parentId = parent.id, sortOrder = order))
+            // v2.86.1：被并入的那些二级分类已经不存在了，它们身上的
+            // 预算 / 模板 / 周期规则 / 应收应付 / 攒钱引用一起清掉（账单已改挂到 from，不受影响）
+            dropCategoryRefs(from.ledgerId, kids.map { it.id }.toSet())
         }
         return kids.size
     }

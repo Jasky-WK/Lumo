@@ -67,7 +67,10 @@ internal fun buildScopeSummary(
     val matched = txns.filter { matchesSpec(it, spec, catById, tagMap) }
 
     // 统计维度下钻：与 StatsBundle 同一套筛选，否则和排行那一行对不上
+    // v2.86.1：「未分类 / 未细分」下钻的 categoryId 是 0 / 一级 id、名字可能为空，
+    // 只按「有没有 id / 名字」判断会漏掉它们（未分类那批账单里有不计收支的，笔数就比排行行多）
     val drill = spec.categoryId != 0L || spec.categoryName.isNotEmpty() ||
+        spec.categoryScope != TxnCategoryScope.TREE ||
         spec.tagName.isNotEmpty() || spec.merchantName.isNotEmpty() || spec.accountId != 0L
     val pooled = if (drill) {
         matched.filter {
@@ -101,7 +104,9 @@ internal fun buildScopeSummary(
         }
     }
 
-    val showSub = CategoryTree.isTopLevel(catById, spec.categoryId) && filter != 2
+    // 二级小计只在「点一级分类看整棵树」时给；「未细分」那一行本身就是一个桶，再列小计没有意义
+    val showSub = CategoryTree.isTopLevel(catById, spec.categoryId) &&
+        spec.categoryScope == TxnCategoryScope.TREE && filter != 2
     val subRows = if (!showSub) emptyList() else {
         rows.filter { it.type == TxnType.EXPENSE }
             .groupBy { CategoryTree.subId(catById, it.categoryId) }

@@ -16,13 +16,22 @@ object EntryValidation {
 
     /**
      * @return 需要提示给用户的第一条问题；全部通过返回 null。
+     *
+     * v2.86.1：补上「退款 + 优惠不能超过账单金额」。
+     * 以前两项各自 `coerceIn(0, 金额)`，看起来安全，实际会**同时**生效：
+     * 账单 100、退款 80、优惠 80 → 落库是 100 / 80 / 80，实计金额被夹成 0，
+     * 余额变动是一笔 0 元的账，而退款列还写着 80（对账时怎么都对不上）。
+     * 这明显是填错了，应该在保存前拦住，而不是静默把金额夹成 0。
      */
     fun error(
         type: TxnType,
         amountCents: Long,
         accountId: Long,
         toAccountId: Long,
-        loanAccountId: Long
+        loanAccountId: Long,
+        /** 退款 / 优惠（分）：只有收支账单才有意义 */
+        refundCents: Long = 0L,
+        discountCents: Long = 0L
     ): String? = when {
         amountCents <= 0L -> "请先填写金额"
         accountId == 0L -> "请选择账户"
@@ -32,6 +41,8 @@ object EntryValidation {
         // 借贷：资金账户与借贷账户必须都选，且不能相同
         type == TxnType.LEND_BORROW && loanAccountId == 0L -> "请选择借贷账户"
         type == TxnType.LEND_BORROW && loanAccountId == accountId -> "资金账户和借贷账户不能是同一个"
+        refundCents.coerceAtLeast(0L) + discountCents.coerceAtLeast(0L) > amountCents ->
+            "退款和优惠加起来不能超过账单金额"
         else -> null
     }
 
@@ -43,6 +54,10 @@ object EntryValidation {
         amountCents: Long,
         accountId: Long,
         toAccountId: Long,
-        loanAccountId: Long
-    ): Boolean = error(type, amountCents, accountId, toAccountId, loanAccountId) == null
+        loanAccountId: Long,
+        refundCents: Long = 0L,
+        discountCents: Long = 0L
+    ): Boolean = error(
+        type, amountCents, accountId, toAccountId, loanAccountId, refundCents, discountCents
+    ) == null
 }

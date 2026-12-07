@@ -319,6 +319,19 @@ interface BudgetDao {
 
     @Query("DELETE FROM budgets WHERE ledgerId = :ledgerId")
     suspend fun deleteByLedger(ledgerId: Long)
+
+    /**
+     * v2.86.1：绑定的分类不存在了 —— **整条预算删掉**。
+     *
+     * 不能把 `categoryId` 清成 0：0 在这个表里表示「不限分类的时段预算」，
+     * 一条分类预算会静悄悄变成另一条预算，用户看到的是一笔根本没设过的额度。
+     */
+    @Query("DELETE FROM budgets WHERE categoryId IN (:ids)")
+    suspend fun dropByCategory(ids: List<Long>)
+
+    /** v2.86.1：分类合并 —— 引用改指到合并目标（预算跟着分类走） */
+    @Query("UPDATE budgets SET categoryId = :toId WHERE categoryId IN (:ids)")
+    suspend fun remapCategory(ids: List<Long>, toId: Long)
 }
 
 /**
@@ -359,6 +372,14 @@ interface ArApDao {
 
     @Query("DELETE FROM receivables WHERE ledgerId = :ledgerId")
     suspend fun deleteByLedger(ledgerId: Long)
+
+    /** v2.86.1：分类被删 —— 清成「未选分类」（0 在这里就是没绑分类，语义正确） */
+    @Query("UPDATE receivables SET categoryId = 0 WHERE categoryId IN (:ids)")
+    suspend fun clearCategory(ids: List<Long>)
+
+    /** v2.86.1：分类合并 —— 引用改指到合并目标 */
+    @Query("UPDATE receivables SET categoryId = :toId WHERE categoryId IN (:ids)")
+    suspend fun remapCategory(ids: List<Long>, toId: Long)
 }
 
 @Dao
@@ -744,6 +765,14 @@ interface RuleDao {
 
     @Query("DELETE FROM recurring_rule WHERE ledgerId = :ledgerId")
     suspend fun deleteByLedger(ledgerId: Long)
+
+    /** v2.86.1：分类被删 —— 清成「未选分类」，下次补出来的账不会挂着一个不存在的 id */
+    @Query("UPDATE recurring_rule SET categoryId = 0 WHERE categoryId IN (:ids)")
+    suspend fun clearCategory(ids: List<Long>)
+
+    /** v2.86.1：分类合并 —— 引用改指到合并目标 */
+    @Query("UPDATE recurring_rule SET categoryId = :toId WHERE categoryId IN (:ids)")
+    suspend fun remapCategory(ids: List<Long>, toId: Long)
 }
 
 /**
@@ -808,6 +837,14 @@ interface TemplateDao {
 
     @Query("DELETE FROM bill_template WHERE ledgerId = :ledgerId")
     suspend fun deleteByLedger(ledgerId: Long)
+
+    /** v2.86.1：分类被删 —— 清成「未选分类」，模板仍然可用（用户点开再选一次即可） */
+    @Query("UPDATE bill_template SET categoryId = 0 WHERE categoryId IN (:ids)")
+    suspend fun clearCategory(ids: List<Long>)
+
+    /** v2.86.1：分类合并 —— 引用改指到合并目标 */
+    @Query("UPDATE bill_template SET categoryId = :toId WHERE categoryId IN (:ids)")
+    suspend fun remapCategory(ids: List<Long>, toId: Long)
 }
 
 /**

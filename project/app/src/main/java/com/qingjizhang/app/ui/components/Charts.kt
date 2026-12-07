@@ -54,14 +54,20 @@ import com.qingjizhang.app.ui.theme.ContShapes
 /**
  * 环形图/图例的一片。
  * [id] 与 [isAccount] 只服务于「点图例下钻」（F17）：带上被点对象的真实 id 去过滤明细，
- * 不再用名字反查（小类 / 账户名都能对上，也不会重名串数据）。id = 0 表示合并出来的「其他」桶，不可下钻。
+ * 不再用名字反查（小类 / 账户名都能对上，也不会重名串数据）。
+ *
+ * [drillable] = false 只给「其他」这种**多类合并出来的桶**（v2.86.1）。
+ * 以前靠 `id == 0` 判断，可 0 同时也是「未分类」桶的 id —— 点「未分类」会跳成
+ * 「当期全部账单」，点「其他」也一样，两个都不对。现在分开表达：
+ * id = 0 且 drillable = true → 未分类；drillable = false → 不可下钻。
  */
 data class DonutSlice(
     val label: String,
     val valueCents: Long,
     val color: Color,
     val id: Long = 0L,
-    val isAccount: Boolean = false
+    val isAccount: Boolean = false,
+    val drillable: Boolean = true
 )
 
 /**

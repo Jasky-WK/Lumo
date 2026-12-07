@@ -434,11 +434,22 @@ internal fun CategoryRankSection(
                 (if (r.unrefined) "未细分 · " else "") + "${r.count} 笔 · 均 " + Money.withSymbol(avg)
             },
             onClick = { r ->
+                // v2.86.1：三种分类行语义不同，下钻条件必须跟着走
+                // ① id = 0 = 未分类（以前传给 category(id=0) 会被当成「不过滤」→ 全部账单）
+                // ② unrefined = 一级分类没细分的部分（带一级 id，但只能要它自己 + 占位「无」）
+                // ③ 其余 = 这个分类连同下面的二级
                 onDrillDown(
-                    TxnListSpecs.category(
-                        kind, anchor, r.id, r.name, "¥" + Money.text(r.cents),
-                        rangeStart = rs, rangeEnd = re, filter = filter
-                    )
+                    when {
+                        r.id == 0L -> TxnListSpecs.uncategorized(
+                            kind, anchor, "¥" + Money.text(r.cents),
+                            rangeStart = rs, rangeEnd = re, filter = filter
+                        )
+                        else -> TxnListSpecs.category(
+                            kind, anchor, r.id, r.name, "¥" + Money.text(r.cents),
+                            rangeStart = rs, rangeEnd = re, filter = filter,
+                            unrefined = r.unrefined
+                        )
+                    }
                 )
             }
         )
@@ -521,6 +532,9 @@ internal fun CategoryTab(vm: AppViewModel, onDrillDown: (TxnListSpec) -> Unit) {
                     onSliceClick = { id ->
                         bundle.slices.firstOrNull { it.id == id }?.let { slice ->
                         when {
+                            // v2.86.1：「其他」是多类合并，没有单一 id 可下钻。
+                            // 以前它和「未分类」共用 id = 0，点下去都是「当期全部账单」。
+                            !slice.drillable -> Unit
                             slice.isAccount -> onDrillDown(
                                 TxnListSpecs.account(
                                     kind, anchor, slice.id, slice.label, "",
@@ -528,10 +542,12 @@ internal fun CategoryTab(vm: AppViewModel, onDrillDown: (TxnListSpec) -> Unit) {
                                     filter = if (flowMode == 1) 2 else 1
                                 )
                             )
+                            // id = 0 且可下钻 = 未分类
                             slice.id == 0L -> onDrillDown(
-                                TxnListSpecs.period(
-                                    kind, anchor, if (flowMode == 1) 2 else 1,
-                                    rangeStart = rs, rangeEnd = re
+                                TxnListSpecs.uncategorized(
+                                    kind, anchor, "",
+                                    rangeStart = rs, rangeEnd = re,
+                                    filter = if (flowMode == 1) 2 else 1
                                 )
                             )
                             else -> onDrillDown(

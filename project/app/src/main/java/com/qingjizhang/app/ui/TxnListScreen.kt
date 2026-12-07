@@ -30,6 +30,7 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.StatsCaliber
+import com.qingjizhang.app.vm.TxnCategoryScope
 import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.buildScopeSummary
 import com.qingjizhang.app.vm.deleteTxn
@@ -504,17 +505,50 @@ object TxnListSpecs {
         amountText: String,
         rangeStart: java.time.LocalDate? = null,
         rangeEnd: java.time.LocalDate? = null,
-        filter: Int = 1
+        filter: Int = 1,
+        /** v2.86.1：true = 只这一级「没细分」的部分（排行里那一行标着「未细分」） */
+        unrefined: Boolean = false
     ): TxnListSpec {
         val (s, e) = rangeOf(kind, anchor, rangeStart, rangeEnd)
         return TxnListSpec(
-            title = "$name · 明细",
+            title = "$name · 明细" + if (unrefined) "（未细分）" else "",
             subtitle = labelOf(kind, anchor, rangeStart, rangeEnd) + " · " +
                 rangeLabel(kind, anchor, rangeStart, rangeEnd) +
                 (if (amountText.isBlank()) "" else " · $amountText"),
             filter = filter,
             categoryId = categoryId,
             categoryName = name,
+            categoryScope = if (unrefined) TxnCategoryScope.UNREFINED else TxnCategoryScope.TREE,
+            monthStart = s,
+            monthEnd = e
+        )
+    }
+
+    /**
+     * v2.86.1：未分类下钻。
+     *
+     * 以前排行里点「未分类」走 [category]（id = 0 + 名字「未分类」），谓词里 0 被当成
+     * 「没有分类条件」、名字又永远对不上 —— 点进去要么是全部账单、要么是空列表。
+     * 这里显式带上 [TxnCategoryScope.UNCATEGORIZED]。
+     */
+    fun uncategorized(
+        kind: Int,
+        anchor: java.time.LocalDate,
+        amountText: String,
+        rangeStart: java.time.LocalDate? = null,
+        rangeEnd: java.time.LocalDate? = null,
+        filter: Int = 1
+    ): TxnListSpec {
+        val (s, e) = rangeOf(kind, anchor, rangeStart, rangeEnd)
+        return TxnListSpec(
+            title = "未分类 · 明细",
+            subtitle = labelOf(kind, anchor, rangeStart, rangeEnd) + " · " +
+                rangeLabel(kind, anchor, rangeStart, rangeEnd) +
+                (if (amountText.isBlank()) "" else " · $amountText"),
+            filter = filter,
+            categoryId = 0L,
+            categoryName = "",
+            categoryScope = TxnCategoryScope.UNCATEGORIZED,
             monthStart = s,
             monthEnd = e
         )
@@ -652,10 +686,23 @@ internal fun matchesSpec(
 ): Boolean {
     val inRange = t.dateMillis >= spec.monthStart && t.dateMillis < spec.monthEnd
     if (!inRange) return false
-    val noCategoryFilter = spec.categoryId == 0L && spec.categoryName.isEmpty()
-    val byId = spec.categoryId != 0L &&
-        (t.categoryId == spec.categoryId || catById[t.categoryId]?.parentId == spec.categoryId)
-    val byName = spec.categoryName.isNotEmpty() &&
+    // v2.86.1：「未分类 / 未细分」下钻不再是「没带分类条件」。
+    // 以前 categoryId = 0 一律当成「不过滤」，而 0 正好也是未分类桶的 id ——
+    // 点「未分类」看到的是全部账单；点「未细分」（带一级 id）又把它所有二级都带上了。
+    val specialScope = spec.categoryScope != TxnCategoryScope.TREE
+    val noCategoryFilter = spec.categoryId == 0L && spec.categoryName.isEmpty() && !specialScope
+    val byId = when (spec.categoryScope) {
+        // 未分类：没有分类，或者分类已经被删（悬空 id）
+        TxnCategoryScope.UNCATEGORIZED -> t.categoryId == 0L || !catById.containsKey(t.categoryId)
+        // 未细分：与排行 / 小计同一个桶判定（一级直挂 + 占位「无」合并）
+        TxnCategoryScope.UNREFINED ->
+            CategoryTree.subId(catById, t.categoryId) == spec.categoryId
+        else -> spec.categoryId != 0L &&
+            (t.categoryId == spec.categoryId || catById[t.categoryId]?.parentId == spec.categoryId)
+    }
+    // 按名字兜底只在默认范围生效：未分类 / 未细分的名字是拼出来的（「未分类」「餐饮」），
+    // 拿它去比对分类名永远匹配不上，只会把结果筛空
+    val byName = !specialScope && spec.categoryName.isNotEmpty() &&
         (catById[t.categoryId]?.parentId?.takeIf { it != 0L }
             ?.let { catById[it]?.name } ?: catById[t.categoryId]?.name) == spec.categoryName
     if (!(noCategoryFilter || byId || byName)) return false

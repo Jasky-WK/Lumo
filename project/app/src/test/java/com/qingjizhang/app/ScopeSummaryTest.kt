@@ -193,4 +193,68 @@ class ScopeSummaryTest {
         assertTrue(CategoryTree.isUnrefined(catById, phFood.id))
         assertFalse(CategoryTree.isUnrefined(catById, lunch.id))
     }
+
+    // ---------------- v2.86.1：两种专属下钻 ----------------
+
+    @Test
+    fun `未细分下钻等于排行那一行，不等于整棵树`() {
+        val bundle = bundle()
+        val row = bundle.expenseSubCats.first { it.id == food.id && it.unrefined }
+        val spec = TxnListSpecs.category(
+            kind = 1, anchor = day, categoryId = food.id, name = food.name,
+            amountText = "", filter = 1, unrefined = true
+        )
+        val sum = buildScopeSummary(list, spec, catById, emptyMap(), excluded, StatsCaliber(), 1)
+
+        assertEquals("只该包含一级直挂(30.00) + 占位无(10.00)", 4000L, sum.expenseCents)
+        assertEquals(row.cents, sum.expenseCents)
+        assertEquals(row.count, sum.count)
+        assertFalse("「午饭」是真二级，不属于未细分", sum.rows.any { it.id == b.id })
+        // 「未细分」本身就是一个桶，不再列二级小计
+        assertTrue(sum.subRows.isEmpty())
+    }
+
+    @Test
+    fun `未分类下钻只包含没有分类或分类已删的账单`() {
+        val orphan = txn(7, 9_999L, 900)      // 分类 9999 不存在
+        val noCat = txn(8, 0L, 700)           // 完全没选分类
+        val local = list + orphan + noCat
+        val b = buildStatsBundle(
+            list = local.filter { Repository.inStatsAccountScope(it, excluded) },
+            cats = cats, accs = emptyList(), period = period, flow = 0, catMode = 0, nowMs = nowMs
+        )
+        val row = b.expenseCats.first { it.id == 0L }
+        val spec = TxnListSpecs.uncategorized(
+            kind = 1, anchor = day, amountText = "", filter = 1
+        )
+        val sum = buildScopeSummary(local, spec, catById, emptyMap(), excluded, StatsCaliber(), 1)
+
+        assertEquals(1600L, sum.expenseCents)
+        assertEquals(row.cents, sum.expenseCents)
+        assertEquals(row.count, sum.count)
+        // 正常分类的账一笔都不该混进来
+        assertFalse(sum.rows.any { it.categoryId in setOf(food.id, lunch.id, phFood.id) })
+    }
+
+    @Test
+    fun `其他切片不可下钻，未分类切片可下钻`() {
+        // 9 个一级分类各一笔 → 环形图截成 Top7 + 其他（DONUT_MAX_SLICES = 8）
+        val many = (1..9).map { i ->
+            Category(id = 100L + i, ledgerId = 1, name = "类$i", type = CategoryType.EXPENSE)
+        }
+        val manyCats = many + listOf(food, traffic)
+        val manyTxns = many.mapIndexed { i, c ->
+            txn(100L + i, c.id, 1000L * (i + 1))
+        } + txn(200, 0L, 99_000L)   // 一笔未分类（金额最大，保证留在 Top7 里）
+        val b = buildStatsBundle(
+            list = manyTxns, cats = manyCats, accs = emptyList(),
+            period = period, flow = 0, catMode = 0, nowMs = nowMs
+        )
+        val other = b.slices.first { it.label.startsWith("其他") }
+        assertFalse("「其他」是多类合并，不能下钻", other.drillable)
+        assertTrue("id 用 -1 表示，永不命中真实分类", other.id < 0L)
+        val uncat = b.slices.first { it.label == "未分类" }
+        assertTrue("未分类要能下钻", uncat.drillable)
+        assertEquals(0L, uncat.id)
+    }
 }

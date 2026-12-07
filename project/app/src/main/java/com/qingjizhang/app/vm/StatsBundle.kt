@@ -392,9 +392,12 @@ internal fun buildStatsBundle(
             label = if (isOther) "其他（${entries.size - (DONUT_MAX_SLICES - 1)} 类）" else bucketLabel(p.first),
             valueCents = p.second,
             color = Palette[i % Palette.size],
-            // 「其他」是多类合并出来的，不可下钻（id = 0）
-            id = if (isOther) 0L else p.first,
-            isAccount = catMode == 2
+            // v2.86.1：「其他」是多类合并出来的，明细页没法用单个 id 表达 ——
+            // 以前它和「未分类」共用 id = 0，点任一都被当成「全部账单」。
+            // 现在「其他」用 -1（永远不可能命中真实分类）并标 drillable = false；
+            // id = 0 留给「未分类」，点它下钻到未分类账单。
+            id = if (isOther) -1L else p.first,
+            drillable = !isOther
         )
     }
     val flowCents = if (flow == 1) income else expense

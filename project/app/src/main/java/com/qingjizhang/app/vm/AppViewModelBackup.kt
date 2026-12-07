@@ -312,7 +312,11 @@ fun AppViewModel.exportExcel(allTime: Boolean = false) {
                             CategoryTree.isUnrefined(catById, id) -> "未细分"
                             else -> c.name
                         }
-                    }
+                    },
+                    // v2.86.1：实计金额跟着「退款口径」开关走，Excel 求和才等于 App 里那个数
+                    effectiveCents = { t -> StatsCaliber(refundAsIncome.value).cents(t) },
+                    // v2.86.1：「不计入净资产」账户的账单 App 不算，Excel 里标出来供用户筛掉
+                    excludedAccountIds = statsExcludedAccountIds.value
                 )
                 val name = "Lumo账单-" + (if (allTime) "全部-" else "") +
                     DateFmt.isoDate(System.currentTimeMillis()) + ".xlsx"
@@ -500,7 +504,8 @@ fun AppViewModel.confirmCsvImport() {
                                 )
                         } else 0L
                         val tagIds = tagNames.map { ensureTag(lid, it) }
-                        val newId = repo().addTxn(
+                        // v2.86.1：账单与标签一次性写入（同一事务），不再先插后补
+                        repo().addTxnWithTags(
                             Txn(
                                 ledgerId = lid,
                                 accountId = accountId,
@@ -531,9 +536,9 @@ fun AppViewModel.confirmCsvImport() {
                                 // 只有支出能带标记 —— 收入 / 互转 / 借贷在报销中心没有去处。
                                 reimburseMarked = type == TxnType.EXPENSE &&
                                     cell(CsvManager.Field.REIMBURSE).contains("待报销")
-                            )
+                            ),
+                            tagIds = tagIds
                         )
-                        if (tagIds.isNotEmpty()) repo().setTxnTags(newId, tagIds)
                         ok++
                     } catch (e: Exception) {
                         bad++

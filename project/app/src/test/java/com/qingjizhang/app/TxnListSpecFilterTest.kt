@@ -2,10 +2,12 @@ package com.qingjizhang.app
 
 import com.qingjizhang.app.data.Category
 import com.qingjizhang.app.data.CategoryType
+import com.qingjizhang.app.data.Repository
 import com.qingjizhang.app.data.Txn
 import com.qingjizhang.app.data.TxnType
 import com.qingjizhang.app.ui.TxnListSpecs
 import com.qingjizhang.app.ui.matchesSpec
+import com.qingjizhang.app.vm.TxnCategoryScope
 import com.qingjizhang.app.vm.TxnListSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,6 +116,55 @@ class TxnListSpecFilterTest {
         val spec = TxnListSpec(monthStart = oct1, monthEnd = nov1)
         assertTrue(matchesSpec(lunchOnChild, spec, catById, emptyMap()))
         assertTrue(matchesSpec(transfer, spec, catById, emptyMap()))
+    }
+
+    // ---------------- v2.86.1：未分类 / 未细分两种专属下钻 ----------------
+
+    /** 分类已被删掉的账单（悬空 id）—— 在统计里和 categoryId = 0 是同一桶「未分类」 */
+    private val orphan = txn(10, TxnType.EXPENSE, categoryId = 99)
+
+    @Test fun uncategorized_onlyCategorylessOrOrphanedTxns() {
+        val spec = monthSpec.copy(
+            categoryId = 0L, categoryName = "",
+            categoryScope = TxnCategoryScope.UNCATEGORIZED
+        )
+        assertTrue("没有分类的账单属于未分类", matchesSpec(transfer, spec, catById, emptyMap()))
+        assertTrue("分类已删的账单也属于未分类", matchesSpec(orphan, spec, catById, emptyMap()))
+        assertFalse(matchesSpec(lunchOnChild, spec, catById, emptyMap()))
+        assertFalse(matchesSpec(foodOnParent, spec, catById, emptyMap()))
+    }
+
+    @Test fun unrefined_onlyParentItselfPlusPlaceholder() {
+        // 「未细分」那一行带的是**一级分类 id**：只放行直接挂在一级上的账，
+        // 不能把「午饭」这种真二级一起带进来（以前金额因此偏大）
+        val spec = monthSpec.copy(
+            categoryId = 1L, categoryName = "餐饮",
+            categoryScope = TxnCategoryScope.UNREFINED
+        )
+        assertTrue(matchesSpec(foodOnParent, spec, catById, emptyMap()))
+        assertFalse("二级分类是明细，不属于「未细分」", matchesSpec(lunchOnChild, spec, catById, emptyMap()))
+        assertFalse(matchesSpec(taxiOnChild, spec, catById, emptyMap()))
+    }
+
+    @Test fun unrefined_placeholderChildCountsAsParent() {
+        val placeholder = Category(
+            id = 20, ledgerId = 1, name = Repository.PLACEHOLDER_CHILD,
+            type = CategoryType.EXPENSE, parentId = 1
+        )
+        val map = (cats + placeholder).associateBy { it.id }
+        val onNone = txn(11, TxnType.EXPENSE, categoryId = 20)
+        val spec = monthSpec.copy(
+            categoryId = 1L, categoryName = "餐饮",
+            categoryScope = TxnCategoryScope.UNREFINED
+        )
+        assertTrue("占位「无」上的账和直挂一级是同一个桶", matchesSpec(onNone, spec, map, emptyMap()))
+    }
+
+    @Test fun defaultScope_stillIncludesChildren() {
+        // 未加 scope 的老 spec 行为不变：一级下钻连二级一起看
+        val spec = monthSpec.copy(categoryId = 1L, categoryName = "餐饮")
+        assertTrue(matchesSpec(lunchOnChild, spec, catById, emptyMap()))
+        assertTrue(matchesSpec(foodOnParent, spec, catById, emptyMap()))
     }
 
     /**

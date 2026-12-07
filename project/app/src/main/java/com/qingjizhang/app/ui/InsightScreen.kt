@@ -63,7 +63,13 @@ fun InsightScreen(
     fun specOf(ev: InsightEvidence): TxnListSpec {
         val filter = if (ev.filter == 0) 1 else ev.filter
         return when (ev.kind) {
-            1 -> TxnListSpecs.category(kind, anchor, ev.id, ev.name, "", rangeStart, rangeEnd, filter)
+            // v2.86.1：分类证据的 id 可能是 0（未分类那一桶），走专门的未分类口径；
+            // 否则 category(id = 0) 会被当成「没有分类条件」，点进去是整段时间的账单
+            1 -> if (ev.id == 0L) {
+                TxnListSpecs.uncategorized(kind, anchor, "", rangeStart, rangeEnd, filter)
+            } else {
+                TxnListSpecs.category(kind, anchor, ev.id, ev.name, "", rangeStart, rangeEnd, filter)
+            }
             2 -> TxnListSpecs.tagInRange(kind, anchor, ev.name, filter, rangeStart, rangeEnd)
             3 -> TxnListSpecs.account(kind, anchor, ev.id, ev.name, "", rangeStart, rangeEnd, filter)
             4 -> TxnListSpecs.merchant(kind, anchor, ev.name, filter, rangeStart, rangeEnd)
