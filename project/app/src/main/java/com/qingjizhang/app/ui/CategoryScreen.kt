@@ -25,12 +25,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.data.Category
 import com.qingjizhang.app.data.CategoryType
+import com.qingjizhang.app.data.Repository
 import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.addCategory
 import com.qingjizhang.app.vm.deleteCategory
+import com.qingjizhang.app.vm.demoteCategory
 import com.qingjizhang.app.vm.moveCategory
+import com.qingjizhang.app.vm.promoteCategory
 import com.qingjizhang.app.vm.renameCategory
 import com.qingjizhang.app.vm.setCategoryIcon
 import com.qingjizhang.app.vm.toggleCategoryHidden
@@ -281,6 +284,10 @@ fun CategoryScreen(
                                     vm.deleteCategory(parent)
                                     actionFor = null
                                 },
+                                onDemote = { target ->
+                                    vm.demoteCategory(parent, target)
+                                    actionFor = null
+                                },
                                 usageOf = { vm.categoryUsage(it) },
                                 childCountOf = { vm.categoryChildCount(it) },
                                 onClose = { actionFor = null }
@@ -342,6 +349,10 @@ fun CategoryScreen(
                                                         vm.deleteCategory(k)
                                                         actionFor = null
                                                     },
+                                                    onPromote = {
+                                                        vm.promoteCategory(k)
+                                                        actionFor = null
+                                                    },
                                                     usageOf = { vm.categoryUsage(it) },
                                                     childCountOf = { vm.categoryChildCount(it) },
                                                     onClose = { actionFor = null }
@@ -398,8 +409,8 @@ fun CategoryScreen(
     }
 }
 
-/** 行内操作区内部的四种形态：按钮 / 选合并目标 / 确认合并 / 确认删除 */
-private enum class InlineMode { ACTIONS, MERGE_PICK, MERGE_CONFIRM, DELETE_CONFIRM }
+/** 行内操作区内部的几种形态：按钮 / 选合并目标 / 确认合并 / 选新的父级 / 确认移入 / 确认删除 */
+private enum class InlineMode { ACTIONS, MERGE_PICK, MERGE_CONFIRM, MOVE_PICK, MOVE_CONFIRM, DELETE_CONFIRM }
 
 /**
  * 行内操作区（v2.84.0）。
@@ -429,6 +440,10 @@ private fun CategoryInlineActions(
     onToggleHidden: () -> Unit,
     onMerge: (Category) -> Unit,
     onDelete: () -> Unit,
+    /** 二级分类 → 一级分类；一级分类传 null（v2.86.0） */
+    onPromote: (() -> Unit)? = null,
+    /** 一级分类 → 某个一级分类之下；二级分类传 null（v2.86.0） */
+    onDemote: ((Category) -> Unit)? = null,
     usageOf: (Long) -> Int,
     childCountOf: (Long) -> Int,
     onClose: () -> Unit
@@ -470,6 +485,20 @@ private fun CategoryInlineActions(
                         onClick = onToggleHidden
                     )
                     ActionChip("合并", Icons.AutoMirrored.Rounded.MergeType, onClick = { mode = InlineMode.MERGE_PICK })
+                    // v2.86.0：一级 / 二级互转。「无」是系统占位，不给这两个动作
+                    // （把它变成一级或挪走都不会让它多带一点信息，只会多出一行怪东西）
+                    if (c.name != Repository.PLACEHOLDER_CHILD) {
+                        if (onDemote != null) {
+                            ActionChip(
+                                "移到分类下",
+                                Icons.Rounded.SubdirectoryArrowRight,
+                                onClick = { mode = InlineMode.MOVE_PICK }
+                            )
+                        }
+                        if (onPromote != null) {
+                            ActionChip("转为一级", Icons.Rounded.ArrowUpward, onClick = onPromote)
+                        }
+                    }
                     ActionChip("删除", Icons.Rounded.Delete, danger = true, onClick = {
                         mode = InlineMode.DELETE_CONFIRM
                     })
@@ -557,6 +586,82 @@ private fun CategoryInlineActions(
                 }
             }
 
+            InlineMode.MOVE_PICK -> {
+                val options = moveTargetsOf(c, categories)
+                Text("把「${c.name}」移到哪个一级分类下", fontSize = TypeScale.caption, color = Sub2)
+                Spacer(Modifier.height(6.dp))
+                if (options.isEmpty()) {
+                    Text("没有其他一级分类可以放它", fontSize = TypeScale.body, color = Sub2)
+                } else {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 208.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        options.forEach { t ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 40.dp)
+                                    .clip(ContShapes.of(Radius.sm))
+                                    .clickable {
+                                        target = t
+                                        mode = InlineMode.MOVE_CONFIRM
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(t.name, fontSize = TypeScale.body, color = Ink, modifier = Modifier.weight(1f))
+                                Text(
+                                    "${childCountOf(t.id)} 个二级",
+                                    fontSize = TypeScale.caption,
+                                    color = Muted
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    ActionChip("返回", Icons.AutoMirrored.Rounded.KeyboardArrowLeft, onClick = { mode = InlineMode.ACTIONS })
+                    ActionChip("收起", Icons.Rounded.Close, onClick = onClose)
+                }
+            }
+
+            InlineMode.MOVE_CONFIRM -> {
+                val t = target
+                if (t == null) {
+                    Text("目标分类不见了，重新选一个", fontSize = TypeScale.caption, color = Sub)
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        ActionChip("重选", Icons.AutoMirrored.Rounded.KeyboardArrowLeft, onClick = { mode = InlineMode.MOVE_PICK })
+                        ActionChip("收起", Icons.Rounded.Close, onClick = onClose)
+                    }
+                } else {
+                    val n = usageOf(c.id)
+                    val kids = childCountOf(c.id)
+                    Text(
+                        "「${c.name}」下有 $n 笔账单。移到「${t.name}」下之后，它自己的 $kids 个二级分类" +
+                            "会并入它自己 —— 账单不丢，但那些细分名字没了；「${c.name}」成为「${t.name}」的二级分类。",
+                        fontSize = TypeScale.caption,
+                        color = Sub,
+                        lineHeight = 17.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        ActionChip(
+                            "确认移入",
+                            Icons.Rounded.SubdirectoryArrowRight,
+                            danger = true,
+                            onClick = { onDemote?.invoke(t) }
+                        )
+                        ActionChip("返回", Icons.AutoMirrored.Rounded.KeyboardArrowLeft, onClick = { mode = InlineMode.MOVE_PICK })
+                        ActionChip("收起", Icons.Rounded.Close, onClick = onClose)
+                    }
+                }
+            }
+
             InlineMode.DELETE_CONFIRM -> {
                 Text(
                     if (c.parentId == 0L) "删除「${c.name}」？它下面的二级分类会一起删除。"
@@ -622,6 +727,11 @@ private fun mergeTargetsOf(from: Category, all: List<Category>): List<Category> 
     val sameType = all.filter { it.type == from.type && it.id != from.id }
     return if (from.parentId == 0L) sameType.filter { it.parentId == 0L } else sameType
 }
+
+/** 「移到分类下」的候选：同类型的其他一级分类（不含自己）——分类只允许两层，不能再往二级里塞 */
+private fun moveTargetsOf(from: Category, all: List<Category>): List<Category> =
+    all.filter { it.type == from.type && it.parentId == 0L && it.id != from.id }
+        .sortedWith(compareBy({ it.sortOrder }, { it.id }))
 
 /** 「已隐藏」小标签 */
 @Composable

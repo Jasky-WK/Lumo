@@ -125,6 +125,59 @@ fun AppViewModel.moveCategory(category: Category, up: Boolean) {
         }
     }
 
+    // ---------------- 一级 / 二级互转（v2.86.0） ----------------
+
+    /**
+     * 二级分类 → 一级分类。
+     *
+     * 只改父子关系与排序，账单一条都不动。同名冲突**不自动合并**（那是另一个动作，
+     * 会删分类），只提示改名 —— 「转换」和「合并」混在一起最容易删错东西。
+     */
+    fun AppViewModel.promoteCategory(category: Category) {
+        scope.launch {
+            runCatching {
+                if (category.parentId == 0L) return@runCatching
+                val clash = categories.value.any {
+                    it.id != category.id && it.type == category.type &&
+                        it.parentId == 0L && it.name == category.name
+                }
+                if (clash) {
+                    _snack.emit("一级分类里已经有「${category.name}」，先改个名字再转")
+                    return@runCatching
+                }
+                repo().promoteCategory(category)
+                _snack.emit("「${category.name}」已转为一级分类")
+            }.onFailure { _snack.emit(UserError.text("转换失败", it)) }
+        }
+    }
+
+    /**
+     * 一级分类 → 二级分类（挂到 [parent] 下）。
+     *
+     * ⚠️ 它原来的二级分类会被**并入它自己**（账单不丢，只是失去细分），
+     * 因为分类只允许两层。调用方（分类页）必须先二次确认并显示个数。
+     */
+    fun AppViewModel.demoteCategory(category: Category, parent: Category) {
+        scope.launch {
+            runCatching {
+                if (category.parentId != 0L || parent.parentId != 0L) return@runCatching
+                val clash = categories.value.any {
+                    it.id != category.id && it.type == category.type &&
+                        it.parentId == parent.id && it.name == category.name
+                }
+                if (clash) {
+                    _snack.emit("「${parent.name}」下已经有「${category.name}」，先改个名字")
+                    return@runCatching
+                }
+                val merged = repo().demoteCategory(category, parent)
+                _snack.emit(
+                    "「${category.name}」已移到「${parent.name}」下" +
+                        if (merged > 0) "，$merged 个二级分类已并入它自己" else ""
+                )
+            }.onFailure { _snack.emit(UserError.text("移动失败", it)) }
+        }
+    }
+
     /** 隐藏 / 取消隐藏分类：隐藏后不出现在记一笔等选择入口，分类管理页仍能看到全部 */
 fun AppViewModel.toggleCategoryHidden(category: Category) {
         scope.launch {

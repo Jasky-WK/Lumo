@@ -29,7 +29,9 @@ import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.StatsCaliber
 import com.qingjizhang.app.vm.TxnListSpec
+import com.qingjizhang.app.vm.buildScopeSummary
 import com.qingjizhang.app.vm.deleteTxn
 import com.qingjizhang.app.ui.theme.ContShapes
 
@@ -90,47 +92,42 @@ fun TxnListScreen(
     // v2.8.3：谓词抽成纯函数 matchesSpec，逻辑由 TxnListSpecFilterTest 单测守住
     // （曾经的 bug：通过条件写成 spec.categoryId != 0L，带分类 id 时恒真不过滤、
     //  不带分类 id 时反而只放行无分类/一级分类的账单，总览下钻的支出账单整段消失）
-    val scoped = remember(txns, spec, tagMap) {
-        txns.filter { matchesSpec(it, spec, catById, tagMap) }
-    }
-    val filtered = remember(scoped, filter) {
-        scoped.filter {
-            when (filter) {
-                1 -> it.type == TxnType.EXPENSE
-                2 -> it.type == TxnType.INCOME
-                3 -> it.type == TxnType.TRANSFER
-                else -> true
-            }
-        }
-    }
-
-    // N20：不计入净资产的账户不参与统计口径 —— 摘要与日表头按账户范围过滤，下面的流水列表照常展示
+    //
+    // ⚠️ v2.86.0：这里不再自己算数字。汇总（收入 / 支出 / 笔数 / 二级小计）统一走
+    // `buildScopeSummary`，与下钻面板 `TxnPeekBody` 同一个函数 —— 两处各算一遍就会出现
+    // 「面板 12 笔、点进整页变 9 笔」「小计加起来和大卡片差几百块」。
+    // 注意 catById 也是 key：改完分类名 / 父子关系后必须重算过滤结果。
+    // N20：不计入净资产的账户不参与统计口径 —— 金额与笔数按账户范围过滤，流水列表照常展示
     val statsExcluded by vm.statsExcludedAccountIds.collectAsStateWithLifecycle()
-    val countedScoped = remember(scoped, statsExcluded) {
-        scoped.filter { Repository.inStatsAccountScope(it, statsExcluded) }
+    val refundAsIncome by vm.refundAsIncome.collectAsStateWithLifecycle()
+    val caliber = remember(refundAsIncome) { StatsCaliber(refundAsIncome) }
+    val summary = remember(txns, spec, catById, tagMap, statsExcluded, caliber, filter) {
+        buildScopeSummary(
+            txns = txns,
+            spec = spec,
+            catById = catById,
+            tagMap = tagMap,
+            excludedAccountIds = statsExcluded,
+            caliber = caliber,
+            filter = filter
+        )
     }
-
-    val income = countedScoped.filter { Repository.countsInStats(it) && it.type == TxnType.INCOME }
-        .sumOf { Repository.effectiveCents(it) }
-    val expense = countedScoped.filter { Repository.countsInStats(it) && it.type == TxnType.EXPENSE }
-        .sumOf { Repository.effectiveCents(it) }
+    val filtered = summary.rows
+    val income = summary.incomeCents
+    val expense = summary.expenseCents
     // 借贷页的汇总改成「待收回 / 待归还」，已扣除收回 / 还出的部分。
     // F16：借贷汇总独立于「不计入净资产」口径，所以用完整 scoped（与下面列出的流水同源），
     // 否则会出现「列表里有借贷、汇总却是 0」的矛盾
-    val lendTotals = Repository.lendTotals(scoped.filter { it.type == TxnType.LEND_BORROW })
+    val lendTotals = Repository.lendTotals(txns.filter {
+        matchesSpec(it, spec, catById, tagMap) && it.type == TxnType.LEND_BORROW
+    })
     val lendOut = lendTotals.first
     val lendIn = lendTotals.second
     // 列表里每行都要显示未结金额，这里一次性算好，避免逐行全表过滤
     val lendOutstanding = remember(txns) { Repository.outstandingMap(txns) }
 
-    // 分类下钻时的二级分类小计
-    val subSummary: List<Triple<String, Long, Int>> = remember(countedScoped, spec) {
-        if (spec.categoryId == 0L) emptyList()
-        else countedScoped.filter { it.type == TxnType.EXPENSE }
-            .groupBy { catTitleName(catById[it.categoryId], catById) ?: "未分类" }
-            .map { (name, list) -> Triple(name, list.sumOf { it.amountCents }, list.size) }
-            .sortedByDescending { it.second }
-    }
+    // 分类下钻时的二级分类小计（v2.86.0：与上面同一份汇总，金额走实计口径）
+    val subSummary = summary.subRows
 
     val sorted = remember(filtered, sort) { sortTxns(filtered, sort) }
     // 时间排序保留按天分组：sorted 本身已按日期排好，groupBy 的首次出现顺序就是日期顺序，
@@ -168,11 +165,11 @@ fun TxnListScreen(
                         if (spec.lendOnly) {
                             SummaryCell("待收回", Money.text(lendOut), Expense, Modifier.weight(1f))
                             SummaryCell("待归还", Money.text(lendIn), Income, Modifier.weight(1f))
-                            SummaryCell("账单笔数", "${countedScoped.size} 笔", Ink, Modifier.weight(1f))
+                            SummaryCell("账单笔数", "${summary.count} 笔", Ink, Modifier.weight(1f))
                         } else {
                             SummaryCell("收入", "+" + Money.text(income), Income, Modifier.weight(1f))
                             SummaryCell("支出", "-" + Money.text(expense), Expense, Modifier.weight(1f))
-                            SummaryCell("账单笔数", "${countedScoped.size} 笔", Ink, Modifier.weight(1f))
+                            SummaryCell("账单笔数", "${summary.count} 笔", Ink, Modifier.weight(1f))
                         }
                     }
                 }
@@ -198,8 +195,8 @@ fun TxnListScreen(
                 SectionTitle("二级分类小计", trailing = "共 ${subSummary.size} 项")
                 CardBox {
                     Column {
-                        subSummary.forEachIndexed { index, (name, amount, count) ->
-                            val p = if (expense > 0) amount * 100.0 / expense else 0.0
+                        subSummary.forEachIndexed { index, row ->
+                            val p = if (expense > 0) row.cents * 100.0 / expense else 0.0
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -208,11 +205,17 @@ fun TxnListScreen(
                                     Modifier
                                         .size(8.dp)
                                         .clip(ContShapes.of(Radius.xs))
-                                        .background(catStyle(name).color)
+                                        .background(catStyle(row.name).color)
                                 )
                                 Spacer(Modifier.width(9.dp))
-                                Text(name, fontSize = TypeScale.body, color = Sub2, modifier = Modifier.weight(1f))
-                                Text("$count 笔", fontSize = TypeScale.caption, color = Sub)
+                                Column(Modifier.weight(1f)) {
+                                    Text(row.name, fontSize = TypeScale.body, color = Sub2)
+                                    // v2.86.0：占位「无」并进它的一级分类后，标清楚这是「没细分」的部分
+                                    if (row.unrefined) {
+                                        Text("未细分", fontSize = TypeScale.caption, color = Muted2)
+                                    }
+                                }
+                                Text("${row.count} 笔", fontSize = TypeScale.caption, color = Sub)
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     String.format(java.util.Locale.CHINA, "%.1f%%", p),
@@ -223,7 +226,7 @@ fun TxnListScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    Money.text(amount),
+                                    Money.text(row.cents),
                                     fontSize = TypeScale.body,
                                     fontWeight = FontWeight.Bold,
                                     color = Ink

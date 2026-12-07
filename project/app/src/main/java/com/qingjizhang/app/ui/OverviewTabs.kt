@@ -429,7 +429,9 @@ internal fun CategoryRankSection(
             amountOf = { if (income) "+" + Money.text(it) else "-" + Money.text(it) },
             subOf = { r ->
                 val avg = if (r.count > 0) r.cents / r.count else 0L
-                "${r.count} 笔 · 均 " + Money.withSymbol(avg)
+                // v2.86.0：一级分类下没细分的部分（含占位「无」）标出来，
+                // 否则明细档里会冒出一行和一级分类同名的条目，看着像重复
+                (if (r.unrefined) "未细分 · " else "") + "${r.count} 笔 · 均 " + Money.withSymbol(avg)
             },
             onClick = { r ->
                 onDrillDown(

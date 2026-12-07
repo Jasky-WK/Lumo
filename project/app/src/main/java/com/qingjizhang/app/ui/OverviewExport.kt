@@ -72,13 +72,25 @@ internal fun ExportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     color = Primary
                 ) { showCard = true }
                 Spacer(Modifier.height(8.dp))
+                // v2.86.0：默认只导当前区间。以前一律全量，用户在 App 里看「今年」、
+                // Excel 里还夹着去年，按时段求和永远比 App 多一截。
                 ExportRow(
                     icon = Icons.Rounded.TableChart,
-                    title = "导出 Excel",
-                    subtitle = ".xlsx · 金额可求和",
+                    title = "导出 Excel · 当前区间",
+                    subtitle = stats.title + " · 金额可求和",
                     color = Income
                 ) {
-                    vm.exportExcel()
+                    vm.exportExcel(allTime = false)
+                    Toast.makeText(context, "正在导出 Excel…", Toast.LENGTH_SHORT).show()
+                }
+                Spacer(Modifier.height(8.dp))
+                ExportRow(
+                    icon = Icons.Rounded.TableChart,
+                    title = "导出 Excel · 全部时间",
+                    subtitle = "整本账（含所有年份）",
+                    color = Income
+                ) {
+                    vm.exportExcel(allTime = true)
                     Toast.makeText(context, "正在导出 Excel…", Toast.LENGTH_SHORT).show()
                 }
 

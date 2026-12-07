@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.qingjizhang.app.data.AccountType
 import com.qingjizhang.app.data.Category
+import com.qingjizhang.app.data.CategoryTree
 import com.qingjizhang.app.data.Direction
 import com.qingjizhang.app.data.Repository
 import com.qingjizhang.app.data.Txn
@@ -78,7 +79,8 @@ fun categoryIcon(category: Category?, fallbackName: String? = null): ImageVector
  */
 fun catTitleName(cat: Category?, catById: Map<Long, Category>): String? = when {
     cat == null -> null
-    cat.name == Repository.PLACEHOLDER_CHILD -> catById[cat.parentId]?.name ?: cat.name
+    // 规则唯一实现见 CategoryTree（v2.86.0 统一，排行 / 图表也用它）
+    cat.name == Repository.PLACEHOLDER_CHILD -> CategoryTree.name(catById, cat.id)
     else -> cat.name
 }
 

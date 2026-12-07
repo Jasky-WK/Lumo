@@ -260,18 +260,33 @@ fun AppViewModel.downloadTemplate() {
     // ---------------- Excel 导出（N58） ----------------
 
     /** 导出账单为 .xlsx（列与 CSV 一致，金额是数字单元格，Excel 可直接求和） */
-fun AppViewModel.exportExcel() {
+    /**
+     * 导出 Excel。
+     *
+     * v2.86.0：**默认只导当前区间**（总览顶部选的那个 日 / 月 / 年 / 自定义）。
+     * 以前一律导全量，于是「App 里看今年、Excel 里还有去年」，用户按时段求和永远对不上。
+     * 需要整本账时在导出弹窗里选「全部时间」。
+     */
+fun AppViewModel.exportExcel(allTime: Boolean = false) {
         scope.launch {
             _busy.value = true
             runCatching {
-                val list = txns.value
-                if (list.isEmpty()) {
+                val all = txns.value
+                if (all.isEmpty()) {
                     _snack.emit("当前账本还没有账单")
+                    return@runCatching
+                }
+                val period = statsPeriod.value
+                val (from, to) = if (allTime) 0L to Long.MAX_VALUE else period.millisRange
+                val list = if (allTime) all else all.filter { it.dateMillis in from until to }
+                if (list.isEmpty()) {
+                    _snack.emit("这个区间还没有账单")
                     return@runCatching
                 }
                 // v2.53.0：含回收站的账户，已删账户写成「名字（已删除）」，不再一律「未知账户」
                 val accs = accountsWithDeleted.value
                 val cats = categories.value
+                val catById = cats.associateBy { it.id }
                 val tagsByTxn = runCatching {
                     repo().txnTagNames(_currentLedgerId.value).first()
                         .groupBy({ it.txnId }, { it.name })
@@ -279,17 +294,28 @@ fun AppViewModel.exportExcel() {
                 val bytes = XlsxExporter.build(
                     txns = list,
                     accountName = { id -> exportAccountName(accs, id) },
-                    categoryName = { id -> cats.firstOrNull { it.id == id }?.name ?: "" },
+                    categoryName = { id -> catById[id]?.name ?: "" },
                     parentName = { id ->
-                        val c = cats.firstOrNull { it.id == id }
+                        val c = catById[id]
                         if (c == null) "" else {
                             if (c.parentId == 0L) c.name
-                            else cats.firstOrNull { it.id == c.parentId }?.name ?: c.name
+                            else catById[c.parentId]?.name ?: c.name
                         }
                     },
-                    tagNames = { id -> tagsByTxn[id].orEmpty() }
+                    tagNames = { id -> tagsByTxn[id].orEmpty() },
+                    // v2.86.0：占位「无」与「直接记在一级分类上」都写「未细分」，
+                    // Excel 里不该出现一个叫「无」的分类（与 App 界面的叫法一致）
+                    subLabel = { id ->
+                        val c = catById[id]
+                        when {
+                            c == null -> ""
+                            CategoryTree.isUnrefined(catById, id) -> "未细分"
+                            else -> c.name
+                        }
+                    }
                 )
-                val name = "Lumo账单-" + DateFmt.isoDate(System.currentTimeMillis()) + ".xlsx"
+                val name = "Lumo账单-" + (if (allTime) "全部-" else "") +
+                    DateFmt.isoDate(System.currentTimeMillis()) + ".xlsx"
                 val path = CsvManager.saveToDownloads(app, name, bytes, XlsxExporter.MIME)
                 // v2.10.0：记住最近一次导出，报表页可以一键分享出去
                 _lastExcelPath.value = path

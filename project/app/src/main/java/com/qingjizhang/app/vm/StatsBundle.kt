@@ -2,6 +2,7 @@ package com.qingjizhang.app.vm
 
 import com.qingjizhang.app.data.Account
 import com.qingjizhang.app.data.Category
+import com.qingjizhang.app.data.CategoryTree
 import com.qingjizhang.app.data.Repository
 import com.qingjizhang.app.data.StatsPeriod
 import com.qingjizhang.app.data.Txn
@@ -267,40 +268,52 @@ internal fun buildStatsBundle(
     val refundCount = expenseTxns.count { it.refundCents > 0L }
 
     // ---------------- 分类（切片 + 排行） ----------------
-    val parentOf = { id: Long -> cats.firstOrNull { it.id == id }?.parentId ?: 0L }
-    val nameOf = { id: Long -> cats.firstOrNull { it.id == id }?.name ?: "未分类" }
-    val parentName = { id: Long ->
-        val pid = parentOf(id)
-        if (pid != 0L) cats.firstOrNull { it.id == pid }?.name ?: "未分类"
-        else cats.firstOrNull { it.id == id }?.name ?: "未分类"
-    }
-    val parentIdOf = { id: Long ->
-        val pid = parentOf(id)
-        if (pid != 0L) pid else cats.firstOrNull { it.id == id }?.id ?: 0L
-    }
+    val catById = cats.associateBy { it.id }
+
+    /**
+     * 显示名（v2.86.0）：占位子分类「无」显示为它所属的一级名，悬空 / 未选显示「未分类」。
+     * 规则唯一实现见 [CategoryTree] —— 明细页、排行、环形图都从那里取，不再各写一套。
+     */
+    fun displayName(id: Long): String = CategoryTree.name(catById, id)
+
+    /** 大类桶：二级 / 占位都上卷到一级 id；无效 id 归 0 */
+    fun topIdOf(id: Long): Long = CategoryTree.topId(catById, id)
+
+    /**
+     * 明细桶（v2.86.0）：**两种「没细分」必须落到同一个桶**（一级直挂 + 占位「无」）。
+     *
+     * 以前按**名字** groupBy，于是所有一级分类下的「无」被并成一行、
+     * 多处同名的二级（「咖啡」）也被并成一行，而 `id` 只取第一个出现的那笔
+     * → 排行行的金额是几个父分类的和，点进去却只筛一个 id，数字当然对不上。
+     */
+    fun subIdOf(id: Long): Long = CategoryTree.subId(catById, id)
+
+    /** 这个桶是不是「一级分类下没细分的部分」 */
+    fun isUnrefined(id: Long): Boolean = CategoryTree.isUnrefined(catById, id)
 
     fun rank(type: TxnType): List<ReportCat> =
         counted.filter { it.type == type }
-            .groupBy { parentName(it.categoryId) }
-            .map { (name, ts) ->
+            .groupBy { topIdOf(it.categoryId) }
+            .map { (id, ts) ->
                 ReportCat(
-                    name = name,
+                    name = if (id == 0L) "未分类" else displayName(id),
                     cents = ts.sumOf { caliber.cents(it) },
                     count = ts.size,
-                    id = ts.firstOrNull()?.let { parentIdOf(it.categoryId) } ?: 0L
+                    id = id
                 )
             }
             .sortedByDescending { it.cents }
 
     fun rankSub(type: TxnType): List<ReportCat> =
         counted.filter { it.type == type }
-            .groupBy { nameOf(it.categoryId) }
-            .map { (name, ts) ->
+            .groupBy { subIdOf(it.categoryId) }
+            .map { (id, ts) ->
                 ReportCat(
-                    name = name,
+                    name = if (id == 0L) "未分类" else displayName(id),
                     cents = ts.sumOf { caliber.cents(it) },
                     count = ts.size,
-                    id = ts.firstOrNull()?.categoryId ?: 0L
+                    id = id,
+                    unrefined = isUnrefined(id)
                 )
             }
             .sortedByDescending { it.cents }
@@ -345,47 +358,42 @@ internal fun buildStatsBundle(
         listOf(t.merchant.trim().ifBlank { "未填商家" } to 0L)
     }
 
-    val grouped = mutableMapOf<String, Long>()
-    // 每个桶记住它的真实 id（分类 id 或账户 id），供图例下钻精确过滤（F17）
-    val idOfBucket = mutableMapOf<String, Long>()
+    // v2.86.0：桶一律按 **id** 聚合，名字只用于显示。
+    // 以前以名字为 key —— 两个不同分类同名就会并成一个桶，图例金额是两者之和、
+    // 点进去却只筛其中一个 id。
+    val grouped = mutableMapOf<Long, Long>()
     counted.filter { it.type == flowType }.forEach { t ->
-        val key = when (catMode) {
-            // v2.31.0 修：一级分类的 parentId 是 0，旧实现到这里就落进「未分类」，
-            // 于是总览的环形图把所有直接记在一级分类上的支出合并成一块「未分类」，
-            // 而报表的分类表格是对的 —— 这也是「总览和报表数字对不上」的一个来源。
-            0 -> parentOf(t.categoryId).takeIf { it != 0L }?.let { p -> nameOf(p) } ?: nameOf(t.categoryId)
-            1 -> if (t.categoryId != 0L) nameOf(t.categoryId) else "未分类"
-            else -> accountNameOf(t.accountId)
-        }
+        // v2.86.0：桶与排行同一套 id 映射（大类上卷一级 / 明细合并「未细分」），
+        // 否则环形图的图例金额和点进去的合计又会各说一套。
         val bucketId = when (catMode) {
-            // v2.31.0：一级分类的 parentId 是 0，以前这里就取到 0 —— 图例点「餐饮」会被当成
-            // 「合并桶」而显示全部账单。一级分类的真实 id 就是它自己，取它，下钻才准。
-            0 -> parentOf(t.categoryId).takeIf { it != 0L } ?: t.categoryId
-            1 -> t.categoryId
+            0 -> topIdOf(t.categoryId)
+            1 -> subIdOf(t.categoryId)
             else -> t.accountId
         }
-        // 同一名称只记第一个 id（「未分类」这类 id = 0 的桶本来就不可下钻）
-        if (bucketId != 0L && !idOfBucket.containsKey(key)) idOfBucket[key] = bucketId
-        grouped[key] = (grouped[key] ?: 0L) + caliber.cents(t)
+        grouped[bucketId] = (grouped[bucketId] ?: 0L) + caliber.cents(t)
     }
     val entries = grouped.entries.sortedByDescending { it.value }
     // v2.56.0：截断口径对齐厘米（`ReportScreenKt.DonutChartSection`）
     // —— 最多 8 段 = **Top7 + 其他**。以前是 Top5，原因是怕图例太长；
     // 但 Top5 会把第 6、7 名（往往正是「想看看有没有异常」的那几类）糊进「其他」里。
     // 调色板正好 8 色，不会出现相邻同色。
-    val shown: List<Pair<String, Long>> = if (entries.size <= DONUT_MAX_SLICES) {
+    val truncated = entries.size > DONUT_MAX_SLICES
+    val shown: List<Pair<Long, Long>> = if (!truncated) {
         entries.map { it.key to it.value }
     } else {
         val head = DONUT_MAX_SLICES - 1
         entries.take(head).map { it.key to it.value } +
-            ("其他（${entries.size - head} 类）" to entries.drop(head).sumOf { it.value })
+            (0L to entries.drop(head).sumOf { it.value })
     }
+    fun bucketLabel(id: Long): String = if (catMode == 2) accountNameOf(id) else displayName(id)
     val slices = shown.mapIndexed { i, p ->
+        val isOther = truncated && i == shown.lastIndex
         DonutSlice(
-            label = p.first,
+            label = if (isOther) "其他（${entries.size - (DONUT_MAX_SLICES - 1)} 类）" else bucketLabel(p.first),
             valueCents = p.second,
             color = Palette[i % Palette.size],
-            id = idOfBucket[p.first] ?: 0L,
+            // 「其他」是多类合并出来的，不可下钻（id = 0）
+            id = if (isOther) 0L else p.first,
             isAccount = catMode == 2
         )
     }

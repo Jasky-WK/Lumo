@@ -25,7 +25,22 @@ data class ReportMonth(
 }
 
 /** 报表里的分类排行项 */
-data class ReportCat(val name: String, val cents: Long, val count: Int, val id: Long = 0L)
+data class ReportCat(
+    val name: String,
+    val cents: Long,
+    val count: Int,
+    val id: Long = 0L,
+    /**
+     * v2.86.0：这一行代表「该一级分类下没细分的部分」。
+     *
+     * 来源有两处，语义相同，必须合并成一行：
+     * - 直接记在一级分类上的账单（`categoryId` 就是一级 id）
+     * - 记在自动占位子分类「无」上的账单
+     *
+     * 明细档排行里给它标「未细分」，免得用户以为又多了一个叫「无」的分类。
+     */
+    val unrefined: Boolean = false
+)
 
 /** 报表数据（N9）：年报告 / 自定义区间共用一份结构 */
 data class ReportStats(

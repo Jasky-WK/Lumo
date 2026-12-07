@@ -27,7 +27,9 @@ import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.StatsCaliber
 import com.qingjizhang.app.vm.TxnListSpec
+import com.qingjizhang.app.vm.buildScopeSummary
 import com.qingjizhang.app.ui.theme.ContShapes
 
 /** 面板里最多先显示几笔（再多也没人在这里翻，留给整页） */
@@ -67,24 +69,25 @@ internal fun TxnPeekBody(
     // v2.53.0：含回收站账户，已删账户显示「名字（已删除）」而不是一句「已删除账户」
     val accById by vm.accountById.collectAsStateWithLifecycle()
 
-    // 与明细页同一套谓词（matchesSpec），保证「面板里看到的就是整页里看到的」
-    val list = remember(txns, spec, catById, tagMap) {
-        txns.filter { matchesSpec(it, spec, catById, tagMap) }
-            .filter {
-                when (spec.filter) {
-                    1 -> it.type == TxnType.EXPENSE
-                    2 -> it.type == TxnType.INCOME
-                    3 -> it.type == TxnType.TRANSFER
-                    else -> true
-                }
-            }
-            .sortedByDescending { it.dateMillis }
+    // 与明细页同一套谓词 + 同一份汇总（v2.86.0：两处各算一遍就会出现
+    // 「面板 12 笔、点进整页变 9 笔」「小计加起来和大卡片差几百块」）
+    val statsExcluded by vm.statsExcludedAccountIds.collectAsStateWithLifecycle()
+    val refundAsIncome by vm.refundAsIncome.collectAsStateWithLifecycle()
+    val caliber = remember(refundAsIncome) { StatsCaliber(refundAsIncome) }
+    val summary = remember(txns, spec, catById, tagMap, statsExcluded, caliber) {
+        buildScopeSummary(
+            txns = txns,
+            spec = spec,
+            catById = catById,
+            tagMap = tagMap,
+            excludedAccountIds = statsExcluded,
+            caliber = caliber,
+            filter = spec.filter
+        )
     }
-
-    val income = list.filter { Repository.countsInStats(it) && it.type == TxnType.INCOME }
-        .sumOf { Repository.effectiveCents(it) }
-    val expense = list.filter { Repository.countsInStats(it) && it.type == TxnType.EXPENSE }
-        .sumOf { Repository.effectiveCents(it) }
+    val list = remember(summary) { summary.rows.sortedByDescending { it.dateMillis } }
+    val income = summary.incomeCents
+    val expense = summary.expenseCents
 
     // ---- 标题行 ----
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -129,7 +132,7 @@ internal fun TxnPeekBody(
         Spacer(Modifier.width(14.dp))
         PeekStat("支出", "-" + Money.text(expense), Expense)
         Spacer(Modifier.width(14.dp))
-        PeekStat("笔数", "${list.size}", Ink)
+        PeekStat("笔数", "${summary.count}", Ink)
     }
 
     Spacer(Modifier.height(14.dp))
@@ -221,7 +224,7 @@ internal fun TxnPeekBody(
     if (list.size > PEEK_LIMIT) {
         Spacer(Modifier.height(10.dp))
         Text(
-            "只显示最近 $PEEK_LIMIT 笔，共 ${list.size} 笔",
+            "只显示最近 $PEEK_LIMIT 笔，共 ${summary.count} 笔",
             fontSize = TypeScale.caption,
             color = Muted2,
             modifier = Modifier.padding(start = 6.dp)
@@ -244,7 +247,7 @@ internal fun TxnPeekBody(
         Icon(Icons.Rounded.ReceiptLong, null, tint = Primary, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
         Text(
-            "查看全部 ${list.size} 笔",
+            "查看全部 ${summary.count} 笔",
             fontSize = TypeScale.sub,
             fontWeight = FontWeight.SemiBold,
             color = Primary

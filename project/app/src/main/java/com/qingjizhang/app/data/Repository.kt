@@ -707,6 +707,43 @@ class Repository(private val db: AppDatabase) {
         db.categoryDao().delete(from)
     }
 
+    // ---------- 一级 / 二级互转（v2.86.0） ----------
+
+    /**
+     * 二级分类升格为一级分类：只改 `parentId` 与排序，**不动任何账单**。
+     *
+     * 排到同类型一级分类的末尾；`iconKey` 清空，让它走「按名字自动匹配 → 按顺序分配预设图标」
+     * 那套（二级分类本来就没有独立图标，留着旧 key 会显示成一堆 `Label`）。
+     */
+    suspend fun promoteCategory(category: Category) {
+        val all = db.categoryDao().byLedger(category.ledgerId)
+        val order = (all.filter { it.type == category.type && it.parentId == 0L }
+            .maxOfOrNull { it.sortOrder } ?: -1) + 1
+        db.categoryDao().update(category.copy(parentId = 0L, sortOrder = order, iconKey = ""))
+    }
+
+    /**
+     * 一级分类降格为二级分类（挂到 [parent] 下）。
+     *
+     * ⚠️ 不允许出现三级分类，所以它原来的二级分类**必须就地消化**：
+     * 先把每个子分类的账单改挂到它自己（语义不变 —— 都还是「这个分类没细分」），
+     * 再删掉这些子分类，最后把它挂到目标父级下。返回被并入的子分类个数，
+     * 供提示文案写清「丢了多少细分」。
+     *
+     * 单事务：账单改挂、子分类删除、父级变更要么全成，要么全不成。
+     */
+    suspend fun demoteCategory(from: Category, parent: Category): Int {
+        val all = db.categoryDao().byLedger(from.ledgerId)
+        val kids = all.filter { it.parentId == from.id }
+        val order = (all.filter { it.parentId == parent.id }.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        db.withTransaction {
+            kids.forEach { db.categoryDao().reassignTransactions(it.id, from.id) }
+            kids.forEach { db.categoryDao().delete(it) }
+            db.categoryDao().update(from.copy(parentId = parent.id, sortOrder = order))
+        }
+        return kids.size
+    }
+
     suspend fun setBudget(ledgerId: Long, cents: Long) = db.ledgerDao().setBudget(ledgerId, cents)
 
     // ---------- 自定义预算（N30：自定义事项 + 自定义时间段） ----------
