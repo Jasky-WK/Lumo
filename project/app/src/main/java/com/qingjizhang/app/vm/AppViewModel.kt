@@ -834,6 +834,28 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             .stateInShared(emptySet())
 
     /**
+     * v2.88.0：首页日牌堆的取数窗口。
+     *
+     * 牌堆一次铺 9 张（锚点 ±4），尺子能拖到「今天 −45 天 ~ 今天 +10 天」。
+     * 窗口按这个范围**一次订阅**：拖动只改 UI 层的 `dayFloat`，不再每跨一天查一次库；
+     * 记账后 Flow 一变，整叠牌和月度条同时刷新。
+     *
+     * 口径走 [buildDeckDays]（内部复用统计口径），和总览、明细页表头必须一致。
+     */
+    val homeDeckDays: StateFlow<Map<LocalDate, DeckDay>> =
+        combine(_currentLedgerId, _today, statsExcludedAccountIds) { id, today, excluded ->
+            Triple(id, today, excluded)
+        }.flatMapLatest { (id, today, excluded) ->
+            dbReady.flatMapLatest { db ->
+                db.txnDao().observeByLedgerBetween(
+                    id,
+                    DateFmt.toMillis(today.minusDays(DeckBackDays.toLong())),
+                    DateFmt.toMillis(today.plusDays(DeckAheadDays.toLong() + 1))
+                ).map { list -> buildDeckDays(list, excluded) }
+            }
+        }.stateInLazy(emptyMap())
+
+    /**
      * v2.31.0：**统计区间的唯一真相**。
      *
      * 总览、报表、日历、下钻明细全部由它派生（见 [StatsPeriod]）。

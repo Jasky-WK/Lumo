@@ -6,10 +6,10 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 胶囊与票根的静态守卫（v2.87.0）。
+ * 胶囊与圆角的静态守卫（v2.87.0 建，v2.88.0 随票根下线收窄）。
  *
- * 这一版收编了 9 处各自实现的胶囊，并引入了票根行。两件事都容易在后续版本里「走回去」：
- * 新页面顺手写一个私有 Chip、票根行的圆角和 `Radius.row` 漂移、锯齿被换成虚线。
+ * 这一版收编了 9 处各自实现的胶囊。收编容易在后续版本里「走回去」：
+ * 新页面顺手再写一个私有 Chip、圆角语义档被随手改数。
  * 这些错误编译能过、单测能过，只有肉眼才看得出来，所以在这里做源码检查。
  */
 class ChipTicketGuardTest {
@@ -114,42 +114,33 @@ class ChipTicketGuardTest {
         assertTrue("三档尺寸缺一不可", s.contains("Small(") && s.contains("Normal(") && s.contains("Large("))
     }
 
-    /** ③ 票根圆角必须和语义 token 一致，否则「票根 22、卡片 24」的层次会悄悄塌成一样 */
+    /**
+     * ③ 票根已下线（v2.88.0）。
+     *
+     * v2.87.0 试过「账单行做成撕票」：主区 + 存根 + 锯齿缺口。实际装上真机后判定
+     * **太花**——一屏 12 行全是锯齿，读金额的眼睛被缺口反复打断，深色主题下存根色和
+     * 主区还几乎一样。整块撤掉，连文件一起删。
+     *
+     * 这条守卫是防止有人从 git 里把它捡回来：票根的代价不是那 180 行代码，
+     * 而是 `SwipeRow` 要为它多出 `shape` / `contentBackground` 两个参数，
+     * 让「行」的底座不再是一处定义。
+     */
     @Test
-    fun `票根圆角与 Radius_row 不漂移`() {
-        val ticket = code(file("components/TicketRow.kt"))
-        assertTrue("票根圆角应写 22.dp（实测值）", ticket.contains("val Corner = 22.dp"))
-        val tokens = code(File(uiRoot, "theme/Tokens.kt"))
-        assertTrue("Radius.row 也必须是 22.dp", tokens.contains("val row = 22.dp"))
+    fun `票根不许再引入`() {
+        val offenders = mutableListOf<String>()
+        uiRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { f ->
+                val text = code(f)
+                // 文件本身不存在时 file() 会报错，所以这里只扫存在的文件
+                listOf("TicketRow", "TicketShape", "Ticket.shape").forEach { bad ->
+                    if (text.contains(bad)) offenders += "${f.name}: $bad"
+                }
+            }
+        assertTrue("票根已在 v2.88.0 下线，这些文件又引用了它：$offenders", offenders.isEmpty())
     }
 
-    /** ④ 分隔必须是锯齿：虚线像输入框，是这一版明确否掉的做法 */
-    @Test
-    fun `票根分隔是锯齿不是虚线`() {
-        val s = code(file("components/TicketRow.kt"))
-        assertTrue("必须有锯齿折线", s.contains("Path().apply") || s.contains("Path()"))
-        assertTrue("要用 PathFillType.EvenOdd 真挖缺口", s.contains("PathFillType.EvenOdd"))
-        assertTrue("上下各挖一个圆", s.contains("addOval"))
-        assertTrue(
-            "不许用 dashPathEffect —— 虚线会被读成「可输入的框」",
-            !s.contains("dashPathEffect")
-        )
-    }
-
-    /** ⑤ 明细页确实接上了票根，而且底座形状和内容标记同时传，缺一个缺口就会露灰 */
-    @Test
-    fun `明细页票根底座与内容同时启用`() {
-        val list = code(file("TxnListScreen.kt"))
-        assertTrue("明细行要传 ticket = true", list.contains("ticket = true"))
-        val batch = code(file("components/BatchTxn.kt"))
-        assertTrue("底座要换成 Ticket.shape()", batch.contains("Ticket.shape()"))
-        assertTrue(
-            "票根的内容底必须交给内容自己画（不然存根色被 CardWhite 盖掉）",
-            batch.contains("Color.Unspecified")
-        )
-    }
-
-    /** ⑥ 圆角语义档的数值是实测值，改动等于改设计规范 */
+    /** ④ 圆角语义档的数值是实测值，改动等于改设计规范 */
     @Test
     fun `圆角语义档与实测一致`() {
         val t = code(file("theme/Tokens.kt"))

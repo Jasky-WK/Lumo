@@ -357,9 +357,7 @@ private fun DetailTxnRow(
             onEdit = { onEdit(t) },
             onDelete = { onDelete(t) },
             // F20：左滑展开状态由本页统一托管（滚动 / 点别处 / 滑开别的行都会自动收起）
-            swipeState = swipe,
-            // v2.87.0：明细页用票根形态（主区 + 存根 + 锯齿缺口）
-            ticket = true
+            swipeState = swipe
         ) {
             TxnRowContent(
                 title = txnTitle(t, catById),
@@ -371,7 +369,6 @@ private fun DetailTxnRow(
                 amountColor = amountColor(t),
                 bottomRight = txnBottomRight(t, accById),
                 tag = txnTag(t),
-                ticket = true,
                 badge = { TxnBadge(t, catById) }
             )
         }
@@ -658,7 +655,8 @@ object TxnListSpecs {
         monthEnd = Long.MAX_VALUE
     )
 
-    /** 某一天的全部账单（收支日历点日期进来） */    fun day(date: java.time.LocalDate): TxnListSpec {
+    /** 某一天的全部账单（收支日历点日期进来） */
+    fun day(date: java.time.LocalDate): TxnListSpec {
         val week = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")[date.dayOfWeek.value - 1]
         return TxnListSpec(
             title = DateFmt.isoDate(DateFmt.toMillis(date)) + " 账单",

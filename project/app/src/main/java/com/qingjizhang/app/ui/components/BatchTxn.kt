@@ -118,12 +118,6 @@ fun TxnSelectableRow(
     modifier: Modifier = Modifier,
     /** 左滑展开状态（F20）：由宿主列表统一托管，滚动 / 点别处自动收起 */
     swipeState: SwipeOpenState? = null,
-    /**
-     * 票根形态（v2.87.0）：底座换成带上下缺口的 [TicketShape]，内容底改由
-     * [TicketRow] 自己画（主区暖白、存根冷白）。多选模式下不启用 ——
-     * 勾选框会落在缺口上，而且多选要看的是「选了哪几笔」，不是票根。
-     */
-    ticket: Boolean = false,
     content: @Composable () -> Unit
 ) {
     if (state.active) {
@@ -158,8 +152,6 @@ fun TxnSelectableRow(
             onEdit = onEdit,
             onDelete = onDelete,
             modifier = modifier,
-            shape = if (ticket) Ticket.shape() else ContShapes.of(Radius.lg),
-            contentBackground = if (ticket) androidx.compose.ui.graphics.Color.Unspecified else CardWhite,
             expanded = swipeState?.isOpen(id) == true,
             anyExpanded = swipeState?.id != null,
             onExpand = { swipeState?.setOpen(id, true) },

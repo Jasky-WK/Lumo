@@ -140,6 +140,20 @@ class AppMotion(val level: AppMotionLevel) {
     }
 
     /**
+     * 日牌堆吸附（v2.88.0）：松手后落到最近的一天。
+     *
+     * 设计稿给的是 ζ0.85 / K420 —— 比 [settle] 软，允许**轻微过冲**：
+     * 牌是「被拨正」而不是「被钉住」，回弹一点点才像有重量的纸。
+     * 刻度尺和牌堆共用这一条，两个控件的手感必须一致。
+     */
+    fun <T> deck(): FiniteAnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 150)
+        AppMotionLevel.Standard -> spring(dampingRatio = 0.85f, stiffness = 420f)
+        AppMotionLevel.Full -> spring(dampingRatio = 0.72f, stiffness = 380f)
+    }
+
+    /**
      * 全息卡姿态补间（v2.52.1）：传感器是**按采样点跳变**的（32ms 节流 + 0.2 低通），
      * 把采样值直接喂给画布，屏幕每秒只看到 31 次跳跃 —— 倾斜就是一段段台阶。
      * 这里在每帧之间补一下，让姿态在屏幕刷新率上连续。线性、够短：只抹平台阶，不拖手。

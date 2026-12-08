@@ -517,6 +517,14 @@ fun AppRoot(
                             onOpenMonthTxns = {
                                 vm.openTxnList(TxnListSpecs.all())
                             },
+                            // v2.88.0：月度行右侧箭头 → 总览（底栏那颗 tab 的同一个目的地）
+                            onOpenStats = {
+                                nav.navigate(Routes.OVERVIEW) { launchSingleTop = true }
+                            },
+                            // v2.88.0：日牌堆点卡面 → 那一天的账单明细
+                            onOpenDay = { millis ->
+                                vm.openTxnList(TxnListSpecs.day(DateFmt.dateOf(millis)))
+                            },
                             onOpenSearch = { nav.navigate(Routes.SEARCH) },
                             onOpenRecurring = { nav.navigate(Routes.RECURRING) },
                             // v2.44.0 · IA：设为主页顶栏第三个图标，替代原来的「应收应付」（那个挪去账户页了）

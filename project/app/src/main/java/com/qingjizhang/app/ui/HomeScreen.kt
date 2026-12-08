@@ -40,7 +40,11 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.zIndex
 import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.data.*
@@ -51,6 +55,8 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.KeySound
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.DeckAheadDays
+import com.qingjizhang.app.vm.DeckBackDays
 import com.qingjizhang.app.vm.NoticeAction
 import com.qingjizhang.app.vm.deleteTxn
 import com.qingjizhang.app.vm.dismissCatchUpNotice
@@ -102,7 +108,11 @@ fun HomeScreen(
     /** v2.67.0：首页模块带里的借贷卡 → 借贷明细列表 */
     onOpenLend: () -> Unit = {},
     /** v2.69.0：首页报销卡 → 报销管理 */
-    onOpenReimburse: () -> Unit = {}
+    onOpenReimburse: () -> Unit = {},
+    /** v2.88.0：月度行右侧箭头 → 总览 */
+    onOpenStats: () -> Unit = {},
+    /** v2.88.0：点日牌堆的卡面 → 那一天的账单明细 */
+    onOpenDay: (Long) -> Unit = {}
 ) {
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
     // v2.49.0：首页只订阅最近 8 笔（以前订阅全量），见 AppViewModel.homeRecentTxns
@@ -157,6 +167,20 @@ fun HomeScreen(
     val keyDing = rememberKeySound(soundOn)
     // v2.44.0：切账本过渡的动效档位（关闭档直接跳变，不做淡入）
     val motion = LocalAppMotion.current
+
+    // v2.88.0 · 日牌堆
+    //
+    // 窗口 = 今天前 45 天 ~ 后 10 天，和 `vm.homeDeckDays` 的取数范围严格一致：
+    // 尺子上拖得到的每一天，牌堆里都有数据。窗口外的日子不存在（索引越界直接跳过）。
+    val today by vm.today.collectAsStateWithLifecycle()
+    val deckDays by vm.homeDeckDays.collectAsStateWithLifecycle()
+    val deckWindow = remember(today) {
+        val first = today.minusDays(DeckBackDays.toLong())
+        (0..(DeckBackDays + DeckAheadDays)).map { first.plusDays(it.toLong()) }
+    }
+    // 初始停在「今天」
+    val scrub = rememberDeckScrubState(deckWindow.size, DeckBackDays)
+    val scrubScope = rememberCoroutineScope()
 
     val catById = remember(categories) { categories.associateBy { it.id } }
     // v2.53.0：含回收站账户，已删账户显示「名字（已删除）」而不是一句「已删除账户」
@@ -249,11 +273,6 @@ fun HomeScreen(
     // 以后要是有别的地方把顺序打乱了，改那条查询，不要在这里补排序。
     val recentTxns = remember(txns) {
         txns.take(HOME_RECENT_LIMIT)
-    }
-    val groups = remember(recentTxns) {
-        recentTxns.groupBy { DateFmt.dateOf(it.dateMillis) }
-            .toList()
-            .sortedByDescending { it.first }
     }
 
     // 顶栏固定在列表之外，不随滚动移动；长按标题回到顶部
@@ -354,7 +373,7 @@ fun HomeScreen(
     // v2.15.19：列表首屏逐条淡入的触发。只在这里（Composable 作用域）能声明状态，
     // 放进 LazyColumn 的 content 里会报「@Composable 只能在 Composable 里调用」
     var listIntro by remember { mutableStateOf(false) }
-    LaunchedEffect(groups) {
+    LaunchedEffect(recentTxns) {
         listIntro = false
         kotlinx.coroutines.delay(40)
         listIntro = true
@@ -404,90 +423,137 @@ fun HomeScreen(
         // 首屏只留账本本身；角标只算待办 + 提醒，「发现」类不计。
         item {
             Column(Modifier.padding(horizontal = 14.dp)) {
-                // 本月结余（长按 → 小票模式）
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pointerInput(Unit) {
-                            detectTapGestures(onLongPress = { showReceipt = true })
-                        },
-                    shape = ContShapes.of(Radius.pill),
-                    color = Color.Transparent
-                ) {
-                    // v2.44.0：按下时以触点为圆心长出一圈透镜（PressLens）。
-                    // onClick 传 null —— 这张卡本身是「长按看小票」，不能吃点击，
-                    // 只借它的按压位置画光斑。深色渐变底上的白色透镜效果最明显。
-                    PressLens(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(HeroGradient, ContShapes.of(Radius.pill)),
-                        shape = ContShapes.of(Radius.pill),
-                        onClick = null,
-                        visualOnly = true
-                    ) {
-                        // 装饰圆
-                        Box(
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 40.dp, y = (-50).dp)
-                                .size(150.dp)
-                                .clip(CircleShape)
-                                .background(OnHero.copy(alpha = 0.13f))
-                        )
-                        Column(Modifier.padding(18.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("本月结余", fontSize = TypeScale.sub, color = OnHero.copy(alpha = 0.9f))
-                                Spacer(Modifier.weight(1f))
-                                Text(
-                                    "长按看小票",
-                                    fontSize = TypeScale.caption,
-                                    color = OnHero.copy(alpha = 0.78f)
-                                )
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            AmountText(
-                                monthStats.first - monthStats.second,
-                                color = OnHero,
-                                fontSize = TypeScale.hero
-                            )
-                            Spacer(Modifier.height(14.dp))
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(OnHero.copy(alpha = 0.26f))
-                            )
-                            Spacer(Modifier.height(11.dp))
-                            Row {
-                                Column {
-                                    Text("本月收入", fontSize = TypeScale.caption, color = OnHero.copy(alpha = 0.85f))
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        "+" + Money.text(monthStats.first),
-                                        fontSize = TypeScale.body,
-                                        fontWeight = FontWeight.Bold,
-                                        color = OnHero
-                                    )
-                                }
-                                Spacer(Modifier.width(30.dp))
-                                Column {
-                                    Text("本月支出", fontSize = TypeScale.caption, color = OnHero.copy(alpha = 0.85f))
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        "-" + Money.text(monthStats.second),
-                                        fontSize = TypeScale.body,
-                                        fontWeight = FontWeight.Bold,
-                                        color = OnHero
-                                    )
-                                }
-                                // v2.61.0：撤掉「预算」这一列。
-                                // 预算卡减半后挪到下面单独一张，hero 里只留总额不进步度，
-                                // 两处都写预算数字反而是重复信息
-                            }
+                // ═══ v2.88.0 首页重排 ═══
+                // 顺序：月度一行 → 日牌堆 → 最近五笔 → 全部账单 → 我的模块。
+                //
+                // 挪了三处，理由都是「先看今天，再看这个月，最后才是偶尔翻一次的东西」：
+                // ① 原来第一屏是一张蓝 hero 大卡（180dp），它把真正的流水推到第二屏。
+                //    现在压成一行字：结余 / 收 / 支 / 预算剩一条不少，只是不再成「卡」。
+                // ② 我的模块从第二位挪到最末 —— 预算 / 攒钱 / 周期是「每周看一次」的东西。
+                // ③ 最近五笔不再按日分组：它是整本账最近 5 笔（跨日），副标题自己带日期。
+                //
+                // 长按月度行仍然进小票模式（入口从卡面移到这行，功能不变）。
+                MonthLine(
+                    monthLabel = today.monthValue.toString() + "月结余",
+                    balanceCents = monthStats.first - monthStats.second,
+                    incomeCents = monthStats.first,
+                    expenseCents = monthStats.second,
+                    budgetLeftCents = (ledger?.monthlyBudgetCents ?: 0L) - budgetUsed,
+                    hasBudget = (ledger?.monthlyBudgetCents ?: 0L) > 0L,
+                    onLongPress = { showReceipt = true },
+                    onOpen = onOpenStats
+                )
+                Spacer(Modifier.height(4.dp))
+                HomeDeck(
+                    days = deckWindow,
+                    dayMap = deckDays,
+                    scrub = scrub,
+                    today = today,
+                    titleOf = { txnTitle(it, catById) },
+                    onOpenDay = { onOpenDay(DateFmt.toMillis(it)) },
+                    onScrubEnd = {
+                        scrubScope.launch {
+                            androidx.compose.animation.core.animate(
+                                initialValue = scrub.float,
+                                targetValue = scrub.index.toFloat(),
+                                animationSpec = motion.deck()
+                            ) { v, _ -> scrub.float = v }
                         }
                     }
-                }
+                )
+            }
+        }
 
+        // ── 最近五笔 ────────────────────────────────────────────────
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("最近五笔", fontSize = TypeScale.caption, color = Sub)
+                Spacer(Modifier.weight(1f))
+                Text("按时间倒序 · 跨日", fontSize = TypeScale.caption, color = Sub)
+            }
+        }
+        if (recentTxns.isEmpty()) {
+            item {
+                EmptyState(
+                    icon = Icons.Rounded.ReceiptLong,
+                    title = "还没有账单",
+                    hint = "点右下角 ＋ 记第一笔；也可以到「设置 → 数据」生成一份示例账本先看看",
+                    action = {
+                        Surface(
+                            shape = ContShapes.of(Radius.lg),
+                            color = Primary,
+                            modifier = Modifier.clickable {
+                                keyDing(KeySound.Scene.ENTER)
+                                onAddEntry()
+                            }
+                        ) {
+                            Text(
+                                "记一笔",
+                                color = OnPrimary,
+                                fontSize = TypeScale.body,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                )
+            }
+        } else {
+            itemsIndexed(recentTxns, key = { _, it -> it.id }) { idx, t ->
+                // v2.15.19：首屏逐条淡入
+                val itemAlpha by animateFloatAsState(
+                    targetValue = if (listIntro) 1f else 0f,
+                    animationSpec = tween(
+                        durationMillis = 240,
+                        delayMillis = (idx * 26).coerceAtMost(260),
+                        easing = FastOutSlowInEasing
+                    ),
+                    label = "fadeIn$idx"
+                )
+                Box(
+                    Modifier
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .alpha(itemAlpha)
+                ) {
+                    TxnSelectableRow(
+                        state = multi,
+                        id = t.id,
+                        onTap = { onOpenTxn(t.id) },
+                        onLongPress = { multi.start(t.id) },
+                        onEdit = { editing = t },
+                        onDelete = { pendingDelete = t },
+                        swipeState = swipe
+                    ) {
+                        TxnRowContent(
+                            title = txnTitle(t, catById),
+                            // v2.88.0：不按日分组了，日期必须落在副标题里，
+                            // 否则「最近五笔」看不出哪一笔是哪天记的
+                            subtitle = DateFmt.friendly(t.dateMillis) + " · " +
+                                txnSubtitle(t, accById, tagMap[t.id].orEmpty()),
+                            amountCents = displayAmount(t),
+                            amountColor = amountColor(t),
+                            bottomRight = txnBottomRight(t, accById),
+                            tag = txnTag(t),
+                            badge = { TxnBadge(t, catById) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── 全部账单（原来是一行居中小字，现在是个 58dp 的入口） ──────────
+        item {
+            AllBillsCard(count = txnCount, onClick = onOpenMonthTxns)
+        }
+
+        // ── 我的模块（v2.88.0：从第二位挪到最末） ──────────────────────
+        item {
+            Column(Modifier.padding(horizontal = 14.dp)) {
                 // v2.67.0：**六个模块一条带子**（预算 / 攒钱 / 周期 / 应收应付 / 借贷 / 报销 Beta）。
                 //
                 // 以前是「预算半宽卡 + 攒钱半宽卡」并排，剩下的模块只能在别处找；
@@ -689,100 +755,6 @@ fun HomeScreen(
             }
         }
 
-        if (groups.isEmpty()) {
-            item {
-                EmptyState(
-                    icon = Icons.Rounded.ReceiptLong,
-                    title = "还没有账单",
-                    hint = "点右下角 ＋ 记第一笔；也可以到「设置 → 数据」生成一份示例账本先看看",
-                    action = {
-                        Surface(
-                            shape = ContShapes.of(Radius.lg),
-                            color = Primary,
-                            modifier = Modifier.clickable {
-                                keyDing(KeySound.Scene.ENTER)
-                                onAddEntry()
-                            }
-                        ) {
-                            Text(
-                                "记一笔",
-                                color = OnPrimary,
-                                fontSize = TypeScale.body,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
-                            )
-                        }
-                    }
-                )
-            }
-        } else {
-            groups.forEach { (date, list) ->
-                item(key = "h" + date.toString()) {
-                    DayHeader(date, list, statsExcluded)
-                }
-                itemsIndexed(list, key = { _, it -> it.id }) { idx, t ->
-                    // v2.15.19：首屏逐条淡入。listIntro 只会从 false 变 true 一次，
-                    // 之后滚出再滚回来的 item 首次组合时 target 已是 1，不会重播
-                    val itemAlpha by animateFloatAsState(
-                        targetValue = if (listIntro) 1f else 0f,
-                        animationSpec = tween(
-                            durationMillis = 240,
-                            delayMillis = (idx * 26).coerceAtMost(260),
-                            easing = FastOutSlowInEasing
-                        ),
-                        label = "fadeIn$idx"
-                    )
-                    Box(
-                        Modifier
-                            .padding(horizontal = 14.dp, vertical = 4.dp)
-                            .alpha(itemAlpha)
-                    ) {
-                        TxnSelectableRow(
-                            state = multi,
-                            id = t.id,
-                            onTap = { onOpenTxn(t.id) },
-                            onLongPress = { multi.start(t.id) },
-                            onEdit = { editing = t },
-                            onDelete = { pendingDelete = t },
-                            swipeState = swipe
-                        ) {
-                            TxnRowContent(
-                                title = txnTitle(t, catById),
-                                subtitle = txnSubtitle(t, accById, tagMap[t.id].orEmpty()),
-                                amountCents = displayAmount(t),
-                                amountColor = amountColor(t),
-                                bottomRight = txnBottomRight(t, accById),
-                                tag = txnTag(t),
-                                badge = { TxnBadge(t, catById) }
-                            )
-                        }
-                    }
-                }
-            }
-            item {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        Modifier.clickable { onOpenMonthTxns() },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // v2.82.0：这里写着「共 N 笔」（N = 整本账总笔数），点进去就必须是
-                        // 全部账单；以前只给本月，用户会以为更早的账单不见了
-                        Text("全部账单（共 $txnCount 笔）", fontSize = TypeScale.body, color = Sub)
-                        Icon(
-                            Icons.Rounded.KeyboardArrowRight,
-                            null,
-                            tint = Sub,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-        }
     }
         // N28：多选操作栏 + 批量弹窗（未进入多选时不渲染）
         TxnBatchHost(
@@ -973,6 +945,127 @@ fun BudgetBar(used: Long, budget: Long) {
                 color = if (over) Expense else Sub
             )
         }
+    }
+}
+
+/**
+ * 月度一行（v2.88.0）：替代原来的蓝 hero 大卡。
+ *
+ * 删的是**卡**，不是信息：本月结余 / 收 / 支 / 预算剩都还在，长按仍然进小票模式。
+ * 原卡 180dp，现在 34dp —— 省下来的高度给了牌堆。
+ *
+ * 为什么不再用渐变 hero：一屏里同时出现「蓝色渐变卡」和「白色扇形牌堆」，
+ * 视线会先被渐变色抓走，而真正要看的「今天花了多少」在下面。
+ */
+@Composable
+private fun MonthLine(
+    monthLabel: String,
+    balanceCents: Long,
+    incomeCents: Long,
+    expenseCents: Long,
+    budgetLeftCents: Long,
+    hasBudget: Boolean,
+    onLongPress: () -> Unit,
+    onOpen: () -> Unit
+) {
+    val sub = Sub
+    val detail = buildAnnotatedString {
+        append("收 ")
+        withStyle(androidx.compose.ui.text.SpanStyle(color = Income)) {
+            append(if (incomeCents > 0) "+" + Money.text(incomeCents) else "0.00")
+        }
+        append(" · 支 ")
+        withStyle(androidx.compose.ui.text.SpanStyle(color = Expense)) {
+            append("-" + Money.text(expenseCents))
+        }
+        if (hasBudget) {
+            append(" · 预算剩 ")
+            append(amountText(budgetLeftCents.coerceAtLeast(0L)))
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ContShapes.of(Radius.sm))
+            // key 带上回调：否则组合一次后一直用旧闭包
+            .pointerInput(onOpen, onLongPress) {
+                detectTapGestures(onTap = { onOpen() }, onLongPress = { onLongPress() })
+            }
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(monthLabel, fontSize = TypeScale.caption, color = sub)
+        Spacer(Modifier.width(6.dp))
+        AmountText(balanceCents, color = Ink, fontSize = TypeScale.title)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = detail,
+            fontSize = TypeScale.caption,
+            color = sub,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Spacer(Modifier.weight(1f))
+        Icon(
+            Icons.Rounded.KeyboardArrowRight,
+            contentDescription = "查看总览",
+            tint = Chevron,
+            modifier = Modifier.size(15.dp)
+        )
+    }
+}
+
+/**
+ * 全部账单入口（v2.88.0）：58dp 白卡，替换原来那行居中灰字。
+ *
+ * 原来那行字是本页**唯一的低频入口**，却用最弱的视觉（居中、灰色、无边界），
+ * 用户滚到底才知道它能点。它是一张入口卡，就该长成入口的样子。
+ */
+@Composable
+private fun AllBillsCard(count: Int, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .height(58.dp)
+            .clip(ContShapes.of(Radius.row))
+            .background(CardWhite)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(ContShapes.of(Radius.cell))
+                .background(PrimaryBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Rounded.FormatListBulleted,
+                contentDescription = null,
+                tint = Primary,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        Spacer(Modifier.width(11.dp))
+        Column {
+            Text(
+                "全部账单",
+                fontSize = TypeScale.body,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink
+            )
+            Text("共 $count 笔 · 可切类型与排序", fontSize = TypeScale.caption, color = Sub)
+        }
+        Spacer(Modifier.weight(1f))
+        Icon(
+            Icons.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Chevron,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
