@@ -143,6 +143,9 @@ object Routes {
     const val HOLDING_DETAIL = "holding_detail"
     const val ACCOUNT_EDIT = "account_edit"
     const val ACCOUNT_SORT = "account_sort"
+
+    /** v2.91.0：卡面页 —— 整页一叠卡，从账户页右上角第四颗按钮进 */
+    const val ACCOUNT_CARDS = "account_cards"
     const val AR_AP = "ar_ap"
     /** v2.39.0 · §10：洞察全文页 */
     const val INSIGHT = "insight"
@@ -691,7 +694,26 @@ fun AppRoot(
                             },
                             onEditAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/" + it) },
                             onAddAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/0") },
-                            onSortAccounts = { nav.navigate(Routes.ACCOUNT_SORT) }
+                            onSortAccounts = { nav.navigate(Routes.ACCOUNT_SORT) },
+                            onOpenCards = { nav.navigate(Routes.ACCOUNT_CARDS) { launchSingleTop = true } }
+                        )
+                    }
+                    // v2.91.0：卡面页。账户页保持一行一个账户的简洁读法，
+                    // 叠卡那套（整页一叠 / 点开抽出）挪到这一页，完全对标存根钱包页
+                    composable(Routes.ACCOUNT_CARDS) {
+                        AccountCardsScreen(
+                            vm = vm,
+                            onBack = { safeBack() },
+                            onOpenAccount = { id ->
+                                val acc = vm.accounts.value.firstOrNull { it.id == id }
+                                    ?: vm.accountsUnfiltered.value.firstOrNull { it.id == id }
+                                val route = if (acc != null && AccountType.isInvest(acc.type)) {
+                                    Routes.INVEST_ACCOUNT
+                                } else {
+                                    Routes.ACCOUNT_MONTHLY
+                                }
+                                nav.navigate(route + "/" + id)
+                            }
                         )
                     }
                     composable(Routes.OVERVIEW) {

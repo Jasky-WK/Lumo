@@ -7,10 +7,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,17 +23,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.qingjizhang.app.data.*
 import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.setAccountGroupOpen
+import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.deleteAccount
 import com.qingjizhang.app.vm.toggleHiddenAccounts
 import com.qingjizhang.app.vm.txnCountOfAccount
@@ -44,23 +49,20 @@ fun AccountsScreen(
     onOpenAccount: (Long) -> Unit,
     onEditAccount: (Long) -> Unit,
     onAddAccount: () -> Unit,
-    onSortAccounts: () -> Unit
+    onSortAccounts: () -> Unit,
+    /** v2.91.0：右上角第四颗按钮 —— 进「卡面」页（整页一叠卡，对标存根钱包页） */
+    onOpenCards: () -> Unit
 ) {
     val balances by vm.balances.collectAsStateWithLifecycle()
     val visible by vm.visibleAccounts.collectAsStateWithLifecycle()
     val net by vm.netWorth.collectAsStateWithLifecycle()
-    // v2.90.0：账户页不再需要「卡面颜色是否同步到列表」—— 整张卡就是那个颜色。
-    // 该偏好仍管「记一笔」选账户列表里的徽标色（见 EntryPickers.kt），设置项保留。
+    val cardColorInList by vm.cardColorInList.collectAsStateWithLifecycle()
     val showHidden by vm.showHiddenAccounts.collectAsStateWithLifecycle()
     val totalAccounts = vm.accounts.collectAsStateWithLifecycle().value
     // 账户类型（N19）：分组顺序、分组名都跟着当前账本的类型列表走
     val typeList by vm.accountTypes.collectAsStateWithLifecycle()
     // v2.76.0：投资理财账户行要显示「N 只持仓」，数据从持仓表来
     val holdings by vm.holdings.collectAsStateWithLifecycle()
-    // v2.88.0：账户卡抽出后要露出「最近一笔」。全账本账单流已经在 VM 里共享，
-    // 这里只做一次归纳（不是每个账户各查一次库）
-    val txns by vm.txns.collectAsStateWithLifecycle()
-    val categories by vm.categories.collectAsStateWithLifecycle()
 
     // v2.30.0：分组折叠 / 箭头旋转的时长从这里取（跟随「动效」档位）
     val motion = LocalAppMotion.current
@@ -71,37 +73,6 @@ fun AccountsScreen(
 
     var deleteTarget by remember { mutableStateOf<Account?>(null) }
     var showTypes by remember { mutableStateOf(false) }
-
-    /**
-     * v2.90.0：被「抽出」的那张卡（全局同时只有一张）。
-     *
-     * 语义是「同一时刻只有一张卡离开牌堆」：点卡抽出，再点收回；
-     * 点本组别的卡会换一张抽；点别的分组的卡 → 原来的组整体复位。
-     *
-     * ⚠️ 抽出**只在组内生效**：只有它所属那一组的其余卡被压成色带，
-     * 其他分组照旧每张露 46dp，一条也不动。
-     */
-    var pickedId by remember { mutableStateOf<Long?>(null) }
-
-    val catById = remember(categories) { categories.associateBy { it.id } }
-
-    /**
-     * 每个账户的「最近一笔」+「总笔数」。
-     *
-     * `vm.txns` 的 SQL 已经是 `ORDER BY dateMillis DESC, id DESC`，所以第一次撞见的
-     * 就是最近一笔。19 个账户各查一次库是 19 次全表扫，这里是**一次** O(n) 遍历。
-     */
-    val accountTxnIndex = remember(txns) {
-        val first = HashMap<Long, Txn>()
-        val total = HashMap<Long, Int>()
-        txns.forEach { t ->
-            if (t.accountId != 0L) {
-                if (!first.containsKey(t.accountId)) first[t.accountId] = t
-                total[t.accountId] = (total[t.accountId] ?: 0) + 1
-            }
-        }
-        first to total
-    }
 
     if (showTypes) {
         AccountTypeManagerSheet(vm) { showTypes = false }
@@ -128,10 +99,6 @@ fun AccountsScreen(
     val scope = rememberCoroutineScope()
     // F20：左滑展开项由本页列表统一托管 —— 列表一滚动、点别处或别的行滑开，就自动收起
     val swipe = rememberSwipeOpenState(scrollState.isScrollInProgress)
-    // v2.90.0：抽出的卡同理，滚动一开始就塞回牌堆（高度会变，留着会让人以为列表在跳）
-    LaunchedEffect(scrollState.isScrollInProgress) {
-        if (scrollState.isScrollInProgress) pickedId = null
-    }
 
     // v2.55.0 · 和总览页同一套：内容层与顶栏层并列，顶栏里的玻璃才有真折射可采。
     // ① 内容层自己录一块 backdrop（不含顶栏）；② 顶栏盖在上面，内容滚动时从玻璃下面穿过。
@@ -180,6 +147,13 @@ fun AccountsScreen(
                         Icons.Rounded.FilterList,
                         onSortAccounts,
                         contentDescription = "账户排序"
+                    )
+                    // v2.91.0：第四颗 —— 卡面。账户页保持「一行一个账户」的简洁读法，
+                    // 想看卡、想抽卡就进这一页；叠卡那套复杂交互不再压在本页上
+                    GlassPillItem(
+                        Icons.Rounded.CreditCard,
+                        onOpenCards,
+                        contentDescription = "卡面"
                     )
                 }
                 // v2.29.0：删掉两个图标 ——
@@ -378,72 +352,114 @@ fun AccountsScreen(
                         )
                     }
                 )
-                // v2.90.0：组内不再是一行行账户，而是一叠卡。
-                // 折叠时整组不渲染（AccountDeck 自己没「折叠」态：折叠等于一张都没有）
-                if (isOpen) {
-                    val pickedIndex = items.indexOfFirst { it.account.id == pickedId }
-                    // 抽出时「堆底那张」仍要露 46dp 的头，让人看得出这一叠还剩几张；
-                    // 它必须是「除选中项之外的最后一张」，不是 items.last()
-                    val lastOther = items.indices.lastOrNull { it != pickedIndex } ?: -1
-                    Box(Modifier.padding(bottom = 6.dp)) {
-                        AccountDeck(
-                            count = items.size,
-                            selected = pickedIndex.takeIf { it >= 0 }
-                        ) {
-                            items.forEachIndexed { i, ab ->
-                                val id = ab.account.id
-                                val mode = when {
-                                    pickedIndex < 0 -> AccountCardMode.Head
-                                    i == pickedIndex -> AccountCardMode.Full
-                                    i == lastOther -> AccountCardMode.Head
-                                    else -> AccountCardMode.Strip
-                                }
-                                // 卡面状态标签：业务判断留在页面，卡里只管画
-                                val myHoldings = if (ab.account.isInvest) {
-                                    holdings.filter { it.accountId == id }
-                                } else emptyList()
-                                val idleCash = if (ab.account.isInvest) {
-                                    InvestLogic.idleCashCents(ab.balanceCents)
-                                } else 0L
-                                val tags = buildList {
-                                    if (ab.account.hidden) add("已隐藏")
-                                    if (!ab.account.countInNetWorth) add("不计净资产")
-                                    if (myHoldings.isNotEmpty()) add("${myHoldings.size} 只持仓")
-                                    if (idleCash > 0L) add("闲钱 " + Money.short(idleCash))
-                                }
+                // v2.30.0：分组折叠也走弹簧（原来是整组账户一瞬间消失 / 出现）
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(motion.expand())
+                ) {
+                    if (isOpen) {
+                        items.forEach { ab ->
+                            Box(Modifier.padding(bottom = 8.dp)) {
                                 SwipeRow(
-                                    onEdit = { onEditAccount(id) },
+                                    onEdit = { onEditAccount(ab.account.id) },
                                     onDelete = { deleteTarget = ab.account },
-                                    // v2.90.0：点卡 = 抽出 / 收回；进详情走展开后底部条的「明细 ›」
-                                    onTap = {
-                                        pickedId = if (pickedId == id) null else id
-                                        swipe.close()
-                                    },
-                                    expanded = swipe.isOpen(id),
+                                    onTap = { onOpenAccount(ab.account.id) },
+                                    expanded = swipe.isOpen(ab.account.id),
                                     anyExpanded = swipe.id != null,
-                                    onExpand = {
-                                        // 左滑和抽出都是「临时摊开」，同时开着会互相挤
-                                        pickedId = null
-                                        swipe.setOpen(id, true)
-                                    },
-                                    onCollapse = { swipe.close() },
-                                    // 卡堆的卡是 26 圆角、自己画渐变，SwipeRow 只负责水平位移。
-                                    // 色带降到 8 圆角，否则 8dp 的露出只会看到一个弧顶
-                                    cardShape = ContShapes.of(
-                                        if (mode == AccountCardMode.Strip) Deck.PileCorner else Radius.hero
-                                    ),
-                                    cardBg = Color.Transparent
+                                    onExpand = { swipe.setOpen(ab.account.id, true) },
+                                    onCollapse = { swipe.close() }
                                 ) {
-                                    AccountCard(
-                                        account = ab.account,
-                                        balanceCents = ab.balanceCents,
-                                        mode = mode,
-                                        lastTxn = accountTxnIndex.first[id],
-                                        totalCount = accountTxnIndex.second[id] ?: 0,
-                                        catById = catById,
-                                        tags = tags,
-                                        onOpen = { onOpenAccount(id) }
-                                    )
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            // v2.13.1step2：账户行合成一句给读屏
+                                            .semantics(mergeDescendants = true) {}
+                                            // v2.15.4：加竖色条那次误删了这行 padding，行高被吃成一条扁条，
+                                            // 去掉竖条时又没补回来——恢复成原来的 14 / 12
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        // v2.15.4：色条加回来——之前显得乱不是色条的错，是行高被压扁了；
+                                        // 行高修好后色条看着是「标签感」而不是「糊在一起」
+                                        if (cardColorInList) {
+                                            Box(
+                                                Modifier
+                                                    .width(3.dp)
+                                                    .height(34.dp)
+                                                    .clip(ContShapes.of(Radius.xs))
+                                                    .background(cardAccentOf(ab.account))
+                                            )
+                                            Spacer(Modifier.width(9.dp))
+                                        }
+                                        val badge = accountBadge(ab.account.type, ab.account.name)
+                                        val tint = if (cardColorInList) cardAccentOf(ab.account) else accountColor(ab.account.type)
+                                        if (badge != null) {
+                                            TextBadge(badge, tint)
+                                        } else {
+                                            IconBadge(accountIcon(ab.account.type), tint)
+                                        }
+                                        Spacer(Modifier.width(11.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    ab.account.name,
+                                                    fontSize = TypeScale.body,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Ink,
+                                                    maxLines = 1
+                                                )
+                                                if (ab.account.note.isNotBlank()) {
+                                                    Spacer(Modifier.width(5.dp))
+                                                    Text(
+                                                        ab.account.note,
+                                                        fontSize = TypeScale.caption,
+                                                        color = Sub,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                            // v2.76.0：投资理财账户补一句持仓数；
+                                            // v2.78.0：账户 = 整个基金账户，持仓 = 子账户。
+                                            // 余额是「现金」，还没买成产品的就是闲钱，提醒去分配。
+                                            val mineHoldings =
+                                                if (ab.account.isInvest) holdings.filter { it.accountId == ab.account.id }
+                                                else emptyList()
+                                            val investCount = mineHoldings.size
+                                            val idleCash = if (ab.account.isInvest) {
+                                                InvestLogic.idleCashCents(ab.balanceCents)
+                                            } else 0L
+                                            if (ab.account.hidden || !ab.account.countInNetWorth ||
+                                                (ab.account.isInvest && investCount > 0) || idleCash > 0L
+                                            ) {
+                                                Spacer(Modifier.height(3.dp))
+                                                Row {
+                                                    if (ab.account.isInvest && investCount > 0 && idleCash > 0L) {
+                                                        TagChip("$investCount 只 · 闲钱 " + Money.short(idleCash))
+                                                        Spacer(Modifier.width(5.dp))
+                                                    } else if (idleCash > 0L) {
+                                                        TagChip("闲钱 " + Money.short(idleCash))
+                                                        Spacer(Modifier.width(5.dp))
+                                                    } else if (ab.account.isInvest && investCount > 0) {
+                                                        TagChip("$investCount 只持仓")
+                                                        Spacer(Modifier.width(5.dp))
+                                                    }
+                                                    if (ab.account.hidden) {
+                                                        TagChip("已隐藏")
+                                                        Spacer(Modifier.width(5.dp))
+                                                    }
+                                                    if (!ab.account.countInNetWorth) TagChip("不计净资产")
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        AmountText(
+                                            ab.balanceCents,
+                                            fontSize = TypeScale.title,
+                                            color = if (ab.balanceCents < 0) Expense else Ink
+                                        )
+                                    }
                                 }
                             }
                         }

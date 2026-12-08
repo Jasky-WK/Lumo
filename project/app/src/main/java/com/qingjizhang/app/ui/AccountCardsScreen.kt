@@ -1,0 +1,188 @@
+package com.qingjizhang.app.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.qingjizhang.app.data.Category
+import com.qingjizhang.app.data.InvestLogic
+import com.qingjizhang.app.data.Txn
+import com.qingjizhang.app.ui.components.AccountCard
+import com.qingjizhang.app.ui.components.AccountCardMode
+import com.qingjizhang.app.ui.components.AccountDeck
+import com.qingjizhang.app.ui.components.GlassPageScaffold
+import com.qingjizhang.app.ui.components.InlineEmpty
+import com.qingjizhang.app.ui.theme.Ink
+import com.qingjizhang.app.ui.theme.Sub
+import com.qingjizhang.app.ui.theme.TypeScale
+import com.qingjizhang.app.util.Money
+import com.qingjizhang.app.vm.AppViewModel
+
+/**
+ * 卡面页（v2.91.0）。
+ *
+ * ## 为什么单独开一页
+ * 账户页的职责是「一眼看清偿付能力」：一行一个账户、名称 + 余额，两秒扫完。
+ * 整叠卡（卡面 180dp、只露 46dp、点开抽出来）是另一种读法 —— 好看、好玩，
+ * 但一屏只读得到四个卡头，压在账户页上就把它变成了置物架。
+ * 所以两件事分开：账户页保持简洁列表，想看卡就进这一页。
+ *
+ * ## 这一页完全对标存根的钱包页
+ * - 整页**一叠**，不分组，按「账户类型顺序 → 用户排序」铺下来；
+ * - 点任意一张：它被抽到最前、完整展开，其余压成 8dp 色带，堆底那张留一个头；
+ * - 再点收回；点展开卡底部的「明细 ›」进账户详情。
+ *
+ * 抽出**在同一时刻只有一张**，和账户页 v2.90 时期的语义一致。
+ */
+@Composable
+fun AccountCardsScreen(
+    vm: AppViewModel,
+    onBack: () -> Unit,
+    onOpenAccount: (Long) -> Unit
+) {
+    val balances by vm.balances.collectAsStateWithLifecycle()
+    val visible by vm.visibleAccounts.collectAsStateWithLifecycle()
+    val txns by vm.txns.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val holdings by vm.holdings.collectAsStateWithLifecycle()
+    val typeList by vm.accountTypes.collectAsStateWithLifecycle()
+
+    /** 被抽出的那张卡；null = 全部收在牌堆里 */
+    var pickedId by remember { mutableStateOf<Long?>(null) }
+
+    val catById: Map<Long, Category> = remember(categories) { categories.associateBy { it.id } }
+
+    /**
+     * 每个账户的「最近一笔」+「总笔数」。
+     *
+     * `vm.txns` 的 SQL 已经是 `ORDER BY dateMillis DESC, id DESC`，第一次撞见的就是最近一笔。
+     * 19 个账户各查一次库就是 19 次全表扫，这里是**一次** O(n) 遍历。
+     */
+    val accountTxnIndex: Pair<HashMap<Long, Txn>, HashMap<Long, Int>> = remember(txns) {
+        val first = HashMap<Long, Txn>()
+        val total = HashMap<Long, Int>()
+        txns.forEach { t ->
+            if (t.accountId != 0L) {
+                if (!first.containsKey(t.accountId)) first[t.accountId] = t
+                total[t.accountId] = (total[t.accountId] ?: 0) + 1
+            }
+        }
+        first to total
+    }
+
+    /**
+     * 卡堆顺序：先按账本的类型顺序，再保持账户自己的排序。
+     *
+     * `sortedBy` 是稳定排序，所以同一类型内部仍是用户拖动过的顺序。
+     * 类型对不上的账户（跨账本共用、在别的账本被改过名）排到最后，不会被吞掉。
+     */
+    val items = remember(balances, visible, typeList) {
+        val visIds = visible.map { it.id }.toHashSet()
+        val order = typeList.map { it.name }
+        balances
+            .filter { it.account.id in visIds }
+            .sortedBy { ab -> order.indexOf(ab.account.type).let { if (it < 0) Int.MAX_VALUE else it } }
+    }
+
+    val totalCents = remember(items) { items.sumOf { it.balanceCents } }
+
+    GlassPageScaffold(title = "卡面", onBack = onBack) { chromeTop ->
+        if (items.isEmpty()) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.padding(top = chromeTop))
+                InlineEmpty(
+                    icon = Icons.Rounded.AccountBalanceWallet,
+                    title = "当前账本还没有账户",
+                    hint = "账户都在「账户」页创建"
+                )
+            }
+        } else {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp)
+                    .padding(top = chromeTop, bottom = 100.dp)
+            ) {
+                Text(
+                    "${items.size} 张卡 · 合计 " + Money.text(totalCents),
+                    fontSize = TypeScale.caption,
+                    color = Sub,
+                    modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 10.dp)
+                )
+
+                val pickedIndex = items.indexOfFirst { it.account.id == pickedId }
+                // 抽出时「堆底那张」仍要露 46dp 的头，让人看得出这一叠还剩几张；
+                // 它必须是「除选中项之外的最后一张」，不是 items.last()
+                val lastOther = items.indices.lastOrNull { it != pickedIndex } ?: -1
+
+                AccountDeck(
+                    count = items.size,
+                    selected = pickedIndex.takeIf { it >= 0 }
+                ) {
+                    items.forEachIndexed { i, ab ->
+                        val id = ab.account.id
+                        val mode = when {
+                            pickedIndex < 0 -> AccountCardMode.Head
+                            i == pickedIndex -> AccountCardMode.Full
+                            i == lastOther -> AccountCardMode.Head
+                            else -> AccountCardMode.Strip
+                        }
+                        // 卡面状态标签：业务判断留在页面，卡里只管画
+                        val myHoldings = if (ab.account.isInvest) {
+                            holdings.filter { it.accountId == id }
+                        } else emptyList()
+                        val idleCash = if (ab.account.isInvest) {
+                            InvestLogic.idleCashCents(ab.balanceCents)
+                        } else 0L
+                        val tags = buildList {
+                            if (ab.account.hidden) add("已隐藏")
+                            if (!ab.account.countInNetWorth) add("不计净资产")
+                            if (myHoldings.isNotEmpty()) add("${myHoldings.size} 只持仓")
+                            if (idleCash > 0L) add("闲钱 " + Money.short(idleCash))
+                        }
+                        // 点卡 = 抽出 / 收回。色带（Strip）不给点击：它只有 8dp 高，
+                        // 让它可点等于在两张卡之间埋一排 8dp 的雷
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (mode == AccountCardMode.Strip) Modifier
+                                    else Modifier.clickable {
+                                        pickedId = if (pickedId == id) null else id
+                                    }
+                                )
+                        ) {
+                            AccountCard(
+                                account = ab.account,
+                                balanceCents = ab.balanceCents,
+                                mode = mode,
+                                lastTxn = accountTxnIndex.first[id],
+                                totalCount = accountTxnIndex.second[id] ?: 0,
+                                catById = catById,
+                                tags = tags,
+                                onOpen = { onOpenAccount(id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
