@@ -63,6 +63,9 @@ import com.qingjizhang.app.data.CategoryType
 import com.qingjizhang.app.data.Repository
 import com.qingjizhang.app.data.Txn
 import com.qingjizhang.app.data.TxnType
+import com.qingjizhang.app.ui.components.AppChip
+import com.qingjizhang.app.ui.components.ChipSize
+import com.qingjizhang.app.ui.components.ChipTone
 import com.qingjizhang.app.ui.components.CardBox
 import com.qingjizhang.app.ui.components.GlassSegBar
 import com.qingjizhang.app.ui.components.LocalKeyHaptic
@@ -564,29 +567,16 @@ private fun SubCatRow(
     }
 }
 
+/** v2.87.0：统一到 [AppChip]（实心选中态）。选中时横向 +2dp，会把后面那颗挤开 */
 @Composable
-private fun SubChip(label: String, on: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(ContShapes.pill())
-            .background(if (on) Primary else FieldBg)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            )
-            .padding(horizontal = 13.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label,
-            fontSize = TypeScale.sub,
-            color = if (on) OnPrimary else Sub2,
-            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1
-        )
-    }
-}
+private fun SubChip(label: String, on: Boolean, onClick: () -> Unit) = AppChip(
+    text = label,
+    selected = on,
+    tone = ChipTone.Solid,
+    size = ChipSize.Normal,
+    shape = ContShapes.pill(),
+    onClick = onClick
+)
 
 /** 金额 + 备注：一整张白卡，金额右对齐、备注是卡内最下面一行 */
 @Composable

@@ -53,14 +53,20 @@ val LocalGlassCard = staticCompositionLocalOf { true }
 
 /** 玻璃面用的组件形状（与 Material3 组件的默认圆角保持一致） */
 object GlassShapes {
-    /** 底部面板（日期滚轮、备注面板）：上两角 26dp */
-    val Sheet = ContShapes.topRounded(26.dp)
+    /**
+     * 底部面板（日期滚轮、备注面板）：上两角 26dp。
+     *
+     * v2.87.0 起改用语义档 `Radius.hero`（同值）。**没有**顺手抬到 `Radius.panel`(36)：
+     * 面板内部的卡片还是 16，外层突然 36 会让内圆角看起来「陷进去」。
+     * 圆角分层是逐页验收的活（见 PRD §4.47），一次只动一类容器。
+     */
+    val Sheet = ContShapes.topRounded(Radius.hero)
 
     /** 弹窗：四角 20dp（`Radius.pill`） */
     val Dialog = ContShapes.card(Radius.pill)
 
     /** 顶栏玻璃：上两角 18dp */
-    val Bar = ContShapes.topRounded(18.dp)
+    val Bar = ContShapes.topRounded(Radius.chip)
 
     /** 悬浮胶囊（底栏 / 选中高亮用） */
     val Pill = ContShapes.pill()

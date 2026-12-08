@@ -24,6 +24,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingjizhang.app.data.CsvManager
+import com.qingjizhang.app.ui.components.AppChip
+import com.qingjizhang.app.ui.components.ChipSize
+import com.qingjizhang.app.ui.components.ChipTone
 import com.qingjizhang.app.ui.components.CardBox
 import com.qingjizhang.app.ui.components.RowDivider
 import com.qingjizhang.app.ui.components.SectionTitle
@@ -342,19 +345,15 @@ private fun sampleOf(d: CsvManager.Draft, field: CsvManager.Field): String {
         .firstOrNull { it.isNotEmpty() } ?: ""
 }
 
+/** v2.87.0：统一到 [AppChip]，全站胶囊只有一份实现 */
 @Composable
-private fun SmallChip(text: String, onClick: () -> Unit) {
-    Text(
-        text,
-        fontSize = TypeScale.caption,
-        color = Primary,
-        modifier = Modifier
-            .clip(ContShapes.of(Radius.lg))
-            .background(PrimaryBg)
-            .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 7.dp)
-    )
-}
+private fun SmallChip(text: String, onClick: () -> Unit) = AppChip(
+    text = text,
+    tone = ChipTone.Accent,
+    size = ChipSize.Small,
+    shape = ContShapes.of(Radius.lg),
+    onClick = onClick
+)
 
 @Composable
 private fun RowScope.BottomButton(text: String, bg: Color, fg: Color, enabled: Boolean, onClick: () -> Unit) {

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,6 +126,16 @@ fun SwipeRow(
     onCollapse: () -> Unit = {},
     onTap: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
+    /**
+     * 整行的外形（v2.87.0）。默认 16dp 圆角；票根行传带上下缺口的 [TicketShape]，
+     * 这样缺口会连按钮层一起剪掉，露出的是页面背景 —— 否则缺口里会透出左滑按钮的灰底。
+     */
+    shape: Shape = ContShapes.of(Radius.lg),
+    /**
+     * 内容层底色（v2.87.0）。传 [Color.Unspecified] 表示「内容自己画背景」，
+     * 票根行的主区 / 存根是两个不同色，必须由内容负责。
+     */
+    contentBackground: Color = CardWhite,
     content: @Composable () -> Unit
 ) {
     val maxPx = with(LocalDensity.current) { ActionWidth.toPx() }
@@ -158,7 +169,7 @@ fun SwipeRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ContShapes.of(Radius.lg))
+            .clip(shape)
             .background(Color(0xFF8C97AC))
     ) {
         // 背后按钮层
@@ -198,7 +209,10 @@ fun SwipeRow(
         Box(
             modifier = Modifier
                 .offset { IntOffset(offsetPx.roundToInt(), 0) }
-                .background(CardWhite)
+                .then(
+                    if (contentBackground == Color.Unspecified) Modifier
+                    else Modifier.background(contentBackground)
+                )
                 // 横向拖拽：跟手只写状态、不进协程（见 KDoc：这是「滑一半卡住」的修复关键）。
                 // 用 draggable 而不是 detectHorizontalDragGestures —— 后者的 onDragEnd
                 // 拿不到甩速，做不出「甩一下开、轻轻划关」。
@@ -253,8 +267,75 @@ fun TxnRowContent(
     bottomRight: String,
     /** 统计口径标记：不计收支 / 不计预算 */
     tag: String? = null,
+    /**
+     * 票根形态（v2.87.0）：左边的图标与文字是「主区」，金额落到右侧「存根」里，
+     * 中间用锯齿 + 上下缺口隔开。调用方必须同时给 [TxnSelectableRow] 传 `ticket = true`
+     * 拿到底座形状，否则缺口会被内容层的直角盖住。
+     */
+    ticket: Boolean = false,
     badge: @Composable () -> Unit
 ) {
+    if (ticket) {
+        TicketRow(
+            modifier = Modifier.semantics(mergeDescendants = true) {},
+            main = {
+                Box(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp)) { badge() }
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            title,
+                            fontSize = TypeScale.body,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (tag != null) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                tag,
+                                fontSize = TypeScale.caption,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (tag == "不计预算") Primary else Sub,
+                                modifier = Modifier
+                                    .clip(ContShapes.of(Radius.sm))
+                                    .background(if (tag == "不计预算") PrimaryBg else FieldBg)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        subtitle,
+                        fontSize = TypeScale.caption,
+                        color = Sub,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+            },
+            stub = {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.padding(end = 11.dp)
+                ) {
+                    AmountText(amountCents, color = amountColor, fontSize = TypeScale.title)
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        bottomRight,
+                        fontSize = TypeScale.caption,
+                        color = Sub,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        )
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()

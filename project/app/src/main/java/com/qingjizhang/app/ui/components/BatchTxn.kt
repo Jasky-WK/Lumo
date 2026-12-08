@@ -118,6 +118,12 @@ fun TxnSelectableRow(
     modifier: Modifier = Modifier,
     /** 左滑展开状态（F20）：由宿主列表统一托管，滚动 / 点别处自动收起 */
     swipeState: SwipeOpenState? = null,
+    /**
+     * 票根形态（v2.87.0）：底座换成带上下缺口的 [TicketShape]，内容底改由
+     * [TicketRow] 自己画（主区暖白、存根冷白）。多选模式下不启用 ——
+     * 勾选框会落在缺口上，而且多选要看的是「选了哪几笔」，不是票根。
+     */
+    ticket: Boolean = false,
     content: @Composable () -> Unit
 ) {
     if (state.active) {
@@ -152,6 +158,8 @@ fun TxnSelectableRow(
             onEdit = onEdit,
             onDelete = onDelete,
             modifier = modifier,
+            shape = if (ticket) Ticket.shape() else ContShapes.of(Radius.lg),
+            contentBackground = if (ticket) androidx.compose.ui.graphics.Color.Unspecified else CardWhite,
             expanded = swipeState?.isOpen(id) == true,
             anyExpanded = swipeState?.id != null,
             onExpand = { swipeState?.setOpen(id, true) },
@@ -234,25 +242,17 @@ private fun TextAction(text: String, onClick: () -> Unit) {
     )
 }
 
+/** v2.87.0：统一到 [AppChip]（带图标的灰底标签，没有选中态） */
 @Composable
-private fun BarChip(text: String, icon: ImageVector, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
-    Surface(
-        shape = ContShapes.of(Radius.md),
-        color = FieldBg,
-        modifier = Modifier
-            .padding(end = 8.dp)
-            .clickable { onClick() }
-    ) {
-        Row(
-            Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(text, fontSize = TypeScale.sub, color = Sub2, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
+private fun BarChip(text: String, icon: ImageVector, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit) = AppChip(
+    text = text,
+    tone = ChipTone.Field,
+    size = ChipSize.Normal,
+    shape = ContShapes.of(Radius.md),
+    icon = icon,
+    iconTint = tint,
+    onClick = onClick
+)
 
 /** 通用选择弹窗：目标账本 / 分类 / 账户 / 标签都复用它 */
 @Composable

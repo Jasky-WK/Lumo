@@ -1,5 +1,8 @@
 package com.qingjizhang.app.ui
 
+import com.qingjizhang.app.ui.components.AppChip
+import com.qingjizhang.app.ui.components.ChipSize
+import com.qingjizhang.app.ui.components.ChipTone
 import com.qingjizhang.app.ui.components.AppDialog
 import com.qingjizhang.app.ui.components.GlassSegBar
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -2570,29 +2573,17 @@ private fun NoteRow(value: String, placeholder: String, onClick: () -> Unit) {
     }
 }
 
+/** v2.87.0：统一到 [AppChip]。长标签名截断到 190dp，否则会把后面的胶囊推走 */
 @Composable
-private fun AttrChip(text: String, highlighted: Boolean = false, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier
-            .clip(ContShapes.of(Radius.lg))
-            .clickable { onClick() },
-        shape = ContShapes.of(Radius.lg),
-        color = if (highlighted) PrimaryBg else FieldBg
-    ) {
-        Text(
-            text,
-            fontSize = TypeScale.sub,
-            color = if (highlighted) Primary else Sub2,
-            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            // v2.33.0：胶囊钉在键盘上方、横向只有一行，标签名太长时截断而不是把后面的胶囊推走
-            modifier = Modifier
-                .widthIn(max = 190.dp)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-        )
-    }
-}
+private fun AttrChip(text: String, highlighted: Boolean = false, onClick: () -> Unit) = AppChip(
+    text = text,
+    selected = highlighted,
+    tone = ChipTone.Field,
+    size = ChipSize.Normal,
+    shape = ContShapes.of(Radius.lg),
+    maxTextWidth = 190.dp,
+    onClick = onClick
+)
 
 /**
  * 模板横条上的一颗胶囊（v2.42.0 · §8.6）。
@@ -2609,44 +2600,38 @@ private fun TemplateChip(
     /** 第一颗是账本切换，换图标 + 换个底色，避免和模板混成同一类 */
     ledger: Boolean = false,
     onClick: () -> Unit
-) {
-    Row(
-        Modifier
-            .clip(ContShapes.of(Radius.pill))
-            .background(if (add || ledger) PrimaryBg else FieldBg)
-            .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            when {
-                add -> Icons.Rounded.Add
-                ledger -> Icons.Rounded.MenuBook
-                else -> Icons.Rounded.Bookmark
-            },
-            null,
-            tint = if (add || ledger) Primary else Sub2,
-            modifier = Modifier.size(13.dp)
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            name,
-            fontSize = TypeScale.caption,
-            fontWeight = if (add) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (add || ledger) Primary else Ink,
-            maxLines = 1
-        )
-        if (ledger) {
-            Spacer(Modifier.width(2.dp))
-            Icon(
-                Icons.Rounded.KeyboardArrowDown,
-                null,
-                tint = Primary,
-                modifier = Modifier.size(13.dp)
-            )
-        } else if (pinned) {
-            Spacer(Modifier.width(3.dp))
-            Text("·", fontSize = TypeScale.caption, color = Muted2)
+) = AppChip(
+    text = name,
+    // 模板不是「筛选器」：灰底但要墨色字，不然整条横栏看起来全是禁用态
+    contentColor = if (add || ledger) Primary else Ink,
+    tone = if (add || ledger) ChipTone.Accent else ChipTone.Field,
+    size = ChipSize.Small,
+    shape = ContShapes.pill(),
+    icon = when {
+        add -> Icons.Rounded.Add
+        ledger -> Icons.Rounded.MenuBook
+        else -> Icons.Rounded.Bookmark
+    },
+    iconTint = if (add || ledger) Primary else Sub2,
+    onClick = onClick,
+    trailing = when {
+        ledger -> {
+            {
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    Icons.Rounded.KeyboardArrowDown,
+                    null,
+                    tint = Primary,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
         }
+        pinned -> {
+            {
+                Spacer(Modifier.width(3.dp))
+                Text("·", fontSize = TypeScale.caption, color = Muted2)
+            }
+        }
+        else -> null
     }
-}
+)

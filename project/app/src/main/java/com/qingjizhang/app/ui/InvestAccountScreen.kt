@@ -66,6 +66,9 @@ import com.qingjizhang.app.data.Holding
 import com.qingjizhang.app.data.HoldingGroup
 import com.qingjizhang.app.data.InvestLogic
 import com.qingjizhang.app.ui.components.AmountText
+import com.qingjizhang.app.ui.components.AppChip
+import com.qingjizhang.app.ui.components.ChipSize
+import com.qingjizhang.app.ui.components.ChipTone
 import com.qingjizhang.app.ui.components.CardBox
 import com.qingjizhang.app.ui.components.ConfirmDialog
 import com.qingjizhang.app.ui.components.EmptyState
@@ -794,46 +797,30 @@ internal fun HoldingSheet(
     }
 }
 
-/** 分组胶囊（v2.79.0）：宽度随文字，横向可滚，不会把表单撑出屏幕 */
+/** 分组胶囊（v2.79.0）：宽度随文字，横向可滚，不会把表单撑出屏幕。v2.87.0 统一到 [AppChip] */
 @Composable
-private fun GroupChip(text: String, on: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(ContShapes.of(Radius.pill))
-            .background(if (on) Primary.copy(alpha = 0.12f) else FieldBg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            fontSize = TypeScale.sub,
-            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-            color = if (on) Primary else Sub,
-            maxLines = 1
-        )
-    }
-}
+private fun GroupChip(text: String, on: Boolean, onClick: () -> Unit) = AppChip(
+    text = text,
+    selected = on,
+    tone = ChipTone.Field,
+    size = ChipSize.Normal,
+    shape = ContShapes.of(Radius.pill),
+    padV = 8.dp,
+    onClick = onClick
+)
 
+/** v2.87.0：统一到 [AppChip]（等分按钮） */
 @Composable
-internal fun KindChip(text: String, on: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(ContShapes.of(Radius.md))
-            .background(if (on) Primary.copy(alpha = 0.12f) else FieldBg)
-            .clickable(onClick = onClick)
-            .padding(vertical = 9.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            fontSize = TypeScale.sub,
-            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-            color = if (on) Primary else Sub
-        )
-    }
-}
+internal fun KindChip(text: String, on: Boolean, onClick: () -> Unit) = AppChip(
+    text = text,
+    selected = on,
+    tone = ChipTone.Field,
+    size = ChipSize.Normal,
+    shape = ContShapes.of(Radius.md),
+    fillWidth = true,
+    padV = 9.dp,
+    onClick = onClick
+)
 
 @Composable
 internal fun InvestField(

@@ -691,6 +691,9 @@ private fun CategoryInlineActions(
  *
  * 高度 36dp（14sp 文字 + 上下 8dp）：比 32dp 的「小标签」好点，又不会把一行挤成两行。
  * `danger` 用淡红底而不是纯红字 —— 删除是**这一块里唯一**需要被认出来的动作。
+ *
+ * v2.87.0：委托给 [AppChip]，圆角与触摸下限都跟着全站统一（这里保留 sm 圆角，
+ * 因为它是**卡片内的控件**，用胶囊会和下面那排属性胶囊撞型）。
  */
 @Composable
 private fun ActionChip(
@@ -699,28 +702,16 @@ private fun ActionChip(
     enabled: Boolean = true,
     danger: Boolean = false,
     onClick: () -> Unit
-) {
-    val tint = when {
-        !enabled -> Muted
-        danger -> Expense
-        else -> Ink
-    }
-    Row(
-        Modifier
-            .heightIn(min = 36.dp)
-            .clip(ContShapes.of(Radius.sm))
-            .background(if (danger) Expense.copy(alpha = 0.10f) else CardWhite)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 11.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (icon != null) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.width(4.dp))
-        }
-        Text(text, fontSize = TypeScale.body, color = tint, fontWeight = FontWeight.SemiBold)
-    }
-}
+) = AppChip(
+    text = text,
+    tone = if (danger) ChipTone.Danger else ChipTone.Plain,
+    size = ChipSize.Large,
+    shape = ContShapes.of(Radius.sm),
+    icon = icon,
+    enabled = enabled,
+    padV = 8.dp,
+    onClick = onClick
+)
 
 /** 合并候选：同类型、不是自己；一级分类只能并入一级分类（这样它的二级分类才有地方挂） */
 private fun mergeTargetsOf(from: Category, all: List<Category>): List<Category> {

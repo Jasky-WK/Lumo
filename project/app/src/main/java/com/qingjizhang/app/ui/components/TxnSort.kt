@@ -94,30 +94,27 @@ fun TxnSortChip(
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        Row(
-            modifier = Modifier
-                .clip(ContShapes.of(Radius.sm))
-                .background(FieldBg)
-                .clickable { open = true }
-                .padding(start = 7.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Rounded.SwapVert,
-                contentDescription = null,
-                tint = Primary,
-                modifier = Modifier.size(14.dp)
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(current.short, fontSize = TypeScale.caption, fontWeight = FontWeight.SemiBold, color = Primary)
-            Spacer(Modifier.width(2.dp))
-            Icon(
-                Icons.Rounded.ArrowDropDown,
-                contentDescription = null,
-                tint = Primary,
-                modifier = Modifier.size(16.dp)
-            )
-        }
+        // v2.87.0：触发器收编到 AppChip（第 11 处，之前漏在 components 里没数到）
+        AppChip(
+            text = current.short,
+            tone = ChipTone.Field,
+            size = ChipSize.Small,
+            shape = ContShapes.of(Radius.sm),
+            icon = Icons.Rounded.SwapVert,
+            iconTint = Primary,
+            contentColor = Primary,
+            padV = 5.dp,
+            onClick = { open = true },
+            trailing = {
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    Icons.Rounded.ArrowDropDown,
+                    contentDescription = null,
+                    tint = Primary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             TxnSort.values().forEach { s ->
                 val on = s == current

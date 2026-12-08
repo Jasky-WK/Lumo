@@ -60,6 +60,9 @@ import com.qingjizhang.app.data.Holding
 import com.qingjizhang.app.data.HoldingLog
 import com.qingjizhang.app.data.InvestLogic
 import com.qingjizhang.app.ui.components.AmountText
+import com.qingjizhang.app.ui.components.AppChip
+import com.qingjizhang.app.ui.components.ChipSize
+import com.qingjizhang.app.ui.components.ChipTone
 import com.qingjizhang.app.ui.components.CardBox
 import com.qingjizhang.app.ui.components.ConfirmDialog
 import com.qingjizhang.app.ui.components.EmptyState
@@ -917,24 +920,19 @@ private fun SellSheet(
 
 // ---------------- 小件 ----------------
 
+/** v2.87.0：统一到 [AppChip]（等分按钮，撑满宽度、纵向 11dp 复刻原尺寸） */
 @Composable
-private fun ModeChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier
-            .clip(ContShapes.of(Radius.md))
-            .background(if (on) Primary.copy(alpha = 0.12f) else FieldBg)
-            .clickable(onClick = onClick)
-            .padding(vertical = 11.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            fontSize = TypeScale.sub,
-            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-            color = if (on) Primary else Sub
-        )
-    }
-}
+private fun ModeChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = AppChip(
+    text = text,
+    selected = on,
+    tone = ChipTone.Field,
+    size = ChipSize.Normal,
+    shape = ContShapes.of(Radius.md),
+    fillWidth = true,
+    padV = 11.dp,
+    modifier = modifier,
+    onClick = onClick
+)
 
 @Composable
 private fun AccountPickRow(account: Account, selected: Boolean, onClick: () -> Unit) {

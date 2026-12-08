@@ -8,6 +8,74 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.87.0 · 2026-12-08
+
+**造型改版：胶囊收编 + 票根账单行。功能一行没动，数据库不动。**
+
+> 出处：对标存根（cungen 0.8.1）的 UI 解剖（`文档/规划/寸根逆向/06~08`）与
+> 18 式交互（`文档/规划/交互动效/00`）。这一版只取「投入小、全站生效」的两件。
+
+### 1. 胶囊收编（11 处 → 1 份实现）
+
+`ui/components/AppChip.kt`。之前全站有 11 处各自实现的胶囊：
+
+| 旧函数 | 位置 | 圆角 | 选中态 |
+|---|---|---|---|
+| `AttrChip` | AddEntrySheet | lg | 主色淡底 |
+| `TemplateChip` | AddEntrySheet | pill | 主色淡底 + 换图标 |
+| `ActionChip` | CategoryScreen | sm | 淡红 / 白底 |
+| `BarChip` | BatchTxn | md | 无 |
+| `SmallChip` | CsvImportScreen | lg | 无 |
+| `ModeChip` | HoldingDetailScreen | md | 主色 12% |
+| `GroupChip` | InvestAccountScreen | pill | 主色 12% |
+| `KindChip` | InvestAccountScreen | md | 主色 12% |
+| `SubChip` | SimpleEntryScreen | pill | **主色实底** |
+| `TxnSortChip` | TxnSort | sm | 无（这次才数出来） |
+| `DateChip` | ReimburseScreen | md | 保留（是日期选择行，不是胶囊） |
+
+现在统一为 `ChipTone{Field, Solid, Accent, Plain, Danger}` × `ChipSize{Small, Normal, Large}`。
+各处的私有函数保留**名字**但缩成一行委托，70 个调用点零改动。
+
+### 2. 「挤开」（18 式 #18）
+
+选中时横向 padding **真的 +2dp**，由 `animateContentSize` 走 `motion.expand()`，
+`FlowRow` / `Row` 把邻居真实推开；同时 `graphicsLayer.scale = 1.035`。
+两处动画都取 `LocalAppMotion`，关闭档拿到 `snap()`，不会出现「关掉动画还在动」。
+缩放只走绘制层，不参与测量 —— 否则每帧重新测量会抖。
+
+### 3. 票根账单行
+
+`ui/components/TicketRow.kt` + `TicketShape`。明细页每行变成「主区 + 存根」：
+
+- 主区 `CardWhite`、存根 `FieldBgAlt`（冷一档），中间锯齿折线（3.5dp 齿高 / 7dp 齿距）
+- 上下各一个 r=8dp 半圆缺口，圆心压在边线上
+- 圆角 22dp（`Radius.row`），存根宽 100dp
+- **缺口用 `PathFillType.EvenOdd` 真挖穿**，不是拿背景色盖圆 —— 盖圆的办法遇到玻璃、深色主题、照片就露馅
+
+配套改了 `SwipeRow`：新增 `shape` 与 `contentBackground` 参数。
+形状必须由**底座**持有，因为内容层在左滑按钮之上，内容自己 clip 出来的缺口里会透出按钮的灰底。
+
+### 4. 圆角语义档
+
+`Radius` 增加 8 档（`cell 12 / field 14 / chip 18 / row 22 / card 24 / hero 26 / sheet 28 / panel 36`），
+数值来自存根实测（容器越大圆角越大）。这一版**只就位、不全站铺开**：
+`GlassShapes.Sheet` / `Bar` 改成语义名（同值，零视觉变化），
+其余容器逐页验收后再换 —— 一次全换会让紧凑卡片显得软塌。
+`Radius.hero` 故意没抬到 `panel`(36)：面板内层卡片还是 16，外层突然 36 会显得内圆角「陷进去」。
+
+### 守卫
+
+新增 `ChipTicketGuardTest`（6 例，源码级）：
+
+1. 除 `AppChip.kt` 外任何 `*Chip` 都不许自己画底和圆角（必须一行委托）
+2. `AppChip` 的挤开四要素（+2dp、1.035、`animateContentSize`、`LocalAppMotion`）不许删
+3. 票根圆角与 `Radius.row` 不漂移
+4. 票根必须 `EvenOdd` + `addOval`，禁止 `dashPathEffect`（虚线会被读成输入框）
+5. 明细页「底座 shape」与「内容 ticket 标记」必须同时传
+6. 圆角语义档必须正好 8 个且数值固定
+
+---
+
 ## v2.86.1 · 2026-12-07
 
 **全量走查后的一次「补漏」版：11 处潜在 bug 一次修完（数据库结构不变）。**
