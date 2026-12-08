@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -192,23 +194,40 @@ fun HomeDeck(
                         )
                         .clip(shape)
                         .background(CardWhite)
+                        // v2.89.0：一叠「白纸」的问题不在内容而在纸本身 ——
+                        // 先给每张牌一层极淡的竖向纸纹（底部略暗），主题无关，深色下也成立
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                1f to Ink.copy(alpha = 0.022f)
+                            )
+                        )
                         .then(
                             // 越远越深一档：读作「一叠同一种纸」，不是五种彩色
                             if (ad < 0.05f) Modifier
                             else Modifier.background(Ink.copy(alpha = minOf(ad, 4f) * 0.04f))
                         )
                 ) {
-                    // 只给最前那张画内容，其余卡保留空白纸面（露出的窄边里塞半截字最难看）
-                    val contentAlpha = (1f - ad * 2f).coerceIn(0f, 1f)
-                    if (contentAlpha > 0.01f) {
+                    if (isFocus) {
                         DeckCardFace(
                             date = date,
                             day = day,
                             today = today,
                             titleOf = titleOf,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = contentAlpha }
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        // v2.89.0：背面的牌不再是空白纸面。
+                        //
+                        // 只画「上半部分」（日期 + 当日支出）：扇形是绕底边中点旋转的，
+                        // 远处那张露出来的就是它的上沿外侧；画满会在边缘露出半截字 ——
+                        // v2.88 正是为了躲这个才整张留白，结果一叠白纸。
+                        DeckCardBack(
+                            date = date,
+                            day = day,
+                            today = today,
+                            // 越远越淡，但保底 0.34：完全看不见等于又回到白纸
+                            alpha = (0.66f - ad * 0.07f).coerceIn(0.34f, 0.66f)
                         )
                     }
                 }
@@ -240,6 +259,50 @@ fun HomeDeck(
 }
 
 /** 卡面：日期 → 当日支出 → 笔数/收入 → 三笔样例。 */
+/**
+ * 牌堆里「背面的那张」（v2.89.0）。
+ *
+ * 只画日期和当日支出，且贴着卡的顶部 —— 扇形展开后露出来的正是这一条。
+ * 完整卡面（[DeckCardFace]）画满整张，放在后面几张会从边缘透出半截字。
+ */
+@Composable
+private fun DeckCardBack(
+    date: java.time.LocalDate,
+    day: DeckDay?,
+    today: java.time.LocalDate,
+    alpha: Float
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(start = 15.dp, end = 15.dp, top = 14.dp)
+            .graphicsLayer { this.alpha = alpha }
+    ) {
+        Text(
+            text = buildString {
+                if (date.dayOfMonth == 1 || (date == today && date.dayOfMonth <= 7)) {
+                    append(date.monthValue).append("月")
+                }
+                append(date.dayOfMonth).append("日")
+            },
+            fontSize = TypeScale.caption,
+            color = Sub,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(5.dp))
+        if (day == null || day.count == 0) {
+            Text("—", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Sub2)
+        } else {
+            AmountText(
+                cents = day.outCents,
+                color = Ink,
+                fontSize = TypeScale.title,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
 @Composable
 private fun DeckCardFace(
     date: LocalDate,

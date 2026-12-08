@@ -178,6 +178,24 @@ fun AppRoot(
     val route = backStackEntry?.destination?.route
     val showChrome = route in mainRoutes
 
+    // v2.89.0：三个主 Tab 之间切换的唯一入口（底栏 + 首页右上箭头共用）。
+    //
+    // 出问题的是「首页 → 总览 → 点底栏回首页」：
+    // 进总览走的是裸 `navigate(OVERVIEW)`，栈是 [HOME, OVERVIEW]；按底栏时
+    // `popUpTo(HOME) { saveState }` 先把总览弹掉、再 push 一个首页。
+    // 只要这条链上有一步的锚点不在栈上（从通知 / 小组件 / 二级页直接落到总览就会），
+    // 导航就静默失败 —— 表现正是「底栏看得见，点了一点反应没有」。
+    //
+    // 现在反过来：**栈里已经有这一页就直接回退**（复用 entry，滚动位置和页面状态都在），
+    // 没有才新建。popBackStack 找不到会返回 false，不必靠 try/catch 猜。
+    val navToMainTab: (String) -> Unit = { target ->
+        if (target != route) {
+            val exists = runCatching { nav.getBackStackEntry(target) }.isSuccess
+            if (exists) nav.popBackStack(target, inclusive = false)
+            else nav.navigate(target) { launchSingleTop = true }
+        }
+    }
+
     val context = LocalContext.current
 
     // v2.86.1：App 挂在后台过夜、第二天回到前台时，把「今天」推进到新的一天。
@@ -518,9 +536,7 @@ fun AppRoot(
                                 vm.openTxnList(TxnListSpecs.all())
                             },
                             // v2.88.0：月度行右侧箭头 → 总览（底栏那颗 tab 的同一个目的地）
-                            onOpenStats = {
-                                nav.navigate(Routes.OVERVIEW) { launchSingleTop = true }
-                            },
+                            onOpenStats = { navToMainTab(Routes.OVERVIEW) },
                             // v2.88.0：日牌堆点卡面 → 那一天的账单明细
                             onOpenDay = { millis ->
                                 vm.openTxnList(TxnListSpecs.day(DateFmt.dateOf(millis)))
@@ -787,15 +803,7 @@ fun AppRoot(
             if (showChrome && !homeMultiActive) {
                 BottomBar(
                     current = route ?: Routes.HOME,
-                    onSelect = { target ->
-                        if (target != route) {
-                            nav.navigate(target) {
-                                popUpTo(Routes.HOME) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    },
+                    onSelect = { target -> navToMainTab(target) },
                     modifier = Modifier.align(Alignment.BottomCenter),
                     backdrop = backdrop,
                     beadMode = beadMode

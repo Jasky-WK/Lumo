@@ -275,6 +275,20 @@ fun HomeScreen(
         txns.take(HOME_RECENT_LIMIT)
     }
 
+    // v2.89.0：最近五笔恢复「按日分组」。
+    //
+    // v2.88 把它拍平了（日期塞进每笔的副标题），理由是「跨日」。但拍平之后
+    // 五笔长得一模一样，看不出「哪几笔是同一天记的」—— 而那正是用户扫一眼就想知道的事。
+    // 现在组头写日期，组内是那天的笔数。
+    //
+    // ⚠️ 是「最近 5 **笔**再分组」，不是「最近 5 天」：一天记 20 笔时，
+    // 前者这 5 笔全在同一天（只有一个组头），后者会拉出 5 天的空组。
+    val recentGroups = remember(recentTxns) {
+        recentTxns.groupBy { DateFmt.dateOf(it.dateMillis) }
+            .toList()
+            .sortedByDescending { it.first }
+    }
+
     // 顶栏固定在列表之外，不随滚动移动；长按标题回到顶部
     val listState = rememberLazyListState()
     val homeScope = rememberCoroutineScope()
@@ -430,7 +444,7 @@ fun HomeScreen(
                 // ① 原来第一屏是一张蓝 hero 大卡（180dp），它把真正的流水推到第二屏。
                 //    现在压成一行字：结余 / 收 / 支 / 预算剩一条不少，只是不再成「卡」。
                 // ② 我的模块从第二位挪到最末 —— 预算 / 攒钱 / 周期是「每周看一次」的东西。
-                // ③ 最近五笔不再按日分组：它是整本账最近 5 笔（跨日），副标题自己带日期。
+                // ③ 最近五笔回到按日分组（v2.89 装机反馈：拍平后看不出哪几笔是同一天）。
                 //
                 // 长按月度行仍然进小票模式（入口从卡面移到这行，功能不变）。
                 MonthLine(
@@ -464,19 +478,7 @@ fun HomeScreen(
             }
         }
 
-        // ── 最近五笔 ────────────────────────────────────────────────
-        item {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("最近五笔", fontSize = TypeScale.caption, color = Sub)
-                Spacer(Modifier.weight(1f))
-                Text("按时间倒序 · 跨日", fontSize = TypeScale.caption, color = Sub)
-            }
-        }
+        // ── 最近五笔（v2.89.0：恢复按日分组，组头写日期） ──────────────────
         if (recentTxns.isEmpty()) {
             item {
                 EmptyState(
@@ -504,43 +506,52 @@ fun HomeScreen(
                 )
             }
         } else {
-            itemsIndexed(recentTxns, key = { _, it -> it.id }) { idx, t ->
-                // v2.15.19：首屏逐条淡入
-                val itemAlpha by animateFloatAsState(
-                    targetValue = if (listIntro) 1f else 0f,
-                    animationSpec = tween(
-                        durationMillis = 240,
-                        delayMillis = (idx * 26).coerceAtMost(260),
-                        easing = FastOutSlowInEasing
-                    ),
-                    label = "fadeIn$idx"
-                )
-                Box(
-                    Modifier
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                        .alpha(itemAlpha)
-                ) {
-                    TxnSelectableRow(
-                        state = multi,
-                        id = t.id,
-                        onTap = { onOpenTxn(t.id) },
-                        onLongPress = { multi.start(t.id) },
-                        onEdit = { editing = t },
-                        onDelete = { pendingDelete = t },
-                        swipeState = swipe
-                    ) {
-                        TxnRowContent(
-                            title = txnTitle(t, catById),
-                            // v2.88.0：不按日分组了，日期必须落在副标题里，
-                            // 否则「最近五笔」看不出哪一笔是哪天记的
-                            subtitle = DateFmt.friendly(t.dateMillis) + " · " +
-                                txnSubtitle(t, accById, tagMap[t.id].orEmpty()),
-                            amountCents = displayAmount(t),
-                            amountColor = amountColor(t),
-                            bottomRight = txnBottomRight(t, accById),
-                            tag = txnTag(t),
-                            badge = { TxnBadge(t, catById) }
+            // 逐条淡入用的全局序号：跨组连续，否则每组第一笔都会重新从 0 开始延迟
+            var introIdx = 0
+            recentGroups.forEach { (date, dayList) ->
+                item(key = "h-" + date.toString()) {
+                    // 组头不显示收/支汇总：这 5 笔是「最近 5 笔」，不是当天全量，
+                    // 汇总出来的数字会比那天真实收支小，反而是错的
+                    DayHeader(date = date, list = dayList, showSummary = false)
+                }
+                dayList.forEach { t ->
+                    val idx = introIdx++
+                    item(key = t.id) {
+                        val itemAlpha by animateFloatAsState(
+                            targetValue = if (listIntro) 1f else 0f,
+                            animationSpec = tween(
+                                durationMillis = 240,
+                                delayMillis = (idx * 26).coerceAtMost(260),
+                                easing = FastOutSlowInEasing
+                            ),
+                            label = "fadeIn$idx"
                         )
+                        Box(
+                            Modifier
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                                .alpha(itemAlpha)
+                        ) {
+                            TxnSelectableRow(
+                                state = multi,
+                                id = t.id,
+                                onTap = { onOpenTxn(t.id) },
+                                onLongPress = { multi.start(t.id) },
+                                onEdit = { editing = t },
+                                onDelete = { pendingDelete = t },
+                                swipeState = swipe
+                            ) {
+                                TxnRowContent(
+                                    title = txnTitle(t, catById),
+                                    // 日期已经由组头承担，副标题回到纯「分类 · 账户 · 标签」
+                                    subtitle = txnSubtitle(t, accById, tagMap[t.id].orEmpty()),
+                                    amountCents = displayAmount(t),
+                                    amountColor = amountColor(t),
+                                    bottomRight = txnBottomRight(t, accById),
+                                    tag = txnTag(t),
+                                    badge = { TxnBadge(t, catById) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1057,7 +1068,8 @@ private fun AllBillsCard(count: Int, onClick: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
                 color = Ink
             )
-            Text("共 $count 笔 · 可切类型与排序", fontSize = TypeScale.caption, color = Sub)
+            // v2.89.0：「可切类型与排序」删掉 —— 那是说明书写给新手的，挂在首页像提示条
+            Text("共 $count 笔", fontSize = TypeScale.caption, color = Sub)
         }
         Spacer(Modifier.weight(1f))
         Icon(
@@ -1070,7 +1082,18 @@ private fun AllBillsCard(count: Int, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun DayHeader(date: LocalDate, list: List<Txn>, excludedAccountIds: Set<Long> = emptySet()) {
+internal fun DayHeader(
+    date: LocalDate,
+    list: List<Txn>,
+    excludedAccountIds: Set<Long> = emptySet(),
+    /**
+     * 右侧的「收 / 支」要不要写。
+     *
+     * 首页「最近 5 笔」传 false —— 那里的 list 只是最近 5 笔，**不是当天全量**，
+     * 汇出来的数字会比那天真实收支小，写上去就是错的。
+     */
+    showSummary: Boolean = true
+) {
     // N20：「不计入净资产」的账户不参与统计口径，表头的收支汇总先按账户范围过滤（下面的流水列表照常展示）
     val counted = list.filter { Repository.inStatsAccountScope(it, excludedAccountIds) }
     val inc = counted.filter { it.type == TxnType.INCOME }.sumOf { Repository.effectiveCents(it) }
@@ -1098,9 +1121,13 @@ internal fun DayHeader(date: LocalDate, list: List<Txn>, excludedAccountIds: Set
             color = Ink
         )
         Spacer(Modifier.weight(1f))
-        Text("收 " + Money.text(inc), fontSize = TypeScale.sub, color = Income, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(12.dp))
-        Text("支 " + Money.text(exp), fontSize = TypeScale.sub, color = Expense, fontWeight = FontWeight.SemiBold)
+        if (showSummary) {
+            Text("收 " + Money.text(inc), fontSize = TypeScale.sub, color = Income, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(12.dp))
+            Text("支 " + Money.text(exp), fontSize = TypeScale.sub, color = Expense, fontWeight = FontWeight.SemiBold)
+        } else {
+            Text("${list.size} 笔", fontSize = TypeScale.sub, color = Sub)
+        }
     }
 }
 
