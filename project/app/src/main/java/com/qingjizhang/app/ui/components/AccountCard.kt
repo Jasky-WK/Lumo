@@ -1,5 +1,9 @@
 package com.qingjizhang.app.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,8 +21,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +50,7 @@ import com.qingjizhang.app.ui.accountBadge
 import com.qingjizhang.app.ui.accountIcon
 import com.qingjizhang.app.ui.theme.ContShapes
 import com.qingjizhang.app.ui.theme.Deck
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.txnTitle
@@ -64,6 +72,19 @@ enum class AccountCardMode {
 
     /** 被抽出的那一张：完整卡面 + 余额 + 底部最近一笔 */
     Full
+}
+
+/**
+ * 这个形态实际需要画多高。
+ *
+ * ⚠️ 只有 [AccountCardMode.Full] 需要 180dp。收起态永远只露 46dp、色带永远只露 8dp，
+ * 之前三种形态都按 180 铺满再让上层压住 —— 19 个账户就是 19 次全卡渐变，
+ * 其中 92% 的像素永远看不见（卡面页卡顿的主因之一）。
+ */
+private fun AccountCardMode.drawnHeight() = when (this) {
+    AccountCardMode.Strip -> Deck.Pile
+    AccountCardMode.Head -> Deck.Step
+    AccountCardMode.Full -> Deck.CardH
 }
 
 /**
@@ -94,16 +115,41 @@ fun AccountCard(
     /** 卡面状态标签：已隐藏 / 不计净资产 / N 只持仓。由调用方算，别在卡里判业务 */
     tags: List<String>,
     onOpen: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 进页面扫光的错峰序号（× 70ms）；-1 = 不扫（例如不在首屏的卡） */
+    gleamIndex: Int = -1,
+    /** 手指压在卡上：走 [AppMotion.pressScale]，纯绘制层缩放 */
+    pressed: Boolean = false
 ) {
-    val paint = cardPaintOf(account)
-    val texture = cardTextureOf(account)
+    // 卡面取色/纹理是纯函数，但每次重组都会重新解析色板；卡面页一屏近 20 张，remember 一次
+    val paint = remember(account) { cardPaintOf(account) }
+    val texture = remember(account) { cardTextureOf(account) }
     val shape = ContShapes.of(Deck.Corner)
+    val motion = LocalAppMotion.current
+
+    // 进页面扫一次光（存根 `_GleamSweepPainter`：扫完就停，不循环）。
+    // 每张卡错开 70ms，一叠卡是一道道掠过去，不是集体闪一下
+    val gleam = remember { Animatable(0f) }
+    LaunchedEffect(account.id, gleamIndex, mode) {
+        if (gleamIndex < 0 || mode == AccountCardMode.Strip || !motion.enabled) return@LaunchedEffect
+        kotlinx.coroutines.delay(gleamIndex * 70L)
+        gleam.snapTo(0f)
+        gleam.animateTo(1f, tween(durationMillis = 900, easing = LinearEasing))
+    }
+
+    // 按压：0.97 / 120ms，回弹走 motion.press()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && mode != AccountCardMode.Strip) motion.pressScale else 1f,
+        animationSpec = motion.press(),
+        label = "cardPress"
+    )
 
     // 有卡面图就用图；没有才画程序卡面
+    // ⚠️ 色带态不读图：它只露 8dp 且一律走纯色条，读进来只是白解一次 bitmap
     val ctx = LocalContext.current
-    val cardImage by produceState<android.graphics.Bitmap?>(null, account.cardImagePath, account.id) {
-        value = if (account.cardImagePath.isBlank()) null
+    val needImage = mode != AccountCardMode.Strip && account.cardImagePath.isNotBlank()
+    val cardImage by produceState<android.graphics.Bitmap?>(null, account.cardImagePath, account.id, needImage) {
+        value = if (!needImage) null
         else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             CardImageStore.load(ctx, account.cardImagePath)
         }
@@ -117,22 +163,57 @@ fun AccountCard(
     Box(
         modifier
             .fillMaxWidth()
-            .height(Deck.CardH)
+            .height(mode.drawnHeight())
+            // 按压缩放走绘制层：不参与测量，也不会把卡堆的几何带偏
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             // 色带圆角必须比卡小得多：26dp 圆角配 8dp 露出，每条只会露出一个弧顶，
             // 一叠色带看起来是「彩色波浪」而不是卡
             .clip(if (mode == AccountCardMode.Strip) ContShapes.of(Deck.PileCorner) else shape)
     ) {
+        if (mode == AccountCardMode.Strip) {
+            // 8dp 色带：画整卡渐变毫无意义（下面 172dp 永远被盖住），
+            // 拉一条主色横带即可 —— 这是卡面页 19 张卡里最省的那 19 次全卡绘制
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Brush.horizontalGradient(listOf(paint.start, paint.end)))
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawWithContent {
+                        drawContent()
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.30f),
+                            start = Offset(0f, 0.5f),
+                            end = Offset(size.width, 0.5f),
+                            strokeWidth = 1f
+                        )
+                    }
+            )
+            return@Box
+        }
+
         val img = cardImage
+        // ⚠️ 卡面按**整卡 180dp** 的坐标系绘制，再让 46dp 的卡头把下面裁掉。
+        // 若改成按 46dp 高绘制，渐变会被压缩到 46dp 内、纹理密度也不对 —— 卡头颜色会和原来不一样
+        val face = Modifier
+            .fillMaxWidth()
+            .height(Deck.CardH)
+            .align(Alignment.TopStart)
         if (img != null) {
             Image(
                 bitmap = img.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
+                modifier = face
             )
-            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.15f)))
+            Box(face.background(Color.Black.copy(alpha = 0.15f)))
         } else {
-            Canvas(Modifier.matchParentSize()) {
+            Canvas(face) {
                 drawCardFaceLayers(
                     paint = paint,
                     texture = texture,
@@ -145,11 +226,29 @@ fun AccountCard(
             }
         }
 
+        // 进页面扫一次光：一条 42% 宽的白斜带从左侧掠到右侧。
+        // 在这里读 gleam.value 属于**绘制阶段**读取，只触发重绘、不触发重组
+        Canvas(face) {
+            val p = gleam.value
+            if (p <= 0f || p >= 1f) return@Canvas
+            val bandW = size.width * 0.42f
+            val x = -bandW + (size.width + bandW * 2f) * p
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.14f),
+                        Color.Transparent
+                    ),
+                    start = Offset(x, 0f),
+                    end = Offset(x + bandW, size.height * 0.42f)
+                )
+            )
+        }
+
         // 顶部 1px 接光 + 底部一道暗：卡与卡的接缝靠这两条才读得出「一张压一张」
         Box(
-            Modifier
-                .matchParentSize()
-                .drawWithContent {
+            face.drawWithContent {
                     drawContent()
                     drawLine(
                         color = Color.White.copy(alpha = 0.30f),
@@ -165,8 +264,6 @@ fun AccountCard(
                     )
                 }
         )
-
-        if (mode == AccountCardMode.Strip) return@Box
 
         Column(Modifier.matchParentSize()) {
             CardHead(

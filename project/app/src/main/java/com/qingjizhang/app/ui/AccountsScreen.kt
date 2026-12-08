@@ -210,7 +210,7 @@ fun AccountsScreen(
                         .clip(CircleShape)
                         .background(heroGlow)
                 )
-                Column(Modifier.padding(18.dp)) {
+                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("净资产", fontSize = TypeScale.sub, color = OnHero.copy(alpha = 0.9f))
                         Spacer(Modifier.weight(1f))

@@ -1,6 +1,8 @@
 package com.qingjizhang.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +15,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,6 +70,9 @@ fun AccountCardsScreen(
     var pickedId by remember { mutableStateOf<Long?>(null) }
 
     val catById: Map<Long, Category> = remember(categories) { categories.associateBy { it.id } }
+
+    /** 持仓按账户分组一次，别在 forEach 里对每张卡各 filter 一遍（19 × N） */
+    val holdingsByAccount = remember(holdings) { holdings.groupBy { it.accountId } }
 
     /**
      * 每个账户的「最近一笔」+「总笔数」。
@@ -137,6 +143,7 @@ fun AccountCardsScreen(
                     selected = pickedIndex.takeIf { it >= 0 }
                 ) {
                     items.forEachIndexed { i, ab ->
+                        key(ab.account.id) {
                         val id = ab.account.id
                         val mode = when {
                             pickedIndex < 0 -> AccountCardMode.Head
@@ -146,7 +153,7 @@ fun AccountCardsScreen(
                         }
                         // 卡面状态标签：业务判断留在页面，卡里只管画
                         val myHoldings = if (ab.account.isInvest) {
-                            holdings.filter { it.accountId == id }
+                            holdingsByAccount[id].orEmpty()
                         } else emptyList()
                         val idleCash = if (ab.account.isInvest) {
                             InvestLogic.idleCashCents(ab.balanceCents)
@@ -159,12 +166,17 @@ fun AccountCardsScreen(
                         }
                         // 点卡 = 抽出 / 收回。色带（Strip）不给点击：它只有 8dp 高，
                         // 让它可点等于在两张卡之间埋一排 8dp 的雷
+                        val interaction = remember(id) { MutableInteractionSource() }
+                        val pressed by interaction.collectIsPressedAsState()
                         Box(
                             Modifier
                                 .fillMaxWidth()
                                 .then(
                                     if (mode == AccountCardMode.Strip) Modifier
-                                    else Modifier.clickable {
+                                    else Modifier.clickable(
+                                        interactionSource = interaction,
+                                        indication = null
+                                    ) {
                                         pickedId = if (pickedId == id) null else id
                                     }
                                 )
@@ -177,8 +189,12 @@ fun AccountCardsScreen(
                                 totalCount = accountTxnIndex.second[id] ?: 0,
                                 catById = catById,
                                 tags = tags,
-                                onOpen = { onOpenAccount(id) }
+                                onOpen = { onOpenAccount(id) },
+                                // 只有首屏几张错峰扫光，后面的扫了也看不到（首屏就已经扫完）
+                                gleamIndex = if (i < 8) i else -1,
+                                pressed = pressed
                             )
+                        }
                         }
                     }
                 }

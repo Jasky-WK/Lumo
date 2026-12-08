@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import com.qingjizhang.app.ui.theme.Deck
@@ -94,7 +95,7 @@ fun AccountDeck(
     LaunchedEffect(selected) {
         fromSel = lastSel
         progress.snapTo(0f)
-        progress.animateTo(1f, motion.drawer())
+        progress.animateTo(1f, motion.deckExpand())
         lastSel = selected
     }
     val t = progress.value
@@ -116,26 +117,34 @@ fun AccountDeck(
         val from = fromSel
         val to = selected
 
-        val placeables = measurables.mapIndexed { i, m ->
-            val a = DeckGeometry.inset(i, from, layerInset, pileInset)
-            val b = DeckGeometry.inset(i, to, layerInset, pileInset)
-            val inset = (a + (b - a) * t).roundToInt()
-            val pw = (w - inset * 2).coerceAtLeast(1)
-            m.measure(Constraints.fixed(pw, cardH.roundToInt())) to inset
-        }
+        // ⚠️ 宽度一律按 w 测量，**不随内缩插值**。
+        // 之前是按 `w - inset*2` 测量，inset 又每帧插值 → 动画期间每帧都要重新测量所有子项，
+        // 19 张卡 = 19 次全量 measure（文字也要重排）。内缩本身只是「左右各让 1.2dp」，
+        // 完全可以用绘制层的 scaleX 表达，测量结果一行都不用变。
+        val placeables = measurables.map { m -> m.measure(Constraints(maxWidth = w)) }
 
         val hFrom = DeckGeometry.height(count, from, step, cardH, pile, gap)
         val hTo = DeckGeometry.height(count, to, step, cardH, pile, gap)
         val h = (hFrom + (hTo - hFrom) * t).roundToInt()
 
         layout(w, h) {
-            placeables.forEachIndexed { i, (p, inset) ->
+            placeables.forEachIndexed { i, p ->
+                val iFrom = DeckGeometry.inset(i, from, layerInset, pileInset)
+                val iTo = DeckGeometry.inset(i, to, layerInset, pileInset)
+                val inset = iFrom + (iTo - iFrom) * t
+
                 val yFrom = DeckGeometry.top(i, from, step, cardH, pile, gap)
                 val yTo = DeckGeometry.top(i, to, step, cardH, pile, gap)
                 val y = (yFrom + (yTo - yFrom) * t).roundToInt()
+
+                // 内缩 → 等比压窄（以顶部中心为轴，所以左右各让一半，圆角也跟着收）
+                val sx = if (w > 0) ((w - inset * 2f) / w).coerceIn(0.2f, 1f) else 1f
                 // 抽出的那张必须压在同组所有卡上面。用一个远大于 count 的 z：
                 // 组内账户数不受限（19 个账户能全在一组），用 count 当梯子会翻车
-                p.place(inset, y, zIndex = if (i == to) 1000f else i.toFloat())
+                p.placeWithLayer(0, y, zIndex = if (i == to) 1000f else i.toFloat()) {
+                    scaleX = sx
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
             }
         }
     }

@@ -126,6 +126,19 @@ class AppMotion(val level: AppMotionLevel) {
     }
 
     /**
+     * 卡面页展卡（v2.91.0）：和 [drawer] 只差阻尼。
+     *
+     * 存根钱包页抽卡是 `spring(dampingRatio = 0.82f, stiffness = 360f)` ——
+     * 比临界阻尼软一档，卡「弹」出来时会有一点过冲，手感像一张实体卡被抽走，
+     * 而 [drawer] 那种临界阻尼读起来更像抽屉。两者别混用。
+     */
+    fun <T> deckExpand(): FiniteAnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 200)
+        AppMotionLevel.Standard -> spring(dampingRatio = 0.88f, stiffness = 360f)
+        AppMotionLevel.Full -> spring(dampingRatio = 0.82f, stiffness = 360f)
+    }
+    /**
      * 左滑行吸附（v2.52.0）：账单列表左滑展开 / 收起的落位弹簧。
      *
      * 取「快而稳」：刚度高、接近临界阻尼 —— 松手后约 200ms 定住，**不回弹**。
