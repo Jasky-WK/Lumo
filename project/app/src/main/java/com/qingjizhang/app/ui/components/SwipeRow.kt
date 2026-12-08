@@ -126,6 +126,15 @@ fun SwipeRow(
     onCollapse: () -> Unit = {},
     onTap: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
+    /**
+     * 内容层外形（v2.90.0）：账单行用默认的 [Radius.lg]，账户页的卡堆传 [Radius.hero]。
+     *
+     * ⚠️ 这不是 v2.88 拆掉的那个「票根」参数 —— 票根是给行加撕口和底纹，
+     * 这里只是让卡片的圆角跟卡堆的 26dp 对齐，内容仍然由调用方完全自绘。
+     */
+    cardShape: Shape = ContShapes.of(Radius.lg),
+    /** 内容层底色。卡堆的卡自己画渐变，传 [Color.Transparent] 即可 */
+    cardBg: Color = CardWhite,
     content: @Composable () -> Unit
 ) {
     val maxPx = with(LocalDensity.current) { ActionWidth.toPx() }
@@ -159,7 +168,7 @@ fun SwipeRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ContShapes.of(Radius.lg))
+            .clip(cardShape)
             .background(Color(0xFF8C97AC))
     ) {
         // 背后按钮层
@@ -199,7 +208,7 @@ fun SwipeRow(
         Box(
             modifier = Modifier
                 .offset { IntOffset(offsetPx.roundToInt(), 0) }
-                .background(CardWhite)
+                .background(cardBg)
                 // 横向拖拽：跟手只写状态、不进协程（见 KDoc：这是「滑一半卡住」的修复关键）。
                 // 用 draggable 而不是 detectHorizontalDragGestures —— 后者的 onDragEnd
                 // 拿不到甩速，做不出「甩一下开、轻轻划关」。

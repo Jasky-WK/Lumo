@@ -379,6 +379,35 @@ private fun baseBrushOf(paint: CardPaint, size: Size, reversed: Boolean = false)
     )
 }
 
+/**
+ * 卡面的「箔光四件套」唯一入口（v2.90.0）。
+ *
+ * 原本这五行只写在 [AccountCardFace] 的 Canvas 里。账户页改成卡堆之后，
+ * 46dp 的卡头和 180dp 的展开态都要画同一套材质，所以抽出来共用 —— **内核一行没改**：
+ * 四段底色（§6.6）→ 可选纹理 → 七色光谱 → 拉丝条纹 → 顶部高光。
+ *
+ * [foil] = false 时只画底色 + 纹理 + 顶光，跳过光谱和拉丝。
+ * 收起态的卡一屏八九张，每张都跑全卡光谱会叠成「彩色波浪」，
+ * 账户自己的主色反而被盖掉；而且那是 8 次全卡 gradient，卡堆每帧重画扛不住。
+ */
+internal fun DrawScope.drawCardFaceLayers(
+    paint: CardPaint,
+    texture: CardTexture,
+    yawDeg: Float,
+    pitchDeg: Float,
+    scale: Float,
+    foil: Boolean = true
+) {
+    drawRect(baseBrushOf(paint, size))
+    drawCardTexture(texture, paint.sheen)
+    if (foil) {
+        val shimmer = cardShimmer(yawDeg, pitchDeg)
+        drawCardSpectrum(cardLightPoint(yawDeg, pitchDeg), shimmer)
+        drawCardStripes(shimmer, scale)
+    }
+    drawCardTopLight()
+}
+
 /** 箔光强度（§6.6）：`shimmer = min(0.5, |sin θ|·0.4 + (|pitch|+|yaw|)/26) + 0.45`，永远有底噪 */
 private fun cardShimmer(yawDeg: Float, pitchDeg: Float): Float {
     val s = abs(sin(Math.toRadians(yawDeg.toDouble()))) * 0.4 +
@@ -652,15 +681,16 @@ fun AccountCardFace(
             // v2.15.18：自定义卡面也叠一层纹理，和程序卡保持一致
             Canvas(Modifier.matchParentSize()) { drawCardTexture(texture, Color.White) }
         } else {
-            // 箔光四件套（§6.6）：四段底色 → 可选纹理 → 七色光谱 → 拉丝条纹 → 顶部高光
+            // 箔光四件套（§6.6）：四段底色 → 可选纹理 → 七色光谱 → 拉丝条纹 → 顶部高光。
+            // v2.90.0 起抽成 drawCardFaceLayers，账户页卡堆用的是同一个入口
             Canvas(Modifier.matchParentSize()) {
-                val s = size.width / DESIGN_W
-                drawRect(baseBrushOf(paint, size))
-                drawCardTexture(texture, paint.sheen)
-                val shimmer = cardShimmer(yawDeg, pitchDeg)
-                drawCardSpectrum(cardLightPoint(yawDeg, pitchDeg), shimmer)
-                drawCardStripes(shimmer, s)
-                drawCardTopLight()
+                drawCardFaceLayers(
+                    paint = paint,
+                    texture = texture,
+                    yawDeg = yawDeg,
+                    pitchDeg = pitchDeg,
+                    scale = size.width / DESIGN_W
+                )
             }
         }
 
