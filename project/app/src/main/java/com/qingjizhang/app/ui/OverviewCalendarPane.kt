@@ -1,5 +1,12 @@
 package com.qingjizhang.app.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,10 +17,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.sin
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qingjizhang.app.data.HeatMetric
 import com.qingjizhang.app.ui.components.*
@@ -103,8 +114,25 @@ internal fun CalendarPane(
     }
     Spacer(Modifier.height(12.dp))
 
-    // 月历
+    // 月历 —— v2.95.0 加了两层「玻璃日历」的底：
+    // ① 水波焦散（存根 07·3.7 的 `water.frag`）：三条对比度极低的涟漪，16 秒一周慢慢漂；
+    // ② 超大幽灵月份数字：190sp / 8%，压在左上角、被格子盖住 —— 它给这张卡一个底色锚点，
+    //    成本只有一次文字绘制，比任何装饰图都便宜。
+    // 没做的部分：把卡换成真玻璃（28dp 圆角 + 半透明白格）。我们的格子用**底色深浅**
+    // 表达「这天花了多少」（v2.24 热力分档），换成统一半透明白就丢了这个信息，
+    // 所以只借它的底纹与幽灵数字，不动格子的语义。
     CardBox {
+        Box(Modifier.fillMaxWidth().clip(ContShapes.card(16.dp))) {
+            CalendarWater(Modifier.matchParentSize())
+            Text(
+                month.monthValue.toString(),
+                fontSize = GhostMonthSize,
+                fontWeight = FontWeight.ExtraBold,
+                color = Ink.copy(alpha = 0.055f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = (-4).dp, y = (-34).dp)
+            )
         Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 listOf("一", "二", "三", "四", "五", "六", "日").forEach {
@@ -139,6 +167,7 @@ internal fun CalendarPane(
                     }
                 }
             }
+        }
         }
     }
 
@@ -283,12 +312,57 @@ private fun CalDayCell(
     }
 }
 
-/** 日历格子里的紧凑金额：过万缩写成 1.2w，其余取整 */
+/**
+ * 日历格子里的紧凑金额。
+ *
+ * v2.95.0：补上**千位档**（存根 07·3.8 的 `4.4k` / `1.4k`）。
+ * 以前 1000~9999 是写全的（`4400`），格子里四位数字会把日期挤瘦；
+ * 现在 1000 以上先缩 k，过万再缩 w —— 三种长度都控制在 4 个字符内。
+ */
 private fun compactYuan(cents: Long): String {
     val yuan = cents / 100.0
-    return if (yuan >= 10000) {
-        String.format(java.util.Locale.US, "%.1fw", yuan / 10000).replace(".0w", "w")
-    } else {
-        Math.round(yuan).toString()
+    return when {
+        yuan >= 10000 -> String.format(java.util.Locale.US, "%.1fw", yuan / 10000).replace(".0w", "w")
+        yuan >= 1000 -> String.format(java.util.Locale.US, "%.1fk", yuan / 1000).replace(".0k", "k")
+        else -> Math.round(yuan).toString()
+    }
+}
+
+/** 幽灵月份数字的字号。**装饰层，不属于正文档位** —— 别在别处照抄这个数 */
+private val GhostMonthSize = 190.sp
+
+/**
+ * 日历卡上的水波焦散（存根 07·3.7）。
+ *
+ * 真做 `water.frag` 要常驻一个 8 涟漪 + 3×3 采样的着色器，代价是每小时几个点的电；
+ * 这里退成三条正弦曲线慢速漂移，对比度压到「只有盯着看才发现」的程度 —— 观感够，
+ * 而且一次绘制只画三条路径。16 秒一周，慢到不会让人注意到它在动。
+ */
+@Composable
+private fun CalendarWater(modifier: Modifier) {
+    val phase by rememberInfiniteTransition(label = "calWater").animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing)),
+        label = "calWaterPhase"
+    )
+    val dark = LocalAppColors.current.isDark
+    val ink = if (dark) Color.White.copy(alpha = 0.045f) else Color.White.copy(alpha = 0.28f)
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.2.dp.toPx()
+        repeat(3) { i ->
+            val path = Path()
+            val amp = h * (0.020f + 0.008f * i)
+            val baseY = h * (0.22f + 0.26f * i)
+            var x = 0f
+            while (x <= w) {
+                val y = baseY + sin(x / w * 5.4f + phase + i * 1.1f) * amp
+                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+                x += 10f
+            }
+            drawPath(path, ink, style = Stroke(sw))
+        }
     }
 }

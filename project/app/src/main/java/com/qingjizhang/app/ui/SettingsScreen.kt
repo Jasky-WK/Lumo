@@ -4,6 +4,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -77,6 +81,8 @@ fun SettingsScreen(
     onOpenRecycle: () -> Unit,
     onOpenImportPreview: () -> Unit,
     onOpenHelp: () -> Unit,
+    /** v2.95.0：自启动 / 后台保活引导（国产 ROM 的提醒被掐是高频问题） */
+    onOpenAutostart: () -> Unit = {},
     /** v2.62.0：预算中心（总预算 / 分类预算 / 时段预算） */
     onOpenBudget: () -> Unit = {},
     /** v2.64.0：攒钱计划独立页 */
@@ -601,13 +607,35 @@ fun SettingsScreen(
                     val on = c == themeColor
                     // v2.80.0：色点从 5 个增到 7 个，命中区从 40dp 收到 36dp（触摸目标下限），
                     // 否则 360dp 宽屏上「黑白灰 / 莫兰迪 / 拟态」会挤到换行。视觉圆仍是 26dp。
+                    // v2.95.0（#9 主题色圆形扩散）：点下去时一圈同色光从色点里涌出来。
+                    // 存根是「整页换肤从点击点扩散」，那要接管 Window 层做全屏遮罩；
+                    // 这里退一步做成色点自身的扩散脉冲 —— 同一个语法（颜色从这一点长出来），
+                    // 零结构改动。⚠️ 外层不能 clip，否则波纹刚出圆就被切掉。
+                    var pulse by remember { mutableStateOf(0) }
+                    val pulseP = remember { Animatable(0f) }
+                    LaunchedEffect(pulse) {
+                        if (pulse > 0) {
+                            pulseP.snapTo(0f)
+                            pulseP.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                        }
+                    }
                     Box(
                         Modifier
                             .size(36.dp)
-                            .clip(CircleShape)
-                            .clickable(onClickLabel = "主题色 " + c.label) { vm.setThemeColor(c) },
+                            .clickable(onClickLabel = "主题色 " + c.label) {
+                                vm.setThemeColor(c)
+                                pulse++
+                            },
                         contentAlignment = Alignment.Center
                     ) {
+                        if (pulseP.value > 0f && pulseP.value < 1f) {
+                            Canvas(Modifier.matchParentSize()) {
+                                drawCircle(
+                                    color = themeSwatch(c).copy(alpha = (1f - pulseP.value) * 0.45f),
+                                    radius = size.minDimension / 2f * (1f + 1.6f * pulseP.value)
+                                )
+                            }
+                        }
                         Box(
                             Modifier
                                 .size(26.dp)
@@ -1033,6 +1061,15 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Security,
                 iconTint = Income,
                 onClick = onOpenHelp
+            )
+        },
+        SettingItem("关于", "自启动与提醒", "自启动 后台 保活 提醒 通知 收不到") {
+            SettingRow(
+                label = "自启动与提醒",
+                value = "按手机品牌逐步开启，提醒才不会被系统掐掉",
+                icon = Icons.Rounded.NotificationsActive,
+                iconTint = WarnFg,
+                onClick = onOpenAutostart
             )
         },
         SettingItem("关于", "关于Lumo", "版本 关于 更新") {

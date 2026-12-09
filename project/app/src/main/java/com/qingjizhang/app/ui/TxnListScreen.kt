@@ -63,6 +63,8 @@ fun TxnListScreen(
     // 一次性 compose 出来（首屏卡、内存随滚动增长）。LazyColumn 只挂可见行。
     val listState = rememberLazyListState()
     val swipe = rememberSwipeOpenState(listState.isScrollInProgress)
+    // v2.95.0：「问一句」——本机自然语言查询（纯规则，不联网）
+    var showQuery by remember { mutableStateOf(false) }
 
     val catById = remember(categories) { categories.associateBy { it.id } }
     // v2.53.0：含回收站账户，已删账户显示「名字（已删除）」而不是一句「已删除账户」
@@ -140,7 +142,25 @@ fun TxnListScreen(
 
     Box(Modifier.fillMaxSize()) {
     // v2.64.0：顶栏从「LazyColumn 的第一项」（跟着滚走）改成钉住的玻璃栏，内容从它下面穿过
-    GlassPageScaffold(title = spec.title, onBack = onBack) { chromeTop ->
+    GlassPageScaffold(
+        title = spec.title,
+        onBack = onBack,
+        actions = {
+            // 放在明细页而不是首页：查询的结果本来就是「一批账单」，
+            // 在这儿问完能直接点进某一条，动线最短
+            GlassPillGroup {
+                GlassPillItem(
+                    Icons.Rounded.AutoAwesome,
+                    { showQuery = true },
+                    contentDescription = "问一句"
+                )
+            }
+        }
+    ) { chromeTop ->
+    // 查询弹窗走 AppDialog（独立窗口），挂在 content 顶层即可，不参与列表布局
+    if (showQuery) {
+        QuerySheet(vm = vm, onOpenTxn = onOpenTxn, onDismiss = { showQuery = false })
+    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),

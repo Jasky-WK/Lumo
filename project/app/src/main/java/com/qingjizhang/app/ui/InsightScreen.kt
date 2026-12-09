@@ -1,6 +1,7 @@
 package com.qingjizhang.app.ui
 
 import android.content.Intent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -226,6 +228,14 @@ fun InsightScreen(
 /** 全文页里的一条：结论 + 依据 + 建议 + 下钻 */
 @Composable
 private fun InsightFullRow(item: InsightItem, onDrill: (InsightEvidence) -> Unit) {
+    var expanded by remember(item.ruleId) { mutableStateOf(false) }
+    val motion = LocalAppMotion.current
+    // 箭头 180° 翻转（#13）：展开时朝上，收起时朝下
+    val arrowDeg by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = motion.quick(220),
+        label = "adviceArrow"
+    )
     Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -279,9 +289,34 @@ private fun InsightFullRow(item: InsightItem, onDrill: (InsightEvidence) -> Unit
                     fontSize = TypeScale.caption,
                     color = Primary,
                     lineHeight = 17.sp,
-                    maxLines = 3,
+                    // v2.95.0（#13 文本展开）：默认 3 行，点「展开」看全
+                    maxLines = if (expanded) Int.MAX_VALUE else 3,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            // 超过 3 行才给展开入口：短句后面挂一个「展开」等于骗点击
+            if (item.advice.length > 60) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(ContShapes.of(Radius.xs))
+                        .clickable { expanded = !expanded }
+                        .padding(top = 6.dp, end = 2.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (expanded) "收起" else "展开",
+                        fontSize = TypeScale.caption,
+                        color = Primary
+                    )
+                    Icon(
+                        Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = Primary,
+                        modifier = Modifier.size(15.dp).rotate(arrowDeg)
+                    )
+                }
             }
         }
         item.evidence?.let { ev ->

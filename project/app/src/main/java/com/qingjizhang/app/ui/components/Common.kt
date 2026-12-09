@@ -421,6 +421,14 @@ fun TopBar(
      * 放在标题旁边既能随时点，又不用再多占一条 38dp 的横条。
      */
     titleTrailing: (@Composable RowScope.() -> Unit)? = null,
+    /**
+     * v2.95.0：底部那段「渐隐到透明」要不要画。
+     *
+     * 默认 true —— 顶栏下面直接就是内容，雾必须淡到 0，否则内容进顶栏时会有一条接缝。
+     * 账户页在顶栏下面接了「净资产条」，由那一条继续沿用 0.58 的雾：
+     * 这时顶栏再淡出一次，就等于在同一块材料中间**挖了一道沟**（用户看到的「横杠」）。
+     */
+    tailFade: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     // 用 rememberUpdatedState 拿最新的回调：让 pointerInput 的 key 保持稳定，
@@ -512,12 +520,14 @@ fun TopBar(
                     onDrawBehind {
                         if (glassAlpha > 0.01f) {
                             drawRect(brush = mainBrush, alpha = glassAlpha)
-                            drawRect(
-                                brush = tailBrush,
-                                topLeft = Offset(0f, size.height),
-                                size = Size(size.width, tailHeight),
-                                alpha = glassAlpha
-                            )
+                            if (tailFade) {
+                                drawRect(
+                                    brush = tailBrush,
+                                    topLeft = Offset(0f, size.height),
+                                    size = Size(size.width, tailHeight),
+                                    alpha = glassAlpha
+                                )
+                            }
                         }
                     }
                 }
@@ -883,6 +893,13 @@ fun TipBanner(
     bg: Color = PrimaryBg,
     fg: Color = PrimaryDeep,
     modifier: Modifier = Modifier,
+    /**
+     * v2.95.0：分段排版（存根 07·3.8 的「一行混排：灰 + 深 + 灰，靠字重和颜色分段」）。
+     * 传了就用它替掉 [text]，颜色 / 字重都由调用方给 SpanStyle。
+     */
+    richText: AnnotatedString? = null,
+    /** 不要前置图标。规格里那句「周期账单要扣」是纯文字分段，加图标反而多一个视觉锚点 */
+    showIcon: Boolean = true,
     action: (@Composable () -> Unit)? = null
 ) {
     Surface(
@@ -892,9 +909,21 @@ fun TipBanner(
         border = if (bg == PrimaryBg) null else BorderStroke(1.dp, bg.copy(alpha = 0.9f))
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(9.dp))
-            Text(text, fontSize = TypeScale.sub, color = fg, lineHeight = 18.sp, modifier = Modifier.weight(1f))
+            if (showIcon) {
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(9.dp))
+            }
+            if (richText != null) {
+                Text(
+                    richText,
+                    fontSize = TypeScale.sub,
+                    color = fg,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Text(text, fontSize = TypeScale.sub, color = fg, lineHeight = 18.sp, modifier = Modifier.weight(1f))
+            }
             if (action != null) action()
         }
     }

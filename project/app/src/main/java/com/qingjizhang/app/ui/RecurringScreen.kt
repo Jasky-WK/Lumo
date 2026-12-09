@@ -27,6 +27,7 @@ import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.catchUpNow
 import com.qingjizhang.app.vm.deleteRule
+import com.qingjizhang.app.vm.RecurringHint
 import com.qingjizhang.app.vm.saveRule
 import com.qingjizhang.app.vm.toast
 import com.qingjizhang.app.vm.toggleRule
@@ -99,6 +100,19 @@ fun RecurringListScreen(
                             )
                         }
                     }
+                )
+            }
+
+            // v2.95.0：重复订阅提示（同分类下多条月度周期）
+            RecurringHint.analyze(rules)?.let { hint ->
+                val catName = categories.firstOrNull { it.id == hint.categoryId }?.name ?: "这个分类"
+                Spacer(Modifier.height(10.dp))
+                TipBanner(
+                    text = "「$catName」有 ${hint.count} 条月度周期（${hint.names.joinToString(" / ")}），" +
+                        "只留一条每月可省 ¥" + Money.text(hint.saveCents),
+                    icon = Icons.Rounded.ContentCopy,
+                    bg = WarnBg,
+                    fg = WarnFg
                 )
             }
 

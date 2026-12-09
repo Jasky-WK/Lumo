@@ -15,15 +15,22 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
@@ -121,7 +128,9 @@ private val ThinSpec = GlassSpec(
     shadowFar = 32.dp,
     blur = 6.dp,
     refractionHeight = 18.dp,
-    refractionAmount = 22.dp,
+    // v2.95.0：22 -> 26。存根的边缘放大是 `p/(uMagnify-p)`（越靠边放大越猛），
+    // 库里的 lens 只开位移这一个旋钮，加大位移是唯一能让「边缘比中间更鼓」接近它的办法。
+    refractionAmount = 26.dp,
     dispersion = false,
 )
 
@@ -142,7 +151,8 @@ private val RegularSpec = GlassSpec(
     shadowFar = 28.dp,
     blur = 4.dp,
     refractionHeight = 18.dp,
-    refractionAmount = 22.dp,
+    // v2.95.0：22 -> 25，同上（放大近似）。只提 14%，再多底栏的文字会被折出重影。
+    refractionAmount = 25.dp,
     dispersion = false,
 )
 
@@ -163,7 +173,8 @@ private val ThickSpec = GlassSpec(
     shadowFar = 14.dp,
     blur = 3.dp,
     refractionHeight = 16.dp,
-    refractionAmount = 24.dp,
+    // v2.95.0：24 -> 27。小圆控件面积小，位移抬得动，放大感最明显。
+    refractionAmount = 27.dp,
     // 小面积才开色散（厘米记账也只给滑块开）：FAB / 珠子这种尺寸，彩虹边是加分
     dispersion = true,
 )
@@ -172,6 +183,58 @@ private fun specOf(level: GlassLevel): GlassSpec = when (level) {
     GlassLevel.Thin -> ThinSpec
     GlassLevel.Regular -> RegularSpec
     GlassLevel.Thick -> ThickSpec
+}
+
+/**
+ * v2.95.0 · 玻璃的「内发光」与「背光次高光」。
+ *
+ * 这两条在存根（以及 Cresto / 厘米那一族）里都是**同一个片元着色器**里算的：
+ * - 内发光：`pow(t, 3)`，`t` 是像素到内边缘的归一化距离 —— 光紧贴边缘、向内三次方衰减；
+ * - 背光次高光：`0.42 · pow(max(-n·L, 0), 2)`，主光源在左上 45°，这一项点亮的是**背光面**（右下）。
+ *
+ * 我们的玻璃走的是 `kyant/backdrop` —— lens 只暴露三个参数，这两条公式在库的 AGSL 里面，
+ * 拿不到。所以这里改成**在 `onDrawSurface` 里再叠一层**：先把圆角路径裁出来（保证不漏到形状外），
+ * 再用 `BlurMaskFilter` 画一条内描边当「三次方衰减」，最后在右下角补一片径向弱光当背光面。
+ * 观感接近，但不是同一个公式 —— 别把它当成 1:1。
+ *
+ * 成本：一块玻璃每帧一次 `createOutline` + 一次 `drawPath`(带 maskFilter) + 一次径向渐变圆。
+ * 所以只在 Full 档（`perf.allowLens`）且非圆形、非纯透明时开，其它情况一次都不画。
+ */
+private fun DrawScope.drawGlassEdgeLight(
+    shape: Shape,
+    glowPaint: Paint,
+    innerAlpha: Float,
+    backAlpha: Float
+) {
+    if (innerAlpha <= 0.002f && backAlpha <= 0.002f) return
+    val path = Path().apply {
+        addOutline(shape.createOutline(size, layoutDirection, this@drawGlassEdgeLight))
+    }
+    clipPath(path) {
+        if (innerAlpha > 0.002f) {
+            // 描边中心压在路径上、模糊半径大于线宽的一半 ⇒ 光只往内铺一层（外侧被 clip 掉）
+            glowPaint.color = Color.White.copy(alpha = innerAlpha.coerceIn(0f, 0.62f))
+            drawIntoCanvas { canvas -> canvas.drawPath(path, glowPaint) }
+        }
+        if (backAlpha > 0.002f) {
+            // 背光面：圆心放在右下 72% / 86%，一个偏心的径向弱光
+            val r = maxOf(size.width, size.height) * 0.88f
+            val center = Offset(size.width * 0.72f, size.height * 0.86f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = backAlpha.coerceIn(0f, 0.28f)),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = r
+                ),
+                radius = r,
+                center = center,
+                blendMode = BlendMode.Plus
+            )
+        }
+    }
 }
 
 /**
@@ -291,6 +354,20 @@ fun Modifier.liquidGlass(
     }
     val borderColor = if (dark) spec.borderDark else spec.borderLight
 
+    // v2.95.0：内发光 / 背光次高光的画笔。BlurMaskFilter 是重对象，
+    // 放 remember 里建一次；只换 color（每帧在 draw 阶段改），不复用路径。
+    val glowWidthPx = with(LocalDensity.current) { 2.dp.toPx() }
+    val glowPaint = remember(dark) {
+        Paint().apply {
+            style = PaintingStyle.Stroke
+            isAntiAlias = true
+            asFrameworkPaint().maskFilter = android.graphics.BlurMaskFilter(
+                glowWidthPx * 1.8f,
+                android.graphics.BlurMaskFilter.Blur.NORMAL
+            )
+        }
+    }
+
     // ---------------- 路径 1：真折射（Backdrop） ----------------
     // API 31 才有 RenderEffect（模糊），33 才有 RuntimeShader（lens），更低时 Backdrop 会
     // 自己跳过对应效果；但**不能**低于 31——那时滤镜整体失效，玻璃里会出现一块「清晰复制」
@@ -383,6 +460,17 @@ fun Modifier.liquidGlass(
             // 玻璃膜的着色：压在模糊后的背景之上、内容之下
             onDrawSurface = {
                 drawRect(tint)
+                // v2.95.0：内发光 + 背光次高光（存根真实差距①②里的两条，见 drawGlassEdgeLight）
+                if (perf.allowLens && !clear && !round) {
+                    drawGlassEdgeLight(
+                        shape = shape,
+                        glowPaint = glowPaint,
+                        // 亮玻璃的 innerLight 本来是「膜的内圈色」，直接当强度会太淡，×1.5 才看得出来
+                        innerAlpha = (if (dark) spec.innerDark else spec.innerLight).alpha * 1.5f,
+                        // 主高光 0.42 倍给背光面（存根公式里的 0.42 系数）
+                        backAlpha = spec.highlight * 0.42f * 1.6f
+                    )
+                }
                 // 跟手高光（v2.18.0）：读 state 发生在 draw 阶段，只重绘不重组
                 val p = pointer?.pointer
                 if (p != null) {

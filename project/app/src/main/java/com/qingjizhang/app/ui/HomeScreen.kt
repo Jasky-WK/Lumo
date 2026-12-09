@@ -746,6 +746,20 @@ fun HomeScreen(
                         icon = Icons.Rounded.ErrorOutline,
                         bg = WarnBg,
                         fg = WarnFg,
+                        // v2.95.0：一行混排（存根 07·3.8）——「笔数」这一小段加粗加深，
+                        // 两头压淡。眼睛先落在数字上，再读这句话在讲什么，比整句一个色快。
+                        richText = buildAnnotatedString {
+                            withStyle(SpanStyle(color = WarnFg.copy(alpha = 0.72f))) {
+                                append("本月有 ")
+                            }
+                            withStyle(SpanStyle(color = WarnFg, fontWeight = FontWeight.Bold)) {
+                                append("$pending 笔")
+                            }
+                            withStyle(SpanStyle(color = WarnFg.copy(alpha = 0.72f))) {
+                                append(" 周期账单待生成")
+                            }
+                        },
+                        showIcon = false,
                         action = {
                             Surface(
                                 shape = ContShapes.of(Radius.sm),

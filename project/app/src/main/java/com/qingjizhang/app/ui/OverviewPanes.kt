@@ -523,18 +523,23 @@ internal fun TrendPane(
             Column(Modifier.padding(vertical = 10.dp)) {
                 MonthBars(
                     report.months,
-                    Modifier.padding(horizontal = 12.dp)
-                ) { idx ->
-                    // v2.10.0：点某个月 → 该月账单明细（月份下标从 0 开始，+1 即月份）
-                    vm.openTxnList(
-                        TxnListSpecs.period(
-                            kind = 1,
-                            anchor = LocalDate.of(anchor.year, idx + 1, 1),
-                            filter = 0,
-                            title = "${idx + 1}月账单"
+                    Modifier.padding(horizontal = 12.dp),
+                    // v2.95.0：当前年视图下，最后那个月还没过完 —— 用斜纹标「还在涨」
+                    forecastIndex = report.months.indexOfLast { it.label == LocalDate.now().monthValue.toString() + "月" }
+                        .takeIf { it >= 0 },
+                    // 尾随 lambda 只能填最后一个参数，这里必须显式命名
+                    onBarClick = { idx: Int ->
+                        // v2.10.0：点某个月 → 该月账单明细（月份下标从 0 开始，+1 即月份）
+                        vm.openTxnList(
+                            TxnListSpecs.period(
+                                kind = 1,
+                                anchor = LocalDate.of(anchor.year, idx + 1, 1),
+                                filter = 0,
+                                title = "${idx + 1}月账单"
+                            )
                         )
-                    )
-                }
+                    }
+                )
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween

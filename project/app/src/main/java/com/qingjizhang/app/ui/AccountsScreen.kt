@@ -136,6 +136,8 @@ fun AccountsScreen(
             // caret 也一起去掉 —— 那枚 ∨ 原本是「点开抽屉」的暗示，
             // 现在标题不可点，留着会让人以为按下去有下拉。
             onTitleLongPress = { scope.launch { scrollState.animateScrollTo(0) } },
+            // 下面紧接着是净资产条，雾由它继续铺 0.58 —— 顶栏再淡出一次就是中间那道横杠
+            tailFade = false,
             actions = {
                 // v2.47.0：三颗按钮收进**同一颗椭圆胶囊**，和首页顶栏一致。
                 // 三颗独立圆钮在顶栏上各带一圈边界，看着碎；一颗胶囊是一块连续的材料。
@@ -199,37 +201,12 @@ fun AccountsScreen(
                 .padding(top = chromeHeight, bottom = 96.dp)
         ) {
         Column(Modifier.padding(horizontal = 14.dp)) {
-            // v2.94.0：净资产卡搬到 chrome 层（见上方 [NetWorthStrip]），
-            // 这里只留一条 6dp 的起笔间距 —— 内容仍从玻璃条下面穿出来。
-            Spacer(Modifier.height(6.dp))
-
-            val hiddenCount = totalAccounts.count { it.hidden }
-            Spacer(Modifier.height(9.dp))
-            Text(
-                buildString {
-                    if (showHidden) {
-                        append("已显示 ")
-                        append(hiddenCount)
-                        append(" 个隐藏账户 · 再次长按净资产可隐藏")
-                    } else {
-                        append("长按上方净资产可显示隐藏账户")
-                        if (hiddenCount > 0) {
-                            append("（")
-                            append(hiddenCount)
-                            append(" 个）")
-                        }
-                    }
-                    if (net.excludedCount > 0) {
-                        append(" · ")
-                        append(net.excludedCount)
-                        append(" 个账户未计入净资产")
-                    }
-                },
-                fontSize = TypeScale.caption,
-                color = Sub,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
+            // v2.95.0：说明行整行删除。
+            // 「已显示 2 个隐藏账户 · 再次长按净资产可隐藏 · 19 个账户未计入净资产」
+            // 三个信息里两个是操作提示（长按这件事长按一次就记住了），
+            // 一个是状态复述（隐藏账户本身带「不计净资产」小标签，列表里天天看得见）。
+            // 它占的却是一条正文高度的横带，还把净资产条和第一个分组标题顶开一大段。
+            // 隐藏账户的提示改挂到净资产条的 contentDescription 上，读屏仍能听到。
 
             // ---- v2.76.0：往来款卡已下线 ----
             // 借贷有独立的「借贷」账户分组，应收应付有首页模块 —— 这块是重复入口，
@@ -349,7 +326,9 @@ fun AccountsScreen(
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
                                                     ab.account.name,
-                                                    fontSize = TypeScale.body,
+                                                    // v2.95.0：账户名升到 title、分组小计回 body —— 层级才正确
+                                                    // （主标题 > 汇总）。本页内容层档位收敛为 display/title/body/caption 四档
+                                                    fontSize = TypeScale.title,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = Ink,
                                                     maxLines = 1
@@ -455,42 +434,44 @@ private fun NetWorthStrip(
     val collapsed by LocalChromeCollapsed.current
     // ⚠️ Bg / Ink 是 @Composable getter，不能在 drawBehind 的 DrawScope 里读，先取出来
     val veilColor = Bg
-    val hairline = Ink.copy(alpha = 0.10f)
     val veil by animateFloatAsState(
-        targetValue = if (collapsed) 0.62f else 0f,
+        targetValue = if (collapsed) 0.58f else 0f,
         animationSpec = tween(220),
         label = "netStripVeil"
     )
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // ⚠️ 这里**不画分隔线**。v2.94 在底边画了一条 1px 的 `Ink` 10% ——
+            // 用户看到的就是「净资产和底下账户之间有一条横杠」，很突兀。
+            // 参照顶栏：整条 chrome 是一块连续材料，边界只由 `topBarBlur` 的下沿渐隐带表达。
+            // 雾的浓度也必须和顶栏底部一致（0.58）：顶栏 0.58、这里 0.62，交界处就是一条色阶台阶。
             .drawBehind {
                 if (veil <= 0.01f) return@drawBehind
                 drawRect(veilColor.copy(alpha = veil))
-                // 滚动后给一条极淡的分隔线：内容从下面穿过时，条才有下边界
-                drawRect(
-                    color = hairline.copy(alpha = hairline.alpha * (veil / 0.62f)),
-                    topLeft = Offset(0f, size.height - 1f),
-                    size = Size(size.width, 1f)
-                )
             }
             // 长按切换「隐藏账户是否显示」—— 和原来长按总览卡是同一个动作
             .pointerInput(Unit) { detectTapGestures(onLongPress = { onToggleHidden() }) }
-            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("净资产", fontSize = TypeScale.caption, color = Sub)
-        Spacer(Modifier.width(8.dp))
-        AmountText(
-            net.netCents,
-            color = Ink,
-            fontSize = TypeScale.title,
-            fontWeight = FontWeight.Bold
-        )
+        // 左侧：标签在上、数字在下，数字用 display 档（28sp）——
+        // 「净资产」是这一页唯一要一眼读到的数，和账户名（title 17）拉开两档才立得住
+        Column {
+            Text("净资产", fontSize = TypeScale.caption, color = Sub)
+            Spacer(Modifier.height(1.dp))
+            AmountText(
+                net.netCents,
+                color = Ink,
+                fontSize = TypeScale.display,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
         Spacer(Modifier.weight(1f))
         Icon(
             if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-            contentDescription = if (showHidden) "隐藏账户已显示" else "隐藏账户已隐藏",
+            contentDescription = if (showHidden) "隐藏账户已显示，长按净资产条可再次隐藏"
+            else "隐藏账户已隐藏，长按净资产条可显示",
             tint = Sub,
             modifier = Modifier.size(16.dp)
         )

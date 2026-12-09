@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -57,6 +59,7 @@ import com.qingjizhang.app.ui.theme.Sub
 import com.qingjizhang.app.ui.theme.Sub2
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.ContShapes
+import com.qingjizhang.app.ui.theme.Expense
 
 /**
  * v2.67.0 · **首页那条横向模块带**。
@@ -538,22 +541,30 @@ private fun CardFace(
             )
 
             if (hasBar) {
-                // 进度条：白底 28% 的槽 + 92% 的填充，短到 3dp 才不抢数字
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 7.dp)
-                        .height(3.dp)
-                        .clip(ContShapes.of(2.dp))
-                        .background(if (neu) Track else Color.White.copy(alpha = 0.28f))
-                ) {
+                // v2.95.0：预算卡改成**双块**（存根 07·3.4）——
+                // 左边已花（实色、宽度 = 真实比例）、右边还剩（45° 斜纹），
+                // 块本身就是进度条，两个数字各自待在自己那一半里，不用再引线标注。
+                // 其余模块仍用 3dp 细条：攒钱/应收这些的「进度」不是二分的，切成两块反而困惑。
+                if (module == HomeModule.BUDGET) {
+                    BudgetDualBar(progress = progress, neu = neu, over = over)
+                } else {
+                    // 进度条：白底 28% 的槽 + 92% 的填充，短到 3dp 才不抢数字
                     Box(
                         Modifier
-                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .fillMaxWidth()
+                            .padding(top = 7.dp)
                             .height(3.dp)
                             .clip(ContShapes.of(2.dp))
-                            .background(if (neu) Primary else Color.White.copy(alpha = 0.92f))
-                    )
+                            .background(if (neu) Track else Color.White.copy(alpha = 0.28f))
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .height(3.dp)
+                                .clip(ContShapes.of(2.dp))
+                                .background(if (neu) Primary else Color.White.copy(alpha = 0.92f))
+                        )
+                    }
                 }
             } else {
                 // 没有进度条：补出同样的高度，四张卡的大数字才和预算 / 攒钱同一基线
@@ -649,4 +660,61 @@ internal fun sortModuleCards(order: List<String>, cards: List<ModuleCard>): List
     // 兜底：order 里没有、但这次建出来的（比如老数据缺项），接在末尾，别把它弄丢
     val rest = cards.filterNot { c -> ordered.any { it.module == c.module } }
     return ordered + rest
+}
+
+/**
+ * v2.95.0 · 预算双块（存根 07·3.4）。
+ *
+ * 两块并排、宽度按**真实比例**切，中间直切、共用外层圆角 —— 它本身就是进度条，
+ * 所以卡里不再需要第二条细线。右块是 45° 斜纹，代表「还没花的那部分」：
+ * 斜纹是静态的（规格明确别做动画），动起来就不再像「额度」而像「加载中」。
+ *
+ * 为什么最低各留 2%：0% 或 100% 时另一块会整个消失，卡面就退化成一块纯色，
+ * 「这是一条比例条」这件事本身也看不见了。
+ */
+@Composable
+private fun BudgetDualBar(progress: Float, neu: Boolean, over: Boolean) {
+    val leftW = progress.coerceIn(0f, 1f).coerceIn(0.02f, 0.98f)
+    val fill = when {
+        over -> Expense
+        neu -> Primary
+        else -> Color.White.copy(alpha = 0.92f)
+    }
+    val base = if (neu) Track else Color.White.copy(alpha = 0.24f)
+    val hatch = if (neu) Primary.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.20f)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .height(20.dp)
+            .clip(ContShapes.of(7.dp))
+    ) {
+        Box(
+            Modifier
+                .weight(leftW)
+                .fillMaxHeight()
+                .background(fill)
+        )
+        Box(
+            Modifier
+                .weight(1f - leftW)
+                .fillMaxHeight()
+                .background(base)
+                .drawBehind {
+                    // 45° 斜线：从左上往右下铺满，间隔 6dp、线宽 1.5dp
+                    val step = 6.dp.toPx()
+                    val w = 1.5.dp.toPx()
+                    var x = -size.height
+                    while (x < size.width) {
+                        drawLine(
+                            color = hatch,
+                            start = androidx.compose.ui.geometry.Offset(x, size.height),
+                            end = androidx.compose.ui.geometry.Offset(x + size.height, 0f),
+                            strokeWidth = w
+                        )
+                        x += step
+                    }
+                }
+        )
+    }
 }

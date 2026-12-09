@@ -8,6 +8,45 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.95.0 · 2026-12-09
+
+### 账户页
+- 净资产条：删掉顶栏底部与条底的两条分隔线（顶栏 `tailFade=false`，条的雾 0.58 与顶栏一致），高度加高、净资产数字升到 `display`(28sp)
+- 删除整行说明文字（隐藏账户数量 / 长按提示 / 未计入净资产），读屏提示改挂到眼睛图标
+- 档位收敛：账户名 `body→title`、分组小计 `title→body`（内容层 display/title/body/caption 四档）
+
+### 玻璃（三项近似）
+- 放大：`refractionAmount` Thin 22→26 / Regular 22→25 / Thick 24→27（公式在库内，只能靠位移逼近）
+- 内发光 + 背光次高光：`LiquidGlass.drawGlassEdgeLight` 在 `onDrawSurface` 里 clip 圆角路径后画 blurred 内描边 + 右下偏心径向光；仅 Full 档、非圆形、非 clear 时开
+- 未做：overscroll 形变（与 LazyColumn 冲突）、水面 shader（常驻耗电，日历用三条正弦近似）
+
+### 组件
+- 预算卡双块：`HomeModuleStrip.BudgetDualBar`，左实色按真实比例、右 45° 斜纹（静态），共用外层圆角、中间直切
+- 玻璃日历：`CalendarWater` 三条正弦慢漂 + 190sp 幽灵月份数字（装饰层，不占正文档位）；保留热力底色语义
+- 日期格金额补千位档：`4400 → 4.4k`
+- 近 6 月柱图：幽灵全高轨 + 当月斜纹预估（`MonthBars.forecastIndex`）
+- 「周期账单要扣」改一行混排（`TipBanner.richText` + `showIcon=false`）
+
+### 数据 / 智能
+- 本机自然语言查询：`data/LedgerQuery.kt`（纯规则解析 + 回答）+ `ui/QuerySheet.kt`，入口在账单页顶栏；11 例单测
+- 重复订阅提示：`vm/RecurringHint.kt`，周期页顶部 TipBanner（同分类 ≥2 条月度支出）
+- 自启动引导页：`ui/AutostartGuideScreen.kt` + 设置「关于」组入口 + `Routes.AUTOSTART`
+
+### 动效
+- #9 主题色圆形扩散（色点局部脉冲，`Animatable` 420ms）
+- #11 批量错峰打勾：勾选图标 spring(ζ=0.5) 弹一下
+- #13 文本展开：洞察 `advice` 超 60 字才给展开，箭头 180°
+- #16 曲线增删：`TrendChart` 按零线生长 420ms（小组件/导出传 `animate=false`）
+- #7 预测性返回：manifest `enableOnBackInvokedCallback=true`
+- 已有（本轮确认无需改）：#5 底栏玻璃珠追手、#10 排序页拖拽 + 自动滚、#15 液态玻璃关闭时子项整项消失、#6 `ReceiptViewerDialog` 全屏缩放
+
+### 验证
+- 单测：`LedgerQueryTest` 11 例 + 既有全绿
+- aapt：无 INTERNET 权限
+- 203 / 2.95.0
+
+---
+
 ## v2.94.0 · 2026-12-09
 
 **卡面比例回到 1.586，卡堆按存根实测重做，净资产条吸顶。**

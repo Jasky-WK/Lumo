@@ -134,6 +134,9 @@ object Routes {
     const val RECYCLE = "recycle"
     const val CSV_IMPORT = "csv_import"
     const val HELP = "help"
+
+    /** v2.95.0：自启动 / 后台保活引导页 */
+    const val AUTOSTART = "autostart"
     const val ACCOUNT_MONTHLY = "account_monthly"
 
     /** v2.76.0：投资理财账户详情（持仓视图），与逐月流水同一入口按账户类型分叉 */
@@ -736,6 +739,9 @@ fun AppRoot(
                     composable(Routes.HELP) {
                         HelpScreen(vm = vm, onBack = { safeBack() })
                     }
+                    composable(Routes.AUTOSTART) {
+                        AutostartGuideScreen(onBack = { safeBack() })
+                    }
                     composable(Routes.SETTINGS) {
                         SettingsScreen(
                             section = null,
@@ -754,6 +760,7 @@ fun AppRoot(
                                 nav.navigate(Routes.CSV_IMPORT) { launchSingleTop = true }
                             },
                             onOpenHelp = { nav.navigate(Routes.HELP) { launchSingleTop = true } },
+                            onOpenAutostart = { nav.navigate(Routes.AUTOSTART) { launchSingleTop = true } },
                             onOpenBudget = { nav.navigate(Routes.BUDGET) { launchSingleTop = true } },
                             onOpenSaving = { nav.navigate(Routes.SAVING) { launchSingleTop = true } },
                             onOpenReimburse = { nav.navigate(Routes.REIMBURSE) { launchSingleTop = true } },

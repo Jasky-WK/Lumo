@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -398,8 +400,25 @@ fun TrendChart(
     values: List<Long>,
     modifier: Modifier = Modifier,
     height: Dp = 104.dp,
-    lineColor: Color = Expense
+    lineColor: Color = Expense,
+    /**
+     * v2.95.0：数据变化时让曲线从零线「长出来」（#16 曲线增删）。
+     *
+     * 以前换区间 / 删掉一笔之后，线是**瞬间**跳到新形状的 —— 眼睛抓不到「哪里变了」。
+     * 现在按零线做纵向插值：增长 0→1，删除时 1→0（因为列表变短会重建，等于重播一遍）。
+     * 小组件与导出图传 false：那些地方是一次性绘制，动画等于永远画在中间帧。
+     */
+    animate: Boolean = true
 ) {
+    val grow = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(values.size, values.firstOrNull(), values.lastOrNull()) {
+        if (!animate) {
+            grow.snapTo(1f)
+            return@LaunchedEffect
+        }
+        grow.snapTo(0f)
+        grow.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+    }
     // 折线末端圆点用卡片底色镂空：深色下不能写死白色，否则卡片上会冒出一个亮斑
     val dotFill = com.qingjizhang.app.ui.theme.colors.card
     val zeroLine = com.qingjizhang.app.ui.theme.colors.line
@@ -422,8 +441,11 @@ fun TrendChart(
         val step = (size.width - padX * 2) / (values.size - 1)
         fun yOf(v: Float): Float = top + (hi - v) / span * usableH
         val zeroY = yOf(0f)
+        // 生长插值：所有点相对零线按 grow 缩放（grow=0 时全部贴在零线上）
+        val g = grow.value
         val pts = values.mapIndexed { i, v ->
-            Offset(padX + i * step, yOf(v.toFloat()))
+            val target = yOf(v.toFloat())
+            Offset(padX + i * step, zeroY + (target - zeroY) * g)
         }
         val path = Path().apply {
             moveTo(pts[0].x, pts[0].y)
@@ -640,7 +662,14 @@ fun MonthBars(
     modifier: Modifier = Modifier,
     height: Dp = 118.dp,
     /** v2.10.0：点某根柱子/它的槽位 → 回调月份下标（用于下钻该月明细） */
-    onBarClick: ((Int) -> Unit)? = null
+    onBarClick: ((Int) -> Unit)? = null,
+    /**
+     * v2.95.0：哪一根是「还没过完」的月份（存根 07·3.8 的斜纹预估）。
+     *
+     * 这个月的数字只统计到今天，画成实色会让人以为「这个月就花了这么点」；
+     * 换成斜纹就明确是「还在涨」。null = 全部实色。
+     */
+    forecastIndex: Int? = null
 ) {
     if (months.isEmpty()) return
     val incomeColor = Income
@@ -677,26 +706,80 @@ fun MonthBars(
         val barW = (slot * 0.26f).coerceAtLeast(2.dp.toPx())
         val corner = CornerRadius(barW / 2f, barW / 2f)
         drawLine(fieldBg, Offset(0f, bottom), Offset(size.width, bottom), strokeWidth = 1.dp.toPx())
+        // v2.95.0：幽灵轨 —— 每个月一条全高的极浅柱，宽 = 两根柱 + 中间那道 2dp。
+        // 它的作用是给「这个月有多少」一个上界参考，柱子短的时候不至于读成「图没画完」。
+        val groupW = barW * 2f + 2.dp.toPx()
+        val trackColor = fieldBg.copy(alpha = 0.55f)
+        val trackCorner = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+        months.forEachIndexed { i, _ ->
+            val center = slot * i + slot / 2f
+            drawRoundRect(
+                trackColor,
+                topLeft = Offset(center - groupW / 2f, bottom - usable),
+                size = Size(groupW, usable),
+                cornerRadius = trackCorner
+            )
+        }
         months.forEachIndexed { i, m ->
             val center = slot * i + slot / 2f
             val ih = (m.incomeCents / maxV) * usable
             val eh = (m.expenseCents / maxV) * usable
+            val forecast = i == forecastIndex
             if (ih > 0.5f) {
-                drawRoundRect(
-                    incomeColor,
-                    topLeft = Offset(center - barW - 1.dp.toPx(), bottom - ih),
-                    size = Size(barW, ih),
-                    cornerRadius = corner
-                )
+                val tl = Offset(center - barW - 1.dp.toPx(), bottom - ih)
+                if (forecast) hatchedBar(incomeColor, tl, barW, ih, corner)
+                else drawRoundRect(incomeColor, topLeft = tl, size = Size(barW, ih), cornerRadius = corner)
             }
             if (eh > 0.5f) {
-                drawRoundRect(
-                    expenseColor,
-                    topLeft = Offset(center + 1.dp.toPx(), bottom - eh),
-                    size = Size(barW, eh),
-                    cornerRadius = corner
-                )
+                val tl = Offset(center + 1.dp.toPx(), bottom - eh)
+                if (forecast) hatchedBar(expenseColor, tl, barW, eh, corner)
+                else drawRoundRect(expenseColor, topLeft = tl, size = Size(barW, eh), cornerRadius = corner)
             }
         }
     }
+}
+
+/**
+ * v2.95.0 · 斜纹柱（「这个月还没过完」）。
+ *
+ * 底上一层 18% 的色 + 45° 细斜线（5dp 间隔 / 1.2dp 线宽）+ 一圈实色描边。
+ * 斜纹是静态的：它表达的是「未完成」，不是「加载中」，动起来语义就错了。
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.hatchedBar(
+    color: Color,
+    topLeft: Offset,
+    w: Float,
+    h: Float,
+    corner: CornerRadius
+) {
+    val absPath = Path().apply {
+        addRoundRect(
+            androidx.compose.ui.geometry.RoundRect(
+                androidx.compose.ui.geometry.Rect(topLeft.x, topLeft.y, topLeft.x + w, topLeft.y + h),
+                corner
+            )
+        )
+    }
+    drawPath(absPath, color.copy(alpha = 0.18f))
+    // 斜纹在「柱子本地坐标系」里画：平移到左上角后 clip 一条本地圆角路径，
+    // 否则 clipPath 要拿绝对坐标的路径、translate 又会把它整体挪走
+    val local = Path().apply {
+        addRoundRect(
+            androidx.compose.ui.geometry.RoundRect(
+                androidx.compose.ui.geometry.Rect(0f, 0f, w, h),
+                corner
+            )
+        )
+    }
+    translate(topLeft.x, topLeft.y) {
+        clipPath(local) {
+            var x = -h
+            val step = 5.dp.toPx()
+            while (x < w + h) {
+                drawLine(color, Offset(x, h), Offset(x + h, 0f), 1.2.dp.toPx())
+                x += step
+            }
+        }
+    }
+    drawPath(absPath, color, style = Stroke(1.dp.toPx()))
 }

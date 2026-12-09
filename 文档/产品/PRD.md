@@ -2171,6 +2171,61 @@ Compose 没有「子项重叠但只占 46dp」的容器：`Modifier.offset` 不�
 
 ---
 
+### 4.56 玻璃三项 · 组件族 · 本机查询（v2.95.0）
+
+**净资产条（改 AC82/83）**
+- 顶栏 `TopBar(tailFade = false)`：雾停在 0.58，不再在自己底部淡出一次
+- 条内不再画任何分隔线；雾浓度与顶栏底部一致（`LocalChromeCollapsed` 为真时 0.58）
+- 高度：上下 4 / 10，净资产数字 `TypeScale.display`（28sp，ExtraBold），标签 `caption` 在数字上方
+- 删除说明文字整行；「长按可显示隐藏账户」写进眼睛图标的 contentDescription
+- 内容层字号档：`display`（净资产）/`title`（账户名）/`body`（分组小计）/`caption`（类型、标签）
+
+**玻璃三项（近似，非 1:1）**
+| 项 | 做法 | 位置 |
+|---|---|---|
+| 放大 | `refractionAmount` Thin 26 / Regular 25 / Thick 27 | `LiquidGlass.kt` spec |
+| 内发光 `pow(t,3)` | `onDrawSurface` 里 clip 圆角路径 + `BlurMaskFilter` 内描边 | `drawGlassEdgeLight` |
+| 背光次高光 `0.42·pow` | 右下 72%/86% 偏心径向光，`BlendMode.Plus` | 同上 |
+
+⚠️ 三条都进 `onDrawSurface`（改外观，不改公式）。只在 `perf.allowLens && !clear && !round` 时绘制。
+overscroll 形变、水面 shader 未做（前者与 LazyColumn 冲突，后者常驻耗电）。
+
+**组件**
+- 预算双块：真实比例切割，左实色（超支用 `Expense`）、右 45° 斜纹（1.5dp 线宽 / 6dp 间距 / 静态），外层共用 7dp 圆角、中间直切；最低各 2%
+- 玻璃日历：三条正弦水波（16s 一周）+ 190sp 幽灵月份（`Ink` α0.055）；**保留**热力底色（不改成半透明白格）
+- 日期格金额：≥1000 用 `x.xk`，≥10000 用 `x.xw`
+- 月度柱图：每月一条幽灵全高轨；`forecastIndex` 指定的月份用斜纹柱
+- 周期提示：`TipBanner(richText=…, showIcon=false)`，数字段加粗加深
+
+**本机查询（规则）**
+- `LedgerQuery.parse`：时间词（今天/昨天/前天/本周/上周/本月/上月/今年/去年/最近N天，默认本月）× 指标（支出/收入/几笔/最大/余额）× 分类名（最长匹配 + 子类，支持 13 个口语别名）
+- `LedgerQuery.answer`：过滤 `excludeFromStats`、按 `effectiveCents`（−退款−优惠+手续费）求和；明细取前 5
+- 入口：`TxnListScreen` 顶栏 `AutoAwesome` → `QuerySheet`（AppDialog, keyboard=true，示例问法 chips）
+- ⚠️ 纯规则、不联网；`Metric.BALANCE` 的金额由 UI 从 `netWorth` 取
+
+**重复订阅**
+- `RecurringHint.analyze`：启用 + 支出 + `MONTHLY` + `interval==1` + 同分类 ≥2 条 → 除最贵一条外合计为可省
+- 周期页顶部 TipBanner；只提示，不改数据
+
+**自启动引导**
+- 静态页，六个品牌路径 + 通知/精确闹钟两个权限；首句明确「关掉也不影响记账正确性」
+
+**动效**
+- #9 色点脉冲（`Animatable` 420ms，外层不能 clip）
+- #11 勾选 `spring(0.5, 700)` 缩放 0.8→1
+- #13 `advice` 超 60 字给展开，箭头 180°
+- #16 `TrendChart` 按 `zeroY` 生长 420ms，`animate=false` 关闭
+- #7 manifest `enableOnBackInvokedCallback=true`
+
+**验证**
+- [ ] AC84 净资产条与顶栏、与下方列表之间都没有横线；数字是页面上除标题外最大的字
+- [ ] AC85 玻璃边缘能看出内圈有一层光；底栏/顶栏文字不被折射拖出重影
+- [ ] AC86 预算卡是「实色 + 斜纹」两块，比例与已花百分比一致
+- [ ] AC87 账单页问「上个月吃饭花了多少」能得到金额 + 笔数 + 前 5 笔
+- [ ] AC88 同分类下有两条月度周期时，周期页顶部出现「只留一条每月可省 ¥x」
+
+---
+
 ## 7. 本地数据文件、备份和恢复要求
 
 ### 7.1 存储位置
