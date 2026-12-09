@@ -2,11 +2,11 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v2.99.0（versionCode 207，数据库 v36）**，产物 `Lumo-v2.99.0.apk`（Release，已开启 R8）
+> 当前版本：**v3.0.0（versionCode 208，数据库 v36）**，产物 `Lumo-v3.0.0.apk`（Release，已开启 R8）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
-> - **v2.99.0**：**卡堆/卡面按录屏 1:1 + 四项 P2 收尾**（数据库不动，仍 v36）
+> - **v3.0.0**：**卡堆/卡面按录屏 1:1 + 四项 P2 收尾**（数据库不动，仍 v36）
 >   - 卡堆几何按 12-09 存根录屏逐帧实测重定（`PileGap 12` / `PileInset 17` / `Corner 24` / `PileCorner 12` /
 >     堆底露头那张不内缩）；展卡改 0.25s 临界阻尼；卡面页专用材质 `drawWalletCardLayers`；
 >     状态胶囊 + 右边缘握把 + 「下一笔 xx」。撕膜与品牌 logo **仍不做**（用户 12-09 决策）。
@@ -15,8 +15,8 @@
 >     `refractionAmount` 同步回落；**不用 fork 库**（`BackdropEffectScope.runtimeShaderEffect`）。
 >   - 水面背景换真 shader `theme/WaterCaustics.kt`（无纹理版，四条波 + 两层 Voronoi 焦散）。
 >   - 主题色整页圆形扩散 `theme/ThemeReveal.kt`：`PixelCopy` 抓整窗旧主题快照 → 换肤 → 圆洞扩散。
->   - 余额推演图独立页 `data/BalanceForecast.kt` + `ui/BalanceForecastScreen.kt`，
->     入口 = 账户页顶部一行；新增 `RecurringEngine.upcomingDates`。
+>   - ~~余额推演图~~ **同版内已撤回**：做过一版（独立页 + 账户页入口 + `RecurringEngine.upcomingDates`），
+>     评估后认定「近 90 天日均净支出直线外推」在真实账本里误差太大，**功能与代码一并删除**。
 >   - 日牌堆背面小字回归（钉外侧窄边）。
 >   - ⚠️ 玻璃放大 / 水面两条 AGSL、主题色扩散、日牌堆背面小字**均未实机验证**。
 > - **v2.89.0**：**首页四修**——牌堆背面补纸纹与内容、最近五笔回归按日分组、全部账单删说明文字、

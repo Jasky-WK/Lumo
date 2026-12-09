@@ -89,40 +89,6 @@ object RecurringEngine {
         return result
     }
 
-    /**
-     * 列出该规则在 **(afterMillis, untilMillis]** 之间会生成的时间点（毫秒），按时间升序。
-     *
-     * v2.99.0 · 余额推演：推演要的是「未来这一段会扣哪些钱」——
-     * [dueDates] 只给到 `now` 为止，[nextRun] 只给最近一期，都不够用。
-     * 结束条件（UNTIL / COUNT）与「已经生成过的不再算」这两条和 [dueDates] 完全一致，
-     * 免得推演里出现一笔实际不会再生成的账单。
-     */
-    fun upcomingDates(rule: RecurringRule, afterMillis: Long, untilMillis: Long): List<Long> {
-        if (!rule.enabled) return emptyList()
-        if (untilMillis <= afterMillis) return emptyList()
-        val start = DateFmt.dateOf(rule.startMillis)
-        val interval = rule.interval.coerceAtLeast(1)
-        val lastMs = lastGenerated(rule)
-        val result = mutableListOf<Long>()
-        var count = rule.generatedCount
-        var n = 0
-
-        while (n < MAX_ITERATION) {
-            val ms = atRuleTime(occurrenceDate(start, rule.freq, n * interval), rule.startMillis)
-            if (ms > untilMillis) break
-            if (rule.endMode == EndMode.UNTIL && rule.endMillis > 0 &&
-                DateFmt.dateOf(ms) > DateFmt.dateOf(rule.endMillis)
-            ) break
-            if (rule.endMode == EndMode.COUNT && rule.endCount > 0 && count >= rule.endCount) break
-            if (ms > afterMillis && (lastMs <= 0L || ms > lastMs)) {
-                result += ms
-                count++
-            }
-            n++
-        }
-        return result
-    }
-
     /** 下一次会生成的时间点，用于列表上的「下次 xx」；没有下一次返回 null */
     fun nextRun(rule: RecurringRule, now: Long): Long? {
         val start = DateFmt.dateOf(rule.startMillis)

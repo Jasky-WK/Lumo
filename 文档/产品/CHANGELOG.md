@@ -8,7 +8,7 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
-## v2.99.0 · 2026-12-09
+## v3.0.0 · 2026-12-09
 
 ### 卡堆 / 卡面：按 12-09 录屏逐帧重定（存根钱包页 1:1）
 - 用户给了两段录屏（`1000003088` = 存根钱包页、`1000003087` = Lumo 抽卡页），要求「1:1 复刻」。四条岔路全部选了推荐项：**只复刻卡堆、留在独立「卡面」页**；**保留 1.586 / 卡高 228**（v2.93 试过存根的 1.752，被否）；**撕膜与品牌 logo 都不做**；玻璃放大走自研 AGSL
@@ -46,19 +46,16 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 - 宿主挂在 AppRoot **根 Box 最后**（要盖住底栏 + 玻璃浮层 + 通知）；`AppMotion.themeReveal()` 按档位给 380 / 560ms
 - 色点自己的局部脉冲保留 —— 抓帧要一两帧，那一下是「点到了」的即时反馈
 
-### 余额推演图（08·1.5，独立页）
-- 新增 `data/BalanceForecast.kt`（纯模型）+ `ui/BalanceForecastScreen.kt`（自绘图表带 semantics）+ `RecurringEngine.upcomingDates(rule, afterMillis, untilMillis)`
-- 为什么需要 `upcomingDates`：`dueDates` 只给到 `now` 为止，`nextRun` 只给最近一期，推演要的是「未来这一段会扣哪些钱」
-- 口径：起点 = 当前净资产（只算计入净资产的账户）；横轴今天 → 本月末；**虚线 = 阈值（默认 0）**；橙线 = 预测曲线；拐点 = 第一次跌破阈值那天，带当天最大的一笔周期账单名
-- 日均只统计 `ruleId == 0` 的手动流水（**周期账单不算进日均，否则重复**），`Math.floorDiv` 向下取整 —— 宁可把日子估紧一点
-- 借贷按 0 处理（钱在账户与借贷账户之间挪，净资产不变）；互转只有一边计入净资产时按单边算
-- 入口 = 账户页顶部一行（只给入口不带数字：推演要拿全量流水 + 周期规则现算，账户页首屏不该为一句摘要多订阅一遍账单）
-
 ### 日牌堆背面小字回归
 - v2.98 删掉的背面日期 / 星期加回来，钉在**外侧窄边**（v2.89 放内侧被切成半截「8E」）：`DeckCardBack(date, hasRecords, outerEnd, alpha)`
 
+### 余额推演：做过又删了（同版内撤回）
+- 一度做出了 `data/BalanceForecast.kt` + `ui/BalanceForecastScreen.kt` + `RecurringEngine.upcomingDates`（起点 = 当前净资产、横轴到今天→月末、虚线阈值、橙线预测、拐点标注、19 例单测）
+- 用户看过之后决定**不做这个功能**，本版一并删除：三个文件删掉、`upcomingDates` 从 `RecurringEngine` 撤回、账户页顶部那行入口与 `Routes.FORECAST` 路由撤掉
+- 为什么不再留着：推演的价值全在「预测准不准」，而「按近 90 天手动记账的日均净支出直线外推」在真实账本里误差很大（大额一次性支出、季节性、收入不定期都会把它带偏）。给不出可信数字的功能，比没有这个功能更糟 —— 与其留一条会失准的曲线，不如先不提供
+
 ### 验证
-- 单测：新增 `BalanceForecastTest`（19 例：横轴 / 日均口径 / 周期账单 / 拐点 / `upcomingDates`），`AccountDeckGeometryTest` 按新几何重写；全量绿
+- 单测：`AccountDeckGeometryTest` 按新几何重写；推演相关的 `BalanceForecastTest` 已随功能一起删除；全量绿
 - ⚠️ **本版有四处只在编译期验证过，装机才能确认**：玻璃放大与水面两条 AGSL（运行时编译）、主题色整页扩散（`PixelCopy` 抓帧）、日牌堆背面小字是否仍被切
 
 ---

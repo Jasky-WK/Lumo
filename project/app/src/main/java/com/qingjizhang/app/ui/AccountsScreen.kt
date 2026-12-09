@@ -56,9 +56,7 @@ fun AccountsScreen(
     onAddAccount: () -> Unit,
     onSortAccounts: () -> Unit,
     /** v2.91.0：右上角第四颗按钮 —— 进「卡面」页（整页一叠卡，对标存根钱包页） */
-    onOpenCards: () -> Unit,
-    /** v2.99.0：余额推演（09 台账「余额推演图」，独立页） */
-    onOpenForecast: () -> Unit
+    onOpenCards: () -> Unit
 ) {
     val balances by vm.balances.collectAsStateWithLifecycle()
     val visible by vm.visibleAccounts.collectAsStateWithLifecycle()
@@ -203,11 +201,6 @@ fun AccountsScreen(
                 .padding(top = chromeHeight, bottom = 96.dp)
         ) {
         Column(Modifier.padding(horizontal = 14.dp)) {
-            // v2.99.0：余额推演的入口行（09 台账）。账户页保持「一行一个账户」的读法，
-            // 推演图本身放在独立页，这里只给一行入口 —— 不占首屏、不打断分组节奏。
-            ForecastEntryRow(onOpenForecast)
-            Spacer(Modifier.height(10.dp))
-
             // v2.95.0：说明行整行删除。
             // 「已显示 2 个隐藏账户 · 再次长按净资产可隐藏 · 19 个账户未计入净资产」
             // 三个信息里两个是操作提示（长按这件事长按一次就记住了），
@@ -496,32 +489,5 @@ private fun NetWorthStrip(
                 color = Sub
             )
         }
-    }
-}
-
-/**
- * 余额推演入口行（v2.99.0 · 09 台账「余额推演图」）。
- *
- * 只给一行，不带数字 —— 推演要拿全量流水 + 周期规则现算，
- * 账户页首屏不该为了一句摘要多订阅一遍账单。想知道数字就点进去。
- */
-@Composable
-private fun ForecastEntryRow(onOpen: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(ContShapes.of(Radius.lg))
-            .background(CardWhite)
-            .clickable(onClickLabel = "余额推演") { onOpen() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Rounded.ShowChart, contentDescription = null, tint = Amber, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text("余额推演", fontSize = TypeScale.body, fontWeight = FontWeight.SemiBold, color = Ink)
-            Text("按已登记的周期账单推算" + forecastEntryHint(), fontSize = TypeScale.caption, color = Sub)
-        }
-        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Sub2, modifier = Modifier.size(18.dp))
     }
 }

@@ -167,9 +167,6 @@ object Routes {
     /** v2.69.0：报销管理（中心页 + 确认页） */
     const val REIMBURSE = "reimburse"
     const val REIMBURSE_NEW = "reimburse_new"
-
-    /** v2.99.0：余额推演页（09 台账「余额推演图」，独立页） */
-    const val FORECAST = "forecast"
 }
 
 private val mainRoutes = setOf(Routes.HOME, Routes.ACCOUNTS, Routes.OVERVIEW)
@@ -740,13 +737,8 @@ fun AppRoot(
                             onEditAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/" + it) },
                             onAddAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/0") },
                             onSortAccounts = { nav.navigate(Routes.ACCOUNT_SORT) },
-                            onOpenCards = { nav.navigate(Routes.ACCOUNT_CARDS) { launchSingleTop = true } },
-                            onOpenForecast = { nav.navigate(Routes.FORECAST) { launchSingleTop = true } }
+                            onOpenCards = { nav.navigate(Routes.ACCOUNT_CARDS) { launchSingleTop = true } }
                         )
-                    }
-                    // v2.99.0：余额推演（09 台账「余额推演图」）。入口在账户页顶部一行
-                    composable(Routes.FORECAST) {
-                        BalanceForecastScreen(vm = vm, onBack = { safeBack() })
                     }
                     // v2.91.0：卡面页。账户页保持一行一个账户的简洁读法，
                     // 叠卡那套（整页一叠 / 点开抽出）挪到这一页，完全对标存根钱包页
