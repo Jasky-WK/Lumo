@@ -117,7 +117,14 @@ fun HomeScreen(
     /** v2.97.0：随手记标题行右侧「编辑 ›」→ 随手记管理页（与设置里同一个入口） */
     onOpenQuickManage: () -> Unit = {},
     /** v2.97.0：随手记点到的模板不能一键落库（金额 / 分类 / 账户缺一）→ 打开面板套用它 */
-    onOpenTemplate: (Long) -> Unit = {}
+    onOpenTemplate: (Long) -> Unit = {},
+    /**
+     * v2.98.0：上报「月结条那一行」的顶（dp），顶部通知就落在这条线上。
+     *
+     * 为什么不用常量：顶栏高度 = 状态栏 + TopBar + 渐隐带，三段都会随系统 / 字号变，
+     * 写死一个 56dp 过两个月就压回标题上。量出来的是**这一行真正在哪**。
+     */
+    onToastAnchor: (Float) -> Unit = {}
 ) {
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
     // v2.49.0：首页只订阅最近 8 笔（以前订阅全量），见 AppViewModel.homeRecentTxns
@@ -335,6 +342,8 @@ fun HomeScreen(
     val statusInsets = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var chromeHeight by remember { mutableStateOf(statusInsets + 76.dp) }
     val density = LocalDensity.current
+    /** v2.98.0：上次上报给宿主的通知锚点（dp）。只用来去抖，值本身不参与布局 */
+    var lastToastAnchor by remember { mutableFloatStateOf(0f) }
     CompositionLocalProvider(LocalBarGlassBackdrop provides pageBackdrop) {
     // 模糊带整条盖住 chrome（含下沿渐隐带）；顶栏自己不再画模糊，见 TopBar 注释
     Box(
@@ -465,16 +474,34 @@ fun HomeScreen(
                 // ③ 最近五笔回到按日分组（v2.89 装机反馈：拍平后看不出哪几笔是同一天）。
                 //
                 // 长按月度行仍然进小票模式（入口从卡面移到这行，功能不变）。
-                MonthLine(
-                    monthLabel = today.monthValue.toString() + "月结余",
-                    balanceCents = monthStats.first - monthStats.second,
-                    incomeCents = monthStats.first,
-                    expenseCents = monthStats.second,
-                    budgetLeftCents = (ledger?.monthlyBudgetCents ?: 0L) - budgetUsed,
-                    hasBudget = (ledger?.monthlyBudgetCents ?: 0L) > 0L,
-                    onLongPress = { showReceipt = true },
-                    onOpen = onOpenStats
-                )
+                //
+                // v2.98.0：这一行同时是**顶部通知的落点**。上报它的垂直中线，
+                // AppRoot 把胶囊压在同一条线上（而不是压在标题上跟右上角按钮打架）。
+                // 只在列表停在顶部时上报 —— 滚走之后那一行不在屏幕上了，通知不该跟着内容跑。
+                Box(
+                    Modifier.onGloballyPositioned { c ->
+                        if (listState.firstVisibleItemIndex == 0 &&
+                            listState.firstVisibleItemScrollOffset == 0
+                        ) {
+                            val mid = with(density) { c.boundsInRoot().center.y.toDp().value }
+                            if (kotlin.math.abs(mid - lastToastAnchor) > 0.5f) {
+                                lastToastAnchor = mid
+                                onToastAnchor(mid)
+                            }
+                        }
+                    }
+                ) {
+                    MonthLine(
+                        monthLabel = today.monthValue.toString() + "月结余",
+                        balanceCents = monthStats.first - monthStats.second,
+                        incomeCents = monthStats.first,
+                        expenseCents = monthStats.second,
+                        budgetLeftCents = (ledger?.monthlyBudgetCents ?: 0L) - budgetUsed,
+                        hasBudget = (ledger?.monthlyBudgetCents ?: 0L) > 0L,
+                        onLongPress = { showReceipt = true },
+                        onOpen = onOpenStats
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 HomeDeck(
                     days = deckWindow,

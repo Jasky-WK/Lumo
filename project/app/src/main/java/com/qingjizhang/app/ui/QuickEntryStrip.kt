@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -29,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import com.qingjizhang.app.data.Account
 import com.qingjizhang.app.data.BillTemplate
 import com.qingjizhang.app.data.Category
-import com.qingjizhang.app.ui.components.IconBadge
 import com.qingjizhang.app.ui.theme.CardWhite
 import com.qingjizhang.app.ui.theme.ContShapes
 import com.qingjizhang.app.ui.theme.Ink
@@ -38,7 +36,6 @@ import com.qingjizhang.app.ui.theme.Primary
 import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.ui.theme.Sub
 import com.qingjizhang.app.ui.theme.TypeScale
-import com.qingjizhang.app.util.Money
 
 /**
  * v2.97.0 · 首页「随手记」横滑带（对标存根 `quick.dart`）。
@@ -55,9 +52,17 @@ import com.qingjizhang.app.util.Money
  *
  * ## 点击语义
  * [quickReadyIds] 里的模板 = 金额 / 分类 / 账户三样齐全 → 点一下**直接落库**（时间是现在），
- * 顶部弹玻璃提示并给「撤销」；不在里面的（金额留空、分类或账户被删）→ 点一下**退回记一笔面板**，
+ * 顶部弹玻璃通知并给「撤销」；不在里面的（金额留空、分类或账户被删）→ 点一下**退回记一笔面板**，
  * 由用户补齐。绝不替用户猜一个值写进账本。
+ *
+ * ## v2.98.0
+ * 样式收敛到 [QuickEntryVisuals]：徽标 / 金额 / 说明行与管理页、面板横条共用同一套，
+ * 卡高从「随内容」定死成 [QUICK_ROW_HEIGHT]，与随手记管理页的行高一致 —— 两处并排看是同一种东西。
  */
+
+/** 首页小卡 / 管理页行的统一高度 */
+internal val QUICK_ROW_HEIGHT = 60.dp
+
 @Composable
 internal fun QuickEntryStrip(
     templates: List<BillTemplate>,
@@ -118,7 +123,7 @@ internal fun QuickEntryStrip(
 
         if (templates.isEmpty()) {
             Text(
-                "在记一笔面板顶部点「存为模板」，常用的那几笔就会出现在这里。",
+                "在记一笔面板顶部点「存为随手记」，常用的那几笔就会出现在这里。",
                 fontSize = TypeScale.caption,
                 color = Muted,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
@@ -158,27 +163,21 @@ private fun QuickEntryCard(
     ready: Boolean,
     onTap: () -> Unit
 ) {
-    val color = categoryColor(category, template.name)
     Row(
         Modifier
-            .widthIn(min = 148.dp, max = 230.dp)
+            .widthIn(min = 152.dp, max = 230.dp)
+            .height(QUICK_ROW_HEIGHT)
             .clip(ContShapes.of(Radius.chip))
             .background(CardWhite)
             .clickable { onTap() }
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconBadge(
-            categoryIcon(category, template.name) ?: Icons.Rounded.Bookmark,
-            color,
-            size = 40.dp,
-            iconSize = 20.dp,
-            radius = Radius.cell
-        )
+        QuickBadge(template, category)
         Spacer(Modifier.width(10.dp))
         Column {
             Text(
-                template.name,
+                template.name.ifBlank { "未命名" },
                 fontSize = TypeScale.body,
                 fontWeight = FontWeight.SemiBold,
                 color = Ink,
@@ -205,6 +204,6 @@ private fun QuickEntryCard(
 private fun quickSubtitle(t: BillTemplate, accountName: String, ready: Boolean): String = when {
     !ready && t.amountCents <= 0L -> "点一下补金额"
     !ready -> "点一下重选分类或账户"
-    accountName.isBlank() -> "¥" + Money.text(t.amountCents)
-    else -> "¥" + Money.text(t.amountCents) + " · " + accountName
+    accountName.isBlank() -> quickAmountText(t)
+    else -> quickAmountText(t) + " · " + accountName
 }

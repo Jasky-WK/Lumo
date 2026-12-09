@@ -235,29 +235,19 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     internal val _currentLedgerId = MutableStateFlow(0L)
     val currentLedgerId: StateFlow<Long> = _currentLedgerId
 
-    internal val _snack = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val snack: SharedFlow<String> = _snack
-
     /**
-     * v2.40.0 · §8.7：可撤销的删除事件。
+     * v2.98.0 · **全 App 唯一的通知通道**（见 [AppToast]）。
      *
-     * 和 [snack] 分开是因为它要多带一个「撤销」动作 —— 普通 snack 只是通知，
-     * 这条要由 AppRoot 用 `showSnackbar(actionLabel = "撤销")` 渲染，用户点了才回调 [undoDelete]。
+     * 名字还叫 `_snack` 是历史原因：两百多处调用点写的是 `_snack.emit("一句文案")`，
+     * 靠着 [AppToast] 文件里那个 `emit(String)` 扩展一行不改就全接进来了。
+     * 外部只暴露 [notice]，别再用 `snack` 这个旧名字 —— 它已经不存在了。
+     *
+     * 删掉的两条旧通道：
+     * - `_undoEvent`（删除撤销）→ 现在是 `toastOf(text, action = ToastAction.UndoDelete(ids))`
+     * - `_savedEntry`（刚记完一笔）→ 现在是 `toastOf(text, action = ToastAction.UndoQuickAdd(id))`
      */
-    internal val _undoEvent = MutableSharedFlow<com.qingjizhang.app.vm.UndoDelete>(extraBufferCapacity = 4)
-    val undoEvent: SharedFlow<com.qingjizhang.app.vm.UndoDelete> = _undoEvent
-
-    /**
-     * v2.97.0：**刚记完一笔**的事件（顶部液态玻璃提示的唯一出口）。
-     *
-     * 与 [snack] 分开的原因：这条要按「记了什么」拼文案（金额 / 分类 / 账户），
-     * 还要带上「能不能撤销」（只有随手记给撤销），普通 snack 只有一句字符串。
-     *
-     * AppRoot 收到后自己判断当前在哪一页：首页 → 顶部玻璃胶囊；其它页 → 退回底部 snackbar，
-     * 这样既不会在别的页面顶上凭空冒一条，也不会丢掉反馈。
-     */
-    internal val _savedEntry = MutableSharedFlow<com.qingjizhang.app.vm.SavedEntryEvent>(extraBufferCapacity = 4)
-    val savedEntry: SharedFlow<com.qingjizhang.app.vm.SavedEntryEvent> = _savedEntry
+    internal val _snack = MutableSharedFlow<AppToast>(extraBufferCapacity = 8)
+    val toasts: SharedFlow<AppToast> = _snack
 
     internal val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy

@@ -87,7 +87,7 @@ suspend fun AppViewModel.quickAddFromTemplate(t: BillTemplate): Boolean {
     val id = writeTxnId(txn, isNew = true, tagIds = draft.tagIds)
     if (id < 0L) return false
     bumpTemplateUse(t.id)
-    _savedEntry.emit(savedEventOf(txn, id, quickName = t.name, undoable = true))
+    _snack.emit(savedNoticeOf(txn, id, quickName = t.name))
     return true
 }
 

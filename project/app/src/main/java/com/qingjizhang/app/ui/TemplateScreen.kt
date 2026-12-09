@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
  * 3. 列表用 `Column + verticalScroll`：模板数量级只有十几条，不需要懒加载，
  *    被拖的行靠 `graphicsLayer` 位移 + `zIndex` 画在上面（与 [AccountSortScreen] 同一套）。
  */
-private val ROW_HEIGHT = 62.dp
+private val ROW_HEIGHT = QUICK_ROW_HEIGHT
 private val ROW_GAP = 8.dp
 
 @Composable
@@ -175,7 +175,7 @@ internal fun TemplateScreen(vm: AppViewModel, onBack: () -> Unit) {
                         InlineEmpty(
                             icon = Icons.Rounded.Bookmark,
                             title = "还没有随手记",
-                            hint = "点右上角 ＋ 新建一条；也可以在记一笔面板顶部把刚记的那笔「存为模板」。"
+                            hint = "点右上角 ＋ 新建一条；也可以在记一笔面板顶部把刚记的那笔「存为随手记」。"
                         )
                     }
                 }
@@ -202,7 +202,7 @@ internal fun TemplateScreen(vm: AppViewModel, onBack: () -> Unit) {
                                     onExpand = { swipe.setOpen(t.id, true) },
                                     onCollapse = { swipe.setOpen(t.id, false) },
                                     onTap = { editing = t },
-                                    cardShape = ContShapes.of(Radius.row),
+                                    cardShape = ContShapes.of(Radius.chip),
                                     modifier = Modifier.padding(bottom = ROW_GAP)
                                 ) {
                                     QuickRowContent(
@@ -275,13 +275,7 @@ private fun QuickRowContent(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconBadge(
-            categoryIcon(category, template.name) ?: Icons.Rounded.Bookmark,
-            categoryColor(category, template.name),
-            size = 40.dp,
-            iconSize = 20.dp,
-            radius = Radius.cell
-        )
+        QuickBadge(template, category)
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -292,9 +286,9 @@ private fun QuickRowContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
-                quickRowSubtitle(template, category, accountName),
+                quickMetaLine(template, category, accountName),
                 fontSize = TypeScale.caption,
                 color = Sub,
                 maxLines = 1,
@@ -303,10 +297,10 @@ private fun QuickRowContent(
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            if (template.amountCents > 0L) "¥" + Money.text(template.amountCents) else "未设金额",
+            quickAmountText(template),
             fontSize = TypeScale.body,
             fontWeight = FontWeight.SemiBold,
-            color = if (template.amountCents > 0L) Ink else Sub,
+            color = if (quickHasAmount(template)) Ink else Sub,
             maxLines = 1
         )
         Spacer(Modifier.width(4.dp))
@@ -337,19 +331,3 @@ private fun QuickRowContent(
         }
     }
 }
-
-/**
- * 副标题：分类 · 账户（存根截图里就是「咖啡饮品 · 微信」）。
- *
- * 收入模板前面补一个「收入」—— 同一张列表里两类混着，光看分类名分不出是收是支。
- * 分类 / 账户被删过的写「未选」，不写空白：空白会被读成「这一行没内容」。
- */
-private fun quickRowSubtitle(
-    t: BillTemplate,
-    category: Category?,
-    accountName: String
-): String = buildList {
-    if (t.type == TxnType.INCOME) add("收入")
-    add(category?.name ?: "未选分类")
-    add(accountName.ifBlank { "未选账户" })
-}.joinToString(" · ")

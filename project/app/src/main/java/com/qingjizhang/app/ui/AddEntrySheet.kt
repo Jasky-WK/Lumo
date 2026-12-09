@@ -1166,7 +1166,7 @@ fun AddEntrySheet(
                     Text(
                         // v2.97.0：新建（id = 0）与改已有模板说不同的话 —— 新建那条还没落库，
                         // 「不影响已记的账」对它没有意义，容易被读成「现在记了一笔」
-                        if (editingTpl.id <= 0L) "新建随手记，不会记账" else "只改模板，不影响已记的账",
+                        if (editingTpl.id <= 0L) "新建随手记，不会记账" else "只改随手记，不影响已记的账",
                         fontSize = TypeScale.caption,
                         color = Sub
                     )
@@ -1191,10 +1191,23 @@ fun AddEntrySheet(
                     }
                     if (canUseTemplate) {
                         myTemplates.forEach { t ->
-                            TemplateChip(name = t.name, pinned = t.pinned) { applyTemplate(t) }
+                            // v2.98.0：模板胶囊带分类色徽标，和首页随手记小卡 / 管理页是同一套长相
+                            TemplateChip(
+                                name = t.name,
+                                pinned = t.pinned,
+                                leading = {
+                                    QuickBadge(
+                                        t,
+                                        categories.firstOrNull { it.id == t.categoryId },
+                                        size = 18.dp,
+                                        iconSize = 11.dp,
+                                        radius = 6.dp
+                                    )
+                                }
+                            ) { applyTemplate(t) }
                         }
                         // 新建入口放在横条末尾：先看到「我有哪几个模板」，再决定要不要再加一个
-                        TemplateChip(name = "存为模板", pinned = false, add = true) {
+                        TemplateChip(name = "存为随手记", pinned = false, add = true) {
                             exitTextInput()
                             showSaveTemplate = true
                         }
@@ -2065,9 +2078,9 @@ fun AddEntrySheet(
         // v2.50.0：口径开关与退款 / 手续费 / 优惠一起存 —— 见 saveCurrentAsTemplate 的注释
         if (showSaveTemplate) {
             com.qingjizhang.app.ui.components.InputDialog(
-                title = "存为记账模板",
+                title = "存为随手记",
                 initial = note.trim(),
-                label = "起个名字（如「房租」「通勤卡充值」）。" +
+                label = "起个名字（如「房租」「通勤卡充值」）。存好之后在首页「随手记」里点一下就记一笔。" +
                     "会记住金额、分类、账户、备注、商家、标签，以及「不计入收支 / 预算」与退款、手续费、优惠；" +
                     "日期不存，套用永远是今天。",
                 inSheet = true,
@@ -2619,6 +2632,8 @@ private fun TemplateChip(
     add: Boolean = false,
     /** 第一颗是账本切换，换图标 + 换个底色，避免和模板混成同一类 */
     ledger: Boolean = false,
+    /** v2.98.0：文字前面塞一颗分类色徽标（模板胶囊用）；非空时 [icon] 让位 */
+    leading: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) = AppChip(
     text = name,
@@ -2627,7 +2642,9 @@ private fun TemplateChip(
     tone = if (add || ledger) ChipTone.Accent else ChipTone.Field,
     size = ChipSize.Small,
     shape = ContShapes.pill(),
+    leading = leading,
     icon = when {
+        leading != null -> null
         add -> Icons.Rounded.Add
         ledger -> Icons.Rounded.MenuBook
         else -> Icons.Rounded.Bookmark

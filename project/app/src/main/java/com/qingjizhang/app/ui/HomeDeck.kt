@@ -173,6 +173,10 @@ fun HomeDeck(
                 val layerAlpha = if (ad <= 3f) 1f else (1f - (ad - 3f) * 0.32f).coerceAtLeast(0.4f)
                 val day = dayMap[date]
                 val shape = ContShapes.of(Radius.card)
+                // v2.98.0：整叠牌共用一条「票头」色带 —— 正面最实，越远越淡。
+                // 有账的那天用主色，没账的那天用灰，一眼能分出「哪天记过」。
+                val hasRecords = day != null && day.count > 0
+                val bandAlpha = if (isFocus) 1f else (0.62f - ad * 0.10f).coerceIn(0.22f, 0.62f)
                 Box(
                     Modifier
                         // 贴顶：下面 68dp 要留给尺子，牌不能压到刻度上
@@ -203,11 +207,23 @@ fun HomeDeck(
                             )
                         )
                         .then(
-                            // 越远越深一档：读作「一叠同一种纸」，不是五种彩色
+                            // 越远越深一档：读作「一叠同一种纸」，不是五种彩色。
+                            // v2.98.0：压得比原来浅 —— 叠了四层之后整条边会发闷发脏，
+                            // 层次交给色带和阴影去讲，纸面保持干净
                             if (ad < 0.05f) Modifier
-                            else Modifier.background(Ink.copy(alpha = minOf(ad, 4f) * 0.04f))
+                            else Modifier.background(Ink.copy(alpha = minOf(ad, 4f) * 0.022f))
                         )
                 ) {
+                    // 票头色带：直角满宽，交给外层卡的圆角去裁（账户卡面同一条规矩）
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(if (isFocus) 5.dp else 4.dp)
+                            .background(
+                                (if (hasRecords) Primary else Sub2).copy(alpha = bandAlpha)
+                            )
+                    )
                     if (isFocus) {
                         DeckCardFace(
                             date = date,
@@ -216,20 +232,13 @@ fun HomeDeck(
                             titleOf = titleOf,
                             modifier = Modifier.fillMaxSize()
                         )
-                    } else {
-                        // v2.89.0：背面的牌不再是空白纸面。
-                        //
-                        // 只画「上半部分」（日期 + 当日支出）：扇形是绕底边中点旋转的，
-                        // 远处那张露出来的就是它的上沿外侧；画满会在边缘露出半截字 ——
-                        // v2.88 正是为了躲这个才整张留白，结果一叠白纸。
-                        DeckCardBack(
-                            date = date,
-                            day = day,
-                            today = today,
-                            // 越远越淡，但保底 0.34：完全看不见等于又回到白纸
-                            alpha = (0.66f - ad * 0.07f).coerceIn(0.34f, 0.66f)
-                        )
                     }
+                    // v2.98.0：背面的牌**不再画任何文字**。
+                    //
+                    // 扇形是绕底边中点转的，前面那张正好盖住它的内侧，露出来的只有外侧
+                    // 30dp 左右的一条窄边 —— 任何文字放在那儿都会被切成半截（「8E」这种）。
+                    // v2.89 试过「只画上半部分」，实测还是会切；这一版把信息交给色带：
+                    // 有账 = 主色票头，没账 = 灰票头，30dp 宽也读得出来。
                 }
             }
         }
@@ -259,49 +268,6 @@ fun HomeDeck(
 }
 
 /** 卡面：日期 → 当日支出 → 笔数/收入 → 三笔样例。 */
-/**
- * 牌堆里「背面的那张」（v2.89.0）。
- *
- * 只画日期和当日支出，且贴着卡的顶部 —— 扇形展开后露出来的正是这一条。
- * 完整卡面（[DeckCardFace]）画满整张，放在后面几张会从边缘透出半截字。
- */
-@Composable
-private fun DeckCardBack(
-    date: java.time.LocalDate,
-    day: DeckDay?,
-    today: java.time.LocalDate,
-    alpha: Float
-) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(start = 15.dp, end = 15.dp, top = 14.dp)
-            .graphicsLayer { this.alpha = alpha }
-    ) {
-        Text(
-            text = buildString {
-                if (date.dayOfMonth == 1 || (date == today && date.dayOfMonth <= 7)) {
-                    append(date.monthValue).append("月")
-                }
-                append(date.dayOfMonth).append("日")
-            },
-            fontSize = TypeScale.caption,
-            color = Sub,
-            maxLines = 1
-        )
-        Spacer(Modifier.height(5.dp))
-        if (day == null || day.count == 0) {
-            Text("—", fontSize = TypeScale.title, fontWeight = FontWeight.Bold, color = Sub2)
-        } else {
-            AmountText(
-                cents = day.outCents,
-                color = Ink,
-                fontSize = TypeScale.title,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
 
 @Composable
 private fun DeckCardFace(
@@ -312,7 +278,8 @@ private fun DeckCardFace(
     modifier: Modifier = Modifier
 ) {
     val isToday = date == today
-    Column(modifier.padding(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 12.dp)) {
+    // v2.98.0：顶部多了 5dp 票头色带，内容整体下移 6dp，别让日期贴着色带
+    Column(modifier.padding(start = 15.dp, end = 15.dp, top = 20.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = buildString {

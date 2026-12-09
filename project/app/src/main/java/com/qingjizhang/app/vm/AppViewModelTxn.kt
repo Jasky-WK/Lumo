@@ -25,72 +25,41 @@ import java.time.LocalTime
  */
 
 /**
- * 一次「可以撤销的删除」（v2.40.0 · §8.7）。
+ * v2.98.0：把刚写进去的这笔拼成一条通知（分类 / 账户名取当前状态，不额外查库）。
  *
- * 只带 id 不带 Txn：撤销走的是「把 deletedAt 清零」，不需要重建整行，
- * 也就不怕期间账单被别的操作改过字段。
+ * 文案对齐存根的两条实测：
+ * - 完整记一笔：`已记一笔 · 支出 ¥99.00`（无撤销 —— 面板里已经确认过一遍）
+ * - 随手记：`已记 矿泉水 ¥2.00 · 支付宝` + 右侧「撤销」（点一下就记，必须留退路）
  */
-data class UndoDelete(val ids: List<Long>, val message: String)
-
-/**
- * v2.97.0：**刚记完一笔**（顶部液态玻璃提示的唯一数据源）。
- *
- * 只带「这一笔是什么」，文案在 [toastText] 里拼 —— 存根的两条实测文案：
- * - 完整记一笔：`已记一笔 · 支出 ¥99.00`
- * - 随手记：`已记 矿泉水 ¥2.00 · 支付宝` + 右侧「撤销」
- *
- * [undoable] 只给随手记：存根的完整记一笔那一条没有撤销（面板里已经确认过一遍），
- * 随手记是「点一下就记」，必须留一条退路。
- */
-data class SavedEntryEvent(
-    val txnId: Long,
-    val amountCents: Long,
-    val type: TxnType,
-    val categoryName: String,
-    val accountName: String,
-    /** 随手记的模板名；null = 完整记一笔面板 */
-    val quickName: String? = null,
-    val undoable: Boolean = false
-) {
-    /** 首页顶部胶囊的文案 */
-    val toastText: String
-        get() = if (quickName != null) {
-            buildString {
-                append("已记 ").append(quickName)
-                append(" ¥").append(Money.text(amountCents))
-                if (accountName.isNotBlank()) append(" · ").append(accountName)
-            }
-        } else {
-            "已记一笔 · " + (if (type == TxnType.INCOME) "收入" else "支出") +
-                " ¥" + Money.text(amountCents)
-        }
-
-    /** 不在首页时退回底部 snackbar 的文案（不让反馈凭空消失） */
-    val fallbackText: String get() = toastText
-}
-
-/** 把刚写进去的这笔包装成提示事件（分类 / 账户名取当前状态，不额外查库） */
-internal fun AppViewModel.savedEventOf(
+internal fun AppViewModel.savedNoticeOf(
     txn: Txn,
     id: Long,
-    quickName: String?,
-    undoable: Boolean
-): SavedEntryEvent = SavedEntryEvent(
-    txnId = id,
-    amountCents = txn.amountCents,
-    type = txn.type,
-    categoryName = categories.value.firstOrNull { it.id == txn.categoryId }?.name.orEmpty(),
-    accountName = accountById.value[txn.accountId]?.name.orEmpty(),
-    quickName = quickName,
-    undoable = undoable
-)
+    quickName: String?
+): AppToast {
+    val accountName = accountById.value[txn.accountId]?.name.orEmpty()
+    val text = if (quickName != null) {
+        buildString {
+            append("已记 ").append(quickName)
+            append(" ¥").append(Money.text(txn.amountCents))
+            if (accountName.isNotBlank()) append(" · ").append(accountName)
+        }
+    } else {
+        "已记一笔 · " + (if (txn.type == TxnType.INCOME) "收入" else "支出") +
+            " ¥" + Money.text(txn.amountCents)
+    }
+    return toastOf(
+        text = text,
+        tone = ToastTone.Success,
+        action = if (quickName != null) ToastAction.UndoQuickAdd(id) else null
+    )
+}
 
 fun AppViewModel.saveTxn(txn: Txn, isNew: Boolean, tagIds: List<Long> = emptyList()) {
         scope.launch {
             val id = writeTxnId(txn, isNew, tagIds)
             when {
                 id < 0L -> Unit
-                isNew -> _savedEntry.emit(savedEventOf(txn, id, null, false))
+                isNew -> _snack.emit(savedNoticeOf(txn, id, null))
                 else -> _snack.emit("已保存修改")
             }
         }
@@ -112,8 +81,8 @@ internal suspend fun AppViewModel.saveTxnAwait(
         val id = writeTxnId(txn, isNew, tagIds)
         when {
             id < 0L -> return false
-            // v2.97.0：新建走顶部玻璃提示（首页）/ 底部 snackbar（其它页），不再在这里弹「已记一笔」
-            isNew -> _savedEntry.emit(savedEventOf(txn, id, null, false))
+            // v2.97.0：新建走统一通知（首页 = 顶部玻璃胶囊，其它页 = 底部提示条）
+            isNew -> _snack.emit(savedNoticeOf(txn, id, null))
             else -> _snack.emit("已保存修改")
         }
         return true
@@ -263,7 +232,9 @@ fun AppViewModel.deleteTxn(txn: Txn, keepBalance: Boolean = false) {
                     _snack.emit("已删除，并补了一笔不计收支的余额调整")
                 } else {
                     // v2.40.0 · §8.7：普通删除给一条带「撤销」的提示，不必再去回收站里翻
-                    _undoEvent.emit(UndoDelete(listOf(txn.id), "已删除 1 笔"))
+                    _snack.emit(
+                        toastOf("已删除 1 笔", action = ToastAction.UndoDelete(listOf(txn.id)))
+                    )
                 }
             }.onFailure { _snack.emit(UserError.text("删除失败", it)) }
         }
@@ -360,7 +331,9 @@ fun AppViewModel.deleteTxns(txns: List<Txn>, keepBalance: Boolean = false) {
                     compensateBalanceFor(txns)
                     _snack.emit("已批量删除 $n 笔，并补了余额调整")
                 } else {
-                    _undoEvent.emit(UndoDelete(txns.map { it.id }, "已批量删除 $n 笔"))
+                    _snack.emit(
+                        toastOf("已批量删除 $n 笔", action = ToastAction.UndoDelete(txns.map { it.id }))
+                    )
                 }
             }.onFailure { _snack.emit(UserError.text("批量删除失败", it)) }
         }

@@ -109,6 +109,13 @@ fun AppChip(
     trailing: (@Composable () -> Unit)? = null,
     /** 覆盖语义色算出来的文字色。只在「灰底但字要用墨色」这种特例上传 */
     contentColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    /**
+     * v2.98.0：文字前面自定义内容（替代 [icon]）。
+     *
+     * 随手记的模板胶囊要带一颗**分类色徽标**，那不是一枚单色图标能表达的；
+     * 走这个槽位，胶囊自己的高度 / 内边距 / 字号都还是同一套，不会因为塞了徽标就比邻居高半头。
+     */
+    leading: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val motion = LocalAppMotion.current
@@ -166,7 +173,10 @@ fun AppChip(
             .padding(horizontal = hPad, vertical = if (padV != Dp.Unspecified) padV else size.vPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(if (size == ChipSize.Small) 5.dp else 6.dp))
+        } else if (icon != null) {
             Icon(
                 icon,
                 contentDescription = null,

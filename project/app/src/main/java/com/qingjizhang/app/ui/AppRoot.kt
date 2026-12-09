@@ -83,7 +83,9 @@ import com.qingjizhang.app.vm.dismissImportReport
 import com.qingjizhang.app.vm.openTxnList
 import com.qingjizhang.app.vm.purgeExpiredTrash
 import com.qingjizhang.app.vm.reorderAccounts
-import com.qingjizhang.app.vm.SavedEntryEvent
+import com.qingjizhang.app.vm.AppToast
+import com.qingjizhang.app.vm.ToastAction
+import com.qingjizhang.app.vm.ToastTone
 import com.qingjizhang.app.vm.undoQuickAdd
 import com.qingjizhang.app.vm.switchLedger
 import com.qingjizhang.app.vm.toast
@@ -332,31 +334,44 @@ fun AppRoot(
     // 所以必须在这里先取出来）
     val navMotion = LocalAppMotion.current
 
-    LaunchedEffect(Unit) {
-        vm.snack.collect { snackbarHostState.showSnackbar(it) }
-    }
-
-    // v2.97.0 · 刚记完一笔：首页弹顶部液态玻璃提示，其它页退回底部 snackbar。
-    // 用户 12-09 明确「提示只在首页弹」—— 别的页面顶上压一条会挡住人家正在看的东西。
-    var savedToast by remember { mutableStateOf<SavedEntryEvent?>(null) }
+    // v2.98.0 · **全 App 唯一的通知出口**（见 AppToast）。
+    //
+    // 放哪儿弹由这里说了算，业务代码只说「发生了什么」：
+    // · 首页 → 顶部液态玻璃胶囊（压在月结条那一行，不碰右上角三颗按钮）
+    // · 其它页 → 底部提示条（顶上压一条会挡住人家正在看的东西）
+    //
+    // 底部那条用独立协程弹：`showSnackbar` 会挂起到用户点掉为止，
+    // 直接在 collect 里调会把后面来的通知全堵在缓冲区里（连着删三笔会慢半拍）。
+    val noticeScope = rememberCoroutineScope()
+    var topToast by remember { mutableStateOf<AppToast?>(null) }
+    /** 首页「月结条」那一行的顶（dp）。0 = 还没量到 */
+    var toastAnchor by remember { mutableFloatStateOf(0f) }
     val routeNow by rememberUpdatedState(route)
-    LaunchedEffect(Unit) {
-        vm.savedEntry.collect { e ->
-            if (routeNow == Routes.HOME) savedToast = e
-            else snackbarHostState.showSnackbar(e.fallbackText)
+    // 通知右侧那个动作：撤销删除 / 撤销随手记。两条路径各回各的库
+    val runToastAction: (AppToast) -> Unit = { n ->
+        when (val a = n.action) {
+            is ToastAction.UndoDelete -> vm.undoDelete(a.ids)
+            is ToastAction.UndoQuickAdd -> vm.undoQuickAdd(a.txnId)
+            null -> Unit
         }
     }
-
-    // v2.40.0 · §8.7：删除后的提示带一个「撤销」动作，点了直接把账单从回收站拉回来
     LaunchedEffect(Unit) {
-        vm.undoEvent.collect { e ->
-            val r = snackbarHostState.showSnackbar(
-                message = e.message,
-                actionLabel = "撤销",
-                withDismissAction = false,
-                duration = SnackbarDuration.Short
-            )
-            if (r == SnackbarResult.ActionPerformed) vm.undoDelete(e.ids)
+        vm.toasts.collect { n ->
+            if (routeNow == Routes.HOME) {
+                topToast = n
+            } else {
+                noticeScope.launch {
+                    // 新通知来了就把上一条顶掉，别让两条叠着排队
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val r = snackbarHostState.showSnackbar(
+                        message = n.text,
+                        actionLabel = if (n.hasAction) n.actionLabel else null,
+                        withDismissAction = false,
+                        duration = if (n.tone == ToastTone.Error) SnackbarDuration.Long else SnackbarDuration.Short
+                    )
+                    if (r == SnackbarResult.ActionPerformed) runToastAction(n)
+                }
+            }
         }
     }
 
@@ -583,7 +598,10 @@ fun AppRoot(
                             // v2.97.0：随手记「编辑 ›」→ 管理页（与设置里同一个入口，同一份数据）
                             onOpenQuickManage = { nav.navigate(Routes.TEMPLATES) { launchSingleTop = true } },
                             // v2.97.0：不能一键落库的随手记 → 打开面板并套用它，由用户补齐
-                            onOpenTemplate = { id -> addSheet = AddSheetRequest(initialTemplateId = id) }
+                            onOpenTemplate = { id -> addSheet = AddSheetRequest(initialTemplateId = id) },
+                            // v2.98.0：首页上报「月结条那一行」的顶 —— 顶部通知就落在这条线上，
+                            // 不再压在标题上（那样会和右上角三颗玻璃按钮打架）
+                            onToastAnchor = { toastAnchor = it }
                         )
                     }
                     composable(Routes.BUDGET) {
@@ -859,23 +877,27 @@ fun AppRoot(
             // 玻璃浮层的绘制端：必须在 NavHost 之后（也就是它那块 layer 外面）。
             // 浮层要盖住底栏，所以放在这条语句之后。
             GlassOverlayHost(backdrop = backdrop, controller = glassOverlay)
-            // v2.97.0 · 记完一笔的顶部液态玻璃提示。
-            // 位置与存根一致：压在首页大标题上、状态栏下方；只在首页画（用户 12-09 指定）。
+            // v2.98.0 · 通知的绘制端：只在首页画，位置由首页上报的锚点决定（见 HomeScreen.onToastAnchor）。
             // 画在这里而不是页面里，是因为它要采 NavHost 那块图层 —— 画进去就是「自己采自己」= native 崩。
             if (route == Routes.HOME) {
-                savedToast?.let { e ->
-                    key(e.txnId) {
+                topToast?.let { n ->
+                    key(n.id) {
                         Box(
                             Modifier
                                 .align(Alignment.TopCenter)
-                                .statusBarsPadding()
-                                .padding(top = 14.dp)
+                                // 锚点是月结条那一行的**中线**，胶囊按自己的高度上下居中压上去；
+                                // 量不到（首页还没布局完）时退回状态栏下方
+                                .padding(
+                                    top = if (toastAnchor > 0f) toastAnchor.dp - GlassToastHeight / 2
+                                    else 56.dp
+                                )
                         ) {
-                            SavedEntryToast(
-                                event = e,
+                            GlassToast(
+                                toast = n,
                                 backdrop = backdrop,
-                                onUndo = { vm.undoQuickAdd(it) },
-                                onDismiss = { savedToast = null }
+                                // 点了动作就立刻收：撤销完还挂着一条「撤销」按钮是自相矛盾的
+                                onAction = { runToastAction(n); topToast = null },
+                                onDismiss = { topToast = null }
                             )
                         }
                     }
