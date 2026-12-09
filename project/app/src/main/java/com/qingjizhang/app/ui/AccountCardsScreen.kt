@@ -1,6 +1,8 @@
 package com.qingjizhang.app.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -14,12 +16,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +38,7 @@ import com.qingjizhang.app.ui.components.AccountDeck
 import com.qingjizhang.app.ui.components.GlassPageScaffold
 import com.qingjizhang.app.ui.components.InlineEmpty
 import com.qingjizhang.app.ui.theme.Ink
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Sub
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.util.Money
@@ -42,13 +49,14 @@ import com.qingjizhang.app.vm.AppViewModel
  *
  * ## 为什么单独开一页
  * 账户页的职责是「一眼看清偿付能力」：一行一个账户、名称 + 余额，两秒扫完。
- * 整叠卡（卡面 206dp、只露 46dp、点开抽出来）是另一种读法 —— 好看、好玩，
+ * 整叠卡（卡面 228dp、只露 76dp、点开抽出来）是另一种读法 —— 好看、好玩，
  * 但一屏只读得到四个卡头，压在账户页上就把它变成了置物架。
  * 所以两件事分开：账户页保持简洁列表，想看卡就进这一页。
  *
  * ## 这一页完全对标存根的钱包页
  * - 整页**一叠**，不分组，按「账户类型顺序 → 用户排序」铺下来；
- * - 点任意一张：它被抽到最前、完整展开，其余压成 8dp 色带，堆底那张留一个头；
+ * - 点任意一张：它顶边钉住、往下长到整卡高，其余压成 12dp 色带，堆底那张留一个头；
+ * - 展开后左右拖动卡片，卡面会跟手俯仰（视差，松手回正）；
  * - 再点收回；点展开卡底部的「明细 ›」进账户详情。
  *
  * 抽出**在同一时刻只有一张**，和账户页 v2.90 时期的语义一致。
@@ -108,6 +116,14 @@ fun AccountCardsScreen(
 
     val totalCents = remember(items) { items.sumOf { it.balanceCents } }
 
+    // v2.94 卡堆视差：展开那张跟着手指左右翻（只接管**水平**拖动，纵向滚动仍归页面）。
+    // 角度用 raw 值直接喂动画：拖动时跟手、松手回正，不需要在 pointerInput 里起协程。
+    val deckMotion = LocalAppMotion.current
+    var yawRaw by remember { mutableFloatStateOf(0f) }
+    // 换一张 / 收回时归零，否则下一张卡一出来就是歪的
+    LaunchedEffect(pickedId) { yawRaw = 0f }
+    val cardYaw by animateFloatAsState(yawRaw, deckMotion.deckExpand(), label = "cardYaw")
+
     GlassPageScaffold(title = "卡面", onBack = onBack) { chromeTop ->
         if (items.isEmpty()) {
             Column(Modifier.fillMaxSize()) {
@@ -124,7 +140,7 @@ fun AccountCardsScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     // 左右各 16 = 卡宽 361（存根实测卡宽就是屏宽 −32），
-                    // 配 Deck.CardH 206 正好是 1.752 —— 和详情页卡面同尺寸
+                    // 配 Deck.CardH 228 正好是 1.586 —— 和详情页卡面同尺寸
                     .padding(horizontal = 16.dp)
                     .padding(top = chromeTop, bottom = 100.dp)
             ) {
@@ -136,7 +152,7 @@ fun AccountCardsScreen(
                 )
 
                 val pickedIndex = items.indexOfFirst { it.account.id == pickedId }
-                // 抽出时「堆底那张」仍要露 46dp 的头，让人看得出这一叠还剩几张；
+                // 抽出时「堆底那张」仍要露 76dp 的头，让人看得出这一叠还剩几张；
                 // 它必须是「除选中项之外的最后一张」，不是 items.last()
                 val lastOther = items.indices.lastOrNull { it != pickedIndex } ?: -1
 
@@ -166,8 +182,8 @@ fun AccountCardsScreen(
                             if (myHoldings.isNotEmpty()) add("${myHoldings.size} 只持仓")
                             if (idleCash > 0L) add("闲钱 " + Money.short(idleCash))
                         }
-                        // 点卡 = 抽出 / 收回。色带（Strip）不给点击：它只有 8dp 高，
-                        // 让它可点等于在两张卡之间埋一排 8dp 的雷
+                        // 点卡 = 抽出 / 收回。色带（Strip）不给点击：它只有 12dp 高，
+                        // 让它可点等于在两张卡之间埋一排 12dp 的雷
                         val interaction = remember(id) { MutableInteractionSource() }
                         val pressed by interaction.collectIsPressedAsState()
                         Box(
@@ -182,6 +198,21 @@ fun AccountCardsScreen(
                                         pickedId = if (pickedId == id) null else id
                                     }
                                 )
+                                // 视差只给展开那张：横向拖 = 左右转，松手回正。
+                                // 角度压到 ±7°，再大四角会被卡堆的 clipToBounds 切掉
+                                .then(
+                                    if (mode == AccountCardMode.Full) Modifier.pointerInput(id) {
+                                        // ⚠️ onHorizontalDrag 的第二参是 Float（水平位移），不是 Offset
+                                        detectHorizontalDragGestures(
+                                            onDragEnd = { yawRaw = 0f },
+                                            onDragCancel = { yawRaw = 0f }
+                                        ) { change: PointerInputChange, dragAmount: Float ->
+                                            change.consume()
+                                            val wpx = size.width.coerceAtLeast(1)
+                                            yawRaw = (yawRaw + dragAmount / wpx * 30f).coerceIn(-7f, 7f)
+                                        }
+                                    } else Modifier
+                                )
                         ) {
                             AccountCard(
                                 account = ab.account,
@@ -194,7 +225,8 @@ fun AccountCardsScreen(
                                 onOpen = { onOpenAccount(id) },
                                 // 只有首屏几张错峰扫光，后面的扫了也看不到（首屏就已经扫完）
                                 gleamIndex = if (i < 8) i else -1,
-                                pressed = pressed
+                                pressed = pressed,
+                                tiltYaw = if (mode == AccountCardMode.Full) cardYaw else 0f
                             )
                         }
                         }

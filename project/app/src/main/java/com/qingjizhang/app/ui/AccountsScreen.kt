@@ -14,12 +14,16 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -35,6 +39,7 @@ import com.qingjizhang.app.ui.components.*
 import com.qingjizhang.app.ui.theme.*
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
+import com.qingjizhang.app.vm.NetWorth
 import com.qingjizhang.app.vm.setAccountGroupOpen
 import com.qingjizhang.app.vm.TxnListSpec
 import com.qingjizhang.app.vm.deleteAccount
@@ -166,6 +171,15 @@ fun AccountsScreen(
             }
         )
 
+        // v2.94.0：净资产条和顶栏放在同一层 —— 同一段模糊、同一档雾，滚动时不动。
+        // 它必须在 TopBar 之后、渐隐带之前：chrome 的总高度被 onSizeChanged 量走，
+        // 内容层的 padding(top = chromeHeight) 会自动让开它。
+        NetWorthStrip(
+            net = net,
+            showHidden = showHidden,
+            onToggleHidden = { vm.toggleHiddenAccounts() }
+        )
+
         // 渐隐带：透明留白，模糊与雾在这里线性淡出（高度必须 = [TopChromeFade]）
         Spacer(Modifier.height(TopChromeFade))
             }
@@ -185,78 +199,9 @@ fun AccountsScreen(
                 .padding(top = chromeHeight, bottom = 96.dp)
         ) {
         Column(Modifier.padding(horizontal = 14.dp)) {
-            // v2.75.1：卡面文字色必须走 OnHero。以前这里写死 Color.White，
-            // 新拟态/明黄这类「浅底结余卡」上白字等于隐形（净资产卡看不清）。
-            val neuHero = IsNeumorph
-            val heroGlow = if (neuHero) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.13f)
-            val heroRule = OnHero.copy(alpha = if (neuHero) 0.14f else 0.26f)
-            // 净资产卡：长按显示 / 隐藏隐藏账户
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    // 新拟态下卡面是同色系浅渐变，不给光影的话边界会糊进底色里
-                    .then(if (neuHero) Modifier.neuRaised(Radius.pill) else Modifier)
-                    .clip(ContShapes.of(Radius.pill))
-                    .background(HeroGradient)
-                    .pointerInput(Unit) {
-                        detectTapGestures(onLongPress = { vm.toggleHiddenAccounts() })
-                    }
-            ) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 44.dp, y = (-56).dp)
-                        .size(160.dp)
-                        .clip(CircleShape)
-                        .background(heroGlow)
-                )
-                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("净资产", fontSize = TypeScale.sub, color = OnHero.copy(alpha = 0.9f))
-                        Spacer(Modifier.weight(1f))
-                        Icon(
-                            if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                            // v2.9.1 无障碍：这个图标是唯一的「隐藏账户是否显示」指示，必须朗读出来
-                            contentDescription = if (showHidden) "隐藏账户已显示" else "隐藏账户已隐藏",
-                            tint = OnHero.copy(alpha = 0.9f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    AmountText(net.netCents, color = OnHero, fontSize = TypeScale.hero)
-                    Spacer(Modifier.height(14.dp))
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(heroRule)
-                    )
-                    Spacer(Modifier.height(11.dp))
-                    Row {
-                        Column {
-                            Text("总资产", fontSize = TypeScale.caption, color = OnHero.copy(alpha = 0.85f))
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                Money.text(net.assetsCents),
-                                fontSize = TypeScale.body,
-                                fontWeight = FontWeight.Bold,
-                                color = OnHero
-                            )
-                        }
-                        Spacer(Modifier.weight(1f))
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("总负债", fontSize = TypeScale.caption, color = OnHero.copy(alpha = 0.85f))
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                Money.text(net.debtsCents),
-                                fontSize = TypeScale.body,
-                                fontWeight = FontWeight.Bold,
-                                color = OnHero
-                            )
-                        }
-                    }
-                }
-            }
+            // v2.94.0：净资产卡搬到 chrome 层（见上方 [NetWorthStrip]），
+            // 这里只留一条 6dp 的起笔间距 —— 内容仍从玻璃条下面穿出来。
+            Spacer(Modifier.height(6.dp))
 
             val hiddenCount = totalAccounts.count { it.hidden }
             Spacer(Modifier.height(9.dp))
@@ -265,9 +210,9 @@ fun AccountsScreen(
                     if (showHidden) {
                         append("已显示 ")
                         append(hiddenCount)
-                        append(" 个隐藏账户 · 再次长按总览卡可隐藏")
+                        append(" 个隐藏账户 · 再次长按净资产可隐藏")
                     } else {
-                        append("长按上方总览卡可显示隐藏账户")
+                        append("长按上方净资产可显示隐藏账户")
                         if (hiddenCount > 0) {
                             append("（")
                             append(hiddenCount)
@@ -306,7 +251,7 @@ fun AccountsScreen(
                 EmptyState(
                     Icons.Rounded.AccountBalanceWallet,
                     "当前账本还没有账户",
-                    if (totalAccounts.isNotEmpty()) "账户都被隐藏了，长按上方总览卡可显示"
+                    if (totalAccounts.isNotEmpty()) "账户都被隐藏了，长按上方净资产可显示"
                     else "点右上角的 ＋ 添加账户"
                 )
             }
@@ -482,5 +427,86 @@ internal fun TagChip(text: String) {
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
         )
+    }
+}
+
+/**
+ * 净资产条（v2.94.0）。
+ *
+ * ## 为什么从卡变成条
+ * 原来那张 162dp 高的渐变卡首屏吃掉一大块，承载的却只有四个数（净资产 / 总资产 / 总负债 / 隐藏数量），
+ * 而且它是**跟内容一起滚走**的：往下看账户列表就再也看不到净资产。
+ *
+ * ## 为什么放 chrome 层
+ * 和顶栏放在同一层，才拿到同一段模糊（`Box(matchParentSize().topBarBlur())`）——
+ * 自己画一层玻璃只会采到页面底色，糊不出内容。代价是必须在内容层
+ * `padding(top = chromeHeight)` 里让开它的高度（`onSizeChanged` 已经量进去了）。
+ *
+ * ## 雾只在滚动后出现
+ * 与 [com.qingjizhang.app.ui.components.TopBar] 同一条规则：没滚动时底下是纯底色，
+ * 铺雾只会让这条比页面脏一块；滚动后内容从下面穿过，才需要雾把字压住。
+ */
+@Composable
+private fun NetWorthStrip(
+    net: NetWorth,
+    showHidden: Boolean,
+    onToggleHidden: () -> Unit
+) {
+    val collapsed by LocalChromeCollapsed.current
+    // ⚠️ Bg / Ink 是 @Composable getter，不能在 drawBehind 的 DrawScope 里读，先取出来
+    val veilColor = Bg
+    val hairline = Ink.copy(alpha = 0.10f)
+    val veil by animateFloatAsState(
+        targetValue = if (collapsed) 0.62f else 0f,
+        animationSpec = tween(220),
+        label = "netStripVeil"
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                if (veil <= 0.01f) return@drawBehind
+                drawRect(veilColor.copy(alpha = veil))
+                // 滚动后给一条极淡的分隔线：内容从下面穿过时，条才有下边界
+                drawRect(
+                    color = hairline.copy(alpha = hairline.alpha * (veil / 0.62f)),
+                    topLeft = Offset(0f, size.height - 1f),
+                    size = Size(size.width, 1f)
+                )
+            }
+            // 长按切换「隐藏账户是否显示」—— 和原来长按总览卡是同一个动作
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { onToggleHidden() }) }
+            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("净资产", fontSize = TypeScale.caption, color = Sub)
+        Spacer(Modifier.width(8.dp))
+        AmountText(
+            net.netCents,
+            color = Ink,
+            fontSize = TypeScale.title,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.weight(1f))
+        Icon(
+            if (showHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+            contentDescription = if (showHidden) "隐藏账户已显示" else "隐藏账户已隐藏",
+            tint = Sub,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        // 右对两行小字：总资产 / 总负债各自带标签，不用再猜哪个是哪个
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                "总资产 " + Money.text(net.assetsCents),
+                fontSize = TypeScale.caption,
+                color = Sub
+            )
+            Text(
+                "总负债 " + Money.text(net.debtsCents),
+                fontSize = TypeScale.caption,
+                color = Sub
+            )
+        }
     }
 }

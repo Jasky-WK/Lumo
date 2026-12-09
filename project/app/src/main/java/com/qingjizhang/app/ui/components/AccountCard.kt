@@ -119,7 +119,11 @@ fun AccountCard(
     /** 进页面扫光的错峰序号（× 70ms）；-1 = 不扫（例如不在首屏的卡） */
     gleamIndex: Int = -1,
     /** 手指压在卡上：走 [AppMotion.pressScale]，纯绘制层缩放 */
-    pressed: Boolean = false
+    pressed: Boolean = false,
+    /** 卡堆视差：手指拖动的横向偏角（度），只给展开那张用 */
+    tiltYaw: Float = 0f,
+    /** 卡堆视差：纵向偏角（度） */
+    tiltPitch: Float = 0f
 ) {
     // 卡面取色/纹理是纯函数，但每次重组都会重新解析色板；卡面页一屏近 20 张，remember 一次
     val paint = remember(account) { cardPaintOf(account) }
@@ -164,17 +168,21 @@ fun AccountCard(
         modifier
             .fillMaxWidth()
             .height(mode.drawnHeight())
-            // 按压缩放走绘制层：不参与测量，也不会把卡堆的几何带偏
+            // 按压缩放 / 视差都走绘制层：不参与测量，也不会把卡堆的几何带偏
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
+                // v2.94 卡堆视差：跟手俯仰（存根是卡片随手指倾斜 ±14°，高光点跟着滑动）
+                rotationY = tiltYaw
+                rotationX = tiltPitch
+                cameraDistance = 18f * density
             }
             // 色带圆角必须比卡小得多：26dp 圆角配 8dp 露出，每条只会露出一个弧顶，
             // 一叠色带看起来是「彩色波浪」而不是卡
             .clip(if (mode == AccountCardMode.Strip) ContShapes.of(Deck.PileCorner) else shape)
     ) {
         if (mode == AccountCardMode.Strip) {
-            // 8dp 色带：画整卡渐变毫无意义（下面近 200dp 永远被盖住），
+            // 12dp 色带：画整卡渐变毫无意义（下面两百来 dp 永远被盖住），
             // 拉一条主色横带即可 —— 这是卡面页 19 张卡里最省的那 19 次全卡绘制
             Box(
                 Modifier
@@ -217,8 +225,8 @@ fun AccountCard(
                 drawCardFaceLayers(
                     paint = paint,
                     texture = texture,
-                    yawDeg = 0f,
-                    pitchDeg = 0f,
+                    yawDeg = tiltYaw,
+                    pitchDeg = tiltPitch,
                     // CardFace 的设计坐标宽 380（DESIGN_W 是那边的 private 常量）
                     scale = size.width / 380f,
                     foil = mode == AccountCardMode.Full

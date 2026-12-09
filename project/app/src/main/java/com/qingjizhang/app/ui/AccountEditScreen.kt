@@ -888,7 +888,7 @@ fun AccountEditScreen(
                 RowDivider()
                 SwitchRow(
                     title = "隐藏账户",
-                    subtitle = "隐藏后账户列表默认看不到；在账户页长按总览卡可临时显示",
+                    subtitle = "隐藏后账户列表默认看不到；在账户页长按净资产条可临时显示",
                     checked = hidden,
                     onCheckedChange = { hidden = it },
                     rowClickable = false,

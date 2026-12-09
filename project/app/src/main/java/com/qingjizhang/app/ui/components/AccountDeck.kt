@@ -75,6 +75,14 @@ internal object DeckGeometry {
  * 容器高度用 `layout(w, h)` 直接给（`layout()` 里不能跑动画），卡片位置由同一个 `progress` 插值，
  * 否则会出现「容器在长、卡在瞬移」。`progress` 的起点是上一次**稳定**的 selected，
  * 连续点两张不同的卡、或者中途收回，都不会跳回原位重来。
+ *
+ * ## v2.94：高度也由这里接管（对齐存根「顶边固定、只往下长」）
+ * 选中的那张不是「换一张高卡」，而是**顶边钉在 0、底边从 [Deck.Step] 放到 [Deck.CardH]**。
+ * 子项自己的 `Modifier.height` 会被这里下发的 `Constraints` 夹住，所以生长过程是连续的、
+ * 不需要 AccountCard 知道进度。
+ *
+ * ⚠️ `progress.value` 只能在 **measure 阶段**读。放在 composition 里读，每帧都会重组
+ * 整叠卡（19 张卡的文字全部重排）—— 那是 v2.92「卡顿」的头号来源。
  */
 @Composable
 fun AccountDeck(
@@ -98,7 +106,6 @@ fun AccountDeck(
         progress.animateTo(1f, motion.deckExpand())
         lastSel = selected
     }
-    val t = progress.value
 
     Layout(
         modifier = modifier
@@ -114,18 +121,38 @@ fun AccountDeck(
         val layerInset = Deck.LayerInset.toPx()
         val pileInset = Deck.PileInset.toPx()
 
+        // ⚠️ 在这里读动画值：只 invalidate measure，不触发重组
+        val t = progress.value
         val from = fromSel
         val to = selected
 
-        // ⚠️ 宽度一律按 w 测量，**不随内缩插值**。
-        // 之前是按 `w - inset*2` 测量，inset 又每帧插值 → 动画期间每帧都要重新测量所有子项，
-        // 19 张卡 = 19 次全量 measure（文字也要重排）。内缩本身只是「左右各让 1.2dp」，
-        // 完全可以用绘制层的 scaleX 表达，测量结果一行都不用变。
-        val placeables = measurables.map { m -> m.measure(Constraints(maxWidth = w)) }
+        // 堆底那张始终留一个卡头，让人看得出这一叠还剩几张
+        fun lastOtherOf(sel: Int?): Int {
+            if (sel == null || count < 2) return -1
+            return if (sel == count - 1) count - 2 else count - 1
+        }
+
+        // 每张卡在某个选中状态下的高度：选中=整卡，堆底=卡头，其余=压条
+        fun targetH(i: Int, sel: Int?): Float = when {
+            sel == null -> step
+            i == sel -> cardH
+            i == lastOtherOf(sel) -> step
+            else -> pile
+        }
+
+        // ⚠️ 宽度一律按 w 测量，**不随内缩插值**（内缩走绘制层的 scaleX）。
+        // 高度则必须逐张下发：生长动画期间只有 from / to 两张的约束会变，
+        // 其余卡约束与上一帧完全相同，LayoutNode 会跳过重测。
+        val placeables = measurables.mapIndexed { i, m ->
+            val hf = targetH(i, from)
+            val ht = targetH(i, to)
+            val h = (hf + (ht - hf) * t).roundToInt().coerceAtLeast(1)
+            m.measure(Constraints(minHeight = h, maxHeight = h, maxWidth = w))
+        }
 
         val hFrom = DeckGeometry.height(count, from, step, cardH, pile, gap)
         val hTo = DeckGeometry.height(count, to, step, cardH, pile, gap)
-        val h = (hFrom + (hTo - hFrom) * t).roundToInt()
+        val h = (hFrom + (hTo - hFrom) * t).roundToInt().coerceAtLeast(1)
 
         layout(w, h) {
             placeables.forEachIndexed { i, p ->

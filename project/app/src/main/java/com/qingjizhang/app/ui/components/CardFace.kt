@@ -56,7 +56,7 @@ import com.qingjizhang.app.ui.theme.ContShapes
  * ## v2.52.0 · 为什么重绘
  * 旧卡面是自己凑的「渐变 + 纹理 + 柔光圆 + 扫光」，用户原话「太丑了，
  * 完全抄袭厘米记账的卡面就好」。这版把档案 04 §6 的**全部数学**落地：
- * - 设计坐标系 **380 × 216.9**（卡面比例 1.752，同存根实测），所有文字坐标
+ * - 设计坐标系 **380 × 239.6**（银行卡比例 1.586），所有文字坐标
  *   按 §6.9 的表写死在这个坐标系里，统一乘 `scale = 宽 / 380`；
  * - 透视投影焦距 **1100**、卡片厚度 **±0.8** 设计单位，侧边金属条按 §6.9 的
  *   逐段亮度公式着色（顶边亮、底边暗），倾斜自适应 `accountCardProjectionFit`；
@@ -217,16 +217,15 @@ fun parseHexColor(text: String): Long {
 private const val DESIGN_W = 380f
 
 /**
- * 卡面宽高比 = **1.752:1**（v2.93.0 统一）。
+ * 卡面宽高比 = **1.586:1**（ISO/IEC 7810 ID-1 银行卡比例）。
  *
- * 这是存根钱包卡堆的实测比例（卡宽 361dp / 卡高 206dp，逐像素量出来的），
- * 也是全站唯一一套卡面比例：详情页整卡、卡面页牌堆、卡面图裁剪框都读它。
- * ⚠️ 之前是 1.586（ISO 银行卡），两个页面各自算高度，导致同一张卡在两个页面
- * 长得不一样 —— 别再写死第二个比例。
+ * v2.93 曾试过存根实测的 1.752，装机后「卡面丑得发毛」—— 卡片被压扁、内容挤在一起，
+ * v2.94 回到 1.586 并**全站只留这一个比例**：详情页整卡、卡面页牌堆、卡面图裁剪框都读它。
+ * ⚠️ 别再写死第二个比例；也别再用 `Deck.CardH` 单独算一套高度。
  */
-const val CARD_ASPECT = 1.752f
+const val CARD_ASPECT = 1.586f
 
-/** 设计稿高 = 380 / 1.752 ≈ 216.9 */
+/** 设计稿高 = 380 / 1.586 = 239.6 */
 private const val DESIGN_H = DESIGN_W / CARD_ASPECT
 
 /** 卡面宽高比 */
@@ -254,7 +253,7 @@ private fun cardProjectionFit(pitchDeg: Float, yawDeg: Float): Float {
     val sp = sin(p); val cp = cos(p)
     val sy = sin(y); val cy = cos(y)
     val halfW = 190.0
-    val halfH = (DESIGN_H / 2f).toDouble()   // 216.9 / 2
+    val halfH = (DESIGN_H / 2f).toDouble()   // 239.6 / 2
     var maxRatio = 1.0
     for (x in doubleArrayOf(-halfW, halfW)) {
         for (zz in doubleArrayOf(-halfH, halfH)) {
@@ -543,10 +542,10 @@ private fun DrawScope.drawCardText(
     drawIntoCanvas { it.nativeCanvas.drawText(text, xD * scale, yD * scale, paint) }
 }
 
-/** 芯片（§6.9）：(24, 65) 44 × 34 圆角 7 + 两根竖向触点线（x = 37.2 / 54.8） */
+/** 芯片（§6.9）：(24, 72) 44 × 34 圆角 7 + 两根竖向触点线（x = 37.2 / 54.8） */
 private fun DrawScope.drawCardChip(scale: Float) {
     val x = 24f * scale
-    val y = 65f * scale
+    val y = 72f * scale
     val w = 44f * scale
     val h = 34f * scale
     drawRoundRect(
@@ -624,11 +623,11 @@ private fun DrawScope.drawCardTexture(kind: CardTexture, tint: Color) {
 }
 
 /**
- * 布局（380 × 216.9 设计坐标，比例 1.752）：左上账户名 / 右上类型 / 芯片 / 打码卡号 /
+ * 布局（380 × 239.6 设计坐标，比例 1.586）：左上账户名 / 右上类型 / 芯片 / 打码卡号 /
  * 底部两对标签值（余额 + 信用额度，没设额度就不凑右对）/ 右下币种。
  *
- * ⚠️ 纵向坐标全部按 216.9 重排过（原 239.6 那套的 151/195/216 会掉到卡外被裁）：
- * 名字 36、类型 34、芯片 65、卡号 137、标签 176、数字 195。改 DESIGN_H 必须同步改这几个。
+ * 纵向坐标按 239.6 排：名字 40、类型 38、芯片 72、卡号 151、标签 195、数字 216。
+ * ⚠️ 改 DESIGN_H 必须同步这六个值，否则底部两行会掉出卡外。
  */
 @Composable
 fun AccountCardFace(
@@ -709,31 +708,31 @@ fun AccountCardFace(
         Canvas(Modifier.matchParentSize()) {
             val s = size.width / DESIGN_W
             // 左上：账户名（17 粗体）；右上：类型（11，半透明）—— 厘米的「卡组织」位
-            drawCardText(account.name, 54f, 36f, 17f, bold = true, alpha = 1.0f, maxWidthD = 210f, scale = s)
-            drawCardText(account.type, 282f, 34f, 11f, bold = false, alpha = 0.5f, maxWidthD = 74f, scale = s)
+            drawCardText(account.name, 54f, 40f, 17f, bold = true, alpha = 1.0f, maxWidthD = 210f, scale = s)
+            drawCardText(account.type, 282f, 38f, 11f, bold = false, alpha = 0.5f, maxWidthD = 74f, scale = s)
             // 芯片 + 打码卡号（末块明文）
             drawCardChip(s)
             drawCardText(
-                maskedCardNumber(account.cardNumber), 24f, 137f, 20f,
+                maskedCardNumber(account.cardNumber), 24f, 151f, 20f,
                 bold = false, alpha = 1.0f, maxWidthD = 332f, monospace = true, scale = s
             )
             // 底部左对：余额
-            drawCardText("余额", 24f, 176f, 10f, bold = false, alpha = 0.45f, scale = s)
+            drawCardText("余额", 24f, 195f, 10f, bold = false, alpha = 0.45f, scale = s)
             drawCardText(
-                "¥" + Money.text(balanceCents), 24f, 195f, 15f,
+                "¥" + Money.text(balanceCents), 24f, 216f, 15f,
                 bold = true, alpha = 1.0f, maxWidthD = 156f, scale = s
             )
             // 底部右对：设了信用额度才显示（厘米的右对位），不硬凑
             val limit = account.creditLimitCents.takeIf { it > 0L }
             if (limit != null) {
-                drawCardText("信用额度", 195f, 176f, 10f, bold = false, alpha = 0.45f, scale = s)
+                drawCardText("信用额度", 195f, 195f, 10f, bold = false, alpha = 0.45f, scale = s)
                 drawCardText(
-                    "¥" + Money.text(limit), 195f, 195f, 15f,
+                    "¥" + Money.text(limit), 195f, 216f, 15f,
                     bold = true, alpha = 1.0f, maxWidthD = 110f, scale = s
                 )
             }
             // 右下角币种（厘米同款小字）
-            drawCardText("CNY", 324f, 195f, 12f, bold = false, alpha = 0.6f, maxWidthD = 32f, scale = s)
+            drawCardText("CNY", 324f, 216f, 12f, bold = false, alpha = 0.6f, maxWidthD = 32f, scale = s)
         }
     }
 }

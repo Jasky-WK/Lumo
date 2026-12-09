@@ -5,18 +5,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * 卡堆几何（v2.90.0，v2.93.0 按 1.752 比例复测）。
+ * 卡堆几何（v2.90.0，v2.94.0 按存根实测复测）。
  *
- * 这些数不是随便定的，全部来自存根实测：
- * 卡恒高 206（361dp 宽 / 1.752）、收起露 46、抽出时其余压 8、抽出卡与色带之间 24、色带比卡窄 22/边。
+ * 这些数全部来自存根录屏逐帧实测：卡恒高 228（361dp 宽 / 1.586）、收起露 76、
+ * 抽出时其余压 12、抽出卡与色带之间 **0**（紧贴）、色带比卡窄 22/边。
  * 算错的后果是「卡重叠成一坨」或者「中间空一大块」，只有上手机才看得出来 —— 所以钉在单测里。
  */
 class AccountDeckGeometryTest {
 
-    private val step = 46f
-    private val cardH = 206f
-    private val pile = 8f
-    private val gap = 24f
+    private val step = 76f
+    private val cardH = 228f
+    private val pile = 12f
+    private val gap = 0f
     private val layerInset = 1.2f
     private val pileInset = 22f
 
@@ -24,38 +24,38 @@ class AccountDeckGeometryTest {
     private fun height(count: Int, sel: Int?) = DeckGeometry.height(count, sel, step, cardH, pile, gap)
 
     @Test
-    fun `全部收起时每张只露 46`() {
+    fun `全部收起时每张只露 76`() {
         assertEquals(0f, top(0, null))
-        assertEquals(46f, top(1, null))
-        assertEquals(138f, top(3, null))
-        assertEquals(46f * 5, height(5, null))
+        assertEquals(76f, top(1, null))
+        assertEquals(228f, top(3, null))
+        assertEquals(76f * 5, height(5, null))
     }
 
     @Test
-    fun `抽出中间一张时其余卡从卡高加空隙之后开始压`() {
+    fun `抽出中间一张时其余卡紧贴展开卡下沿`() {
         // 组里 3 张，抽第 2 张（下标 1）
         assertEquals(0f, top(1, 1))
-        // 下标 0 是「排除选中项后的第 0 张」
-        assertEquals(206f + 24f, top(0, 1))
+        // 下标 0 是「排除选中项后的第 0 张」，gap = 0 → 紧贴 228
+        assertEquals(228f, top(0, 1))
         // 下标 2 是第 1 张
-        assertEquals(206f + 24f + 8f, top(2, 1))
+        assertEquals(228f + 12f, top(2, 1))
     }
 
     @Test
     fun `抽出第一张时其余卡顺序不变`() {
         assertEquals(0f, top(0, 0))
-        assertEquals(230f, top(1, 0))
-        assertEquals(238f, top(2, 0))
+        assertEquals(228f, top(1, 0))
+        assertEquals(240f, top(2, 0))
     }
 
     @Test
-    fun `抽出态高度等于展开卡加空隙加色带加堆底露头`() {
-        // 3 张：206 + 24 + (3-2)*8 + 46 = 284
-        assertEquals(284f, height(3, 1))
-        // 2 张：206 + 24 + 0 + 46 = 276
-        assertEquals(276f, height(2, 0))
+    fun `抽出态高度等于展开卡加色带加堆底露头`() {
+        // 3 张：228 + (3-2)*12 + 76 = 316
+        assertEquals(316f, height(3, 1))
+        // 2 张：228 + 0 + 76 = 304
+        assertEquals(304f, height(2, 0))
         // 只有一张：没有色带堆，就是一张完整卡
-        assertEquals(206f, height(1, 0))
+        assertEquals(228f, height(1, 0))
     }
 
     @Test
@@ -78,8 +78,8 @@ class AccountDeckGeometryTest {
 
     @Test
     fun `抽出未改变的高度差正好是下面那些卡的占位`() {
-        // 5 张收起 5×46 = 230，抽出一张 206 + 24 + 3×8 + 46 = 300
-        assertEquals(230f, height(5, null))
-        assertEquals(206f + 24f + 3 * 8f + 46f, height(5, 2))
+        // 5 张收起 5×76 = 380，抽出一张 228 + 3×12 + 76 = 340
+        assertEquals(380f, height(5, null))
+        assertEquals(228f + 3 * 12f + 76f, height(5, 2))
     }
 }
