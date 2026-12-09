@@ -525,6 +525,66 @@ private fun DrawScope.drawCardTopLight() {
     )
 }
 
+// ---------------- v2.99.0：卡面页那叠卡的材质（存根钱包卡实测） ----------------
+
+/**
+ * 卡面页那叠卡的材质。
+ *
+ * 存根的钱包卡只有四层，**没有彩虹、没有纹理图案**：
+ * ① 135° 渐变（左上亮 → 右下深），复用 [baseBrushOf]；
+ * ② 一条**左下 → 右上**的斜向高光带（宽约 40% 卡宽、白 12%）—— 塑料卡反光，不是玻璃；
+ * ③ 细竖向拉丝（1px 白 5%、间距 3dp）；
+ * ④ 顶部高光（白 12% 往下渐隐）。
+ *
+ * ## 为什么不用 [drawCardFaceLayers]
+ * 那套是厘米记账的箔光四件套（七色光谱 + 斜向拉丝 + 纹理图案），**继续给账户详情页用** ——
+ * 那一页只有一张卡，「炫」是对的。卡面页一屏十几张，每张一道彩虹 + 一层纹理，
+ * 主色全被盖掉，就是 v2.96 装机截图里「丑得发毛」的来源。
+ */
+internal fun DrawScope.drawWalletCardLayers(paint: CardPaint) {
+    drawRect(baseBrushOf(paint, size))
+    drawWalletSheenBand()
+    drawWalletBrushed()
+    drawCardTopLight()
+}
+
+/** 斜向高光带：沿「左下 → 右上」轴铺一条渐变，中段 40% 卡宽是 12% 白，两端渐隐 */
+private fun DrawScope.drawWalletSheenBand() {
+    val axis = kotlin.math.hypot(size.width, size.height)
+    val half = (size.width * 0.40f / axis) / 2f
+    // 中心略偏右上（0.56）：存根那条带子不在正中，偏右上更像「光从右上来」
+    val c = 0.56f
+    drawRect(
+        brush = Brush.linearGradient(
+            0f to Color.Transparent,
+            (c - half) to Color.Transparent,
+            c to Color.White.copy(alpha = 0.12f),
+            (c + half) to Color.Transparent,
+            1f to Color.Transparent,
+            start = Offset(0f, size.height),
+            end = Offset(size.width, 0f)
+        )
+    )
+}
+
+/**
+ * 细竖向拉丝：每 3dp 一条 1px 的 5% 白线。
+ *
+ * 存根卡面上能看到的那层「细竖纹」就是它。合成**一个 Path 一次画完** ——
+ * 逐条 drawLine 在低端机上是掉帧源（这条规矩从 v2.52 的斜向拉丝沿用）。
+ */
+private fun DrawScope.drawWalletBrushed() {
+    val step = 3.dp.toPx()
+    val path = Path()
+    var x = step / 2f
+    while (x < size.width) {
+        path.moveTo(x, 0f)
+        path.lineTo(x, size.height)
+        x += step
+    }
+    drawPath(path, Color.White.copy(alpha = 0.05f), style = Stroke(width = 1f))
+}
+
 /**
  * 卡面文字（§6.9）：设计坐标 (x, y 是**基线**) + 字号 + 粗体 + 透明度 + 最大宽。
  * 超宽**等比缩字**（不是截断）；等宽字（卡号）加一层白色投影模拟压印。

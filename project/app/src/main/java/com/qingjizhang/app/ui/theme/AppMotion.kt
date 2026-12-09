@@ -2,6 +2,7 @@ package com.qingjizhang.app.ui.theme
 
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -126,18 +127,32 @@ class AppMotion(val level: AppMotionLevel) {
     }
 
     /**
-     * 卡面页展卡（v2.91.0）：和 [drawer] 只差阻尼。
+     * 卡面页展卡（v2.91.0 建，v2.99.0 按 12-09 录屏重定）。
      *
-     * 存根钱包页抽卡是 `spring(dampingRatio = 0.82f, stiffness = 360f)` ——
-     * 比临界阻尼软一档，卡「弹」出来时会有一点过冲，手感像一张实体卡被抽走，
-     * 而 [drawer] 那种临界阻尼读起来更像抽屉。两者别混用。
+     * 存根抽卡逐帧实测：约 **0.25s**、前 2 帧走完 88%、后 3 帧收尾 —— 强减速、几乎无过冲，
+     * 是**临界阻尼**而不是 v2.92 那种 `spring(0.82, 360)` 的小过冲（那是 07 篇的推测值）。
+     * 所以这里走 [stiffnessFor] 反解刚度：「250ms 收完」这句话直接写进代码。
      */
     fun <T> deckExpand(): FiniteAnimationSpec<T> = when (level) {
         AppMotionLevel.Off -> snap()
         AppMotionLevel.Lite -> tween(durationMillis = 200)
-        AppMotionLevel.Standard -> spring(dampingRatio = 0.88f, stiffness = 360f)
-        AppMotionLevel.Full -> spring(dampingRatio = 0.82f, stiffness = 360f)
+        else -> spring(dampingRatio = 1f, stiffness = stiffnessFor(250))
     }
+    /**
+     * 主题色整页圆形扩散（v2.99.0 · 09 台账 #9）。
+     *
+     * 只管「洞长到盖住全屏」这一段。圆半径是**线性**长出去的（这样从色点涌出来的速度感才均匀），
+     * 但时间上要缓出 —— 起步快、收尾慢，否则最后那一大段贴边区域会在一帧里突然露完。
+     *
+     * 关闭档在这里返回 `snap()`，但调用方（[ThemeRevealHost]）会在动效关闭时**直接跳过抓帧**，
+     * 所以实际上不会走到这条 —— 留着是为了语义完整。
+     */
+    fun themeReveal(): FiniteAnimationSpec<Float> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 380, easing = FastOutSlowInEasing)
+        else -> tween(durationMillis = 560, easing = FastOutSlowInEasing)
+    }
+
     /**
      * 左滑行吸附（v2.52.0）：账单列表左滑展开 / 收起的落位弹簧。
      *

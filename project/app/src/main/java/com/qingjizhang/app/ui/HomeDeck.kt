@@ -232,13 +232,21 @@ fun HomeDeck(
                             titleOf = titleOf,
                             modifier = Modifier.fillMaxSize()
                         )
+                    } else {
+                        // v2.99.0：背面牌的小字加回来（v2.98 删掉是因为 v2.89 的字会被切成半截）。
+                        //
+                        // 根因不是「不该画字」，是**字放错了位置**：扇形绕底边中点转，前面那张正好盖住
+                        // 内侧，露出来的只有外侧那条窄边 —— 顶边处最宽（ad=1 约 36dp），往底部收成 0。
+                        // v2.89 把「日期 + 当日支出」写在卡的左上角（内侧），于是只剩半截「8E」。
+                        // 现在把字钉在**外侧窄边里**（d>0 靠右、d<0 靠左），并且只写「日 + 周」这种
+                        // 一两个字就能读完的内容 —— 30dp 宽也读得完整。
+                        DeckCardBack(
+                            date = date,
+                            hasRecords = hasRecords,
+                            outerEnd = d > 0f,
+                            alpha = (0.72f - ad * 0.08f).coerceIn(0.34f, 0.72f)
+                        )
                     }
-                    // v2.98.0：背面的牌**不再画任何文字**。
-                    //
-                    // 扇形是绕底边中点转的，前面那张正好盖住它的内侧，露出来的只有外侧
-                    // 30dp 左右的一条窄边 —— 任何文字放在那儿都会被切成半截（「8E」这种）。
-                    // v2.89 试过「只画上半部分」，实测还是会切；这一版把信息交给色带：
-                    // 有账 = 主色票头，没账 = 灰票头，30dp 宽也读得出来。
                 }
             }
         }
@@ -268,6 +276,49 @@ fun HomeDeck(
 }
 
 /** 卡面：日期 → 当日支出 → 笔数/收入 → 三笔样例。 */
+
+/**
+ * 牌堆里「背面的那张」上的小字（v2.99.0 恢复，v2.98 曾整块删掉）。
+ *
+ * 只画「日 + 周」两个字，钉在**外侧窄边**：扇形绕底边中点转，`d > 0` 的牌顶边往右甩，
+ * 露出来的是它右侧那条边；`d < 0` 反之。字放在内侧会被前面那张盖成半截 —— v2.89 的教训。
+ *
+ * 为什么不写金额：那条窄边在顶边处也只有 30 多 dp、往底部收成 0，金额（`¥1,234.00`）
+ * 无论如何摆都会溢出；日期数字 + 星期两个字正好读完，「哪天有账」交给票头色带。
+ */
+@Composable
+private fun DeckCardBack(
+    date: LocalDate,
+    hasRecords: Boolean,
+    /** true = 这张牌露的是右边（d > 0），字靠右上；false = 靠左上 */
+    outerEnd: Boolean,
+    alpha: Float
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            // 顶边 4dp 是票头色带，字从 14dp 往下起；左右只留 6dp，尽量贴着外侧边
+            .padding(top = 14.dp, start = 6.dp, end = 6.dp)
+            .graphicsLayer { this.alpha = alpha },
+        contentAlignment = if (outerEnd) Alignment.TopEnd else Alignment.TopStart
+    ) {
+        Column(horizontalAlignment = if (outerEnd) Alignment.End else Alignment.Start) {
+            Text(
+                text = date.dayOfMonth.toString(),
+                fontSize = TypeScale.title,
+                fontWeight = FontWeight.Bold,
+                color = if (hasRecords) Ink else Sub2,
+                maxLines = 1
+            )
+            Text(
+                text = "一二三四五六日"[date.dayOfWeek.value - 1].toString(),
+                fontSize = TypeScale.caption,
+                color = Sub,
+                maxLines = 1
+            )
+        }
+    }
+}
 
 @Composable
 private fun DeckCardFace(

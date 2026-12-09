@@ -8,6 +8,61 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.99.0 · 2026-12-09
+
+### 卡堆 / 卡面：按 12-09 录屏逐帧重定（存根钱包页 1:1）
+- 用户给了两段录屏（`1000003088` = 存根钱包页、`1000003087` = Lumo 抽卡页），要求「1:1 复刻」。四条岔路全部选了推荐项：**只复刻卡堆、留在独立「卡面」页**；**保留 1.586 / 卡高 228**（v2.93 试过存根的 1.752，被否）；**撕膜与品牌 logo 都不做**；玻璃放大走自研 AGSL
+- 几何按 640×1422 录屏实测（1.63 px/dp）重定，全部钉进 `AccountDeckGeometryTest`：
+  - `Deck.PileGap 0 → 12`（抽出卡与色带摞之间 12dp 空隙）
+  - `Deck.PileInset 10 → 17`（色带摞左右内缩且四角圆）
+  - `Deck.Corner 20 → 24`、`Deck.PileCorner 0 → 12`（只有整摞最上 / 最下一条圆）
+  - **堆底露头那张不内缩** —— 新增 `DeckGeometry.headIndex(count, sel)`，`inset` 签名带上 `head`
+- 展卡弹簧从 `spring(.82/360)`（07 篇的推测值）改成 **0.25s 临界阻尼** `stiffnessFor(250)`：录屏里前 2 帧走完 88%、后 3 帧收尾，几乎无过冲
+- **卡面页专用材质** `drawWalletCardLayers`（不动详情页的 `drawCardFaceLayers`）：135° 渐变 + 左下→右上斜向高光带（宽 40% 卡宽、白 12%）+ 细竖向拉丝 + 顶边 1dp 白 35% 接光
+- `AccountCard` 重写：徽标 = 白圆内嵌品牌图形；卡头右侧改「类型 · 尾号」（不再放余额）；新增状态胶囊（余额正常 / 余额不足 / 超出额度）；右边缘三根竖线握把；底条改白 10→16%
+- 「下一笔 xx」= `RecurringEngine.nextRun` 算每账户最早一条周期账单（`AccountCardsScreen` 收集 `vm.rules`）
+
+### pitch 视差（补齐 #3）
+- 手势从「只跟横向」改成**方向锁定的 `awaitEachGesture`**：横向占优才 `consume`，接管之后 x / y 都跟 → `yawRaw` / `pitchRaw` 双向 ±7°，松手回正
+- 原来不做 pitch 的理由（水平手势拿不到纵向分量）用「方向锁定」解决了，不再跟页面滚动打架
+
+### 玻璃放大：自研 AGSL 透镜（09 台账「改不了 shader」作废）
+- 库 `BackdropEffectScope` 暴露 `runtimeShaderEffect(key, shaderString, uniformShaderName) { RuntimeShader.() -> Unit }` —— **不用 fork 库**就能往效果链插自己的 AGSL
+- 坐标同构已核对：库的 lens 是 `centeredCoord = (coord + offset) - halfSize`（`offset = padding`），存根是 `p = frag - (uRect.xy + halfSize)` —— 同一个坐标系
+- 新增 `theme/GlassMagnify.kt`：`MAGNIFY_AGSL` 照存根原式 `mag = (p / max(magnify, 0.01)) - p`，串在库 `lens()` **之后**；`GlassSpec` 新增 `magnify`，Thin / Regular / Thick = 0.94 / 0.93 / 0.90
+- `refractionAmount` 同步回落 26/25/27 → **22/22/24**，避免「放大镜里的放大镜」
+- ⚠️ AGSL 到装机才编译，**尚未实机验证**
+
+### 水面背景：真 shader（顶掉三条正弦近似）
+- 新增 `theme/WaterCaustics.kt`：`WATER_AGSL` = 四条方向波（方向 / 波长 / 速度 / 振幅照存根实参）+ 两层 3×3 Voronoi `causticLayer`
+- **无纹理版**：存根要采背景纹理，日历卡拿不到，所以只输出预乘 alpha 的近白焦散
+- 降级三档：`GlassPerf.Fake` 直接 return；API < 33 回落三条正弦（16 秒一周）；时间用 `withFrameNanos` 写进 `mutableFloatStateOf` 并**只在 draw 阶段读**（避免每帧重组）
+
+### 主题色整页圆形扩散（#9 收尾）
+- 新增 `theme/ThemeReveal.kt`：`PixelCopy` 抓**整窗旧主题快照** → 才真的换肤 → 快照盖在最上面，用 `clipPath(circle, ClipOp.Difference)` 挖一个从色点中心长出来的圆洞
+- **「先抓帧、后换肤」必须分在两帧**：点击只发请求（`ThemeRevealController.request`），抓到快照才调 `apply()` —— 否则抓到的一定是新主题，动画就没了
+- 抓的是屏幕上已经合成好的那一帧（玻璃折射、模糊、状态栏、底栏全在），比 `View.draw(Canvas)` 靠谱（后者在硬件加速下会漏掉 RenderNode 内容）
+- 降级：动效档 = 关闭 / 拿不到 Activity / 窗口没尺寸 / `PixelCopy` 失败 → 直接换肤，不留半截遮罩；扩散期间吞掉所有触摸
+- 宿主挂在 AppRoot **根 Box 最后**（要盖住底栏 + 玻璃浮层 + 通知）；`AppMotion.themeReveal()` 按档位给 380 / 560ms
+- 色点自己的局部脉冲保留 —— 抓帧要一两帧，那一下是「点到了」的即时反馈
+
+### 余额推演图（08·1.5，独立页）
+- 新增 `data/BalanceForecast.kt`（纯模型）+ `ui/BalanceForecastScreen.kt`（自绘图表带 semantics）+ `RecurringEngine.upcomingDates(rule, afterMillis, untilMillis)`
+- 为什么需要 `upcomingDates`：`dueDates` 只给到 `now` 为止，`nextRun` 只给最近一期，推演要的是「未来这一段会扣哪些钱」
+- 口径：起点 = 当前净资产（只算计入净资产的账户）；横轴今天 → 本月末；**虚线 = 阈值（默认 0）**；橙线 = 预测曲线；拐点 = 第一次跌破阈值那天，带当天最大的一笔周期账单名
+- 日均只统计 `ruleId == 0` 的手动流水（**周期账单不算进日均，否则重复**），`Math.floorDiv` 向下取整 —— 宁可把日子估紧一点
+- 借贷按 0 处理（钱在账户与借贷账户之间挪，净资产不变）；互转只有一边计入净资产时按单边算
+- 入口 = 账户页顶部一行（只给入口不带数字：推演要拿全量流水 + 周期规则现算，账户页首屏不该为一句摘要多订阅一遍账单）
+
+### 日牌堆背面小字回归
+- v2.98 删掉的背面日期 / 星期加回来，钉在**外侧窄边**（v2.89 放内侧被切成半截「8E」）：`DeckCardBack(date, hasRecords, outerEnd, alpha)`
+
+### 验证
+- 单测：新增 `BalanceForecastTest`（19 例：横轴 / 日均口径 / 周期账单 / 拐点 / `upcomingDates`），`AccountDeckGeometryTest` 按新几何重写；全量绿
+- ⚠️ **本版有四处只在编译期验证过，装机才能确认**：玻璃放大与水面两条 AGSL（运行时编译）、主题色整页扩散（`PixelCopy` 抓帧）、日牌堆背面小字是否仍被切
+
+---
+
 ## v2.98.0 · 2026-12-09
 
 ### 顶部玻璃通知：挪位置 + 全站统一

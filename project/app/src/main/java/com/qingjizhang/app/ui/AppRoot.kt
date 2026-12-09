@@ -167,6 +167,9 @@ object Routes {
     /** v2.69.0：报销管理（中心页 + 确认页） */
     const val REIMBURSE = "reimburse"
     const val REIMBURSE_NEW = "reimburse_new"
+
+    /** v2.99.0：余额推演页（09 台账「余额推演图」，独立页） */
+    const val FORECAST = "forecast"
 }
 
 private val mainRoutes = setOf(Routes.HOME, Routes.ACCOUNTS, Routes.OVERVIEW)
@@ -298,6 +301,9 @@ fun AppRoot(
     // 和自己所在的 rootView 比一下 —— 不一致说明自己在 ModalBottomSheet / Dialog 这类
     // 独立窗口里，浮层会被那个窗口盖住，必须落回系统 Dialog。
     val mainWindowRoot = LocalView.current.rootView
+    // v2.99.0：主题色整页圆形扩散（09 台账 #9）。设置页只管发请求，
+    // 抓旧主题快照 + 挖圆洞都在下面的 ThemeRevealHost 里做。
+    val themeReveal = remember { ThemeRevealController() }
     CompositionLocalProvider(
         LocalMainWindowRoot provides mainWindowRoot,
         LocalGlassEnabled provides glassEnabled,
@@ -328,7 +334,8 @@ fun AppRoot(
         // （底栏 / FAB / 抽屉），页面内控件走仿制路径。想让页面内也有真折射，
         // 正确做法是给那一页单独套一层内部 layerBackdrop 再 provide 它，不能复用这个。
         LocalGlassPerf provides glassPerf.level,
-        LocalGlassOverlay provides glassOverlay
+        LocalGlassOverlay provides glassOverlay,
+        LocalThemeReveal provides themeReveal
     ) {
     // v2.30.0：页面转场时长跟随动效档位（NavHost 的 enterTransition lambda 不是 Composable，
     // 所以必须在这里先取出来）
@@ -733,8 +740,13 @@ fun AppRoot(
                             onEditAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/" + it) },
                             onAddAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/0") },
                             onSortAccounts = { nav.navigate(Routes.ACCOUNT_SORT) },
-                            onOpenCards = { nav.navigate(Routes.ACCOUNT_CARDS) { launchSingleTop = true } }
+                            onOpenCards = { nav.navigate(Routes.ACCOUNT_CARDS) { launchSingleTop = true } },
+                            onOpenForecast = { nav.navigate(Routes.FORECAST) { launchSingleTop = true } }
                         )
+                    }
+                    // v2.99.0：余额推演（09 台账「余额推演图」）。入口在账户页顶部一行
+                    composable(Routes.FORECAST) {
+                        BalanceForecastScreen(vm = vm, onBack = { safeBack() })
                     }
                     // v2.91.0：卡面页。账户页保持一行一个账户的简洁读法，
                     // 叠卡那套（整页一叠 / 点开抽出）挪到这一页，完全对标存根钱包页
@@ -903,7 +915,10 @@ fun AppRoot(
                     }
                 }
             }
-        }   // Box：底栏容器（内容 + 悬浮底栏）
+            // v2.99.0：主题色整页扩散的绘制端。**必须是根 Box 里的最后一句** ——
+            // 它要盖住内容、底栏、玻璃浮层和通知，否则圆洞里露出来的会是旧主题的底栏。
+            ThemeRevealHost(themeReveal)
+        }   // Box：根容器（内容 + 悬浮底栏 + 玻璃浮层 + 通知 + 换肤扩散）
 
     if (simpleSheet) {
         SimpleEntryScreen(vm = vm, onDismiss = { simpleSheet = false })

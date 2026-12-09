@@ -28,7 +28,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -607,11 +610,14 @@ fun SettingsScreen(
                     val on = c == themeColor
                     // v2.80.0：色点从 5 个增到 7 个，命中区从 40dp 收到 36dp（触摸目标下限），
                     // 否则 360dp 宽屏上「黑白灰 / 莫兰迪 / 拟态」会挤到换行。视觉圆仍是 26dp。
-                    // v2.95.0（#9 主题色圆形扩散）：点下去时一圈同色光从色点里涌出来。
-                    // 存根是「整页换肤从点击点扩散」，那要接管 Window 层做全屏遮罩；
-                    // 这里退一步做成色点自身的扩散脉冲 —— 同一个语法（颜色从这一点长出来），
-                    // 零结构改动。⚠️ 外层不能 clip，否则波纹刚出圆就被切掉。
+                    // v2.95.0：点下去时一圈同色光从色点里涌出来。
+                    // v2.99.0（09 台账 #9）：整页换肤扩散做出来了 —— 走 LocalThemeReveal：
+                    // 先抓一张旧主题整窗快照、再换肤，然后用圆洞把新主题从**这个色点的中心**露出来。
+                    // 色点自己的脉冲留着：抓帧要花一两帧，这一下是「点到了」的即时反馈。
+                    // ⚠️ 外层不能 clip，否则波纹刚出圆就被切掉。
+                    val reveal = LocalThemeReveal.current
                     var pulse by remember { mutableStateOf(0) }
+                    var center by remember { mutableStateOf(Offset.Zero) }
                     val pulseP = remember { Animatable(0f) }
                     LaunchedEffect(pulse) {
                         if (pulse > 0) {
@@ -622,9 +628,19 @@ fun SettingsScreen(
                     Box(
                         Modifier
                             .size(36.dp)
+                            .onGloballyPositioned {
+                                center = it.positionInRoot() +
+                                    Offset(it.size.width / 2f, it.size.height / 2f)
+                            }
                             .clickable(onClickLabel = "主题色 " + c.label) {
-                                vm.setThemeColor(c)
                                 pulse++
+                                // 同一个色再点一次没什么可扩散的，直接跳过（否则会闪一帧全屏旧画面）
+                                if (c == themeColor) return@clickable
+                                if (reveal != null) {
+                                    reveal.request(center) { vm.setThemeColor(c) }
+                                } else {
+                                    vm.setThemeColor(c)
+                                }
                             },
                         contentAlignment = Alignment.Center
                     ) {

@@ -123,7 +123,7 @@ internal fun CalendarPane(
     // 所以只借它的底纹与幽灵数字，不动格子的语义。
     CardBox {
         Box(Modifier.fillMaxWidth().clip(ContShapes.card(16.dp))) {
-            CalendarWater(Modifier.matchParentSize())
+            WaterCaustics(Modifier.matchParentSize())
             Text(
                 month.monthValue.toString(),
                 fontSize = GhostMonthSize,
@@ -334,35 +334,6 @@ private val GhostMonthSize = 190.sp
 /**
  * 日历卡上的水波焦散（存根 07·3.7）。
  *
- * 真做 `water.frag` 要常驻一个 8 涟漪 + 3×3 采样的着色器，代价是每小时几个点的电；
- * 这里退成三条正弦曲线慢速漂移，对比度压到「只有盯着看才发现」的程度 —— 观感够，
- * 而且一次绘制只画三条路径。16 秒一周，慢到不会让人注意到它在动。
+ * v2.95 是三条正弦曲线慢漂的近似；**v2.99.0 换成真 shader**（两层 Voronoi 焦散 + 四条方向波），
+ * 见 `ui/theme/WaterCaustics.kt`：API ≥ 33 走 AGSL，26~32 与动效关闭档回落原来的正弦近似。
  */
-@Composable
-private fun CalendarWater(modifier: Modifier) {
-    val phase by rememberInfiniteTransition(label = "calWater").animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing)),
-        label = "calWaterPhase"
-    )
-    val dark = LocalAppColors.current.isDark
-    val ink = if (dark) Color.White.copy(alpha = 0.045f) else Color.White.copy(alpha = 0.28f)
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val sw = 1.2.dp.toPx()
-        repeat(3) { i ->
-            val path = Path()
-            val amp = h * (0.020f + 0.008f * i)
-            val baseY = h * (0.22f + 0.26f * i)
-            var x = 0f
-            while (x <= w) {
-                val y = baseY + sin(x / w * 5.4f + phase + i * 1.1f) * amp
-                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
-                x += 10f
-            }
-            drawPath(path, ink, style = Stroke(sw))
-        }
-    }
-}

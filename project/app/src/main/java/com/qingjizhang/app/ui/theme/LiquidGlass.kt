@@ -91,6 +91,11 @@ private data class GlassSpec(
     val refractionHeight: Dp,
     /** 折射位移：背景被挤压的量 */
     val refractionAmount: Dp,
+    /**
+     * 真放大的分母（v2.99.0，`< 1` 才放大）—— 存根的 `mag = p / uMagnify - p`。
+     * 见 [magnifyOf] / [GlassMagnify.kt]；以前没有它，只能靠加大 [refractionAmount] 逼近。
+     */
+    val magnify: Float,
     /** 色散（边缘彩虹）：只有小控件开，大面积开会有明显彩边且更耗 */
     val dispersion: Boolean
 )
@@ -128,9 +133,10 @@ private val ThinSpec = GlassSpec(
     shadowFar = 32.dp,
     blur = 6.dp,
     refractionHeight = 18.dp,
-    // v2.95.0：22 -> 26。存根的边缘放大是 `p/(uMagnify-p)`（越靠边放大越猛），
-    // 库里的 lens 只开位移这一个旋钮，加大位移是唯一能让「边缘比中间更鼓」接近它的办法。
-    refractionAmount = 26.dp,
+    // v2.99.0：26 → 22。v2.95 把位移拉到 26 是为了「没有放大」时让边缘更鼓；
+    // 现在有了真放大（magnify 0.94），位移回到 22，否则两者叠加会把边缘扯出重影。
+    refractionAmount = 22.dp,
+    magnify = 0.94f,
     dispersion = false,
 )
 
@@ -151,8 +157,9 @@ private val RegularSpec = GlassSpec(
     shadowFar = 28.dp,
     blur = 4.dp,
     refractionHeight = 18.dp,
-    // v2.95.0：22 -> 25，同上（放大近似）。只提 14%，再多底栏的文字会被折出重影。
-    refractionAmount = 25.dp,
+    // v2.99.0：25 → 22，同上（真放大接手了「边缘更鼓」这件事）
+    refractionAmount = 22.dp,
+    magnify = 0.93f,
     dispersion = false,
 )
 
@@ -173,8 +180,9 @@ private val ThickSpec = GlassSpec(
     shadowFar = 14.dp,
     blur = 3.dp,
     refractionHeight = 16.dp,
-    // v2.95.0：24 -> 27。小圆控件面积小，位移抬得动，放大感最明显。
-    refractionAmount = 27.dp,
+    // v2.99.0：27 → 24。小圆控件面积小，位移 + 放大都抬得动，放大感最明显。
+    refractionAmount = 24.dp,
+    magnify = 0.90f,
     // 小面积才开色散（厘米记账也只给滑块开）：FAB / 珠子这种尺寸，彩虹边是加分
     dispersion = true,
 )
@@ -437,6 +445,9 @@ fun Modifier.liquidGlass(
                         refractionAmount = spec.refractionAmount.toPx() * (1f + 0.2f * press),
                         chromaticAberration = dispersion ?: spec.dispersion
                     )
+                    // v2.99.0：真放大（存根 `mag = p/uMagnify - p`）。必须排在 lens 之后，
+                    // 顺序反了会变成「放大镜里的放大镜」。按下时再放大一点（玻璃贴脸）。
+                    magnify(magnify = spec.magnify - 0.03f * press)
                 }
                 // 亮度重映射放链尾（Cresto 也是把 materialEffect 放在多层合成之后）：
                 // 它作用的是「已经糊过、折过」的最终成像，把整体拉到中间调。

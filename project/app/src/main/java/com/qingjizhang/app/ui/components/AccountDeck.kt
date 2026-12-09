@@ -26,6 +26,13 @@ import kotlin.math.roundToInt
  */
 internal object DeckGeometry {
 
+    /**
+     * 除选中项外**最后一张**的下标 —— 抽出态里它留一个 [step] 的头，让人看得出这叠还剩几张。
+     * 没有选中项、或整组只有一张时返回 -1。
+     */
+    fun headIndex(count: Int, sel: Int?): Int =
+        if (sel == null || count < 2) -1 else if (sel == count - 1) count - 2 else count - 1
+
     /** 第 [i] 张卡的目标 top */
     fun top(i: Int, sel: Int?, step: Float, cardH: Float, pile: Float, gap: Float): Float {
         if (sel == null) return i * step
@@ -47,11 +54,15 @@ internal object DeckGeometry {
      * 第 [i] 张卡左右各内缩多少。
      *
      * 收起态用 [layerInset] × 层号（差 1dp 才看得出「一张压一张」）；
-     * 抽出态里其余卡统一用 [pileInset] 且**完全等宽** —— 留层间差会让左边缘出现阶梯。
+     * 抽出态里色带统一用 [pileInset] 且**完全等宽** —— 留层间差会让左边缘出现阶梯。
+     *
+     * v2.99.0：堆底露头的那张（[head]）**不内缩**。存根的色带摞是缩进去的一摞，
+     * 但最底下露头的那张是整卡宽 —— 少了这一条例外，摞底会像被削掉一截。
      */
-    fun inset(i: Int, sel: Int?, layerInset: Float, pileInset: Float): Float = when {
+    fun inset(i: Int, sel: Int?, head: Int, layerInset: Float, pileInset: Float): Float = when {
         sel == null -> layerInset * i
         i == sel -> 0f
+        i == head -> 0f
         else -> pileInset
     }
 }
@@ -127,16 +138,14 @@ fun AccountDeck(
         val to = selected
 
         // 堆底那张始终留一个卡头，让人看得出这一叠还剩几张
-        fun lastOtherOf(sel: Int?): Int {
-            if (sel == null || count < 2) return -1
-            return if (sel == count - 1) count - 2 else count - 1
-        }
+        val headFrom = DeckGeometry.headIndex(count, from)
+        val headTo = DeckGeometry.headIndex(count, to)
 
         // 每张卡在某个选中状态下的高度：选中=整卡，堆底=卡头，其余=压条
         fun targetH(i: Int, sel: Int?): Float = when {
             sel == null -> step
             i == sel -> cardH
-            i == lastOtherOf(sel) -> step
+            i == DeckGeometry.headIndex(count, sel) -> step
             else -> pile
         }
 
@@ -156,8 +165,8 @@ fun AccountDeck(
 
         layout(w, h) {
             placeables.forEachIndexed { i, p ->
-                val iFrom = DeckGeometry.inset(i, from, layerInset, pileInset)
-                val iTo = DeckGeometry.inset(i, to, layerInset, pileInset)
+                val iFrom = DeckGeometry.inset(i, from, headFrom, layerInset, pileInset)
+                val iTo = DeckGeometry.inset(i, to, headTo, layerInset, pileInset)
                 val inset = iFrom + (iTo - iFrom) * t
 
                 val yFrom = DeckGeometry.top(i, from, step, cardH, pile, gap)

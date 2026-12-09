@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,22 +69,22 @@ import com.qingjizhang.app.util.DateFmt
  * 所以「抽出」不重排内容，只是把层序提上来、把同组其它卡压扁。
  */
 enum class AccountCardMode {
-    /** 被压在抽出卡下面的色带：只留渐变，一个字都不画（画了会从 8dp 里冒出半截字/白圆顶） */
+    /** 被压在抽出卡下面的色带：只留颜色，一个字都不画 */
     Strip,
 
-    /** 收起态：只画 46dp 的卡头 */
+    /** 收起态：只露 [Deck.Step] 的卡头 */
     Head,
 
-    /** 被抽出的那一张：完整卡面 + 余额 + 底部最近一笔 */
+    /** 被抽出的那一张：完整卡面 + 余额 + 状态 + 底部最近一笔 */
     Full
 }
 
 /**
  * 这个形态实际需要画多高。
  *
- * ⚠️ 只有 [AccountCardMode.Full] 需要整卡高（[Deck.CardH]）。收起态永远只露 46dp、色带永远只露 8dp，
- * 之前三种形态都按整卡高铺满再让上层压住 —— 19 个账户就是 19 次全卡渐变，
- * 其中 92% 的像素永远看不见（卡面页卡顿的主因之一）。
+ * ⚠️ 只有 [AccountCardMode.Full] 需要整卡高（[Deck.CardH]）。收起态永远只露 [Deck.Step]、
+ * 色带永远只露 [Deck.Pile]，之前三种形态都按整卡高铺满再让上层压住 ——
+ * 19 个账户就是 19 次全卡绘制，其中 92% 的像素永远看不见（卡面页卡顿的主因之一）。
  */
 private fun AccountCardMode.drawnHeight() = when (this) {
     AccountCardMode.Strip -> Deck.Pile
@@ -89,21 +92,26 @@ private fun AccountCardMode.drawnHeight() = when (this) {
     AccountCardMode.Full -> Deck.CardH
 }
 
+/** 展开卡左下角的状态胶囊：正常 / 要提醒 */
+private enum class CardHealth { OK, WARN }
+
 /**
- * 账户叠卡里的一张卡（v2.90.0）。
+ * 卡堆里的一张卡（v2.90.0 建，**v2.99.0 按存根 12-09 录屏重画**）。
  *
- * ## 卡面不新画，接 [CardFace] 的引擎
- * 底色走 `cardPaintOf`（自定义色优先）、纹理走 `cardTextureOf`，
- * 材质由 [drawCardFaceLayers] 一次画完 —— 和账户详情页顶部那张卡面是同一套。
- * 区别只有两点：
- * ① 这里不做详情页那套按宽度算比例（卡堆的卡是固定 [Deck.CardH]，比例同样是 1.752）；
- * ② [AccountCardMode.Head] 不画光谱和拉丝（`foil = false`）。一屏八九张卡各跑一次全卡光谱，
- *    会叠成一条条彩虹绸带，账户自己的主色反而被盖掉，而且那是 8 次全卡 gradient。
+ * ## v2.99.0 改了什么（全部来自实测，不是目测）
+ * | 项 | 之前 | 现在 |
+ * |---|---|---|
+ * | 材质 | 厘米那套箔光（彩虹光谱 + 斜向拉丝 + 纹理图案） | 存根四层：135° 渐变 + 左下→右上斜向高光带 + 细竖向拉丝 + 顶光（[drawWalletCardLayers]） |
+ * | 徽标 | 38dp 白圆 + 深色文字 | 44dp 白圆**内嵌一圈主色圆** + 白字（存根是白圆里嵌品牌图形） |
+ * | 卡头右侧 | 余额 | 「类型 · 尾号」13sp 白 75%（存根收起态不露余额，余额在展开态） |
+ * | 展开卡 | 余额 + 标签 + 共 N 笔 | 余额 + **状态胶囊** + 右侧「下一笔 xx」+ **右边缘三根竖线握把** |
+ * | 底条 | 黑色 10→20% | 白色 10→16% + 顶边 1dp 白（存根那条是**浅**的） |
+ * | 投影 | 无 | 顶边 8dp 黑 16%→0（上一张压下来的投影）+ 1dp 白 35% 接光 |
  *
  * ## 自定义卡面图优先
  * 用户设过卡面图（[Account.cardImagePath]）就先铺图 —— 和 [AccountCardFace] 一样，
- * 15% 黑遮罩保证白字在任何底图上都看得清，再叠一层纹理。
- * ⚠️ 这一步不能省：否则设过图的账户在列表里「变回程序卡面」，看着像设置丢了。
+ * 15% 黑遮罩保证白字在任何底图上都看得清。
+ * ⚠️ 这一步不能省：否则设过图的账户在卡堆里「变回程序卡面」，看着像设置丢了。
  */
 @Composable
 fun AccountCard(
@@ -114,8 +122,6 @@ fun AccountCard(
     lastTxn: Txn?,
     totalCount: Int,
     catById: Map<Long, Category>,
-    /** 卡面状态标签：已隐藏 / 不计净资产 / N 只持仓。由调用方算，别在卡里判业务 */
-    tags: List<String>,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     /** 进页面扫光的错峰序号（× 70ms）；-1 = 不扫（例如不在首屏的卡） */
@@ -130,17 +136,22 @@ fun AccountCard(
      * v2.96.0：**这一张在叠里要不要圆上面 / 下面**。
      *
      * 两张四角全圆的卡上下紧贴时，相对的四个圆角会各挖掉一块，露出页面底色 ——
-     * 看到的就是「卡与卡之间有条 8dp 的缝」。一叠只在最上沿和最下沿圆，中间接缝走直角，
-     * 才是一条连续的卡摞。详情页那种单独一张的卡两个都传 true（默认）。
+     * 看到的就是「卡与卡之间有条缝」。一叠只在最上沿和最下沿圆，中间接缝走直角。
+     * v2.99.0：色带也吃这一条（[Deck.PileCorner]），所以整摞色带四角是圆的。
      */
     cornerTop: Boolean = true,
-    cornerBottom: Boolean = true
+    cornerBottom: Boolean = true,
+    /** 展开态右侧那行小字（「下一笔 xx」）；空则退回「共 N 笔」 */
+    nextLine: String? = null
 ) {
-    // 卡面取色/纹理是纯函数，但每次重组都会重新解析色板；卡面页一屏近 20 张，remember 一次
+    // 卡面取色是纯函数，但每次重组都会重新解析；卡面页一屏近 20 张，remember 一次
     val paint = remember(account) { cardPaintOf(account) }
-    val texture = remember(account) { cardTextureOf(account) }
-    val shape = remember(cornerTop, cornerBottom) {
-        ContShapes.ofStacked(Deck.Corner, cornerTop, cornerBottom)
+    val shape = remember(mode, cornerTop, cornerBottom) {
+        if (mode == AccountCardMode.Strip) {
+            ContShapes.ofStacked(Deck.PileCorner, cornerTop, cornerBottom)
+        } else {
+            ContShapes.ofStacked(Deck.Corner, cornerTop, cornerBottom)
+        }
     }
     val motion = LocalAppMotion.current
 
@@ -162,7 +173,7 @@ fun AccountCard(
     )
 
     // 有卡面图就用图；没有才画程序卡面
-    // ⚠️ 色带态不读图：它只露 8dp 且一律走纯色条，读进来只是白解一次 bitmap
+    // ⚠️ 色带态不读图：它只露 12dp 且一律走纯色条，读进来只是白解一次 bitmap
     val ctx = LocalContext.current
     val needImage = mode != AccountCardMode.Strip && account.cardImagePath.isNotBlank()
     val cardImage by produceState<android.graphics.Bitmap?>(null, account.cardImagePath, account.id, needImage) {
@@ -175,7 +186,7 @@ fun AccountCard(
     // 浅色卡面（铂金 / 自定义浅色）上白字会糊，按渐变起点的亮度换墨色
     val onFace = if (cardImage != null || paint.start.luminance() < 0.62f) Color.White
     else Color(0xFF101828)
-    val onFaceSub = onFace.copy(alpha = 0.66f)
+    val onFaceSub = onFace.copy(alpha = 0.75f)
 
     Box(
         modifier
@@ -185,19 +196,17 @@ fun AccountCard(
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
-                // v2.94 卡堆视差：跟手俯仰（存根是卡片随手指倾斜 ±14°，高光点跟着滑动）
+                // 卡堆视差：跟手俯仰，高光点跟着滑动
                 rotationY = tiltYaw
                 rotationX = tiltPitch
                 cameraDistance = 18f * density
             }
-            // 色带圆角必须比卡小得多：26dp 圆角配 8dp 露出，每条只会露出一个弧顶，
-            // 一叠色带看起来是「彩色波浪」而不是卡
-            .clip(if (mode == AccountCardMode.Strip) ContShapes.of(Deck.PileCorner) else shape)    ) {
+            .clip(shape)
+    ) {
         if (mode == AccountCardMode.Strip) {
-            // 12dp 色带：画整卡渐变毫无意义（下面两百来 dp 永远被盖住），
-            // 拉一条主色横带即可 —— 这是卡面页 19 张卡里最省的那 19 次全卡绘制
-            // v2.96.0：不再用 start→end 全跨度（色差 32% 黑，一条 12dp 的条上左绿右黑，
-            // 一叠下来像 20 块彩色塑料片）。只走 45% 的过渡，读起来是「一片带明暗的色」
+            // 12dp 色带：画整卡材质毫无意义（下面两百来 dp 永远被盖住），
+            // 拉一条主色横带即可 —— 这是卡面页 19 张卡里最省的那 19 次全卡绘制。
+            // 只走 45% 的过渡，读起来是「一片带明暗的色」而不是一条左绿右黑的塑料片。
             Box(
                 Modifier
                     .matchParentSize()
@@ -212,10 +221,17 @@ fun AccountCard(
                     .matchParentSize()
                     .drawWithContent {
                         drawContent()
+                        // 顶边接光 + 底边一道暗：靠这两条才读得出「一条压一条」
                         drawLine(
-                            color = Color.White.copy(alpha = 0.14f),
+                            color = Color.White.copy(alpha = 0.18f),
                             start = Offset(0f, 0.5f),
                             end = Offset(size.width, 0.5f),
+                            strokeWidth = 1f
+                        )
+                        drawLine(
+                            color = Color.Black.copy(alpha = 0.10f),
+                            start = Offset(0f, size.height - 0.5f),
+                            end = Offset(size.width, size.height - 0.5f),
                             strokeWidth = 1f
                         )
                     }
@@ -224,8 +240,8 @@ fun AccountCard(
         }
 
         val img = cardImage
-        // ⚠️ 卡面按**整卡 180dp** 的坐标系绘制，再让 46dp 的卡头把下面裁掉。
-        // 若改成按 46dp 高绘制，渐变会被压缩到 46dp 内、纹理密度也不对 —— 卡头颜色会和原来不一样
+        // ⚠️ 卡面按**整卡高**的坐标系绘制，再让 76dp 的卡头把下面裁掉。
+        // 若改成按 76dp 高绘制，渐变会被压缩到 76dp 内、斜向高光带也会变形 —— 卡头颜色会和展开态不一样
         val face = Modifier
             .fillMaxWidth()
             .height(Deck.CardH)
@@ -239,17 +255,7 @@ fun AccountCard(
             )
             Box(face.background(Color.Black.copy(alpha = 0.15f)))
         } else {
-            Canvas(face) {
-                drawCardFaceLayers(
-                    paint = paint,
-                    texture = texture,
-                    yawDeg = tiltYaw,
-                    pitchDeg = tiltPitch,
-                    // CardFace 的设计坐标宽 380（DESIGN_W 是那边的 private 常量）
-                    scale = size.width / 380f,
-                    foil = mode == AccountCardMode.Full
-                )
-            }
+            Canvas(face) { drawWalletCardLayers(paint) }
         }
 
         // 进页面扫一次光：一条 42% 宽的白斜带从左侧掠到右侧。
@@ -272,39 +278,48 @@ fun AccountCard(
             )
         }
 
-        // 顶部 1px 接光 + 底部一道暗：卡与卡的接缝靠这两条才读得出「一张压一张」
+        // 顶边两道：上一张压下来的投影（8dp 黑 16%→0）+ 自己顶边的 1dp 白 35% 接光。
+        // 存根的卡堆靠这两条读出「一张压一张」，我们之前只有后者，所以叠起来像一条被子被切开。
         Box(
             face.drawWithContent {
-                    drawContent()
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.30f),
-                        start = Offset(0f, 0.5f),
-                        end = Offset(size.width, 0.5f),
-                        strokeWidth = 1f
+                drawContent()
+                val shadowH = 8.dp.toPx()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.16f), Color.Transparent),
+                        startY = 0f,
+                        endY = shadowH
                     )
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.72f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.16f)
-                        )
-                    )
-                }
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.35f),
+                    start = Offset(0f, 0.5f),
+                    end = Offset(size.width, 0.5f),
+                    strokeWidth = 1f
+                )
+                // 底边 1dp 白 12%：最后一张露出来的下沿靠它收口
+                drawLine(
+                    color = Color.White.copy(alpha = 0.12f),
+                    start = Offset(0f, size.height - 0.5f),
+                    end = Offset(size.width, size.height - 0.5f),
+                    strokeWidth = 1f
+                )
+            }
         )
 
         Column(Modifier.matchParentSize()) {
             CardHead(
                 account = account,
-                balanceCents = balanceCents,
-                // 展开态下面有 28sp 的大字余额，卡头再挂一遍就重了
-                showAmount = mode != AccountCardMode.Full,
+                accent = paint.start,
                 onFace = onFace,
                 onFaceSub = onFaceSub
             )
             if (mode == AccountCardMode.Full) {
                 CardBody(
                     balanceCents = balanceCents,
-                    tags = tags,
+                    account = account,
                     totalCount = totalCount,
+                    nextLine = nextLine,
                     onFace = onFace,
                     onFaceSub = onFaceSub,
                     modifier = Modifier.weight(1f)
@@ -312,20 +327,43 @@ fun AccountCard(
                 CardFoot(
                     lastTxn = lastTxn,
                     catById = catById,
-                    totalCount = totalCount,
                     onOpen = onOpen
                 )
+            }
+        }
+
+        // 右边缘三根竖线握把（存根展开卡右侧那一处）：暗示这张卡可以拖动
+        if (mode == AccountCardMode.Full) {
+            Row(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                repeat(3) {
+                    Box(
+                        Modifier
+                            .width(2.dp)
+                            .height(12.dp)
+                            .clip(ContShapes.pill())
+                            .background(onFace.copy(alpha = 0.55f))
+                    )
+                }
             }
         }
     }
 }
 
-/** 46dp 的卡头：徽标 + 名称/类型 + 右侧余额 */
+/**
+ * 76dp 的卡头：徽标 + 名称 + 右侧「类型 · 尾号」。
+ *
+ * v2.99.0：右侧**不再放余额**（存根收起态只有「储蓄卡 · 3321」），余额在展开态才出现 ——
+ * 卡堆这一页是「看卡」，余额一眼扫的活在账户页。
+ */
 @Composable
 private fun CardHead(
     account: Account,
-    balanceCents: Long,
-    showAmount: Boolean,
+    accent: Color,
     onFace: Color,
     onFaceSub: Color
 ) {
@@ -337,115 +375,133 @@ private fun CardHead(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val badge = accountBadge(account.type, account.name)
+        // 白圆里嵌一圈主色圆 + 白字：存根是「白圆内嵌品牌图形」，我们没有品牌 logo，
+        // 用账户自己的主色做一个「印章」——比原来白圆上直接压深色字更像一枚徽标
         Box(
             Modifier
-                .size(38.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.96f)),
             contentAlignment = Alignment.Center
         ) {
-            if (badge != null) {
-                Text(
-                    badge,
-                    fontSize = TypeScale.body,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1F2A3C)
-                )
-            } else {
-                Icon(
-                    accountIcon(account.type),
-                    contentDescription = null,
-                    tint = Color(0xFF1F2A3C),
-                    modifier = Modifier.size(19.dp)
-                )
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(accent),
+                contentAlignment = Alignment.Center
+            ) {
+                if (badge != null) {
+                    Text(
+                        badge,
+                        fontSize = TypeScale.body,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                } else {
+                    Icon(
+                        accountIcon(account.type),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
             }
         }
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                account.name,
-                fontSize = TypeScale.body,
-                fontWeight = FontWeight.Bold,
-                color = onFace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            val tail = account.cardNumber.trim()
-            val sub = if (tail.length >= 4) account.type + " · " + tail.takeLast(4) else account.type
-            Text(
-                sub,
-                fontSize = TypeScale.caption,
-                fontWeight = FontWeight.SemiBold,
-                color = onFaceSub,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Text(
+            account.name,
+            fontSize = TypeScale.title,
+            fontWeight = FontWeight.Bold,
+            color = onFace,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
         Spacer(Modifier.width(8.dp))
-        if (showAmount) {
-            AmountText(
-                balanceCents,
-                fontSize = TypeScale.title,
-                fontWeight = FontWeight.Bold,
-                color = if (balanceCents < 0) Color(0xFFFFD9DB) else onFace
-            )
-        }
+        val tail = account.cardNumber.trim()
+        Text(
+            text = if (tail.length >= 4) account.type + " · " + tail.takeLast(4) else account.type,
+            fontSize = TypeScale.caption,
+            color = onFaceSub,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
-/** 展开态的余额区 */
+/** 展开态的余额区：余额 + 状态胶囊 + 右侧「下一笔 xx」 */
 @Composable
 private fun CardBody(
     balanceCents: Long,
-    tags: List<String>,
+    account: Account,
     totalCount: Int,
+    nextLine: String?,
     onFace: Color,
     onFaceSub: Color,
     modifier: Modifier = Modifier
 ) {
+    // 状态：透支 / 超出信用额度都算「要提醒」
+    val limit = account.creditLimitCents
+    val overLimit = limit > 0L && -balanceCents > limit
+    val health = if (balanceCents < 0L) CardHealth.WARN else CardHealth.OK
+    val statusText = when {
+        overLimit -> "超出额度"
+        health == CardHealth.WARN -> "余额不足"
+        else -> "余额正常"
+    }
+
     Column(
         modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 6.dp),
-        // v2.96.0：余额块在「卡头 76」和「底部条 40」之间**垂直居中**。
-        // 之前贴着卡头，下面空出一大片，卡看着像「上半张有字、下半张没人管」
+        // 余额块在「卡头 76」和「底部条 40」之间**垂直居中**
         verticalArrangement = Arrangement.Center
     ) {
         Text("余额", fontSize = TypeScale.caption, color = onFaceSub)
         AmountText(
             balanceCents,
-            fontSize = TypeScale.hero,
+            fontSize = TypeScale.display,
             fontWeight = FontWeight.Bold,
-            color = if (balanceCents < 0) Color(0xFFFFD9DB) else onFace
+            color = onFace
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // 卡面上不放胶囊：白底胶囊压在渐变上像贴了块膏药，而且这些标签不可点，
-            // 做成胶囊会给出「可以按」的假暗示。用一行小字反而更像卡上的印字。
-            if (tags.isNotEmpty()) {
-                Text(
-                    tags.joinToString(" · "),
-                    fontSize = TypeScale.caption,
-                    color = onFaceSub,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+            // 状态胶囊：存根是「⊙ 余额正常」/「⚠ 12月10日不足」。半透明白底 + 白字，
+            // 不用实色 —— 实色压在渐变上像贴了块膏药
+            Row(
+                Modifier
+                    .clip(ContShapes.pill())
+                    .background(Color.White.copy(alpha = 0.18f))
+                    .padding(start = 6.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (health == CardHealth.OK) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+                    contentDescription = null,
+                    tint = onFace,
+                    modifier = Modifier.size(12.dp)
                 )
+                Spacer(Modifier.width(4.dp))
+                Text(statusText, fontSize = TypeScale.caption, color = onFace)
             }
             Spacer(Modifier.weight(1f))
-            if (totalCount > 0) {
-                Text("共 $totalCount 笔", fontSize = TypeScale.caption, color = onFaceSub)
-            }
+            Text(
+                text = nextLine ?: if (totalCount > 0) "共 $totalCount 笔" else "",
+                fontSize = TypeScale.caption,
+                color = onFaceSub,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
-/** 底部 40dp 的深色条：最近一笔 + 明细入口 */
+/** 底部 40dp 的浅色条：最近一笔 + 明细入口 */
 @Composable
 private fun CardFoot(
     lastTxn: Txn?,
     catById: Map<Long, Category>,
-    totalCount: Int,
     onOpen: () -> Unit
 ) {
     Box(
@@ -454,8 +510,8 @@ private fun CardFoot(
             .height(40.dp)
             .background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.10f),
-                    1f to Color.Black.copy(alpha = 0.20f)
+                    0f to Color.White.copy(alpha = 0.10f),
+                    1f to Color.White.copy(alpha = 0.16f)
                 )
             )
     ) {
@@ -513,5 +569,3 @@ private fun CardFoot(
         }
     }
 }
-
-/** 数字格式化用不到 [Money.short] 的地方保持单一出口 */
