@@ -812,11 +812,11 @@ interface TemplateDao {
      */
     @Query(
         "SELECT * FROM bill_template WHERE ledgerId = :ledgerId " +
-            "ORDER BY pinned DESC, useCount DESC, createdAt DESC, id DESC"
+            "ORDER BY sortOrder ASC, pinned DESC, useCount DESC, createdAt DESC, id DESC"
     )
     fun observeByLedger(ledgerId: Long): Flow<List<BillTemplate>>
 
-    @Query("SELECT * FROM bill_template WHERE ledgerId = :ledgerId ORDER BY pinned DESC, useCount DESC")
+    @Query("SELECT * FROM bill_template WHERE ledgerId = :ledgerId ORDER BY sortOrder ASC, pinned DESC, useCount DESC")
     suspend fun byLedger(ledgerId: Long): List<BillTemplate>
 
     @Query("SELECT * FROM bill_template WHERE id = :id")

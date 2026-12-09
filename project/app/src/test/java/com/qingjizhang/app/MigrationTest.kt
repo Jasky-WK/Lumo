@@ -701,4 +701,34 @@ class MigrationTest {
             assertEquals("日常账", c.getString(0))
         }
     }
+
+    @Test
+    fun migrate35To36_addsTemplateSortOrder_withoutTouchingExistingData() {
+        helper.createDatabase(TEST_DB, 35).use { db ->
+            db.execSQL("INSERT INTO ledger (id, name, isDefault, monthlyBudgetCents, deletedAt) VALUES (1, '日常账', 1, 0, 0)")
+            db.execSQL(
+                "INSERT INTO bill_template (id, ledgerId, name, type, amountCents, categoryId, accountId, " +
+                    "note, merchant, tagIdsCsv, excludeFromStats, excludeFromBudget, refundCents, feeCents, " +
+                    "discountCents, pinned, useCount, createdAt) " +
+                    "VALUES (1, 1, '咖啡', 'EXPENSE', 1590, 7, 3, '', '', '', 0, 0, 0, 0, 0, 0, 2, 1727000000000)"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 36, true, *migrations)
+
+        // 老模板默认 sortOrder = 0：DAO 排序是 sortOrder → 置顶 → 用得多的 → 新建的，
+        // 全是 0 时与 v35 的顺序完全一致，升级后首页顺序不能变
+        db.query("SELECT sortOrder, name, amountCents, useCount FROM bill_template WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("老模板默认 0", 0, c.getInt(0))
+            assertEquals("咖啡", c.getString(1))
+            assertEquals(1590L, c.getLong(2))
+            assertEquals(2, c.getInt(3))
+        }
+        // 新列能写
+        db.execSQL("UPDATE bill_template SET sortOrder = 3 WHERE id = 1")
+        db.query("SELECT sortOrder FROM bill_template WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(3, c.getInt(0))
+        }
+    }
 }

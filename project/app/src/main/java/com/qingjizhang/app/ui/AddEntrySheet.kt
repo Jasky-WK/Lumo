@@ -477,6 +477,11 @@ fun AddEntrySheet(
     LaunchedEffect(request.editingTemplate?.id, templates) {
         val t = request.editingTemplate ?: return@LaunchedEffect
         if (appliedEditingTemplate) return@LaunchedEffect
+        // v2.97.0：id = 0 是随手记页「＋」进来的**新建草稿**，没有可回填的东西
+        if (t.id <= 0L) {
+            appliedEditingTemplate = true
+            return@LaunchedEffect
+        }
         val fresh = templates.firstOrNull { it.id == t.id } ?: t
         appliedEditingTemplate = true
         applyTemplate(fresh, countUse = false)
@@ -881,10 +886,19 @@ fun AddEntrySheet(
         // 用户会发现「明明只想改个分类却存不了」。
         request.editingTemplate?.let { tpl ->
             amountReplacePending = false
+            // v2.97.0：id = 0 = 随手记页「＋」进来的新建草稿，走插入而不是更新；
+            // 名字留空时按「备注 → 商家 → 收/支模板」兜底，别逼用户先起名才能存。
+            val finalName = templateName.trim()
+                .ifBlank { tpl.name }
+                .ifBlank {
+                    note.trim().ifBlank {
+                        merchant.trim().ifBlank { if (type == TxnType.INCOME) "收入模板" else "支出模板" }
+                    }
+                }
             vm.saveTemplate(
                 tpl.copy(
                     // 名字：用户改过就用新的，没改过（或改成空白）保留原来的
-                    name = templateName.trim().ifBlank { tpl.name },
+                    name = finalName,
                     type = if (type == TxnType.INCOME) TxnType.INCOME else TxnType.EXPENSE,
                     amountCents = amount.coerceAtLeast(0L),
                     categoryId = if (childId != 0L) childId else parentId,
@@ -898,7 +912,7 @@ fun AddEntrySheet(
                     feeCents = (Money.parse(feeText.ifBlank { "0" }) ?: 0L).coerceAtLeast(0L),
                     discountCents = (Money.parse(discountText.ifBlank { "0" }) ?: 0L).coerceAtLeast(0L)
                 ),
-                isNew = false
+                isNew = tpl.id <= 0L
             )
             onDismiss()
             return
@@ -1133,7 +1147,7 @@ fun AddEntrySheet(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        templateName.ifBlank { editingTpl.name },
+                        templateName.ifBlank { editingTpl.name }.ifBlank { "新随手记" },
                         fontSize = TypeScale.sub,
                         fontWeight = FontWeight.SemiBold,
                         color = Ink,
@@ -1149,7 +1163,13 @@ fun AddEntrySheet(
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(Modifier.weight(1f))
-                    Text("只改模板，不影响已记的账", fontSize = TypeScale.caption, color = Sub)
+                    Text(
+                        // v2.97.0：新建（id = 0）与改已有模板说不同的话 —— 新建那条还没落库，
+                        // 「不影响已记的账」对它没有意义，容易被读成「现在记了一笔」
+                        if (editingTpl.id <= 0L) "新建随手记，不会记账" else "只改模板，不影响已记的账",
+                        fontSize = TypeScale.caption,
+                        color = Sub
+                    )
                 }
                 HorizontalDivider(color = Line)
             } else if (ledgers.size > 1 || canUseTemplate) {

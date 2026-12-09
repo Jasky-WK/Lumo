@@ -1686,6 +1686,22 @@ class Repository(private val db: AppDatabase) {
      */
     suspend fun bumpTemplateUse(id: Long) = db.templateDao().bumpUseCount(id)
 
+    /**
+     * v2.97.0：随手记拖拽后落库手动顺序（同一事务）。
+     *
+     * [ordered] 是**用户看到的顺序**，第 i 条写 `sortOrder = i`。只改顺序这一列，
+     * 名字 / 金额 / 分类一律不动 —— 拖拽期间别的字段可能已经被改过，不能拿快照覆盖回去。
+     */
+    suspend fun reorderTemplates(ordered: List<BillTemplate>) = db.withTransaction {
+        ordered.forEachIndexed { index, t ->
+            db.templateDao().update(t.copy(sortOrder = index))
+        }
+    }
+
+    /** 新建随手记时的顺序值：排在当前所有条目之后（空账本给 0） */
+    suspend fun nextTemplateSortOrder(ledgerId: Long): Int =
+        (db.templateDao().byLedger(ledgerId).maxOfOrNull { it.sortOrder } ?: -1) + 1
+
     // ---------- 批量账单操作（N28） ----------
 
     /** 批量进回收站（与单笔删除同一套语义，保留期由回收站统一处理） */

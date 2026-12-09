@@ -247,6 +247,18 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
     internal val _undoEvent = MutableSharedFlow<com.qingjizhang.app.vm.UndoDelete>(extraBufferCapacity = 4)
     val undoEvent: SharedFlow<com.qingjizhang.app.vm.UndoDelete> = _undoEvent
 
+    /**
+     * v2.97.0：**刚记完一笔**的事件（顶部液态玻璃提示的唯一出口）。
+     *
+     * 与 [snack] 分开的原因：这条要按「记了什么」拼文案（金额 / 分类 / 账户），
+     * 还要带上「能不能撤销」（只有随手记给撤销），普通 snack 只有一句字符串。
+     *
+     * AppRoot 收到后自己判断当前在哪一页：首页 → 顶部玻璃胶囊；其它页 → 退回底部 snackbar，
+     * 这样既不会在别的页面顶上凭空冒一条，也不会丢掉反馈。
+     */
+    internal val _savedEntry = MutableSharedFlow<com.qingjizhang.app.vm.SavedEntryEvent>(extraBufferCapacity = 4)
+    val savedEntry: SharedFlow<com.qingjizhang.app.vm.SavedEntryEvent> = _savedEntry
+
     internal val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
 

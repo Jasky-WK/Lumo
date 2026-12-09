@@ -1,7 +1,9 @@
 package com.qingjizhang.app.vm
 
 import com.qingjizhang.app.data.BillTemplate
+import com.qingjizhang.app.data.Txn
 import com.qingjizhang.app.data.TxnType
+import com.qingjizhang.app.data.quickEntryOrNull
 import com.qingjizhang.app.util.UserError
 import kotlinx.coroutines.launch
 
@@ -49,6 +51,68 @@ fun AppViewModel.bumpTemplateUse(id: Long) {
     if (id <= 0L) return
     scope.launch { runCatching { repo().bumpTemplateUse(id) } }
 }
+
+/**
+ * v2.97.0 · 随手记：**点一下直接记一笔**（时间是现在）。
+ *
+ * 走的是「模板 → 一笔账」这条路：金额 / 分类 / 账户 / 备注 / 商家 / 标签 / 口径开关 /
+ * 退款手续费优惠全部照抄，不打开面板、不等用户确认 —— 这是用户自己点的一下，属于显式记账，
+ * 不是自动入账。
+ *
+ * 返回 false = **这一条不能一键记**（金额为 0 / 分类或账户已被删），调用方要退回
+ * 「套用模板打开面板」那条老路让用户补齐，绝不能替用户猜一个值写进账本。
+ * 成功时发 [SavedEntryEvent]（带撤销），首页弹顶部玻璃胶囊。
+ */
+suspend fun AppViewModel.quickAddFromTemplate(t: BillTemplate): Boolean {
+    val draft = t.quickEntryOrNull(
+        validCategoryIds = categories.value.mapTo(mutableSetOf()) { it.id },
+        validAccountIds = accounts.value.mapTo(mutableSetOf()) { it.id },
+        validTagIds = tags.value.mapTo(mutableSetOf()) { it.id }
+    ) ?: return false
+    val txn = Txn(
+        ledgerId = _currentLedgerId.value,
+        accountId = draft.accountId,
+        categoryId = draft.categoryId,
+        type = draft.type,
+        amountCents = draft.amountCents,
+        note = draft.note,
+        merchant = draft.merchant,
+        dateMillis = System.currentTimeMillis(),
+        excludeFromStats = draft.excludeFromStats,
+        excludeFromBudget = draft.excludeFromBudget,
+        refundCents = draft.refundCents,
+        feeCents = draft.feeCents,
+        discountCents = draft.discountCents
+    )
+    val id = writeTxnId(txn, isNew = true, tagIds = draft.tagIds)
+    if (id < 0L) return false
+    bumpTemplateUse(t.id)
+    _savedEntry.emit(savedEventOf(txn, id, quickName = t.name, undoable = true))
+    return true
+}
+
+/**
+ * v2.97.0：随手记拖拽后落库手动顺序。
+ *
+ * [ordered] 是用户看到的顺序；空 / 只有一条不用写。失败不提示 —— 顺序错了只是排序不对，
+ * 下次拖一下就好，弹一条「保存失败」反而吓人。
+ */
+fun AppViewModel.reorderTemplates(ordered: List<BillTemplate>) {
+    if (ordered.size <= 1) return
+    scope.launch { runCatching { repo().reorderTemplates(ordered) } }
+}
+
+/**
+ * v2.97.0：随手记页右上角「＋」的新建草稿。
+ *
+ * id = 0 表示**还没落库**，记一笔面板据此走「新建模板」而不是「改模板」；
+ * 顺序直接排在现有条目之后。
+ */
+suspend fun AppViewModel.newTemplateDraft(): BillTemplate = BillTemplate(
+    ledgerId = _currentLedgerId.value,
+    name = "",
+    sortOrder = repo().nextTemplateSortOrder(_currentLedgerId.value)
+)
 
 /**
  * 把当前面板的内容存成模板。

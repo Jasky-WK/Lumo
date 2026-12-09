@@ -8,6 +8,31 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.97.0 · 2026-12-09
+
+### 随手记（记账模板与首页合并）
+- 首页日牌堆下方、最近五笔上方新增 `ui/QuickEntryStrip.kt`：标题「随手记 · 点一下就记一笔」+ 右侧「编辑 ›」，下面横滑小卡（18dp 圆角 = `Radius.chip`，图标底 40dp/`Radius.cell`）。数据就是 `bill_template`，**没有新表**
+- 点一下**直接落库**（`vm/AppViewModelTemplate.kt: quickAddFromTemplate`）：金额 / 分类 / 账户 / 备注 / 商家 / 标签 / 口径开关 / 退款手续费优惠照抄，时间是现在，不打开面板
+- 不能一键记的**退回面板**而不是瞎记一笔：`BillTemplate.quickEntryOrNull` 要求金额 > 0、分类与账户都还在，缺一返回 null，首页改走 `AddSheetRequest(initialTemplateId = …)` 打开记一笔面板（`TemplateDraftTest` 新增 5 例）
+- 管理页（`ui/TemplateScreen.kt`）照存根截图重做：标题「随手记」、右上角「＋」新建（id = 0 的草稿，面板据此走插入）、说明文字、每行「图标 · 名称 / 分类 · 账户 · 金额 · 拖拽把手」；左滑露出修改 / 删除（`SwipeRow`），点一行编辑
+- 排序从「置顶 → 用得多的 → 新建的」改成**可拖拽**：`bill_template` 新增 `sortOrder`（DB v35 → v36，默认 0）。全是 0 时排序与 v35 完全一致，老用户升级后顺序不变；拖过一次后全部写 0..n-1，新建追加到末尾。`MigrationTest` 新增 v35→v36
+- 设置里的「记账模板」改名「随手记」，仍是同一入口
+
+### 记完一笔的顶部液态玻璃提示
+- 新增 `ui/components/SavedEntryToast.kt`，画在 `AppRoot` 里 NavHost **之后**（和底栏 / 玻璃浮层同层），复用底栏那块 `backdrop` 做真折射 —— 画进页面里就是「自己采自己」= native 崩
+- **只在首页弹**（用户 12-09 指定）：其它页面退回底部 snackbar，文案不丢
+- 文案照存根两条实测：完整记一笔 `已记一笔 · 支出 ¥99.00`（无撤销）；随手记 `已记 矿泉水 ¥2.00 · 支付宝` + 蓝色「撤销」
+- 「撤销」只给随手记：静默把刚记那笔送进回收站（`undoQuickAdd`），不再弹「已删除」避免两个撤销互相打架
+- 动效：上方 -14dp 落下 + 淡入，停 3 秒，淡出后交回；连续记账按 `txnId` 换 key 重建，计时重来、不叠两条。走 `AppMotionLevel`，无字面量
+- VM 新增 `SavedEntryEvent` 单一出口（`writeTxnId` 返回新 id），`saveTxn` / `saveTxnAwait` 不再弹底部「已记一笔」；`saveTxnAndContinue`（再记）保持原样
+
+### 验证
+- 单测：`TemplateDraftTest` +5、`MigrationTest` +1，全量绿
+- aapt：无 INTERNET 权限
+- 205 / 2.97.0
+
+---
+
 ## v2.96.0 · 2026-12-09
 
 ### 卡面（截图反馈「丑得发毛」后的定位与修正）

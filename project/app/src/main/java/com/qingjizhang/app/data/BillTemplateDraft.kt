@@ -72,6 +72,31 @@ fun BillTemplate.draftOf(
 )
 
 /**
+ * 模板 → **一键记账**的预填值（v2.97.0 · 随手记）。
+ *
+ * 与 [draftOf] 的区别只有一条：**能不能不打开面板就直接落库**。
+ * 面板里「分类没选 / 金额为 0」是合法中间态（用户接着填就是了），
+ * 一键记账没有下一步，缺任何一项都会写出一笔脏账：
+ * - 金额 ≤ 0 → 0 元账单，统计里多一条没有意义的记录；
+ * - 分类为空 → 「未分类」黑洞；
+ * - 账户为空 → 余额不动，用户以为记上了。
+ *
+ * 所以这三项缺一不可，返回 null 让调用方**退回面板**（套用模板让用户补齐），
+ * 而不是猜一个值写进去。
+ */
+fun BillTemplate.quickEntryOrNull(
+    validCategoryIds: Set<Long>,
+    validAccountIds: Set<Long>,
+    validTagIds: Set<Long>
+): TemplateDraft? {
+    val draft = draftOf(validCategoryIds, validAccountIds, validTagIds)
+    if (draft.amountCents <= 0L) return null
+    if (draft.categoryId <= 0L) return null
+    if (draft.accountId <= 0L) return null
+    return draft
+}
+
+/**
  * 横条上显示哪几条。
  *
  * 面板顶部空间有限，最多给 [limit] 个（默认 8）。因为 SQL 已经按

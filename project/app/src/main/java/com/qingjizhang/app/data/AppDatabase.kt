@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Reimburse::class, ReimburseItem::class, Holding::class, AutoInvest::class,
         HoldingLog::class, HoldingGroup::class
     ],
-    version = 35,
+    version = 36,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -696,6 +696,18 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
+         * v35 -> v36：随手记（= 记账模板）加手动顺序 `sortOrder`。
+         *
+         * 默认 0，老用户一条 SQL 都不用补：DAO 的排序是 `sortOrder ASC, pinned DESC,
+         * useCount DESC, createdAt DESC`，全是 0 时与 v35 的顺序完全一致。
+         */
+        private val MIGRATION_35_36 = object : Migration(35, 36) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `bill_template` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
          * 全部迁移（N60：迁移测试用）。
          * 与下面 [get] 里 addMigrations 的顺序、内容保持一致——测试靠它把库从旧版本
          * 一级级升到最新，任何一条手写 SQL 出错都会在测试里炸出来。
@@ -706,7 +718,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
             MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21,
             MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27,
-            MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35
+            MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
+            MIGRATION_35_36
         )
 
         fun get(context: Context): AppDatabase =
@@ -737,7 +750,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_31_32,
                     MIGRATION_32_33,
                     MIGRATION_33_34,
-                    MIGRATION_34_35
+                    MIGRATION_34_35,
+                    MIGRATION_35_36
                 ).build()
                     .also { instance = it }
             }

@@ -32,9 +32,67 @@ import java.time.LocalTime
  */
 data class UndoDelete(val ids: List<Long>, val message: String)
 
+/**
+ * v2.97.0：**刚记完一笔**（顶部液态玻璃提示的唯一数据源）。
+ *
+ * 只带「这一笔是什么」，文案在 [toastText] 里拼 —— 存根的两条实测文案：
+ * - 完整记一笔：`已记一笔 · 支出 ¥99.00`
+ * - 随手记：`已记 矿泉水 ¥2.00 · 支付宝` + 右侧「撤销」
+ *
+ * [undoable] 只给随手记：存根的完整记一笔那一条没有撤销（面板里已经确认过一遍），
+ * 随手记是「点一下就记」，必须留一条退路。
+ */
+data class SavedEntryEvent(
+    val txnId: Long,
+    val amountCents: Long,
+    val type: TxnType,
+    val categoryName: String,
+    val accountName: String,
+    /** 随手记的模板名；null = 完整记一笔面板 */
+    val quickName: String? = null,
+    val undoable: Boolean = false
+) {
+    /** 首页顶部胶囊的文案 */
+    val toastText: String
+        get() = if (quickName != null) {
+            buildString {
+                append("已记 ").append(quickName)
+                append(" ¥").append(Money.text(amountCents))
+                if (accountName.isNotBlank()) append(" · ").append(accountName)
+            }
+        } else {
+            "已记一笔 · " + (if (type == TxnType.INCOME) "收入" else "支出") +
+                " ¥" + Money.text(amountCents)
+        }
+
+    /** 不在首页时退回底部 snackbar 的文案（不让反馈凭空消失） */
+    val fallbackText: String get() = toastText
+}
+
+/** 把刚写进去的这笔包装成提示事件（分类 / 账户名取当前状态，不额外查库） */
+internal fun AppViewModel.savedEventOf(
+    txn: Txn,
+    id: Long,
+    quickName: String?,
+    undoable: Boolean
+): SavedEntryEvent = SavedEntryEvent(
+    txnId = id,
+    amountCents = txn.amountCents,
+    type = txn.type,
+    categoryName = categories.value.firstOrNull { it.id == txn.categoryId }?.name.orEmpty(),
+    accountName = accountById.value[txn.accountId]?.name.orEmpty(),
+    quickName = quickName,
+    undoable = undoable
+)
+
 fun AppViewModel.saveTxn(txn: Txn, isNew: Boolean, tagIds: List<Long> = emptyList()) {
         scope.launch {
-            if (writeTxn(txn, isNew, tagIds)) _snack.emit(if (isNew) "已记一笔" else "已保存修改")
+            val id = writeTxnId(txn, isNew, tagIds)
+            when {
+                id < 0L -> Unit
+                isNew -> _savedEntry.emit(savedEventOf(txn, id, null, false))
+                else -> _snack.emit("已保存修改")
+            }
         }
     }
 
@@ -51,9 +109,14 @@ internal suspend fun AppViewModel.saveTxnAwait(
         isNew: Boolean,
         tagIds: List<Long> = emptyList()
     ): Boolean {
-        val ok = writeTxn(txn, isNew, tagIds)
-        if (ok) _snack.emit(if (isNew) "已记一笔" else "已保存修改")
-        return ok
+        val id = writeTxnId(txn, isNew, tagIds)
+        when {
+            id < 0L -> return false
+            // v2.97.0：新建走顶部玻璃提示（首页）/ 底部 snackbar（其它页），不再在这里弹「已记一笔」
+            isNew -> _savedEntry.emit(savedEventOf(txn, id, null, false))
+            else -> _snack.emit("已保存修改")
+        }
+        return true
     }
 
     /**
@@ -64,8 +127,13 @@ internal suspend fun AppViewModel.saveTxnAwait(
      * 没标签的账，而面板已经关了 —— 用户只会以为标签没生效，再记一次就重复了。
      * 失败时给出原因并返回 false，调用方据此决定要不要清空面板。
      */
-internal suspend fun AppViewModel.writeTxn(txn: Txn, isNew: Boolean, tagIds: List<Long>): Boolean = runCatching {
-        if (isNew) repo().addTxnWithTags(txn, tagIds) else repo().updateTxnWithTags(txn, tagIds)
+internal suspend fun AppViewModel.writeTxnId(txn: Txn, isNew: Boolean, tagIds: List<Long>): Long = runCatching {
+        val id = if (isNew) {
+            repo().addTxnWithTags(txn, tagIds)
+        } else {
+            repo().updateTxnWithTags(txn, tagIds)
+            txn.id
+        }
         // 只有收入 / 支出才有「分类 → 账户」的记忆；
         // 傻瓜模式记的账没有账户（accountId = 0），不能把「0」记进搭配表，
         // 否则完整模式下次选这个分类会带出一个不存在的账户
@@ -89,13 +157,19 @@ internal suspend fun AppViewModel.writeTxn(txn: Txn, isNew: Boolean, tagIds: Lis
                 BudgetReminder.notifyIfOverspent(app, state)
             }
         }
+        // runCatching 的最后一个表达式就是返回值：必须把 id 交出去
+        id
     }.fold(
-        onSuccess = { true },
+        onSuccess = { it },
         onFailure = {
             _snack.emit(UserError.text("保存失败", it))
-            false
+            -1L
         }
     )
+
+/** 只需要「成没成」的调用点用这个（[writeTxnId] 的布尔外壳，失败已在里面提示过） */
+internal suspend fun AppViewModel.writeTxn(txn: Txn, isNew: Boolean, tagIds: List<Long>): Boolean =
+    writeTxnId(txn, isNew, tagIds) >= 0L
 
     /**
      * 「再记」用：等这笔账单真的写进数据库再回来，成功才清空面板继续记下一笔，
@@ -208,6 +282,20 @@ fun AppViewModel.undoDelete(ids: List<Long>) {
                 repo().restoreTxnsByIds(ids)
                 _snack.emit("已撤销删除")
             }.onFailure { _snack.emit(UserError.text("撤销失败", it)) }
+        }
+    }
+
+    /**
+     * v2.97.0：随手记提示里的「撤销」—— 把刚记的那笔送进回收站。
+     *
+     * 故意**不发任何提示**：用户刚点完撤销，再弹一条「已删除 1 笔 · 撤销」就成了两个动作
+     * 互相打架（撤销的撤销）。回收站里照样能捞回来，30 天保留期与普通删除一致。
+     */
+fun AppViewModel.undoQuickAdd(txnId: Long) {
+        if (txnId <= 0L) return
+        scope.launch {
+            runCatching { repo().trashTxnsByIds(listOf(txnId)) }
+                .onFailure { _snack.emit(UserError.text("撤销失败", it)) }
         }
     }
 

@@ -61,6 +61,7 @@ import com.qingjizhang.app.vm.NoticeAction
 import com.qingjizhang.app.vm.deleteTxn
 import com.qingjizhang.app.vm.dismissCatchUpNotice
 import com.qingjizhang.app.vm.openTxnList
+import com.qingjizhang.app.vm.quickAddFromTemplate
 import com.qingjizhang.app.vm.switchLedger
 import com.qingjizhang.app.vm.isCategoryBudget
 import com.qingjizhang.app.vm.setHomeModulesOpen
@@ -112,7 +113,11 @@ fun HomeScreen(
     /** v2.88.0：月度行右侧箭头 → 总览 */
     onOpenStats: () -> Unit = {},
     /** v2.88.0：点日牌堆的卡面 → 那一天的账单明细 */
-    onOpenDay: (Long) -> Unit = {}
+    onOpenDay: (Long) -> Unit = {},
+    /** v2.97.0：随手记标题行右侧「编辑 ›」→ 随手记管理页（与设置里同一个入口） */
+    onOpenQuickManage: () -> Unit = {},
+    /** v2.97.0：随手记点到的模板不能一键落库（金额 / 分类 / 账户缺一）→ 打开面板套用它 */
+    onOpenTemplate: (Long) -> Unit = {}
 ) {
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
     // v2.49.0：首页只订阅最近 8 笔（以前订阅全量），见 AppViewModel.homeRecentTxns
@@ -185,6 +190,19 @@ fun HomeScreen(
     val catById = remember(categories) { categories.associateBy { it.id } }
     // v2.53.0：含回收站账户，已删账户显示「名字（已删除）」而不是一句「已删除账户」
     val accById by vm.accountById.collectAsStateWithLifecycle()
+
+    // v2.97.0 · 随手记（= 记账模板在首页的出口）
+    val templates by vm.templates.collectAsStateWithLifecycle()
+    val liveAccounts by vm.accounts.collectAsStateWithLifecycle()
+    /** 能一键落库的那几条：三样齐全才算，缺一样点下去是打开面板 */
+    val quickReadyIds = remember(templates, categories, liveAccounts) {
+        val catIds = categories.mapTo(mutableSetOf()) { it.id }
+        val accIds = liveAccounts.mapTo(mutableSetOf()) { it.id }
+        // 标签不影响「能不能一键记」，这里只判资格，所以第三个集合传空
+        templates.filter { it.quickEntryOrNull(catIds, accIds, emptySet()) != null }
+            .mapTo(mutableSetOf()) { it.id }
+    }
+    val quickScope = rememberCoroutineScope()
 
     var pendingDelete by remember { mutableStateOf<Txn?>(null) }
     var editing by remember { mutableStateOf<Txn?>(null) }
@@ -474,6 +492,25 @@ fun HomeScreen(
                             ) { v, _ -> scrub.float = v }
                         }
                     }
+                )
+            }
+        }
+
+        // ── 随手记（v2.97.0：日牌堆下方、最近五笔上方，用户 12-09 指定的位置） ──
+        item(key = "quick-entry") {
+            Column(Modifier.padding(top = 10.dp, bottom = 6.dp)) {
+                QuickEntryStrip(
+                    templates = templates,
+                    catById = catById,
+                    accById = accById,
+                    quickReadyIds = quickReadyIds,
+                    onQuickAdd = { t ->
+                        quickScope.launch {
+                            // 不能一键记的（金额 / 分类 / 账户缺一）退回面板，由用户补齐
+                            if (!vm.quickAddFromTemplate(t)) onOpenTemplate(t.id)
+                        }
+                    },
+                    onOpenManage = onOpenQuickManage
                 )
             }
         }

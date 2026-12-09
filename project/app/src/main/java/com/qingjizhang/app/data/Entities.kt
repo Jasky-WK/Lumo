@@ -320,6 +320,14 @@ data class BillTemplate(
     val pinned: Boolean = false,
     /** 用过几次。横条排序的次要键，用得多的更靠前 */
     val useCount: Int = 0,
+    /**
+     * v2.97.0：随手记的**手动顺序**（存根式拖拽把手）。
+     *
+     * 0 = 从没拖过，排序继续落到「置顶 → 用得多的 → 新建的」那套老规则里，
+     * 老用户升级后顺序一点不变；一旦在随手记页拖过一次，全部写 0..n-1，
+     * 之后以手动顺序为准（新增的模板写 max+1，追加到末尾）。
+     */
+    val sortOrder: Int = 0,
     val createdAt: Long = System.currentTimeMillis()
 )
 

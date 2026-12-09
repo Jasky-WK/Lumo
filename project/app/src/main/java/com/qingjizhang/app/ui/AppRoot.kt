@@ -83,6 +83,8 @@ import com.qingjizhang.app.vm.dismissImportReport
 import com.qingjizhang.app.vm.openTxnList
 import com.qingjizhang.app.vm.purgeExpiredTrash
 import com.qingjizhang.app.vm.reorderAccounts
+import com.qingjizhang.app.vm.SavedEntryEvent
+import com.qingjizhang.app.vm.undoQuickAdd
 import com.qingjizhang.app.vm.switchLedger
 import com.qingjizhang.app.vm.toast
 import com.qingjizhang.app.vm.undoDelete
@@ -334,6 +336,17 @@ fun AppRoot(
         vm.snack.collect { snackbarHostState.showSnackbar(it) }
     }
 
+    // v2.97.0 · 刚记完一笔：首页弹顶部液态玻璃提示，其它页退回底部 snackbar。
+    // 用户 12-09 明确「提示只在首页弹」—— 别的页面顶上压一条会挡住人家正在看的东西。
+    var savedToast by remember { mutableStateOf<SavedEntryEvent?>(null) }
+    val routeNow by rememberUpdatedState(route)
+    LaunchedEffect(Unit) {
+        vm.savedEntry.collect { e ->
+            if (routeNow == Routes.HOME) savedToast = e
+            else snackbarHostState.showSnackbar(e.fallbackText)
+        }
+    }
+
     // v2.40.0 · §8.7：删除后的提示带一个「撤销」动作，点了直接把账单从回收站拉回来
     LaunchedEffect(Unit) {
         vm.undoEvent.collect { e ->
@@ -566,7 +579,11 @@ fun AppRoot(
                             // v2.67.0：模块带里的借贷卡 → 借贷明细（和账户页往来款卡同一个下钻）
                             onOpenLend = { vm.openTxnList(TxnListSpecs.lendAll()) },
                             // v2.69.0：模块带里的报销卡 → 报销管理
-                            onOpenReimburse = { nav.navigate(Routes.REIMBURSE) { launchSingleTop = true } }
+                            onOpenReimburse = { nav.navigate(Routes.REIMBURSE) { launchSingleTop = true } },
+                            // v2.97.0：随手记「编辑 ›」→ 管理页（与设置里同一个入口，同一份数据）
+                            onOpenQuickManage = { nav.navigate(Routes.TEMPLATES) { launchSingleTop = true } },
+                            // v2.97.0：不能一键落库的随手记 → 打开面板并套用它，由用户补齐
+                            onOpenTemplate = { id -> addSheet = AddSheetRequest(initialTemplateId = id) }
                         )
                     }
                     composable(Routes.BUDGET) {
@@ -842,6 +859,28 @@ fun AppRoot(
             // 玻璃浮层的绘制端：必须在 NavHost 之后（也就是它那块 layer 外面）。
             // 浮层要盖住底栏，所以放在这条语句之后。
             GlassOverlayHost(backdrop = backdrop, controller = glassOverlay)
+            // v2.97.0 · 记完一笔的顶部液态玻璃提示。
+            // 位置与存根一致：压在首页大标题上、状态栏下方；只在首页画（用户 12-09 指定）。
+            // 画在这里而不是页面里，是因为它要采 NavHost 那块图层 —— 画进去就是「自己采自己」= native 崩。
+            if (route == Routes.HOME) {
+                savedToast?.let { e ->
+                    key(e.txnId) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(top = 14.dp)
+                        ) {
+                            SavedEntryToast(
+                                event = e,
+                                backdrop = backdrop,
+                                onUndo = { vm.undoQuickAdd(it) },
+                                onDismiss = { savedToast = null }
+                            )
+                        }
+                    }
+                }
+            }
         }   // Box：底栏容器（内容 + 悬浮底栏）
 
     if (simpleSheet) {

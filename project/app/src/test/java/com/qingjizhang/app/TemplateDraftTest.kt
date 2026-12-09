@@ -5,8 +5,11 @@ import com.qingjizhang.app.data.TxnType
 import com.qingjizhang.app.data.draftOf
 import com.qingjizhang.app.data.joinTemplateTagIds
 import com.qingjizhang.app.data.parseTemplateTagIds
+import com.qingjizhang.app.data.quickEntryOrNull
 import com.qingjizhang.app.data.visibleTemplates
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -142,6 +145,52 @@ class TemplateDraftTest {
         val d = template().draftOf(emptySet(), emptySet(), emptySet())
         assertTrue(!d.excludeFromStats && !d.excludeFromBudget)
         assertEquals(0L, d.refundCents + d.feeCents + d.discountCents)
+    }
+
+    // ---------------- 一键记账（v2.97.0 · 随手记） ----------------
+
+    @Test
+    fun `金额分类账户三样齐全才能一键记`() {
+        val d = template(amount = 1590L, categoryId = 7L, accountId = 3L)
+            .quickEntryOrNull(setOf(7L), setOf(3L), emptySet())
+        assertNotNull("三样齐全必须能一键落库", d)
+        assertEquals(1590L, d!!.amountCents)
+        assertEquals(7L, d.categoryId)
+        assertEquals(3L, d.accountId)
+    }
+
+    @Test
+    fun `金额为 0 不能一键记`() {
+        // 0 元账单写进统计就是一条没有意义的记录；这种模板点下去要退回面板让用户补
+        assertNull(
+            template(amount = 0L, categoryId = 7L, accountId = 3L)
+                .quickEntryOrNull(setOf(7L), setOf(3L), emptySet())
+        )
+    }
+
+    @Test
+    fun `分类被删不能一键记`() {
+        assertNull(
+            template(amount = 1590L, categoryId = 7L, accountId = 3L)
+                .quickEntryOrNull(setOf(8L), setOf(3L), emptySet())
+        )
+    }
+
+    @Test
+    fun `账户被删不能一键记`() {
+        // 账户为空 = 余额不动，用户会以为记上了
+        assertNull(
+            template(amount = 1590L, categoryId = 7L, accountId = 3L)
+                .quickEntryOrNull(setOf(7L), setOf(4L), emptySet())
+        )
+    }
+
+    @Test
+    fun `标签被删不影响一键记`() {
+        val d = template(amount = 1590L, categoryId = 7L, accountId = 3L, tags = "11,12")
+            .quickEntryOrNull(setOf(7L), setOf(3L), setOf(11L))
+        assertNotNull(d)
+        assertEquals("只保留还存在的标签", listOf(11L), d!!.tagIds)
     }
 
     // ---------------- 标签串解析 ----------------

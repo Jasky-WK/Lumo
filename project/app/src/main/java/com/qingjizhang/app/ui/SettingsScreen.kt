@@ -497,10 +497,10 @@ fun SettingsScreen(
                 onClick = onOpenRecurring
             )
         },
-        SettingItem("账本与分类", "记账模板", "模板 template 常用 一键", sub = "周期与模板") {
+        SettingItem("账本与分类", "随手记", "模板 template 常用 一键", sub = "周期与随手记") {
             SettingRow(
-                label = "记账模板",
-                value = if (templates.isEmpty()) "未设置" else "${templates.size} 个",
+                label = "随手记",
+                value = if (templates.isEmpty()) "未设置" else "${templates.size} 条",
                 icon = Icons.Rounded.Bookmark,
                 iconTint = Teal,
                 onClick = onOpenTemplates
