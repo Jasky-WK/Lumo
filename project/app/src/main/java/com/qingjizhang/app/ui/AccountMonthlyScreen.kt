@@ -88,7 +88,7 @@ fun AccountMonthlyScreen(
     // v2.15.7：卡面翻转简化为「点一下翻到背面，再点翻回来」
     var cardFlipped by remember { mutableStateOf(false) }
     // v2.48.0 · 照厘米记账把全息卡做成**抽屉**：平时只露 48dp 卡槽，点一下才抽出来。
-    // 理由很实际 —— 卡是全高比例（1.586:1），一块就吃掉首屏三分之一，
+    // 理由很实际 —— 卡是全高比例（1.752:1，与卡面页同一套），一块就吃掉首屏三分之一，
     // 而这一页真正要看的是下面的数字与流水。
     var cardExpanded by rememberSaveable { mutableStateOf(false) }
     // v2.15.18：按压缩放 + 按住跟手
@@ -203,7 +203,7 @@ fun AccountMonthlyScreen(
                     // 卡面本身始终按整卡高布局，只是被外面这层容器裁掉下半截 ——
                     // 所以抽出来的时候是「同一张卡被抽出来」，不是「换了一张卡」。
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val fullH = maxWidth / 1.586f
+                        val fullH = maxWidth / CARD_ASPECT
                         // ⚠️ 卡与「抽出/收起」那行必须放在 Column 里。
                         // BoxWithConstraints 的内容是 Box 叠放 —— 直接并排两个子节点，
                         // 提示行会被画在卡片左上角上（z 序叠加），不是排在下面。

@@ -8,6 +8,21 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v2.93.0 · 2026-12-09
+
+**卡面比例统一到 1.752:1（存根实测）。**
+
+- 新增唯一比例常量 `CardFace.kt: CARD_ASPECT = 1.752f`；设计坐标系从 `380 × 239.6`（1.586）改为 `380 × 216.9`
+- 详情页整卡 `fullH = maxWidth / CARD_ASPECT`（原 `/ 1.586f`）
+- 卡面页 `Deck.CardH` 180 → **206**、左右 padding 14 → 16（卡宽 361），与详情页同尺寸
+- 卡面文字纵向坐标按 216.9 重排：名字 36 / 类型 34 / 芯片 65 / 卡号 137 / 标签 176 / 数字 195（旧坐标 151/195/216 会掉到卡外被裁）
+- 卡面图裁剪框（`CardImageCropDialog`、`AccountEditScreen` 预览）同步 1.586 → `CARD_ASPECT`
+- `AccountDeckGeometryTest` 期望值随卡高 206 更新
+
+**为什么统一**：`drawCardFaceLayers` 按卡宽缩放，卡高只决定裁掉多少。详情页 228 / 卡面页 180 差 48dp，同一张卡在两地内容量不同，看着像两套卡面。
+
+---
+
 ## v2.92.0 · 2026-12-09
 
 **卡面页性能与手感**

@@ -77,8 +77,8 @@ enum class AccountCardMode {
 /**
  * 这个形态实际需要画多高。
  *
- * ⚠️ 只有 [AccountCardMode.Full] 需要 180dp。收起态永远只露 46dp、色带永远只露 8dp，
- * 之前三种形态都按 180 铺满再让上层压住 —— 19 个账户就是 19 次全卡渐变，
+ * ⚠️ 只有 [AccountCardMode.Full] 需要整卡高（[Deck.CardH]）。收起态永远只露 46dp、色带永远只露 8dp，
+ * 之前三种形态都按整卡高铺满再让上层压住 —— 19 个账户就是 19 次全卡渐变，
  * 其中 92% 的像素永远看不见（卡面页卡顿的主因之一）。
  */
 private fun AccountCardMode.drawnHeight() = when (this) {
@@ -94,7 +94,7 @@ private fun AccountCardMode.drawnHeight() = when (this) {
  * 底色走 `cardPaintOf`（自定义色优先）、纹理走 `cardTextureOf`，
  * 材质由 [drawCardFaceLayers] 一次画完 —— 和账户详情页顶部那张卡面是同一套。
  * 区别只有两点：
- * ① 这里不做 1.586 的银行卡比例（卡堆的卡是固定 180dp 高）；
+ * ① 这里不做详情页那套按宽度算比例（卡堆的卡是固定 [Deck.CardH]，比例同样是 1.752）；
  * ② [AccountCardMode.Head] 不画光谱和拉丝（`foil = false`）。一屏八九张卡各跑一次全卡光谱，
  *    会叠成一条条彩虹绸带，账户自己的主色反而被盖掉，而且那是 8 次全卡 gradient。
  *
@@ -174,7 +174,7 @@ fun AccountCard(
             .clip(if (mode == AccountCardMode.Strip) ContShapes.of(Deck.PileCorner) else shape)
     ) {
         if (mode == AccountCardMode.Strip) {
-            // 8dp 色带：画整卡渐变毫无意义（下面 172dp 永远被盖住），
+            // 8dp 色带：画整卡渐变毫无意义（下面近 200dp 永远被盖住），
             // 拉一条主色横带即可 —— 这是卡面页 19 张卡里最省的那 19 次全卡绘制
             Box(
                 Modifier

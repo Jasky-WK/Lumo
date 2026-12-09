@@ -61,7 +61,7 @@ internal object DeckGeometry {
  *
  * ## 为什么必须自定义 Layout
  * Compose 里没有「子项互相重叠、但整体只露 46dp」的容器：
- * - `Modifier.offset` 不改变布局占位，父容器仍按 180dp 累加；
+ * - `Modifier.offset` 不改变布局占位，父容器仍按整卡高累加；
  * - `Column` 会按每张卡的真实高度撑开，一屏只能放两张。
  *
  * 所以这里统一把每张卡 **measure 成 (宽, [Deck.CardH])**，再按 [Deck.Step] 依次 `place`。

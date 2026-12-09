@@ -1154,7 +1154,7 @@ private fun CardImageSection(
                 Spacer(Modifier.height(6.dp))
                 Text("从相册选一张银行卡照片", fontSize = TypeScale.sub, color = Sub)
                 Spacer(Modifier.height(3.dp))
-                Text("会裁成 1.586:1 的卡片比例", fontSize = TypeScale.caption, color = Muted)
+                Text("会裁成 1.752:1 的卡片比例", fontSize = TypeScale.caption, color = Muted)
             }
         }
         return
@@ -1169,7 +1169,7 @@ private fun CardImageSection(
         Box(
             Modifier
                 .width(118.dp)
-                .aspectRatio(1.586f)
+                .aspectRatio(CARD_ASPECT)
                 .clip(ContShapes.of(Radius.sm))
                 .background(FieldBg)
         ) {

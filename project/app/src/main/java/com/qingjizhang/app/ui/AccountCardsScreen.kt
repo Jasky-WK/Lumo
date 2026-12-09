@@ -42,7 +42,7 @@ import com.qingjizhang.app.vm.AppViewModel
  *
  * ## 为什么单独开一页
  * 账户页的职责是「一眼看清偿付能力」：一行一个账户、名称 + 余额，两秒扫完。
- * 整叠卡（卡面 180dp、只露 46dp、点开抽出来）是另一种读法 —— 好看、好玩，
+ * 整叠卡（卡面 206dp、只露 46dp、点开抽出来）是另一种读法 —— 好看、好玩，
  * 但一屏只读得到四个卡头，压在账户页上就把它变成了置物架。
  * 所以两件事分开：账户页保持简洁列表，想看卡就进这一页。
  *
@@ -123,7 +123,9 @@ fun AccountCardsScreen(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp)
+                    // 左右各 16 = 卡宽 361（存根实测卡宽就是屏宽 −32），
+                    // 配 Deck.CardH 206 正好是 1.752 —— 和详情页卡面同尺寸
+                    .padding(horizontal = 16.dp)
                     .padding(top = chromeTop, bottom = 100.dp)
             ) {
                 Text(

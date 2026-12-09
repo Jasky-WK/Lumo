@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.qingjizhang.app.ui.components.CARD_ASPECT
 import com.qingjizhang.app.ui.theme.Primary
 import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.ui.theme.TypeScale
@@ -51,7 +52,7 @@ import com.qingjizhang.app.ui.theme.ContShapes
 /**
  * 卡面图裁剪（v2.15.16）。
  *
- * 框固定成银行卡比例 1.586:1，图片可拖动 + 双指缩放。
+ * 框固定成卡面比例 1.752:1（与详情页 / 卡面页同一套，见 `CARD_ASPECT`），图片可拖动 + 双指缩放。
  * 关键：**显示和裁剪用同一套数学**（cover 基准缩放 + 居中 + 偏移），
  * 否则用户调好的位置和最终存下来的图会对不上。
  */
@@ -100,7 +101,7 @@ fun CardImageCropDialog(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1.586f)
+                        .aspectRatio(CARD_ASPECT)
                         .clip(ContShapes.of(Radius.pill))
                         .background(Color(0xFF15171A))
                         .onSizeChanged { frame = it }
