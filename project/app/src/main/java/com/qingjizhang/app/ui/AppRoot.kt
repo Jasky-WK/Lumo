@@ -733,7 +733,8 @@ fun AppRoot(
                         InsightScreen(
                             vm = vm,
                             onBack = { safeBack() },
-                            onDrillDown = { spec -> vm.openTxnList(spec) }
+                            onDrillDown = { spec -> vm.openTxnList(spec) },
+                            onOpenTxn = { nav.navigate(Routes.DETAIL + "/" + it) }
                         )
                     }
                     composable(Routes.HELP) {

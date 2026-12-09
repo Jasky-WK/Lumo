@@ -89,7 +89,7 @@ enum class CardStyle(
     PLATINUM("铂金", Color(0xFFA6B0BE), Color(0xFF5E6874), Color(0xFFF5F8FC)),
     WECHAT("微信绿", Color(0xFF1FBF75), Color(0xFF07552F), Color(0xFFB8F0D2)),
     ALIPAY("支付宝蓝", Color(0xFF2E90F5), Color(0xFF083F9A), Color(0xFFB9D8FF)),
-    STORED("储值金", Color(0xFFDDB255), Color(0xFF61400F), Color(0xFFFBEBBA));
+    STORED("储值金", Color(0xFFE0C179), Color(0xFF6B4E1C), Color(0xFFFBEBBA));
 
     companion object {
         /** 可选样式（不含 AUTO），用于「换卡面」的选择器 */
@@ -100,37 +100,40 @@ enum class CardStyle(
          *
          * 自动分配不是随机的——同一个账户每次进详情页都必须是同一张卡，
          * 否则用户会觉得"卡面在乱跳"。所以用「账户 id + 类型」做稳定映射。
+         *
+         * v2.96.0：两类改动
+         * 1. **品牌色固定**：微信、支付宝无论 id 是多少都是绿/蓝（识别度优先）；
+         * 2. 其余按池**全部轮换**（原来只有 `id % 3 == 0` 才换，一屏 7 张储值卡
+         *    会有 5 张同是土黄，叠在一起像同一张卡复制了 5 份）。
          */
         fun resolve(cardStyle: Int, account: Account): CardStyle {
             if (cardStyle > 0 && cardStyle < values().size) return values()[cardStyle]
             val name = account.type + account.name
+            // 品牌色不轮换
+            if (name.contains("微信")) return WECHAT
+            if (name.contains("支付宝")) return ALIPAY
+
             val byType = when {
                 name.contains("信用") || name.contains("贷记") -> RED
                 name.contains("储值") || name.contains("预付") -> STORED
-                name.contains("微信") -> WECHAT
-                name.contains("支付宝") -> ALIPAY
                 name.contains("现金") || name.contains("钱包") -> FOREST
                 name.contains("电子") || name.contains("网络") || name.contains("支付") -> ALIPAY
                 name.contains("储蓄") || name.contains("借记") || name.contains("银行") -> NAVY
                 else -> null
             }
-            if (byType != null) {
-                // 同类型里有多个账户时错开一下，避免一屏全是同一张卡
-                val pool = values().filter {
-                    it != AUTO && it != byType &&
-                        when (byType) {
-                            RED -> it in listOf(RED, WINE, BLACK_GOLD)
-                            NAVY -> it in listOf(NAVY, INDIGO, PLATINUM)
-                            ALIPAY -> it in listOf(ALIPAY, WECHAT, INDIGO)
-                            FOREST -> it in listOf(FOREST, STORED, PLATINUM)
-                            else -> false
-                        }
-                }
-                if (pool.isEmpty()) return byType
-                return if (account.id % 3 == 0L) pool[(account.id % pool.size).toInt()] else byType
+            val pool: List<CardStyle>? = when (byType) {
+                RED -> listOf(RED, WINE, BLACK_GOLD)
+                STORED -> listOf(STORED, PLATINUM, INDIGO, PURPLE)
+                NAVY -> listOf(NAVY, INDIGO, PLATINUM, FOREST)
+                // 「网络账户」是个大筐（余额宝、京东、美团…），全给支付宝同款蓝就成一片
+                ALIPAY -> listOf(ALIPAY, INDIGO, PURPLE)
+                FOREST -> listOf(FOREST, STORED, PLATINUM)
+                else -> null
             }
-            val pool = listOf(NAVY, INDIGO, FOREST, PURPLE, WINE, STORED, PLATINUM)
-            return pool[(account.id % pool.size).toInt()]
+            if (pool != null) return pool[(account.id % pool.size).toInt()]
+
+            val fallback = listOf(NAVY, INDIGO, FOREST, PURPLE, WINE, STORED, PLATINUM)
+            return fallback[(account.id % fallback.size).toInt()]
         }
     }
 }
@@ -371,14 +374,21 @@ private fun DrawScope.drawCardMetalEdge(
 }
 
 /**
- * 四段底色（§6.6）：档案的结构是 0 蓝紫 → 0.38 亮蓝 → 0.62 亮青 → 1.0 深紫，
- * 这里色相锚在账户主色上派生（保留「换卡面」），相位与结构照抄。
+ * 四段底色：**全部从账户主色派生**（v2.96.0 修正）。
+ *
+ * ⚠️ 原来第 1/2/3 段各自混了 `#8A9AFF` / `#3D8EFF` / `#9BE7FF` —— 那是厘米那张
+ * 蓝卡的结构，色相锚死成蓝青紫。套到别的卡上是灾难：
+ * 储值金 `#DDB255` 混 40% 青 → 灰绿；朱红 `#C94A40` 混 55% 蓝紫 → 发紫。
+ * 一屏十几张卡同时被灌一层蓝，看着就是「脏」—— 截图里那些说不清颜色的土黄卡就是这么来的。
+ *
+ * 现在只做主色的明暗：左上提亮 → 主色 → 过渡 → 右下压深。
+ * 这是真实银行卡的样子（一张卡一个色系），也是存根卡面的样子。
  */
 private fun baseBrushOf(paint: CardPaint, size: Size, reversed: Boolean = false): Brush {
     val stops = arrayOf(
-        0.00f to lerp(paint.start, Color(0xFF8A9AFF), 0.55f),
-        0.38f to lerp(paint.start, Color(0xFF3D8EFF), 0.45f),
-        0.62f to lerp(paint.start, Color(0xFF9BE7FF), 0.40f),
+        0.00f to lerp(paint.start, Color.White, 0.16f),
+        0.40f to paint.start,
+        0.74f to lerp(paint.start, paint.end, 0.62f),
         1.00f to paint.end
     )
     return Brush.linearGradient(
@@ -449,7 +459,10 @@ private fun cardLightPoint(yawDeg: Float, pitchDeg: Float): Offset {
  * 轴角只跟着轻轻转几度（±8°），绝不翻转。两端留透明，免得在卡片边缘硬切一刀。
  */
 private fun DrawScope.drawCardSpectrum(light: Offset, shimmer: Float) {
-    val a = 0.6f * shimmer
+    // v2.96.0：0.6 → 0.30。shimmer 最低就有 0.45，也就是说**静止的卡上也常驻一层 27% 的彩虹**。
+    // 一屏十几张卡每张一道彩虹 + 拉丝，卡面主色反而被盖掉 —— 折叠态早就因为这个关掉了（foil=false），
+    // 展开态还留着就变成「展开卡和收起卡是两种东西」。
+    val a = 0.30f * shimmer
     if (a <= 0.001f) return
     // 高光点相对卡面中心的偏移（归一化 → 像素）；0.95 是让滑动幅度贴合卡面
     val offX = (light.x - 0.5f) * size.width * 0.95f
@@ -485,12 +498,15 @@ private fun DrawScope.drawCardSpectrum(light: Offset, shimmer: Float) {
  * 301 条线合成**一个 Path 一次画完** —— 逐条 drawLine 在低端机上是掉帧源。
  */
 private fun DrawScope.drawCardStripes(shimmer: Float, scale: Float) {
-    val a = 0.10f * shimmer
+    // v2.96.0：透明度 0.10 → 0.06、间距 3 → 4.5 设计单位。
+    // 3 单位一条在 361dp 宽的卡上密到发灰（实测约 127 条白线叠在卡面上），
+    // 放大后看得见一条条细纹，再叠上纹理层就成了「脏」。
+    val a = 0.06f * shimmer
     if (a <= 0.001f) return
     val path = Path()
-    var i = -100
-    while (i < 201) {
-        val x = i * 3f * scale
+    var i = -70
+    while (i < 141) {
+        val x = i * 4.5f * scale
         path.moveTo(x, 0f)
         path.lineTo(x - size.height * 0.466f, size.height)
         i++

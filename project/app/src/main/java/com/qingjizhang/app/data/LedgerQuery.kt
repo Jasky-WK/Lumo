@@ -228,6 +228,92 @@ object LedgerQuery {
     private fun daySpan(q: Query): Int =
         (q.end.toEpochDay() - q.start.toEpochDay() + 1).toInt().coerceAtLeast(1)
 
+    // ---------------- 自由搜索（v2.96.0） ----------------
+
+    /**
+     * 剥掉「问句的外壳」，留下真正要找的那个词。
+     *
+     * 只剥**多字短语 + 数字 + 几个高频虚字**：
+     * 单字动词（买 / 去 / 找 / 花）不能剥 —— 商户名里到处是它们（买手店、花店、去哪儿…），
+     * 剥了就把关键词剥没了，搜出来 0 笔。
+     */
+    private val SHELL = Regex(
+        "上个月|上个 月|这个月|本月|上月|本周|这周|上周|今年|去年|本年|最近|" +
+            "前天|昨天|今天|多少钱|多少|几笔|几单|一笔|一共|总共|合计|总计|" +
+            "花了|支出|收入|账单|记录|明细|帮我|查一下|查查|查询|找一下|搜一下|" +
+            "看看|看一下|一下|有没有|还有|还剩|余额|净资产|总资产|" +
+            "\\d+\\s*[天个号日]|\\d+"
+    )
+
+    fun keywordOf(raw: String): String? {
+        val rest = raw.replace(SHELL, " ").trim()
+        if (rest.length < 2) return null
+        // 「星巴克 咖啡」这种被空格切开的，取最长的那截当关键词
+        return rest.split(' ').filter { it.isNotBlank() }.maxByOrNull { it.length }
+    }
+
+    /**
+     * 自由搜索：把整句里剩下的实词当关键词，搜备注 / 对方 / 分类名。
+     *
+     * 和 [parse] 的分工：
+     * - 规则能认（有时间词、指标词、分类名）→ 本函数返回 null，交给 [answer] 出结论；
+     * - 规则认不出（打了个商户名）→ 本函数接管，否则用户会收到一个莫名其妙的本月汇总。
+     *
+     * 时间：句子里**显式**说了区间就按区间收窄；只说了一个词就看全部历史 ——
+     * 搜索的心智是「找那笔账」，不是「看这个月」。
+     */
+    fun freeSearch(
+        raw: String,
+        today: LocalDate,
+        categories: List<Category>,
+        txns: List<Txn>
+    ): Answer? {
+        val q = parse(raw, today, categories) ?: return null
+        if (q.metric == Metric.MAX || q.metric == Metric.COUNT || q.metric == Metric.BALANCE) return null
+        // 规则已经命中分类（「这个月吃饭」）→ 走规则，别抢
+        if (q.categoryLabel != null) return null
+        val kw = keywordOf(raw) ?: return null
+        // 关键词本身就是分类名（「星巴克」没命中、但「餐饮」命中了）→ 也走规则
+        if (categories.any { !it.hidden && it.name.contains(kw) }) return null
+
+        val explicit = hasExplicitPeriod(raw)
+        val typeOk = if (q.metric == Metric.INCOME) TxnType.INCOME else TxnType.EXPENSE
+        val inRange: (Txn) -> Boolean = { t ->
+            !explicit || run {
+                val day = Instant.ofEpochMilli(t.dateMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+                !day.isBefore(q.start) && !day.isAfter(q.end)
+            }
+        }
+        val hit = txns.filter { t ->
+            if (t.excludeFromStats || t.type != typeOk) return@filter false
+            if (!inRange(t)) return@filter false
+            val catName = categories.firstOrNull { it.id == t.categoryId }?.name.orEmpty()
+            t.note.contains(kw, ignoreCase = true) ||
+                t.counterparty.contains(kw, ignoreCase = true) ||
+                catName.contains(kw, ignoreCase = true)
+        }
+        val scope = if (explicit) q.periodLabel else "全部时间"
+        if (hit.isEmpty()) {
+            return Answer(
+                headline = "没有找到含「$kw」的账单",
+                sub = "换个词试试：备注里的字、对方名字、分类名",
+                txns = emptyList()
+            )
+        }
+        val detail = hit.sortedByDescending { effectiveCents(it) }.take(5)
+        val sum = hit.sumOf { effectiveCents(it) }
+        return Answer(
+            headline = "含「$kw」共 ${hit.size} 笔 · ¥" + Money.text(sum),
+            sub = "$scope · 平均每笔 ¥" + Money.text(sum / hit.size),
+            txns = detail
+        )
+    }
+
+    /** 句子里有没有**明说**时间；没说就是「搜全部」。 */
+    private fun hasExplicitPeriod(raw: String): Boolean =
+        Regex("上个月|上个 月|这个月|本月|上月|本周|这周|上周|今年|去年|本年|最近|前天|昨天|今天")
+            .containsMatchIn(raw)
+
     private fun matches(t: Txn, q: Query): Boolean {
         if (t.excludeFromStats) return false
         val day = Instant.ofEpochMilli(t.dateMillis).atZone(ZoneId.systemDefault()).toLocalDate()

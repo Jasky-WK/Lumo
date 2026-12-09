@@ -3,6 +3,8 @@ package com.qingjizhang.app
 import com.qingjizhang.app.data.Category
 import com.qingjizhang.app.data.CategoryType
 import com.qingjizhang.app.data.LedgerQuery
+import com.qingjizhang.app.data.Txn
+import com.qingjizhang.app.data.TxnType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -113,4 +115,62 @@ class LedgerQueryTest {
     fun `空输入返回null`() {
         assertNull(q("   "))
     }
+
+    // ---------------- v2.96.0 自由搜索 ----------------
+
+    private fun millis(y: Int, m: Int, d: Int): Long =
+        LocalDate.of(y, m, d).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    private fun txn(id: Long, note: String, cat: Long, y: Int, m: Int, d: Int) = Txn(
+        id = id,
+        ledgerId = 1,
+        accountId = 1,
+        categoryId = cat,
+        type = TxnType.EXPENSE,
+        amountCents = 1000L * id,
+        note = note,
+        dateMillis = millis(y, m, d)
+    )
+
+    private val ledger = listOf(
+        txn(1, "星巴克拿铁", 2, 2026, 12, 8),
+        txn(2, "星巴克", 2, 2026, 11, 20),
+        txn(3, "超市", 1, 2026, 12, 8)
+    )
+
+    private fun free(text: String) = LedgerQuery.freeSearch(text, today, cats, ledger)
+
+    @Test
+    fun `打商户名走自由搜索且不限时间`() {
+        val a = free("星巴克")!!
+        // 11 月和 12 月各有一笔 —— 没说时间就看全部
+        assertEquals(2, countOf(a))
+    }
+
+    @Test
+    fun `说了时间就按时间收窄`() {
+        val a = free("昨天星巴克")!!
+        assertEquals(1, countOf(a))
+        assertTrue(a.headline.contains("星巴克"))
+    }
+
+    @Test
+    fun `规则能答的话不抢`() {
+        // 分类命中 → 交给规则
+        assertNull(free("这个月吃饭花了多少"))
+        // 指标词命中 → 交给规则
+        assertNull(free("最大一笔支出"))
+        assertNull(free("这个月几笔"))
+    }
+
+    @Test
+    fun `搜不到给换词提示而不是本月汇总`() {
+        val a = free("肯德基")!!
+        assertTrue(a.headline.contains("没有找到"))
+        assertTrue(a.txns.isEmpty())
+    }
+
+    /** Answer 里没有笔数，用 headline 里的数字间接确认 */
+    private fun countOf(a: LedgerQuery.Answer): Int =
+        Regex("共\\s*(\\d+)\\s*笔").find(a.headline)?.groupValues?.get(1)?.toInt() ?: -1
 }

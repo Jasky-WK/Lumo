@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -123,12 +125,23 @@ fun AccountCard(
     /** 卡堆视差：手指拖动的横向偏角（度），只给展开那张用 */
     tiltYaw: Float = 0f,
     /** 卡堆视差：纵向偏角（度） */
-    tiltPitch: Float = 0f
+    tiltPitch: Float = 0f,
+    /**
+     * v2.96.0：**这一张在叠里要不要圆上面 / 下面**。
+     *
+     * 两张四角全圆的卡上下紧贴时，相对的四个圆角会各挖掉一块，露出页面底色 ——
+     * 看到的就是「卡与卡之间有条 8dp 的缝」。一叠只在最上沿和最下沿圆，中间接缝走直角，
+     * 才是一条连续的卡摞。详情页那种单独一张的卡两个都传 true（默认）。
+     */
+    cornerTop: Boolean = true,
+    cornerBottom: Boolean = true
 ) {
     // 卡面取色/纹理是纯函数，但每次重组都会重新解析色板；卡面页一屏近 20 张，remember 一次
     val paint = remember(account) { cardPaintOf(account) }
     val texture = remember(account) { cardTextureOf(account) }
-    val shape = ContShapes.of(Deck.Corner)
+    val shape = remember(cornerTop, cornerBottom) {
+        ContShapes.ofStacked(Deck.Corner, cornerTop, cornerBottom)
+    }
     val motion = LocalAppMotion.current
 
     // 进页面扫一次光（存根 `_GleamSweepPainter`：扫完就停，不循环）。
@@ -179,15 +192,20 @@ fun AccountCard(
             }
             // 色带圆角必须比卡小得多：26dp 圆角配 8dp 露出，每条只会露出一个弧顶，
             // 一叠色带看起来是「彩色波浪」而不是卡
-            .clip(if (mode == AccountCardMode.Strip) ContShapes.of(Deck.PileCorner) else shape)
-    ) {
+            .clip(if (mode == AccountCardMode.Strip) ContShapes.of(Deck.PileCorner) else shape)    ) {
         if (mode == AccountCardMode.Strip) {
             // 12dp 色带：画整卡渐变毫无意义（下面两百来 dp 永远被盖住），
             // 拉一条主色横带即可 —— 这是卡面页 19 张卡里最省的那 19 次全卡绘制
+            // v2.96.0：不再用 start→end 全跨度（色差 32% 黑，一条 12dp 的条上左绿右黑，
+            // 一叠下来像 20 块彩色塑料片）。只走 45% 的过渡，读起来是「一片带明暗的色」
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(Brush.horizontalGradient(listOf(paint.start, paint.end)))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(paint.start, lerp(paint.start, paint.end, 0.45f))
+                        )
+                    )
             )
             Box(
                 Modifier
@@ -195,7 +213,7 @@ fun AccountCard(
                     .drawWithContent {
                         drawContent()
                         drawLine(
-                            color = Color.White.copy(alpha = 0.30f),
+                            color = Color.White.copy(alpha = 0.14f),
                             start = Offset(0f, 0.5f),
                             end = Offset(size.width, 0.5f),
                             strokeWidth = 1f
@@ -388,7 +406,10 @@ private fun CardBody(
     Column(
         modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp),
+        // v2.96.0：余额块在「卡头 76」和「底部条 40」之间**垂直居中**。
+        // 之前贴着卡头，下面空出一大片，卡看着像「上半张有字、下半张没人管」
+        verticalArrangement = Arrangement.Center
     ) {
         Text("余额", fontSize = TypeScale.caption, color = onFaceSub)
         AmountText(

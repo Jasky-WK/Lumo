@@ -39,4 +39,20 @@ object ContShapes {
      * 传 0 时退化成直角（连续曲线在 0 半径下就是矩形）。
      */
     fun of(radius: Dp): Shape = if (radius <= 0.dp) RoundedCornerShape(0.dp) else ContinuousRoundedRectangle(radius)
+
+    /**
+     * v2.96.0 · **只圆上面 / 只圆下面**的卡。
+     *
+     * 卡堆里相邻两张都保持四角全圆时，两个圆角相对拼在一起会挖出四块月牙，
+     * 露出的页面底色看起来就是「卡与卡之间有 8dp 缝」—— 截图里最刺眼的那条。
+     * 叠卡的正确画法是：一叠只在**最上沿和最下沿**圆，中间的接缝是直角。
+     */
+    fun ofStacked(radius: Dp, top: Boolean, bottom: Boolean): Shape =
+        if (radius <= 0.dp) RoundedCornerShape(0.dp)
+        else ContinuousRoundedRectangle(
+            topStart = if (top) radius else 0.dp,
+            topEnd = if (top) radius else 0.dp,
+            bottomEnd = if (bottom) radius else 0.dp,
+            bottomStart = if (bottom) radius else 0.dp
+        )
 }

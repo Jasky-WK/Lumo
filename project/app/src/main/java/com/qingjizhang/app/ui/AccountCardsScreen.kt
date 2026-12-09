@@ -186,6 +186,18 @@ fun AccountCardsScreen(
                         // 让它可点等于在两张卡之间埋一排 12dp 的雷
                         val interaction = remember(id) { MutableInteractionSource() }
                         val pressed by interaction.collectIsPressedAsState()
+                        // v2.96.0：一叠只在最上沿和最下沿圆角，中间接缝走直角 ——
+                        // 否则相邻两卡各挖两个月牙，看着就是「卡与卡之间有缝」
+                        val cornerTop = when {
+                            pickedIndex < 0 -> i == 0
+                            i == pickedIndex -> true
+                            else -> false
+                        }
+                        val cornerBottom = when {
+                            pickedIndex < 0 -> i == items.lastIndex
+                            i == pickedIndex -> true
+                            else -> i == lastOther
+                        }
                         Box(
                             Modifier
                                 .fillMaxWidth()
@@ -226,7 +238,9 @@ fun AccountCardsScreen(
                                 // 只有首屏几张错峰扫光，后面的扫了也看不到（首屏就已经扫完）
                                 gleamIndex = if (i < 8) i else -1,
                                 pressed = pressed,
-                                tiltYaw = if (mode == AccountCardMode.Full) cardYaw else 0f
+                                tiltYaw = if (mode == AccountCardMode.Full) cardYaw else 0f,
+                                cornerTop = cornerTop,
+                                cornerBottom = cornerBottom
                             )
                         }
                         }

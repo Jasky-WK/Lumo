@@ -49,7 +49,9 @@ import com.qingjizhang.app.ui.theme.ContShapes
 fun InsightScreen(
     vm: AppViewModel,
     onBack: () -> Unit,
-    onDrillDown: (TxnListSpec) -> Unit
+    onDrillDown: (TxnListSpec) -> Unit,
+    /** v2.96.0：「问一句」点结果进详情 */
+    onOpenTxn: (Long) -> Unit
 ) {
     val report by vm.insightReport.collectAsStateWithLifecycle()
     val bundle by vm.statsBundle.collectAsStateWithLifecycle()
@@ -148,6 +150,11 @@ fun InsightScreen(
                         )
                     }
                 }
+            }
+
+            // v2.96.0：问一句 —— 入口从明细页搬到这里（底栏没有「账单」页，原入口走不到）
+            item(key = "ask") {
+                AskCard(vm = vm, onOpenTxn = onOpenTxn, modifier = Modifier.padding(top = 10.dp))
             }
 
             // 五段
