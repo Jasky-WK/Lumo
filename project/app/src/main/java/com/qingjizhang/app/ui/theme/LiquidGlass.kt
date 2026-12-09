@@ -447,7 +447,11 @@ fun Modifier.liquidGlass(
                     )
                     // v2.99.0：真放大（存根 `mag = p/uMagnify - p`）。必须排在 lens 之后，
                     // 顺序反了会变成「放大镜里的放大镜」。按下时再放大一点（玻璃贴脸）。
-                    magnify(magnify = spec.magnify - 0.03f * press)
+                    // v3.0.1：挂之前先过 [GlassShaderGuard] 的 1×1 试画 —— 这条 AGSL 在效果链里，
+                    // 编译失败会崩在绘制阶段，外面没有 try/catch 兜得住，只能事前问一句。
+                    if (GlassShaderGuard.ok("magnify", MAGNIFY_AGSL, "content")) {
+                        magnify(magnify = spec.magnify - 0.03f * press)
+                    }
                 }
                 // 亮度重映射放链尾（Cresto 也是把 materialEffect 放在多层合成之后）：
                 // 它作用的是「已经糊过、折过」的最终成像，把整体拉到中间调。

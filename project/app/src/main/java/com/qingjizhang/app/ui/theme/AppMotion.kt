@@ -100,7 +100,8 @@ class AppMotion(val level: AppMotionLevel) {
     fun <T> press(): AnimationSpec<T> = when (level) {
         AppMotionLevel.Off -> snap()
         AppMotionLevel.Lite -> tween(durationMillis = 90)
-        AppMotionLevel.Standard -> spring(dampingRatio = 0.6f, stiffness = 250f)
+        // v3.0.1：参数收进 [Spring1D]，数值与原实现一致
+        AppMotionLevel.Standard -> Spring1D.spec(Spring1D.PRESS_STIFFNESS, Spring1D.PRESS_DAMPING)
         AppMotionLevel.Full -> spring(dampingRatio = 0.48f, stiffness = 220f)
     }
 
@@ -163,7 +164,7 @@ class AppMotion(val level: AppMotionLevel) {
     fun <T> settle(): FiniteAnimationSpec<T> = when (level) {
         AppMotionLevel.Off -> snap()
         AppMotionLevel.Lite -> tween(durationMillis = 160)
-        AppMotionLevel.Standard -> spring(dampingRatio = 0.92f, stiffness = 900f)
+        AppMotionLevel.Standard -> Spring1D.spec(Spring1D.SETTLE_STIFFNESS, Spring1D.SETTLE_DAMPING)
         AppMotionLevel.Full -> spring(dampingRatio = 0.85f, stiffness = 800f)
     }
 
@@ -177,8 +178,9 @@ class AppMotion(val level: AppMotionLevel) {
     fun <T> deck(): FiniteAnimationSpec<T> = when (level) {
         AppMotionLevel.Off -> snap()
         AppMotionLevel.Lite -> tween(durationMillis = 150)
-        AppMotionLevel.Standard -> spring(dampingRatio = 0.85f, stiffness = 420f)
-        AppMotionLevel.Full -> spring(dampingRatio = 0.72f, stiffness = 380f)
+        // v3.0.1：参数收进 [Spring1D]（ζ0.85 / K420 原值不变）
+        AppMotionLevel.Standard -> Spring1D.spec(Spring1D.DECK_STIFFNESS, Spring1D.DECK_DAMPING)
+        AppMotionLevel.Full -> Spring1D.spec(Spring1D.DECK_SOFT_STIFFNESS, Spring1D.DECK_SOFT_DAMPING)
     }
 
     /**

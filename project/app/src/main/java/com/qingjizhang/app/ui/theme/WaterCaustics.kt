@@ -44,29 +44,29 @@ uniform float uTime;
 uniform float uAmp;
 uniform float uStrength;
 
-vec3 wave(vec2 p, float t, vec2 dir, float len, float speed, float amp) {
+float3 wave(float2 p, float t, float2 dir, float len, float speed, float amp) {
     float k = 6.2831853 / len;
     float ph = k * (dot(dir, p) - (speed * t));
-    return vec3(amp * sin(ph), dir * (amp * k * cos(ph)));
+    return float3(amp * sin(ph), dir * (amp * k * cos(ph)));
 }
 
-vec2 hash2(vec2 p) {
-    p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+float2 hash2(float2 p) {
+    p = float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)));
     return fract(sin(p) * 43758.546875);
 }
 
 // 存根的 causticLayer：3×3 邻域里找最近与次近的两个特征点，取它们的距离差当「亮线」
-float causticLayer(vec2 p, float t) {
-    vec2 ip = floor(p);
-    vec2 fp = fract(p);
+float causticLayer(float2 p, float t) {
+    float2 ip = floor(p);
+    float2 fp = fract(p);
     float d1 = 8.0;
     float d2 = 8.0;
     for (int j = -1; j <= 1; j++) {
         for (int i = -1; i <= 1; i++) {
-            vec2 g = vec2(float(i), float(j));
-            vec2 o = hash2(ip + g);
-            o = vec2(0.5) + (sin(((vec2(0.5) + (o.yx * 0.4)) * t) + (o * 6.2831853)) * 0.38);
-            vec2 rr = (g + o) - fp;
+            float2 g = float2(float(i), float(j));
+            float2 o = hash2(ip + g);
+            o = float2(0.5) + (sin(((float2(0.5) + (o.yx * 0.4)) * t) + (o * 6.2831853)) * 0.38);
+            float2 rr = (g + o) - fp;
             float d = dot(rr, rr);
             if (d < d1) {
                 d2 = d1;
@@ -86,26 +86,26 @@ float causticLayer(vec2 p, float t) {
 half4 main(float2 coord) {
     float t = uTime;
     // 四条方向波（方向 / 波长 / 速度 / 振幅全部照存根的实参）
-    vec3 h = wave(coord, t, vec2(0.951, 0.309), 128.0, 15.0, 1.0);
-    h += wave(coord, t, vec2(-0.482, 0.876), 86.0, 12.0, 0.8);
-    h += wave(coord, t, vec2(0.243, -0.970), 59.0, 10.0, 0.55);
-    h += wave(coord, t, vec2(-0.958, -0.287), 39.0, 8.0, 0.35);
+    float3 h = wave(coord, t, float2(0.951, 0.309), 128.0, 15.0, 1.0);
+    h += wave(coord, t, float2(-0.482, 0.876), 86.0, 12.0, 0.8);
+    h += wave(coord, t, float2(0.243, -0.970), 59.0, 10.0, 0.55);
+    h += wave(coord, t, float2(-0.958, -0.287), 39.0, 8.0, 0.35);
     h *= uAmp;
-    vec2 g = h.yz;
+    float2 g = h.yz;
 
-    vec2 warp = vec2(
+    float2 warp = float2(
         sin((coord.y * 0.045) + (t * 0.6)) + sin((coord.x * 0.031) - (t * 0.45)),
         cos((coord.x * 0.041) - (t * 0.5)) + cos((coord.y * 0.027) + (t * 0.4))
     ) * 0.2;
 
-    vec2 cp = ((coord / 52.0) + warp) + vec2(t * 0.021, t * 0.013) + (g * 1.6);
+    float2 cp = ((coord / 52.0) + warp) + float2(t * 0.021, t * 0.013) + (g * 1.6);
     float c1 = causticLayer(cp, t * 0.6);
-    float c2 = causticLayer((cp * 1.71) + vec2(3.1, 7.7), (t * 0.8) + 4.0);
+    float c2 = causticLayer((cp * 1.71) + float2(3.1, 7.7), (t * 0.8) + 4.0);
     float caustic = clamp(((c1 * 0.6) + (c2 * 0.25)) + ((c1 * c2) * 0.6), 0.0, 1.2);
 
     float a = clamp(caustic * uStrength, 0.0, 1.0);
     // 预乘 alpha 的近白（存根 causticColor = 0.90 / 0.98 / 1.0）
-    return half4(vec3(0.90, 0.98, 1.0) * a, a);
+    return half4(float3(0.90, 0.98, 1.0) * a, a);
 }
 """
 
@@ -140,8 +140,16 @@ fun WaterCaustics(
         }
     }
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val shader = remember { RuntimeShader(WATER_AGSL) }
+    // v3.0.1：先过 [GlassShaderGuard] 的 1×1 试画。AGSL 是**延迟编译**的，
+    // 源码写错在编译期完全看不出来、装机一进日历就崩；试画不过就当没有，走下面的正弦回落。
+    val shader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            GlassShaderGuard.ok("water", WATER_AGSL)
+        ) {
+            runCatching { RuntimeShader(WATER_AGSL) }.getOrNull()
+        } else null
+    }
+    if (shader != null) {
         Canvas(modifier) {
             shader.setFloatUniform("uSize", size.width, size.height)
             shader.setFloatUniform("uTime", time.floatValue)

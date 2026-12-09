@@ -2,10 +2,17 @@
 
 > 本文档整理自项目交接文档、历次需求沟通与 v1.4.0 已确认交付内容，作为后续开发的唯一依据。
 > 代码工程：`project/`（Kotlin + Jetpack Compose + Room；目录必须 ASCII，AGP 不允许中文路径）
-> 当前版本：**v3.0.0（versionCode 208，数据库 v36）**，产物 `Lumo-v3.0.0.apk`（Release，已开启 R8）
+> 当前版本：**v3.0.1（versionCode 209，数据库 v36）**，产物 `Lumo-v3.0.1.apk`（Release，已开启 R8，测试版）
 > 历史版本内容见 `CHANGELOG.md`（已按大版本汇总，只保留 minor 级别）
 >
 > **最近几个版本**（完整历史见 [CHANGELOG](CHANGELOG.md)，已按大版本汇总）
+> - **v3.0.1（测试版）**：**卡面页改「大卡 + 卡堆」两层 + AGSL 上线前自检**（数据库不动，仍 v36）
+>   - `theme/GlassShaderGuard.kt`：自研 AGSL（玻璃放大 / 水面）第一次用到时做 1×1 试画，
+>     编译不过就退回降级路径 —— v3.0.0 那两条 shader 此前只有编译期验证，装机失败会直接崩。
+>   - 水面 shader 按 AGSL 规范重写（`vec2/vec3` → `float2/float3`）。
+>   - 卡面页：顶部常驻一张 `Full` 大卡，下面一叠 `Head` 卡头（点哪个换哪个）；
+>     顺带解决「19 张整卡全量驻留」的卡顿最后一条，`LazyColumn` 方案作废。
+>   - `theme/Spring1D.kt`：回弹参数收进一处（数值不变）。
 > - **v3.0.0**：**卡堆/卡面按录屏 1:1 + 四项 P2 收尾**（数据库不动，仍 v36）
 >   - 卡堆几何按 12-09 存根录屏逐帧实测重定（`PileGap 12` / `PileInset 17` / `Corner 24` / `PileCorner 12` /
 >     堆底露头那张不内缩）；展卡改 0.25s 临界阻尼；卡面页专用材质 `drawWalletCardLayers`；
