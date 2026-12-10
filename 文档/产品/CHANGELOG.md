@@ -8,6 +8,39 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v3.0.1-beta3 · 2026-12-10（测试版）
+
+> 浮层出场从「弹簧」换成「手工关键帧轨道」——这是我们第一次有**非弹簧曲线**。
+
+### `theme/MotionTrack.kt`（新）
+- 采样：Catmull-Rom 式三次 Hermite，切线用中心差分 `(v[i+1]-v[i-1])/(t[i+1]-t[i-1])`，
+  **首尾切线固定为 0**（起步不冲、收尾不急）。越界按首尾取值，不会外插。
+- 适配层：`MotionTrack.asEasing()` → Compose `Easing`，于是 `tween(duration, easing)` 就能用，
+  **不用自己写 `VectorizedAnimationSpec`**，也就不会跟 Compose 的打断 / 生命周期打架。
+
+### `MotionTracks.MenuOpen` / `MenuClose`
+- ⚠️ **不是完整 27 点**：档案 02 §6.3 只导出了锚点（0 / 16.67 / 33.33 / 200 / 250 / 450），
+  中间在反编译里是 `...`。这里按锚点重建：**16.67ms 回抽 -0.49%**（anticipation）、
+  **200ms 1.0147 / 250ms 1.0294**（过冲约 3%）、**450ms 收在 1.0**。
+  形状对得上，但不是逐帧一致；以后拿到完整数据直接换数组，调用方不用动。
+- 退场轨道 400ms，250ms 就落到 0，余下 150ms 是留给调用方撤遮罩的余量。
+
+### 接线：`GlassOverlay` 浮层入场
+- `enter.animateTo(1f, motion.sheet(300))` → `motion.menuIn()`。
+- 分工：`sheet()` 继续管**高度/尺寸**（按收敛时长反解刚度的弹簧），`menuIn()` 管**浮层出场**（缩放 + 透明度）。
+- 档位：关闭 → `snap()`；精简 → 180ms 普通 tween（不演剧本）；标准/完整 → 450ms 轨道。
+
+### 没做到的
+- **速度继承**：Compose 的 `tween` 打断只保留**当前值**、不带当前速度。厘米是「轨道 + 起始偏差的
+  Hermite 衰减」，打断时连速度一起接上。要补这一层得自己实现 `VectorizedAnimationSpec`，
+  这一版没做，已记在 08 台账 §2。
+
+### 验证
+- 单测 **+10 例**（`MotionTrackTest`：端点 / 回抽 / 过冲 / 尾部速度 0 / 单调段 / 越界 / Easing 适配 / 退场 / 两个构造校验）。
+- versionCode 212；aapt 查无 INTERNET。
+
+---
+
 ## v3.0.1-beta2 · 2026-12-10（测试版）
 
 > 两件「手感」的活：倾斜不再缺角、拖动有惯性。外加把卡面页的入口挪进设置。

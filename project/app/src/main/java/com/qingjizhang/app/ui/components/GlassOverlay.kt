@@ -335,7 +335,9 @@ fun GlassOverlay(
         // v2.56.0：改「按收敛时长反解刚度」（厘米 `K = (4.744/t)²`）。
         // 300ms 是给大浮层的量：它比原来 StiffnessMediumLow（实际 ≈237ms）
         // 慢一点点，目的是让浮层读起来「有重量」，而不是弹出来。
-        enter.animateTo(1f, motion.sheet(300))
+        // v3.0.1-beta3：换成手工关键帧轨道（`MotionTracks.MenuOpen`）——
+        // 起步先微微回抽、200~250ms 冲过 3%、450ms 停住。弹簧做不出这个形状。
+        enter.animateTo(1f, motion.menuIn())
     }
 
     // 返回键等同于点遮罩

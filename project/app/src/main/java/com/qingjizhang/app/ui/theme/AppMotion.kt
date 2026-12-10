@@ -242,6 +242,35 @@ class AppMotion(val level: AppMotionLevel) {
     }
 
     /**
+     * 浮层 / 菜单**入场**（v3.0.1-beta3）：走手工关键帧轨道，不是弹簧。
+     *
+     * 弹簧只有「阻尼比 + 刚度」两个旋钮，做不出「起步先回抽一下 → 中段冲过 3% → 尾部停住」
+     * 这种有剧本的曲线。厘米的菜单就是照 27 个关键帧演的（02 §6.3），这里用导出的锚点重建。
+     *
+     * 注意它和 [sheet] 的分工：`sheet()` 是「按收敛时长反解刚度」的弹簧，管**高度/尺寸**动画；
+     * `menuIn()` 管**浮层的出场**（缩放 + 透明度）。两者形状不一样，别互相替代。
+     */
+    fun <T> menuIn(): FiniteAnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        // 精简档不演剧本：短 tween，省一次逐帧采样
+        AppMotionLevel.Lite -> tween(durationMillis = 180)
+        else -> tween(
+            durationMillis = MotionTracks.MenuOpen.durationMs.toInt(),
+            easing = MotionTracks.MenuOpen.asEasing()
+        )
+    }
+
+    /** 浮层 / 菜单**退场**（400ms）：250ms 落到 0，余下的时间是留给调用方撤遮罩的余量 */
+    fun <T> menuOut(): FiniteAnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 140)
+        else -> tween(
+            durationMillis = MotionTracks.MenuClose.durationMs.toInt(),
+            easing = MotionTracks.MenuClose.asEasing()
+        )
+    }
+
+    /**
      * 金额滚动（v2.48.0）：厘米是 **1000ms + `CubicBezier(0.34, 1.56, 0.64, 1.0)`**。
      * 曲线末段会冲过终点再弹回来 —— 数字「落定」的那一下就是从这里来的。
      * 以前我们用 620ms `FastOutSlowIn`，永远匀速刹停，看着像进度条。

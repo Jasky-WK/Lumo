@@ -19,6 +19,14 @@ object Changelog {
     /** 按版本从新到旧 */
     val entries: List<Entry> = listOf(
         Entry(
+            version = "3.0.1-beta3",
+            status = "弹窗和菜单出场换了一套「有剧本」的曲线",
+            items = listOf(
+                "弹窗、菜单这些浮层弹出来的时候，不再是弹簧那样一下弹到位：先微微往回缩一下，中段稍微冲过一点点，最后稳稳停住 —— 这是照参考 App 逐帧量出来的曲线重做的",
+                "动效选「精简」时仍然只做快速淡入，不跑这套曲线；选「关闭」时直接出现，和以前一样"
+            )
+        ),
+        Entry(
             version = "3.0.1-beta2",
             status = "卡面倾斜不再缺角、拖动有惯性，卡面页入口挪进设置",
             items = listOf(
