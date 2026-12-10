@@ -45,6 +45,9 @@ fun RecurringListScreen(
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val pending by vm.pendingRecurring.collectAsStateWithLifecycle()
+    // v3.0.1-beta1：变价历史从流水里反推（Txn.ruleId），不建表、不迁移
+    val allTxns by vm.txns.collectAsStateWithLifecycle()
+    val priceChanges = remember(allTxns) { RecurringPrice.latestByRule(allTxns) }
     var deleteTarget by remember { mutableStateOf<RecurringRule?>(null) }
     val now = System.currentTimeMillis()
     // F20：左滑展开项由页面托管，滚动时自动收起
@@ -195,6 +198,19 @@ fun RecurringListScreen(
                                         color = Sub,
                                         maxLines = 1
                                     )
+                                    // v3.0.1-beta1：这条规则变过价就补一行（涨价红、降价绿）。
+                                    // 数据来自它自己生成过的流水，所以「改了规则但还没到账」不会提前报
+                                    priceChanges[r.id]?.let { pc ->
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            DateFmt.isoDate(pc.atMillis).substring(5) + " 起 " +
+                                                "¥" + Money.text(pc.oldCents) + " → ¥" + Money.text(pc.newCents),
+                                            fontSize = TypeScale.caption,
+                                            color = if (pc.isUp) Expense else Income,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Column(horizontalAlignment = Alignment.End) {

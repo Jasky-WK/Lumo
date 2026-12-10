@@ -736,8 +736,7 @@ fun AppRoot(
                             },
                             onEditAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/" + it) },
                             onAddAccount = { nav.navigate(Routes.ACCOUNT_EDIT + "/0") },
-                            onSortAccounts = { nav.navigate(Routes.ACCOUNT_SORT) },
-                            onOpenCards = { nav.navigate(Routes.ACCOUNT_CARDS) { launchSingleTop = true } }
+                            onSortAccounts = { nav.navigate(Routes.ACCOUNT_SORT) }
                         )
                     }
                     // v2.91.0：卡面页。账户页保持一行一个账户的简洁读法，

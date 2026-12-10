@@ -54,9 +54,7 @@ fun AccountsScreen(
     onOpenAccount: (Long) -> Unit,
     onEditAccount: (Long) -> Unit,
     onAddAccount: () -> Unit,
-    onSortAccounts: () -> Unit,
-    /** v2.91.0：右上角第四颗按钮 —— 进「卡面」页（整页一叠卡，对标存根钱包页） */
-    onOpenCards: () -> Unit
+    onSortAccounts: () -> Unit
 ) {
     val balances by vm.balances.collectAsStateWithLifecycle()
     val visible by vm.visibleAccounts.collectAsStateWithLifecycle()
@@ -155,13 +153,10 @@ fun AccountsScreen(
                         onSortAccounts,
                         contentDescription = "账户排序"
                     )
-                    // v2.91.0：第四颗 —— 卡面。账户页保持「一行一个账户」的简洁读法，
-                    // 想看卡、想抽卡就进这一页；叠卡那套复杂交互不再压在本页上
-                    GlassPillItem(
-                        Icons.Rounded.CreditCard,
-                        onOpenCards,
-                        contentDescription = "卡面"
-                    )
+                    // v3.0.1-beta1：第四颗「卡面」入口删除。
+                    // 那一页（`AccountCardsScreen`）做了三版都没做好（v2.90 叠卡 → v2.99 抽卡 → v3.0.1 两层），
+                    // 用户 2026-12-10 决定：删掉入口，别再占顶栏。
+                    // ⚠️ 页面与路由还留着（`Routes.ACCOUNT_CARDS`），想接回来只需在这里加回一颗按钮。
                 }
                 // v2.29.0：删掉两个图标 ——
                 // ① History：传的是空 lambda，点了什么都不发生，是个死按钮。
