@@ -102,6 +102,8 @@ fun AccountMonthlyScreen(
     var pressOffY by remember { mutableFloatStateOf(0f) }
     var pressTiltX by remember { mutableFloatStateOf(0f) }
     var pressTiltY by remember { mutableFloatStateOf(0f) }
+    // v3.0.1-beta2：拖动速度（低通 0.7/0.3，同底栏），喂给惯性拉伸
+    var pressVel by remember { mutableFloatStateOf(0f) }
     val cardRotation by animateFloatAsState(
         targetValue = if (cardFlipped) 180f else 0f,
         animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
@@ -263,14 +265,25 @@ fun AccountMonthlyScreen(
                                         .graphicsLayer {
                                             // 收起时卡面整体淡出，由卡槽摘要接手（见下方 strip）
                                             alpha = expand
-                                            scaleX = cardPressScale
-                                            scaleY = cardPressScale
+                                            // 上下倾 → rotationX；左右倾 → rotationY，各自 ±14°
+                                            val pitch = pressTiltX - holo.y * HOLO_MAX_DEG * holoWeight
+                                            val yaw = cardRotation + pressTiltY +
+                                                holo.x * HOLO_MAX_DEG * holoWeight
+                                            // v3.0.1-beta2 ①：投影自适应。倾斜会把四角转出容器，
+                                            // 按四角投影的最大外扩倍数整体缩回来（§6.4）。
+                                            // 只缩不放 —— 90° 侧对时算出来会 >1，放大没有意义。
+                                            val fit = cardProjectionFit(pitch, yaw).coerceIn(0.6f, 1f)
+                                            // v3.0.1-beta2 ②：惯性拉伸。拖动越快横向拉得越长（§5），
+                                            // 卡面给到 ±0.12 就够了，再大像橡皮筋。
+                                            val (stretchX, stretchY) = barStretchAxes(
+                                                pressVel.coerceIn(-0.12f, 0.12f)
+                                            )
+                                            scaleX = cardPressScale * fit * stretchX
+                                            scaleY = cardPressScale * fit * stretchY
                                             translationX = pressOffX
                                             translationY = pressOffY
-                                            // 上下倾 → rotationX；左右倾 → rotationY，各自 ±14°
-                                            rotationX = pressTiltX - holo.y * HOLO_MAX_DEG * holoWeight
-                                            rotationY = cardRotation + pressTiltY +
-                                                holo.x * HOLO_MAX_DEG * holoWeight
+                                            rotationX = pitch
+                                            rotationY = yaw
                                             cameraDistance = 18f * density
                                         }
                                         // 自己处理手势：按下缩 + 跟手偏移，抬起判断是点击还是拖动
@@ -296,6 +309,10 @@ fun AccountMonthlyScreen(
                                                         pressOffY = ny * p
                                                         pressTiltY = nx * 3.5f
                                                         pressTiltX = -ny * 2.5f
+                                                        // 惯性拉伸的速度：横向位移 / 卡宽，一阶低通 0.7/0.3。
+                                                        // ×6 是把「一帧移动 1% 卡宽」放大到能看见的量级
+                                                        pressVel = pressVel * 0.7f +
+                                                            (ch.positionChange().x / w) * 0.3f * 6f
                                                     }
                                                     moved += ch.positionChange().getDistance()
                                                 }
@@ -305,6 +322,7 @@ fun AccountMonthlyScreen(
                                                 pressOffY = 0f
                                                 pressTiltX = 0f
                                                 pressTiltY = 0f
+                                                pressVel = 0f
                                                 cardPressed = false
                                                 // 收在卡槽里时，点一下是「抽出来」而不是翻面 ——
                                                 // 否则用户点一下只看到卡还在原地（翻面被裁掉看不见）

@@ -86,6 +86,14 @@ fun SettingsScreen(
     onOpenHelp: () -> Unit,
     /** v2.95.0：自启动 / 后台保活引导（国产 ROM 的提醒被掐是高频问题） */
     onOpenAutostart: () -> Unit = {},
+    /**
+     * v3.0.1-beta2：卡面页（实验）。
+     *
+     * 那一页做了三版（v2.90 叠卡 / v2.99 抽卡 / v3.0.1 大卡+卡堆）都没做满意，
+     * 账户页顶栏的入口已撤；这里留一条**藏在「关于」里**的路，想再看一眼随时能进，
+     * 但不在主路径上碍事。
+     */
+    onOpenCards: () -> Unit = {},
     /** v2.62.0：预算中心（总预算 / 分类预算 / 时段预算） */
     onOpenBudget: () -> Unit = {},
     /** v2.64.0：攒钱计划独立页 */
@@ -1095,6 +1103,17 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Info,
                 iconTint = Sub,
                 onClick = onOpenHelp
+            )
+        },
+        // v3.0.1-beta2：卡面页的隐藏入口。不放在「外观」里，是因为它还没定型 ——
+        // 放进主路径等于承诺它是成品，而它现在只是「还在试」。
+        SettingItem("关于", "卡面（实验）", "卡面 实验 卡片 全息 钱包 抽卡") {
+            SettingRow(
+                label = "卡面（实验）",
+                value = "整页一叠卡，还在试，效果不保证",
+                icon = Icons.Rounded.CreditCard,
+                iconTint = Sub,
+                onClick = onOpenCards
             )
         }
     )

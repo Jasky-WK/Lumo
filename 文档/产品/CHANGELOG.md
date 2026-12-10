@@ -8,6 +8,35 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v3.0.1-beta2 · 2026-12-10（测试版）
+
+> 两件「手感」的活：倾斜不再缺角、拖动有惯性。外加把卡面页的入口挪进设置。
+
+### 投影自适应接到卡面本体（`CardFace.kt` + `AccountMonthlyScreen`）
+- 查档案时发现 `cardProjectionFit`（厘米 04 §6.4 的 `accountCardProjectionFit`）**早就移植过来了**，
+  但它只喂给金属边（`projectCardPoint`），卡片本体照样按 1.0 缩放旋转 —— 所以倾斜到 ±14° 时四角还是会转出容器。
+- 这次：`private` → `internal`，并在账户详情页的 `graphicsLayer` 里乘进 `scaleX/scaleY`。
+- `coerceIn(0.6f, 1f)` **只缩不放**：90° 侧对时公式算出来 >1，放大没有意义。
+- 数值（手算核对）：pitch 14° → 0.974；yaw 14° → 0.958；双向 14/14 → 更小。
+- 单测：`CardProjectionFitTest` 6 例（平放=1 / 14° 区间 / 双向更小 / 正负对称 / 单调不增 / 全角度有限且为正）。
+
+### 惯性拉伸扩到卡面（`AccountMonthlyScreen`）
+- 复用底栏那套 `barStretchAxes`（`scaleX/(1-0.75v)`、`scaleY·(1-0.25v)`），速度用一阶低通 0.7/0.3 累积，
+  横向位移 / 卡宽再 ×6 放大到可见量级。
+- 卡面给到 ±0.12 封顶（底栏是 ±0.2）—— 卡片比底栏大得多，同样系数会像橡皮筋。
+- 松手归零，由 `animateFloatAsState` 弹回。
+- ⚠️ 气泡图没有拖动手势（摊平布局），所以「扩到气泡」这条**不成立**，已在台账里划掉。
+
+### 卡面页入口挪进设置（`SettingsScreen` + `AppRoot`）
+- 新增「设置 → 关于 → 卡面（实验）」一行，`onOpenCards` 默认空实现，只在 `section` 那个调用点接线。
+- 放在「关于」而不是「外观」：它还没定型，进主路径等于承诺它是成品。
+
+### 验证
+- 单测 **759 例全绿**（+6）；versionCode 211；aapt 查无 INTERNET。
+- 本轮不涉及 shader，装机风险低；但「缩多少才够」仍要真机看。
+
+---
+
 ## v3.0.1-beta1 · 2026-12-10（测试版）
 
 > 两件事：周期账单能看出变价；账户页那颗一直做不好的「卡面」按钮撤掉。

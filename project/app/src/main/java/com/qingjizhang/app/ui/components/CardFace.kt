@@ -249,8 +249,12 @@ private const val ARC_STEPS = 5
 /**
  * 投影自适应（§6.4）：把卡片四角投影后算"最大外扩倍数"，整体缩小 `1/maxRatio`，
  * 保证任何角度都不裁切。直接照档案里的 `accountCardProjectionFit` 移植。
+ *
+ * v3.0.1-beta2：`private` → `internal`，并**接到卡面自身的缩放上**。
+ * 之前它只喂给金属边（`projectCardPoint`），卡片本体照样按 1.0 缩放旋转 ——
+ * 倾斜到 ±14° 时四角还是会转出容器被裁掉。现在调用方（账户详情页）拿它乘进 `graphicsLayer`。
  */
-private fun cardProjectionFit(pitchDeg: Float, yawDeg: Float): Float {
+internal fun cardProjectionFit(pitchDeg: Float, yawDeg: Float): Float {
     val p = Math.toRadians(pitchDeg.toDouble())
     val y = Math.toRadians(yawDeg.toDouble())
     val sp = sin(p); val cp = cos(p)

@@ -832,6 +832,7 @@ fun AppRoot(
                             onOpenBudget = { nav.navigate(Routes.BUDGET) { launchSingleTop = true } },
                             onOpenSaving = { nav.navigate(Routes.SAVING) { launchSingleTop = true } },
                             onOpenReimburse = { nav.navigate(Routes.REIMBURSE) { launchSingleTop = true } },
+                            onOpenCards = { nav.navigate(Routes.ACCOUNT_CARDS) { launchSingleTop = true } },
                         )
                     }
                     composable(Routes.CATEGORIES) {
