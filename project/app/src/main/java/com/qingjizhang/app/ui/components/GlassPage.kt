@@ -80,10 +80,11 @@ fun GlassPageScaffold(
     val fadePx = with(density) { TopChromeFade.toPx() }
 
     Box(modifier.fillMaxSize().background(bg)) {
-        // v3.0.1-beta7：自定义底图垫在最下面（没设图时这层什么都不画）
-        PageBackgroundLayer(bg)
         // 内容层：自己录一层，顶栏玻璃才有东西可采
+        // v3.0.1-beta8：底图必须画在**这一层里面** —— 顶栏玻璃采样的是这里的录制结果。
+        // 放在外层（beta7 的写法）会让顶栏区域采不到图，往下拉时出现「顶栏一条纯色、下面有图」的断层
         Box(Modifier.fillMaxSize().pageBackdropLayer(backdrop)) {
+            PageBackgroundLayer(bg)
             content(chromeHeight)
         }
 

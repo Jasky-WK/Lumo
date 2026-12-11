@@ -8,6 +8,35 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v3.0.1-beta8 · 2026-12-11（测试版）
+
+> beta7 的自定义背景有 6 处问题，这一版全修；顺手修了玻璃档位和箔光的两处隐患。
+
+### 背景图（`theme/PageBackground.kt` 重做）
+| 问题 | 修法 |
+|---|---|
+| **无法移除**（用户报） | `save(ctx, null)` 清缓存 + 设置页给「移除背景」入口 |
+| **换图不刷新**，要杀进程 | 加可观察的 `version`（保存时 +1），`PageBackgroundLayer` 拿它当 `produceState` 的 key |
+| **每页各解一张**（3 页 30MB） | 解码结果进程内单例缓存，按 URI 命中 |
+| **顶栏断层**（顶栏纯色、下面有图） | `PageBackgroundLayer` 从外层挪进 `pageBackdropLayer` 里 —— 顶栏玻璃采的就是这一层的录制结果 |
+| 设置页文案不即时更新 | 文案读 `version`，`remember(bgVersion)` 重算 |
+
+### 其他
+- **`GlassPerfState.choose(Auto)` / `redetect()` 写死 `Full`**（beta4 漏的）：低端机点「重新检测」会被拉回完整档再卡一遍。改成从 `deviceTier.startPerf()` 起步。
+- **箔光 shader 全局共享**（beta5 埋的）：`setFloatUniform` 改的是对象状态，RenderNode 可能延后执行 draw op，同帧多卡会共用最后一次 uniform → 串色。改成 `rememberCardFoilShader()`，**每张卡一个实例**。
+- **左滑拉伸值不衰减**：按住不动时没有 pointer 事件，`dragVel` 一直保持 → 红块一直拉伸。加 `LaunchedEffect(dragging)` 每 50ms ×0.85 衰减。
+
+### 没做的
+- **首页底图**：`HomeScreen` 的采样层是 `LazyColumn` 本身，底图塞进去会跟着滚、塞外面又采不到 ——
+  要做得改首页结构（把背景提到列表外面并重接 backdrop），单独一版更稳。目前只有走
+  `GlassPageScaffold` 的页面（账户、账单、搜索、回收站、设置…）有底图。
+
+### 验证
+- 单测 794 例全绿；versionCode 217；aapt 查无 INTERNET。
+- 背景图相关仍无单测（依赖系统相册），但「移除 / 换图刷新 / 单例缓存」都是纯状态逻辑，靠装机验。
+
+---
+
 ## v3.0.1-beta7 · 2026-12-11（测试版）
 
 > 自定义页面底图 + 长列表页的玻璃分档。

@@ -40,7 +40,7 @@ import android.graphics.Typeface
 import com.qingjizhang.app.data.Account
 import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.LocalAppColors
-import com.qingjizhang.app.ui.theme.cardFoilShaderOrNull
+import com.qingjizhang.app.ui.theme.rememberCardFoilShader
 import com.qingjizhang.app.ui.theme.drawCardFoil
 import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.util.Money
@@ -779,7 +779,9 @@ fun AccountCardFace(
             //
             // v3.0.1-beta5：光谱优先走 AGSL（连续色相），跑不起来才退回七段 Canvas。
             // 两者不能同时画 —— 两层彩虹叠在一起会脏，所以 shader 可用时 foil 传 false。
-            val foilShader = cardFoilShaderOrNull()
+            // v3.0.1-beta8：shader 改成**每张卡一个**（`rememberCardFoilShader`），
+            // 共享实例在多卡同帧时会因为 uniform 被后写覆盖而串色
+            val foilShader = rememberCardFoilShader()
             val light = cardLightPoint(yawDeg, pitchDeg)
             val shimmer = cardShimmer(yawDeg, pitchDeg)
             val dark = LocalAppColors.current.isDark

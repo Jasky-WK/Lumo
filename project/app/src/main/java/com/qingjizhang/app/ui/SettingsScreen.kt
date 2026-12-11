@@ -744,8 +744,11 @@ fun SettingsScreen(
             }
         },
         // v3.0.1-beta7：自定义页面底图。选图后只存 URI（长期读权限），不复制文件
+        // v3.0.1-beta8：补「移除」；并读 PageBackground.version 让选完图后文案立刻更新
         SettingItem("外观", "自定义背景", "背景 壁纸 底图 图片 外观") {
             val ctx = androidx.compose.ui.platform.LocalContext.current
+            val bgVersion = com.qingjizhang.app.ui.theme.PageBackground.version
+            val current = remember(bgVersion) { com.qingjizhang.app.ui.theme.PageBackground.uri(ctx) }
             val pick = androidx.activity.compose.rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
             ) { uri ->
@@ -754,17 +757,32 @@ fun SettingsScreen(
                     com.qingjizhang.app.ui.theme.PageBackground.save(ctx, it.toString())
                 }
             }
-            SettingRow(
-                label = "自定义背景",
-                value = if (com.qingjizhang.app.ui.theme.PageBackground.uri(ctx) == null) {
-                    "选一张图做页面底图（会压暗，保证字看得清）"
-                } else {
-                    "已设置 · 点一下换一张"
-                },
-                icon = Icons.Rounded.Image,
-                iconTint = Primary,
-                onClick = { pick.launch(arrayOf("image/*")) }
-            )
+            if (current == null) {
+                SettingRow(
+                    label = "自定义背景",
+                    value = "选一张图做页面底图（会压暗，保证字看得清）",
+                    icon = Icons.Rounded.Image,
+                    iconTint = Primary,
+                    onClick = { pick.launch(arrayOf("image/*")) }
+                )
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    SettingRow(
+                        label = "换一张背景",
+                        value = "已设置 · 点一下从相册重选",
+                        icon = Icons.Rounded.Image,
+                        iconTint = Primary,
+                        onClick = { pick.launch(arrayOf("image/*")) }
+                    )
+                    SettingRow(
+                        label = "移除背景",
+                        value = "恢复成纯色底",
+                        icon = Icons.Rounded.RestartAlt,
+                        iconTint = Sub,
+                        onClick = { com.qingjizhang.app.ui.theme.PageBackground.save(ctx, null) }
+                    )
+                }
+            }
         },
         // 玻璃关掉之后「质感」和「底栏选中效果」都没有可调的东西了，整项不出现
         if (glassEnabled) SettingItem(

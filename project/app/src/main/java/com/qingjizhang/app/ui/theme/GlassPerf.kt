@@ -275,9 +275,10 @@ class GlassPerfState internal constructor(
         resetStrikes()
         calmWindows = 0
         prefs.edit().putInt(PREF_QUALITY, q.ordinal).apply()
-        // 回到自动就重新从完整档开始试，并允许再回升
+        // 回到自动就重新从**设备分级的结论**开始试，并允许再回升
+        // v3.0.1-beta8：原来这里写死 Full —— 低端机点一下「自动」会被拉回完整档再卡一遍
         if (q == GlassQuality.Auto) {
-            autoLevel = GlassPerf.Full
+            autoLevel = deviceTier.startPerf()
             upgradedOnce.clear()
         }
     }
@@ -287,9 +288,10 @@ class GlassPerfState internal constructor(
         resetStrikes()
         calmWindows = 0
         upgradedOnce.clear()
-        autoLevel = GlassPerf.Full
+        // v3.0.1-beta8：重新检测的起点也必须是设备分级，不能是 Full
+        autoLevel = deviceTier.startPerf()
         if (quality != GlassQuality.Auto) choose(GlassQuality.Auto)
-        prefs.edit().putInt(PREF_LAST_AUTO, GlassPerf.Full.ordinal).apply()
+        prefs.edit().putInt(PREF_LAST_AUTO, autoLevel.ordinal).apply()
     }
 }
 

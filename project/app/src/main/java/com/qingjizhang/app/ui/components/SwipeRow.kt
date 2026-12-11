@@ -151,6 +151,14 @@ fun SwipeRow(
     var dragging by remember { mutableStateOf(false) }
     // v3.0.1-beta6：拖动速度，只喂给红色删除区的惯性拉伸
     var dragVel by remember { mutableFloatStateOf(0f) }
+    // v3.0.1-beta8：按住不动时没有 pointer 事件，dragVel 不会自己衰减 ——
+    // 红块会一直保持拉伸。这里在拖动期间按 50ms 一拍指数衰减，松手时归零
+    androidx.compose.runtime.LaunchedEffect(dragging) {
+        while (dragging) {
+            kotlinx.coroutines.delay(50)
+            dragVel *= 0.85f
+        }
+    }
 
     /** 从当前跟手位置无跳变地落到 [target]（手势、宿主管用都走这里） */
     fun settleTo(target: Float) {

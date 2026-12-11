@@ -1,6 +1,8 @@
 package com.qingjizhang.app.ui.theme
 
 import android.graphics.RuntimeShader
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -81,6 +83,21 @@ internal fun cardFoilShaderOrNull(): RuntimeShader? {
         runCatching { RuntimeShader(CARD_FOIL_AGSL) }.getOrNull()
     } else null
     return foilShader
+}
+
+/**
+ * 每张卡一个 shader 实例（v3.0.1-beta8）。
+ *
+ * ⚠️ **不能全局共享一个**：`setFloatUniform` 是在 draw 阶段改对象状态，
+ * 而 RenderNode 可能把 draw op 延后执行 —— 同一帧里画多张卡时，
+ * 几笔会共用最后一次设置的 uniform，出现「所有卡一个颜色」。
+ * 单卡场景（账户详情）看不出问题，卡面页多卡就会串。
+ */
+@Composable
+internal fun rememberCardFoilShader(): RuntimeShader? = remember {
+    if (GlassShaderGuard.ok("cardFoil", CARD_FOIL_AGSL)) {
+        runCatching { RuntimeShader(CARD_FOIL_AGSL) }.getOrNull()
+    } else null
 }
 
 /** 仅供测试：清掉缓存，让下一次重新探测 */
