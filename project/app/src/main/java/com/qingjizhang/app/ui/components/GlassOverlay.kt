@@ -39,6 +39,9 @@ import com.qingjizhang.app.ui.theme.GlassLevel
 import com.qingjizhang.app.ui.theme.GlassShapes
 import com.qingjizhang.app.ui.theme.LocalAppColors
 import com.qingjizhang.app.ui.theme.LocalAppMotion
+import com.qingjizhang.app.ui.theme.LocalGlassPerf
+import com.qingjizhang.app.ui.theme.PerfPolicy
+import com.qingjizhang.app.ui.theme.PerfScene
 import com.qingjizhang.app.ui.theme.liquidGlass
 
 /**
@@ -372,7 +375,10 @@ fun GlassOverlay(
                 .liquidGlass(
                     level = GlassLevel.Thin,
                     shape = GlassShapes.Dialog,
-                    backdrop = backdrop
+                    backdrop = backdrop,
+                    // v3.0.1-beta6：浮层面积小、时间短，折射是它「是块玻璃」的唯一证据 ——
+                    // 长列表把全局档降到「仅模糊」之后，浮层仍然给满折射（除非用户关掉了玻璃）
+                    perfOverride = PerfPolicy.levelFor(PerfScene.Overlay, LocalGlassPerf.current)
                 )
                 // 空点击：吃掉落在面板上的触摸，否则会穿透到下面的遮罩把浮层关掉
                 .clickable(

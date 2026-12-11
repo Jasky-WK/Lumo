@@ -317,12 +317,17 @@ fun Modifier.liquidGlass(
      * 传一个更透的色（≈55% 白）就能让「底栏 / 顶栏」读成同一种材料。
      * 真折射路径不受影响（那里的透明度由 [GlassSpec.tintLight] 决定）。
      */
-    fallbackTint: Color? = null
+    fallbackTint: Color? = null,
+    /**
+     * v3.0.1-beta6：按场景覆盖性能档（见 [PerfPolicy]）。
+     * null = 用全局结论；浮层会传 `Overlay` 场景，长列表传 `LongList`。
+     */
+    perfOverride: GlassPerf? = null
 ): Modifier {
     val c = LocalAppColors.current
     val dark = c.isDark
     val spec = specOf(level)
-    val perf = LocalGlassPerf.current
+    val perf = perfOverride ?: LocalGlassPerf.current
 
     // 按压强度（v2.22.0）：0 = 静置，1 = 按到底。
     //

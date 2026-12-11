@@ -20,6 +20,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import com.qingjizhang.app.ui.barStretchAxes
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,6 +149,8 @@ fun SwipeRow(
     val scope = rememberCoroutineScope()
     var settleJob by remember { mutableStateOf<Job?>(null) }
     var dragging by remember { mutableStateOf(false) }
+    // v3.0.1-beta6：拖动速度，只喂给红色删除区的惯性拉伸
+    var dragVel by remember { mutableFloatStateOf(0f) }
 
     /** 从当前跟手位置无跳变地落到 [target]（手势、宿主管用都走这里） */
     fun settleTo(target: Float) {
@@ -193,6 +197,14 @@ fun SwipeRow(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(ButtonWidth)
+                    // 惯性拉伸：横向拖得越快，这块红底拉得越长（松手立刻归位）。
+                    // 只作用在纯色块上，所以不会有文字变形
+                    .graphicsLayer {
+                        val (sx, sy) = barStretchAxes(dragVel.coerceIn(-0.12f, 0.12f))
+                        scaleX = sx
+                        scaleY = sy
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
+                    }
                     .background(Expense)
                     .clickable {
                         onCollapse()
@@ -215,6 +227,10 @@ fun SwipeRow(
                 .draggable(
                     state = rememberDraggableState { delta ->
                         offsetPx = (offsetPx + delta).coerceIn(-maxPx, 0f)
+                        // v3.0.1-beta6：拖动速度（低通 0.7/0.3）→ 删除区惯性拉伸。
+                        // 只拉那块纯色红底，**不拉行内容** —— 行里有文字，一缩就糊
+                        dragVel = dragVel * 0.7f +
+                            (delta / maxPx.coerceAtLeast(1f)) * 0.3f * 0.6f
                     },
                     orientation = Orientation.Horizontal,
                     onDragStarted = {
@@ -224,6 +240,7 @@ fun SwipeRow(
                     },
                     onDragStopped = { velocity ->
                         dragging = false
+                        dragVel = 0f
                         // 甩速优先：向左甩过阈值直接开，向右甩直接关；
                         // 慢拖才看位置（滑过动作区 45% 开，不到就回）
                         val open = when {

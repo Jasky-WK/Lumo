@@ -85,8 +85,8 @@ fun AccountMonthlyScreen(
     var expanded by remember { mutableStateOf("") }
     // v2.15.1：流水筛选 0=全部 1=支出 2=收入 3=转账（含借贷）
     var filter by remember { mutableStateOf(0) }
-    // v2.15.7：卡面翻转简化为「点一下翻到背面，再点翻回来」
-    var cardFlipped by remember { mutableStateOf(false) }
+    // v2.15.7：点一下翻面。v3.0.1-beta6：改成**累积角度** —— 甩一下可以多转半圈到一圈（04 §6.8）
+    var cardAngle by remember { mutableFloatStateOf(0f) }
     // v2.48.0 · 照厘米记账把全息卡做成**抽屉**：平时只露 48dp 卡槽，点一下才抽出来。
     // 理由很实际 —— 卡是全高比例（1.752:1，与卡面页同一套），一块就吃掉首屏三分之一，
     // 而这一页真正要看的是下面的数字与流水。
@@ -105,7 +105,7 @@ fun AccountMonthlyScreen(
     // v3.0.1-beta2：拖动速度（低通 0.7/0.3，同底栏），喂给惯性拉伸
     var pressVel by remember { mutableFloatStateOf(0f) }
     val cardRotation by animateFloatAsState(
-        targetValue = if (cardFlipped) 180f else 0f,
+        targetValue = cardAngle,
         animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
         label = "cardFlip"
     )
@@ -318,6 +318,8 @@ fun AccountMonthlyScreen(
                                                 }
 
                                                 // 松手：位移立刻归零，缩放交给 spring 弹回
+                                                // 甩速要先取出来 —— 下面 pressVel 会清零
+                                                val vEnd = pressVel * 20_000f
                                                 pressOffX = 0f
                                                 pressOffY = 0f
                                                 pressTiltX = 0f
@@ -327,14 +329,19 @@ fun AccountMonthlyScreen(
                                                 // 收在卡槽里时，点一下是「抽出来」而不是翻面 ——
                                                 // 否则用户点一下只看到卡还在原地（翻面被裁掉看不见）
                                                 if (released && moved < 14f) {
-                                                    if (cardExpanded) cardFlipped = !cardFlipped
+                                                    if (cardExpanded) cardAngle = nextFlipTarget(cardAngle)
                                                     else cardExpanded = true
+                                                } else if (released && cardExpanded) {
+                                                    // 甩一下：按甩速多转，最多多转一圈、至少半圈（04 §6.8）
+                                                    if (kotlin.math.abs(vEnd) > SPIN_DEADZONE) {
+                                                        cardAngle = flingFlipTarget(cardAngle, vEnd)
+                                                    }
                                                 }
                                             }
                                         }
                                 ) {
-                                    // 0~90° 显示正面，过了 90° 就是背面
-                                    if (cardRotation <= 90f) {
+                                    // 0~90° 显示正面，过了 90° 就是背面（角度可能累积到 540/720，用归一化判断）
+                                    if (!isCardBack(cardRotation)) {
                                         AccountCardFace(
                                             account = account,
                                             balanceCents = balance,
