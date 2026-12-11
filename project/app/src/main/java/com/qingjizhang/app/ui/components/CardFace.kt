@@ -39,6 +39,9 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import com.qingjizhang.app.data.Account
 import com.qingjizhang.app.ui.theme.LocalAppMotion
+import com.qingjizhang.app.ui.theme.LocalAppColors
+import com.qingjizhang.app.ui.theme.cardFoilShaderOrNull
+import com.qingjizhang.app.ui.theme.drawCardFoil
 import com.qingjizhang.app.ui.theme.Radius
 import com.qingjizhang.app.util.Money
 import kotlin.math.abs
@@ -773,14 +776,33 @@ fun AccountCardFace(
         } else {
             // 箔光四件套（§6.6）：四段底色 → 可选纹理 → 七色光谱 → 拉丝条纹 → 顶部高光。
             // v2.90.0 起抽成 drawCardFaceLayers，账户页卡堆用的是同一个入口
+            //
+            // v3.0.1-beta5：光谱优先走 AGSL（连续色相），跑不起来才退回七段 Canvas。
+            // 两者不能同时画 —— 两层彩虹叠在一起会脏，所以 shader 可用时 foil 传 false。
+            val foilShader = cardFoilShaderOrNull()
+            val light = cardLightPoint(yawDeg, pitchDeg)
+            val shimmer = cardShimmer(yawDeg, pitchDeg)
+            val dark = LocalAppColors.current.isDark
             Canvas(Modifier.matchParentSize()) {
                 drawCardFaceLayers(
                     paint = paint,
                     texture = texture,
                     yawDeg = yawDeg,
                     pitchDeg = pitchDeg,
-                    scale = size.width / DESIGN_W
+                    scale = size.width / DESIGN_W,
+                    foil = foilShader == null
                 )
+                if (foilShader != null) {
+                    drawCardFoil(
+                        shader = foilShader,
+                        lightX = light.x,
+                        lightY = light.y,
+                        angleDeg = yawDeg,
+                        dark = dark,
+                        // 与七段那版同一档厚度：0.30 × shimmer（0.135~0.285）
+                        sheen = 0.30f * shimmer
+                    )
+                }
             }
         }
 
