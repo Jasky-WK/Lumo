@@ -250,12 +250,18 @@ class AppMotion(val level: AppMotionLevel) {
      * 注意它和 [sheet] 的分工：`sheet()` 是「按收敛时长反解刚度」的弹簧，管**高度/尺寸**动画；
      * `menuIn()` 管**浮层的出场**（缩放 + 透明度）。两者形状不一样，别互相替代。
      */
-    fun <T> menuIn(): FiniteAnimationSpec<T> = when (level) {
+    fun <T> menuIn(
+        /**
+         * 时长覆盖。轨道本身是 450ms（厘米全屏菜单的时长），
+         * 居中对话框用它读起来「慢半拍」，传 320 就是把同一条曲线压短。
+         */
+        durationMs: Int = MotionTracks.MenuOpen.durationMs.toInt()
+    ): FiniteAnimationSpec<T> = when (level) {
         AppMotionLevel.Off -> snap()
         // 精简档不演剧本：短 tween，省一次逐帧采样
         AppMotionLevel.Lite -> tween(durationMillis = 180)
         else -> tween(
-            durationMillis = MotionTracks.MenuOpen.durationMs.toInt(),
+            durationMillis = durationMs,
             easing = MotionTracks.MenuOpen.asEasing()
         )
     }

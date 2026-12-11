@@ -8,6 +8,34 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v3.0.1-beta9 · 2026-12-11（测试版）
+
+> 全面走查后又清了一轮：5 处「用起来不对但不算崩」的问题。核心是背景图的**首帧闪烁**和卡面的**甩动死区**。
+
+### 背景图（`theme/PageBackground.kt`）
+| 问题 | 根因 | 修法 |
+|---|---|---|
+| **每进一个页面都白闪一下**（beta8 埋的） | `produceState(initialValue = null)` 每个页面各建一份，首帧必为 null → 先不画图 | 解码结果提到**全局 `mutableStateOf`**，`PageBackgroundLayer` 改成读全局位图；`LaunchedEffect(ver)` + `loadedVersion` 只在「没图」或「刚换图」时重解。只有进程内第一次要等，之后所有页面首帧直接出图 |
+| **换图会泄漏 URI 权限** | 只 `take` 不 `release`，每次换图多占一个配额，满 128 后 `take` 静默失败 → 用户以为选图没生效 | `save()` 里对比新旧 URI，`releasePersistableUriPermission` 掉旧的 |
+| **深色模式下背景图几乎全黑** | `VEIL = 0.72` 一刀切，深色主题本身底就深，再压 72% 图就没了 | 改成 `veil(dark)`：深色 0.55 / 浅色 0.72 |
+
+### 卡面甩动（`AccountMonthlyScreen.kt`）
+- **正常甩动触发不了多转**：`vEnd = pressVel * 20_000f`。按 60fps、一帧滑 20px 估算，`pressVel` 稳态约 0.11，
+  旧增益算出 **2200 —— 刚好卡在 2400 的死区下面**。所以只有「甩得特别快」才生效，正常速度像没反应。
+  增益改 `30_000f`，稳态约 3300，越过死区。
+
+### 动效（`AppMotion.kt` / `GlassOverlay.kt`）
+- **弹窗出场慢半拍**：`menuIn()` 用的是 `MotionTracks.MenuOpen`，450ms 是厘米**全屏菜单**的时长，
+  居中对话框套同一条曲线读起来偏拖。`menuIn(durationMs)` 加时长覆盖参数，`GlassOverlay` 传 320ms ——
+  曲线不变，只压总时长；`Lite` 档仍是 180ms tween，`Off` 仍 `snap()`。
+
+### 验证
+- 单测 794 例全绿（79 个测试类，0 失败）。
+- versionCode 218；versionName `3.0.1-beta9`；aapt 查无 INTERNET（仅 `WRITE_EXTERNAL_STORAGE` maxSdk 28 + `POST_NOTIFICATIONS`）。
+- APK `18821f1c404ceafa035081b00d9ea94d`，3.1MB。
+
+---
+
 ## v3.0.1-beta8 · 2026-12-11（测试版）
 
 > beta7 的自定义背景有 6 处问题，这一版全修；顺手修了玻璃档位和箔光的两处隐患。

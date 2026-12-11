@@ -9,8 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -42,8 +44,18 @@ object PageBackground {
     private const val PREF = "page_background"
     private const val KEY_URI = "uri"
 
-    /** 底图上盖的那层底色不透明度 */
-    const val VEIL = 0.72f
+    /**
+     * 当前解码好的底图（**全局唯一一份**）。
+     *
+     * v3.0.1-beta9：从 `produceState` 提到这里。原来每个页面各建一个 produceState、
+     * 首帧都是 null，导致**每进一个页面图都会跳一下**。现在只有进程内第一次要等解码，
+     * 之后所有页面首帧就能直接画。
+     */
+    var bitmap by mutableStateOf<ImageBitmap?>(null)
+        private set
+
+    /** 底图上盖的那层底色不透明度。深色主题本身底就深，再压 0.72 图就看不见了 */
+    fun veil(dark: Boolean): Float = if (dark) 0.55f else 0.72f
 
     /**
      * 版本号：每次 [save] +1。
@@ -63,12 +75,25 @@ object PageBackground {
             .getOrNull()
 
     fun save(context: Context, uri: String?) {
+        // v3.0.1-beta9：换图/移除时**释放旧 URI 的长期读权限**。
+        // 不释放的话，每次换图都多占一个配额，Android 上限 128 —— 满了之后
+        // takePersistableUriPermission 会静默失败（被 runCatching 吞掉），用户以为选图没生效
+        val old = this.uri(context)
+        if (old != null && old != uri) {
+            runCatching {
+                context.contentResolver.releasePersistableUriPermission(
+                    Uri.parse(old),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
         context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
             .putString(KEY_URI, uri)
             .apply()
         // 缓存失效 + 通知所有读 version 的地方重组
         cached = null
         cachedKey = null
+        bitmap = null
         version++
     }
 
@@ -107,6 +132,8 @@ object PageBackground {
         }.getOrNull()
         cached = decoded
         cachedKey = path
+        // 同步到全局状态：其他页面下一次组合就能直接拿到，不用再等一帧
+        bitmap = decoded
         decoded
     }
 
@@ -114,9 +141,13 @@ object PageBackground {
     internal fun resetForTest() {
         cached = null
         cachedKey = null
+        bitmap = null
         version = 0
     }
 }
+
+/** 上一次成功解码对应的 version，避免每次重组都重新解码 */
+private var loadedVersion = -1
 
 /**
  * 铺底图 + 压暗层。
@@ -130,17 +161,22 @@ object PageBackground {
 @Composable
 fun PageBackgroundLayer(veilColor: Color) {
     val ctx = LocalContext.current
-    // 读 version：换图后这一行会让本 composable 重组，produceState 的 key 变化 → 重新解码
+    val dark = LocalAppColors.current.isDark
+    // 读 version：换图后这一行会让本 composable 重组
     val ver = PageBackground.version
-    val img by produceState<ImageBitmap?>(null, ver) {
-        value = PageBackground.load(ctx)
+    // 只在「还没图」或「刚换过图」时才解码；已有全局位图时首帧直接画，不闪
+    LaunchedEffect(ver) {
+        if (PageBackground.bitmap == null || loadedVersion != ver) {
+            PageBackground.load(ctx)
+            loadedVersion = ver
+        }
     }
-    val bitmap = img ?: return
+    val bitmap = PageBackground.bitmap ?: return
     Image(
         bitmap = bitmap,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize()
     )
-    Box(Modifier.fillMaxSize().background(veilColor.copy(alpha = PageBackground.VEIL)))
+    Box(Modifier.fillMaxSize().background(veilColor.copy(alpha = PageBackground.veil(dark))))
 }

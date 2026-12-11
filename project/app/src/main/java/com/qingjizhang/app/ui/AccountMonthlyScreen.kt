@@ -318,8 +318,12 @@ fun AccountMonthlyScreen(
                                                 }
 
                                                 // 松手：位移立刻归零，缩放交给 spring 弹回
-                                                // 甩速要先取出来 —— 下面 pressVel 会清零
-                                                val vEnd = pressVel * 20_000f
+                                                // 甩速要先取出来 —— 下面 pressVel 会清零。
+                                                // v3.0.1-beta9：增益 20000 → 30000。
+                                                // 按 60fps、一帧滑 20px 估算，pressVel 稳态约 0.11，
+                                                // 旧增益算出 2200 —— **刚好卡在 2400 死区下面**，
+                                                // 正常甩动根本触发不了多转，用户会觉得「甩了没反应」
+                                                val vEnd = pressVel * 30_000f
                                                 pressOffX = 0f
                                                 pressOffY = 0f
                                                 pressTiltX = 0f

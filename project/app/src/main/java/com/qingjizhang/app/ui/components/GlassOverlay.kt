@@ -340,7 +340,9 @@ fun GlassOverlay(
         // 慢一点点，目的是让浮层读起来「有重量」，而不是弹出来。
         // v3.0.1-beta3：换成手工关键帧轨道（`MotionTracks.MenuOpen`）——
         // 起步先微微回抽、200~250ms 冲过 3%、450ms 停住。弹簧做不出这个形状。
-        enter.animateTo(1f, motion.menuIn())
+        // v3.0.1-beta9：轨道压到 320ms。450ms 是厘米**全屏菜单**的时长，
+        // 居中对话框用它读起来「慢半拍」；曲线不变，只缩短总时长。
+        enter.animateTo(1f, motion.menuIn(durationMs = 320))
     }
 
     // 返回键等同于点遮罩
