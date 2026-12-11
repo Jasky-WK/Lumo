@@ -134,7 +134,12 @@ fun SearchScreen(
 
     Box(Modifier.fillMaxSize()) {
     // v2.65.0：顶栏钉住 + 模糊（搜索框留在内容里，随内容滚动）
-    GlassPageScaffold(title = "搜索", onBack = onBack) { chromeTop ->
+    GlassPageScaffold(
+        title = "搜索",
+        onBack = onBack,
+        // v3.0.1-beta7：搜索结果页是长列表，顶栏玻璃先砍折射
+        perfScene = com.qingjizhang.app.ui.theme.PerfScene.LongList
+    ) { chromeTop ->
     Column(
         Modifier
             .fillMaxSize()

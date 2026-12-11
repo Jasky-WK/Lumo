@@ -29,6 +29,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.qingjizhang.app.ui.theme.Bg
+import com.qingjizhang.app.ui.theme.LocalGlassPerf
+import com.qingjizhang.app.ui.theme.PageBackgroundLayer
+import com.qingjizhang.app.ui.theme.PerfPolicy
+import com.qingjizhang.app.ui.theme.PerfScene
 import com.qingjizhang.app.ui.theme.pageBackdropLayer
 import com.qingjizhang.app.ui.theme.rememberPageGlassBackdrop
 
@@ -59,6 +63,11 @@ fun GlassPageScaffold(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     actions: @Composable RowScope.() -> Unit = {},
+    /**
+     * v3.0.1-beta7：这一页属于哪种性能场景（见 [PerfPolicy]）。
+     * 长列表传 [PerfScene.LongList] —— 顶栏玻璃先砍折射，省一次全屏采样。
+     */
+    perfScene: PerfScene = PerfScene.Detail,
     content: @Composable (topPadding: Dp) -> Unit
 ) {
     val bg = Bg
@@ -71,13 +80,20 @@ fun GlassPageScaffold(
     val fadePx = with(density) { TopChromeFade.toPx() }
 
     Box(modifier.fillMaxSize().background(bg)) {
+        // v3.0.1-beta7：自定义底图垫在最下面（没设图时这层什么都不画）
+        PageBackgroundLayer(bg)
         // 内容层：自己录一层，顶栏玻璃才有东西可采
         Box(Modifier.fillMaxSize().pageBackdropLayer(backdrop)) {
             content(chromeHeight)
         }
 
         // chrome 层
-        CompositionLocalProvider(LocalBarGlassBackdrop provides backdrop) {
+        // v3.0.1-beta7：顶栏玻璃按场景分档（长列表先砍折射），只作用于 chrome，
+        // 内容层不受影响 —— 内容层本来就没有玻璃
+        CompositionLocalProvider(
+            LocalBarGlassBackdrop provides backdrop,
+            LocalGlassPerf provides PerfPolicy.levelFor(perfScene, LocalGlassPerf.current)
+        ) {
             Box(
                 Modifier
                     .fillMaxWidth()

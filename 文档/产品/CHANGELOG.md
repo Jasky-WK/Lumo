@@ -8,6 +8,30 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 
 ---
 
+## v3.0.1-beta7 · 2026-12-11（测试版）
+
+> 自定义页面底图 + 长列表页的玻璃分档。
+
+### 自定义背景（`theme/PageBackground.kt` 新）
+- 设置 → 外观 → 自定义背景：`OpenDocument` 选图 → `takePersistableUriPermission` 拿长期读权限 →
+  **只存 URI，不复制文件**。好处是不占双份空间、换图不留垃圾；代价是用户删了原图就加载不出来，
+  此时返回 null、页面退回纯色底，不报错。
+- 解码**必须降采样**：相册随手一张 4000×3000 解全尺寸就是 48MB。按长边 1600 以内二分降采样。
+- 底图上盖 `VEIL = 0.72` 的同色层：不压暗的话浅色图上白字看不清、深色图上玻璃采不到"有颜色的底"。
+- 没设图时 `PageBackgroundLayer` 直接 return，连一层透明 View 都不加 —— 不开这个功能的用户零开销。
+
+### 长列表侧接 `PerfPolicy`（`GlassPageScaffold(perfScene = …)`）
+- 新增 `perfScene` 参数（默认 `Detail`），只作用于 **chrome 层**的玻璃 —— 内容层本来就没有玻璃。
+- 已接：全部账单（`TxnListScreen`）、搜索（`SearchScreen`）、回收站（`RecycleBinScreen`）。
+- 效果：这三页顶栏玻璃只做模糊、不做折射（`LensOff`），滚动时省一次全屏采样。
+
+### 验证
+- 单测 794 例全绿（本轮无新增用例：背景图依赖系统图片选择器，单测覆盖不到；
+  `PerfPolicy` 的逻辑在 beta6 已覆盖）。
+- versionCode 216；aapt 查无 INTERNET。
+
+---
+
 ## v3.0.1-beta6 · 2026-12-11（测试版）
 
 > 三条一起：甩着翻卡、左滑删除区有弹性、浮层玻璃按场景分档。

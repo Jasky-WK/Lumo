@@ -144,7 +144,9 @@ fun TxnListScreen(
     // v2.64.0：顶栏从「LazyColumn 的第一项」（跟着滚走）改成钉住的玻璃栏，内容从它下面穿过
     GlassPageScaffold(
         title = spec.title,
-        onBack = onBack
+        onBack = onBack,
+        // v3.0.1-beta7：全部账单是典型长列表，顶栏玻璃先砍折射
+        perfScene = com.qingjizhang.app.ui.theme.PerfScene.LongList
     ) { chromeTop ->
     LazyColumn(
         state = listState,

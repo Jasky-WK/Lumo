@@ -103,7 +103,12 @@ fun RecycleBinScreen(
     val accById by vm.accountById.collectAsStateWithLifecycle()
 
     // v2.65.0：顶栏不再当 LazyColumn 第一项（滑两屏就跟着滚走），改成钉住的玻璃栏
-    GlassPageScaffold(title = "回收站", onBack = onBack) { chromeTop ->
+    GlassPageScaffold(
+        title = "回收站",
+        onBack = onBack,
+        // v3.0.1-beta7：回收站是长列表，顶栏玻璃先砍折射
+        perfScene = com.qingjizhang.app.ui.theme.PerfScene.LongList
+    ) { chromeTop ->
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = chromeTop, bottom = 32.dp)

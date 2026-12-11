@@ -19,6 +19,14 @@ object Changelog {
     /** 按版本从新到旧 */
     val entries: List<Entry> = listOf(
         Entry(
+            version = "3.0.1-beta7",
+            status = "可以给页面换一张背景图了，长列表页更省电",
+            items = listOf(
+                "设置 → 外观 → 自定义背景，可以选一张相册里的图当页面底图。图片会被压暗当氛围，保证上面的字和玻璃都还看得清；不设图就跟以前完全一样",
+                "全部账单、搜索、回收站这三个长列表页，顶栏玻璃改成只做模糊、不做折射——滚长列表时省一点性能，观感差别很小"
+            )
+        ),
+        Entry(
             version = "3.0.1-beta6",
             status = "卡面可以甩着翻、左滑的删除块有弹性，浮层玻璃更透",
             items = listOf(
