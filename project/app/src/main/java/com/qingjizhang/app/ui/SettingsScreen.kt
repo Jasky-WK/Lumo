@@ -754,7 +754,8 @@ fun SettingsScreen(
                     Text("玻璃质感", fontSize = TypeScale.body, color = Ink)
                     Spacer(Modifier.weight(1f))
                     Text(
-                        "当前 · " + glassPerf.level.shortLabel,
+                        // v3.0.1-beta4：把设备分级也说出来，用户反馈时能一眼看出「这台被当成什么机」
+                        "当前 · " + glassPerf.deviceTier.label + " · " + glassPerf.level.shortLabel,
                         fontSize = TypeScale.caption,
                         color = if (glassPerf.level == GlassPerf.Full) Primary else Sub
                     )

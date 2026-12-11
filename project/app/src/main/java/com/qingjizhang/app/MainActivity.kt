@@ -91,6 +91,15 @@ class MainActivity : ComponentActivity() {
                 decor.post {
                     StartupTrace.markFirstFrame(this@MainActivity)
                     firstFrameDrawn.value = true
+                    // v3.0.1-beta4：首帧标定。TTID = 进程启动 → 首帧真正画出；
+                    // 超过 1.2s 说明「设备分级看着够、实际跑不动」，玻璃再降一档。
+                    // 失败就算了 —— 启动路径上不抛异常
+                    runCatching {
+                        com.qingjizhang.app.ui.theme.calibrateGlassPerfOnFirstFrame(
+                            android.os.SystemClock.elapsedRealtime() -
+                                android.os.Process.getStartElapsedRealtime()
+                        )
+                    }
                     runCatching { decor.viewTreeObserver.removeOnDrawListener(this) }
                 }
             }

@@ -143,7 +143,11 @@ private const val ACTIVE_INTERACTION_COOLDOWN_MS = 1_000L
 private const val BUFFER_CAPACITY = 4096
 
 @Stable
-class GlassPerfState internal constructor(private val prefs: SharedPreferences) {
+class GlassPerfState internal constructor(
+    private val prefs: SharedPreferences,
+    /** v3.0.1-beta4：设备静态分级结论，冷启动的初始档由它决定 */
+    val deviceTier: DeviceTier = DeviceTier.High
+) {
 
     /** 用户选的档：落盘。默认「自动」 */
     var quality by mutableStateOf(
@@ -155,10 +159,13 @@ class GlassPerfState internal constructor(private val prefs: SharedPreferences) 
         private set
 
     /**
-     * 自动判定的结果。**只在内存里**——重启从完整档重新试，
+     * 自动判定的结果。**只在内存里**——重启从设备分级的结论重新试，
      * 这样一次误判不会跟着用户一辈子（旧版写盘造成的正是这个问题）。
+     *
+     * v3.0.1-beta4：起点不再一律 `Full`，而是 [deviceTier] 给的档 ——
+     * 低端机开机就是纯色，不用先卡两秒再降。
      */
-    var autoLevel by mutableStateOf(GlassPerf.Full)
+    var autoLevel by mutableStateOf(deviceTier.startPerf())
         private set
 
     /** 实际生效档 */
@@ -240,6 +247,27 @@ class GlassPerfState internal constructor(private val prefs: SharedPreferences) 
         prefs.edit().putInt(PREF_LAST_AUTO, autoLevel.ordinal).apply()
     }
 
+    /** 首帧标定是否已经跑过（一次运行只跑一次） */
+    private var calibrated = false
+
+    /**
+     * 首帧标定（v3.0.1-beta4 · 厘米 07 §6 `InitialCalibrationEvaluator`）。
+     *
+     * 冷启动首帧画出来之后由 `MainActivity` 喂进来一次。
+     * **只降不升**：设备分级已经给了这台机器的上限，首帧快也不再往上提。
+     * 手动选了三档的用户不受影响（`isAuto` 为假直接返回）。
+     */
+    internal fun calibrate(firstFrameMs: Long) {
+        if (calibrated) return
+        calibrated = true
+        if (!isAuto) return
+        val target = DeviceTierRules.calibrate(deviceTier, firstFrameMs)
+        if (target.ordinal > autoLevel.ordinal) {
+            autoLevel = target
+            prefs.edit().putInt(PREF_LAST_AUTO, target.ordinal).apply()
+        }
+    }
+
     /** 设置页切换档位（不能叫 setQuality：和 `quality` 属性的 JVM setter 撞名） */
     fun choose(q: GlassQuality) {
         if (quality == q && q != GlassQuality.Auto) return
@@ -274,6 +302,16 @@ class GlassPerfState internal constructor(private val prefs: SharedPreferences) 
 private var perfSingleton: GlassPerfState? = null
 
 /**
+ * 首帧标定入口（v3.0.1-beta4）：`MainActivity` 在首帧绘制完成后调一次。
+ *
+ * 如果状态还没建（理论上不会 —— 首帧必然晚于组合），这里静默跳过：
+ * 宁可少降一档，也不要在启动路径上抛异常。
+ */
+fun calibrateGlassPerfOnFirstFrame(firstFrameMs: Long) {
+    perfSingleton?.calibrate(firstFrameMs)
+}
+
+/**
  * 只读当前玻璃档位描述（不建监听器、不做任何采样），给诊断日志用。
  *
  * 注意：「自动」的实际落点是**运行时状态**，冷启动必定是完整档。这里读的是
@@ -298,7 +336,9 @@ fun rememberGlassPerfState(): GlassPerfState {
     val context = LocalContext.current
     return remember {
         perfSingleton ?: GlassPerfState(
-            context.applicationContext.getSharedPreferences("glass_perf", Context.MODE_PRIVATE)
+            context.applicationContext.getSharedPreferences("glass_perf", Context.MODE_PRIVATE),
+            // v3.0.1-beta4：冷启动的初始档由设备分级决定，不再一律 Full
+            DeviceTierRules.detect(context)
         ).also { perfSingleton = it }
     }
 }
