@@ -4,10 +4,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -32,10 +33,9 @@ import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.vm.SEARCH_LIMIT
-import com.qingjizhang.app.vm.SearchHit
 import com.qingjizhang.app.vm.SearchFilter
 import com.qingjizhang.app.vm.applySavedSearch
-import com.qingjizhang.app.vm.buildHits
+import com.qingjizhang.app.vm.searchNet
 import com.qingjizhang.app.vm.clearSearchFilter
 import com.qingjizhang.app.vm.deleteSavedSearch
 import com.qingjizhang.app.vm.deleteTxn
@@ -59,14 +59,13 @@ fun SearchScreen(
     onBack: () -> Unit,
     onOpenTxn: (Long) -> Unit
 ) {
-    val query by vm.searchQuery.collectAsStateWithLifecycle()
-    // v2.10.0：关键词 + 组合筛选取交集（筛选没开时 searchFiltered 只有关键词这一层）
-    val filtered by vm.searchFiltered.collectAsStateWithLifecycle()
+    val input by vm.searchQuery.collectAsStateWithLifecycle()
+    val page by vm.searchPage.collectAsStateWithLifecycle()
+    val ledgerId by vm.currentLedgerId.collectAsStateWithLifecycle()
     val filter by vm.searchFilter.collectAsStateWithLifecycle()
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
 
-    var input by remember { mutableStateOf(query) }
     var filterOpen by remember { mutableStateOf(false) }
     // v2.40.0 · §8.1：把当前筛选存成「智能账单」
     var showSave by remember { mutableStateOf(false) }
@@ -76,7 +75,7 @@ fun SearchScreen(
     // N28：长按搜索结果进入多选
     val multi = remember { TxnMultiSelectState() }
     // F20：左滑展开项由页面托管，滚动列表时自动收起
-    val scrollState = rememberScrollState()
+    val scrollState = rememberLazyListState()
     val swipe = rememberSwipeOpenState(scrollState.isScrollInProgress)
 
     val catById = remember(categories) { categories.associateBy { it.id } }
@@ -93,14 +92,12 @@ fun SearchScreen(
         else tags.filter { it.name.contains(input.trim(), ignoreCase = true) }
     }
 
-    // N60 + v2.10.0：SQL 已按关键词收窄、筛选再叠一层，这里只补「命中原因」（纯内存）
-    val hits: List<SearchHit> = remember(filtered, input, filter.active) {
-        when {
-            input.isNotBlank() -> vm.buildHits(filtered, input)
-            // 只开筛选、没输关键词：结果照常列出来，命中原因统一标「筛选」
-            filter.active -> filtered.map { SearchHit(it, listOf("筛选")) }
-            else -> emptyList()
-        }
+    val ready = page.query == input.trim() && page.filter == filter && page.ledgerId == ledgerId
+    val hits = if (ready) page.hits else emptyList()
+    val byDay = remember(hits) { hits.groupBy { DateFmt.dateOf(it.txn.dateMillis) } }
+    LaunchedEffect(input, filter, ledgerId) {
+        multi.exit()
+        swipe.close()
     }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -140,12 +137,12 @@ fun SearchScreen(
         // v3.0.1-beta7：搜索结果页是长列表，顶栏玻璃先砍折射
         perfScene = com.qingjizhang.app.ui.theme.PerfScene.LongList
     ) { chromeTop ->
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(), state = scrollState,
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = chromeTop, bottom = if (multi.active) 190.dp else 30.dp)
     ) {
-        Column(Modifier.padding(horizontal = 14.dp).padding(top = chromeTop)) {
+        item(key = "search-controls") {
+        Column {
 
             // 搜索框
             Surface(
@@ -163,16 +160,13 @@ fun SearchScreen(
                     Spacer(Modifier.width(9.dp))
                     TextField(
                         value = input,
-                        onValueChange = {
-                            input = it
-                            vm.setSearchQuery(it)
-                        },
+                        onValueChange = { vm.setSearchQuery(it) },
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(focus),
                         singleLine = true,
                         placeholder = {
-                            Text("金额 / 备注 / 分类 / 账户 / 类型", fontSize = TypeScale.body, color = Muted)
+                            Text("金额、商家、备注、分类、账户", fontSize = TypeScale.body, color = Muted)
                         },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         colors = TextFieldDefaults.colors(
@@ -188,7 +182,6 @@ fun SearchScreen(
                     )
                     if (input.isNotEmpty()) {
                         IconAction(Icons.Rounded.Close, {
-                            input = ""
                             vm.setSearchQuery("")
                         }, tint = Sub, size = 17.dp)
                     }
@@ -306,11 +299,8 @@ fun SearchScreen(
 
             // 关键词建议
             FlowRowChips(
-                items = listOf("88", "晚餐", "打车", "牙膏", "支出", "收入", "互转", "借贷", "支付宝", "漏款"),
-                onPick = {
-                    input = it
-                    vm.setSearchQuery(it)
-                }
+                items = listOf("支出", "收入", "转账", "借出", "借入"),
+                onPick = { vm.setSearchQuery(it) }
             )
 
             Spacer(Modifier.height(14.dp))
@@ -355,11 +345,13 @@ fun SearchScreen(
                     ) {
                         Icon(Icons.Rounded.Search, null, tint = Chevron, modifier = Modifier.size(44.dp))
                         Spacer(Modifier.height(12.dp))
-                        Text("输入金额、备注、分类、账户或类型", fontSize = TypeScale.body, color = Sub2)
+                        Text("按金额、商家或账户查账", fontSize = TypeScale.body, color = Sub2)
                         Spacer(Modifier.height(6.dp))
-                        Text("例如：88 / 晚餐 / 牙膏 / 支出 / 支付宝", fontSize = TypeScale.sub, color = Sub)
+                        Text("也可以只选日期、分类或标签", fontSize = TypeScale.sub, color = Sub)
                     }
                 }
+            } else if (!ready) {
+                LinearProgressIndicator(Modifier.fillMaxWidth(), color = Primary)
             } else if (hits.isEmpty() && tagHits.isEmpty()) {
                 CardBox {
                     Column(
@@ -374,27 +366,21 @@ fun SearchScreen(
                     }
                 }
             } else {
-                val net = hits.sumOf { it.txn.let { t -> displayAmount(t) } }
+                val net = remember(hits) { searchNet(hits) }
                 CardBox {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // v2.26.0：结果封顶 400（SQL + 内存两条路都封）。
-                        // 搜索页是 verticalScroll 不是 LazyColumn，不封顶的话几千行会一次性建出来。
-                        if (hits.size >= SEARCH_LIMIT) {
-                            Text(
-                                "前 $SEARCH_LIMIT 笔 · 加关键词缩小范围",
-                                fontSize = TypeScale.sub,
-                                color = Sub
-                            )
+                        if (page.hasMore) {
+                            Text("最近 $SEARCH_LIMIT 笔", fontSize = TypeScale.sub, color = Sub)
                         } else {
                             Text("找到 ", fontSize = TypeScale.sub, color = Sub)
                             Text("${hits.size}", fontSize = TypeScale.body, fontWeight = FontWeight.Bold, color = Ink)
                             Text(" 笔", fontSize = TypeScale.sub, color = Sub)
                         }
                         Spacer(Modifier.weight(1f))
-                        Text("净额 ", fontSize = TypeScale.sub, color = Sub)
+                        Text("收支差额 ", fontSize = TypeScale.sub, color = Sub)
                         AmountText(
                             net,
                             fontSize = TypeScale.body,
@@ -404,15 +390,12 @@ fun SearchScreen(
                 }
                 Spacer(Modifier.height(10.dp))
 
-                // 命中结果的分组排序只在结果变化时算一次（N16）
-                val byDay = remember(hits) {
-                    hits.groupBy { DateFmt.dateOf(it.txn.dateMillis) }
-                        .toList()
-                        .sortedByDescending { it.first }
-                }
-                byDay.forEach { (day, list) ->
-                    DayHeader(day, list.map { it.txn })
-                    list.forEach { hit ->
+            }
+        }
+        }
+        byDay.forEach { (day, list) ->
+            item(key = "day-$day", contentType = "day") { DayHeader(day, list.map { it.txn }) }
+            items(list, key = { it.txn.id }, contentType = { "bill" }) { hit ->
                         Box(Modifier.padding(bottom = 6.dp)) {
                             TxnSelectableRow(
                                 state = multi,
@@ -438,10 +421,7 @@ fun SearchScreen(
                                 )
                             }
                         }
-                    }
-                }
             }
-            Spacer(Modifier.height(if (multi.active) 190.dp else 30.dp))
         }
     }
     }

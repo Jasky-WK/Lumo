@@ -506,8 +506,9 @@ interface TxnDao {
      */
     @Query(
         "SELECT " +
-            "COALESCE(SUM(CASE WHEN type = 'INCOME' THEN MAX(amountCents - refundCents - discountCents + feeCents, 0) ELSE 0 END), 0) AS incomeCents, " +
-            "COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN MAX(amountCents - refundCents - discountCents + feeCents, 0) ELSE 0 END), 0) AS expenseCents " +
+            "COALESCE(SUM(CASE WHEN type = 'INCOME' THEN MAX(amountCents - discountCents + feeCents - CASE WHEN :refundAsIncome THEN 0 ELSE refundCents END, 0) " +
+            "WHEN :refundAsIncome THEN refundCents ELSE 0 END), 0) AS incomeCents, " +
+            "COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN MAX(amountCents - discountCents + feeCents - CASE WHEN :refundAsIncome THEN 0 ELSE refundCents END, 0) ELSE 0 END), 0) AS expenseCents " +
             "FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 " +
             "AND dateMillis >= :start AND dateMillis < :end " +
             "AND excludeFromStats = 0 AND type IN ('EXPENSE', 'INCOME') " +
@@ -517,7 +518,8 @@ interface TxnDao {
         ledgerId: Long,
         start: Long,
         end: Long,
-        excludedAccountIds: Set<Long>
+        excludedAccountIds: Set<Long>,
+        refundAsIncome: Boolean = false
     ): Flow<MonthSum>
 
     /**
@@ -584,19 +586,19 @@ interface TxnDao {
 
     /**
      * 搜索账单：备注 / 对方 LIKE 下推，分类 / 账户按 id，类型按枚举名，
-     * 金额同时按「分的整数串」和「元的实数串」匹配（与旧版 Money.text contains 等价）。
      * q 已由调用方做好 LIKE 转义（% _ \ 都转掉），SQL 里配 ESCAPE '\'。
      */
     @Query(
         "SELECT * FROM txn WHERE ledgerId = :ledgerId AND deletedAt = 0 AND (" +
             "note LIKE '%' || :q || '%' ESCAPE '\\' OR " +
             "counterparty LIKE '%' || :q || '%' ESCAPE '\\' OR " +
+            "merchant LIKE '%' || :q || '%' ESCAPE '\\' OR " +
             "categoryId IN (:categoryIds) OR " +
             "accountId IN (:accountIds) OR " +
             "transferToAccountId IN (:accountIds) OR " +
             "type IN (:types) OR " +
-            "CAST(amountCents AS TEXT) LIKE '%' || :q || '%' OR " +
-            "(amountCents / 100.0) LIKE '%' || :q || '%'" +
+            "(type = 'LEND_BORROW' AND direction = :direction) OR " +
+            "(:amount IS NOT NULL AND instr(printf('%d.%02d', amountCents / 100, amountCents % 100), :amount) > 0)" +
             ") ORDER BY dateMillis DESC, id DESC LIMIT :limit"
     )
     fun observeSearch(
@@ -606,7 +608,9 @@ interface TxnDao {
         accountIds: List<Long>,
         types: List<String>,
         /** 上限。搜「支出」这种词会命中全表，不封顶会把几千行一次性交给 compose */
-        limit: Int
+        limit: Int,
+        amount: String? = q,
+        direction: String = ""
     ): Flow<List<Txn>>
 
     @Query("SELECT * FROM txn WHERE id = :id")

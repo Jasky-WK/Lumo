@@ -1,6 +1,7 @@
 package com.qingjizhang.app.ui.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -23,6 +24,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -116,29 +119,33 @@ fun AppChip(
      * 走这个槽位，胶囊自己的高度 / 内边距 / 字号都还是同一套，不会因为塞了徽标就比邻居高半头。
      */
     leading: (@Composable () -> Unit)? = null,
+    fieldFeedback: Boolean = false,
     onClick: () -> Unit
 ) {
     val motion = LocalAppMotion.current
 
     // 选中时真的变宽 2dp，让邻居有位置可让；关闭档拿到的是 snap()，不会动画
     val hPad by animateDpAsState(
-        targetValue = if (selected) size.hPad + 2.dp else size.hPad,
+        targetValue = if (selected && !fieldFeedback) size.hPad + 2.dp else size.hPad,
         animationSpec = motion.press(),
         label = "chipPad"
     )
     val scale by animateFloatAsState(
-        targetValue = if (selected) 1.035f else 1f,
+        targetValue = if (selected && !fieldFeedback) 1.035f else 1f,
         animationSpec = motion.press(),
         label = "chipScale"
     )
 
-    val bg = when (tone) {
+    val targetBackground = when (tone) {
         ChipTone.Field -> if (selected) Primary.copy(alpha = 0.12f) else FieldBg
         ChipTone.Solid -> if (selected) Primary else FieldBg
         ChipTone.Accent -> PrimaryBg
         ChipTone.Plain -> if (selected) Primary.copy(alpha = 0.12f) else CardWhite
         ChipTone.Danger -> Expense.copy(alpha = 0.10f)
     }
+    val bg = if (fieldFeedback) {
+        animateColorAsState(targetBackground, motion.quick(140), label = "fieldTint").value
+    } else targetBackground
     val fg = when {
         contentColor != androidx.compose.ui.graphics.Color.Unspecified -> contentColor
         !enabled -> Muted
@@ -169,7 +176,13 @@ fun AppChip(
             .animateContentSize(motion.expand())
             .clip(shape)
             .background(bg)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(when {
+                !enabled -> Modifier
+                fieldFeedback -> Modifier
+                    .semantics { if (selected) stateDescription = "已设置" }
+                    .pressable(onClick, shape = shape, scale = false, ripple = false)
+                else -> Modifier.clickable(onClick = onClick)
+            })
             .padding(horizontal = hPad, vertical = if (padV != Dp.Unspecified) padV else size.vPad),
         verticalAlignment = Alignment.CenterVertically
     ) {

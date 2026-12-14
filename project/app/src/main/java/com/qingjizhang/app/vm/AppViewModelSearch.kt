@@ -6,7 +6,6 @@ import com.qingjizhang.app.ui.autoIconKeyFor
 import com.qingjizhang.app.ui.theme.ThemeColor
 import com.qingjizhang.app.ui.theme.ThemeMode
 import com.qingjizhang.app.util.DateFmt
-import com.qingjizhang.app.util.Money
 import com.qingjizhang.app.util.ReceiptStore
 import com.qingjizhang.app.vm.AppViewModel
 import com.qingjizhang.app.widget.WidgetRefresh
@@ -297,63 +296,74 @@ fun AppViewModel.applySavedSearch(s: SavedSearch) {
     _searchFilter.value = s.filter
 }
 
-    /** 搜索命中的类型（枚举名）：查询词是指定名称的子串时命中对应类型 */
-internal fun AppViewModel.searchTypes(q: String): List<String> = buildList {
-        if ("支出".contains(q)) add(TxnType.EXPENSE.name)
-        if ("收入".contains(q)) add(TxnType.INCOME.name)
-        if ("互转".contains(q)) add(TxnType.TRANSFER.name)
-        if ("借贷".contains(q) || "借出".contains(q) || "借入".contains(q)) {
-            add(TxnType.LEND_BORROW.name)
+internal data class SearchPage(
+    val query: String = "",
+    val filter: SearchFilter = SearchFilter.EMPTY,
+    val ledgerId: Long = 0L,
+    val hits: List<SearchHit> = emptyList(),
+    val hasMore: Boolean = false
+)
+
+internal class SearchMatcher(val query: String, categories: List<Category>, accounts: List<Account>) {
+    private fun matches(text: String) = text.contains(query, ignoreCase = true)
+
+    private val directCategories = categories.filter { matches(it.name) }.mapTo(hashSetOf()) { it.id }
+    private val children = categories.filter { it.parentId in directCategories }.mapTo(hashSetOf()) { it.id }
+    val categoryIds = (directCategories + children).toList()
+    val accountIds = accounts.filter { matches(it.name) }.map { it.id }
+    val escaped = buildString {
+        query.forEach { char ->
+            if (char == '%' || char == '_' || char == '\\') append('\\')
+            append(char)
         }
     }
-
-    /** LIKE 转义：% _ \ 三个通配符按 ESCAPE '\' 转掉，用户输入按字面匹配 */
-internal fun AppViewModel.escapeLike(s: String): String =
-        s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-    /**
-     * 搜索结果补「命中原因」（金额 / 备注 / 对方 / 分类 / 大类 / 账户 / 类型）。
-     * 结果集已被 SQL 收窄，这里只做纯内存判定，返回带原因的命中列表（按时间倒序）。
-     */
-fun AppViewModel.buildHits(txns: List<Txn>, q: String): List<SearchHit> {
-        val query = q.trim()
-        if (query.isEmpty()) return emptyList()
-        val cats = categories.value
-        val accs = accounts.value
-        val numeric = query.replace("¥", "").replace(",", "").replace(" ", "")
-            .toDoubleOrNull()?.let { Math.round(it * 100) }
-        val typeNames = mapOf(
-            TxnType.EXPENSE to "支出", TxnType.INCOME to "收入",
-            TxnType.TRANSFER to "互转", TxnType.LEND_BORROW to "借贷"
-        )
-
-        return txns.mapNotNull { t ->
-            val reasons = mutableListOf<String>()
-            if (numeric != null && numeric > 0) {
-                val amountText = Money.text(t.amountCents)
-                if (amountText.contains(numeric.let { Money.text(it) }) ||
-                    t.amountCents.toString() == numeric.toString()
-                ) reasons += "金额"
-            }
-            if (t.note.isNotBlank() && t.note.contains(query)) reasons += "备注"
-            if (t.counterparty.isNotBlank() && t.counterparty.contains(query)) reasons += "对方"
-            // v2.37.0：搜索结果也命中商家（为 §5.3 的商家排行铺路，先让「搜店名」能用）
-            if (t.merchant.isNotBlank() && t.merchant.contains(query)) reasons += "商家"
-
-            val catName = cats.firstOrNull { it.id == t.categoryId }?.name
-            val parentName = cats.firstOrNull { it.id == (cats.firstOrNull { c -> c.id == t.categoryId }?.parentId ?: 0L) }?.name
-            if (catName != null && catName.contains(query)) reasons += "分类"
-            if (parentName != null && parentName.contains(query)) reasons += "大类"
-
-            val accName = accs.firstOrNull { it.id == t.accountId }?.name
-            if (accName != null && accName.contains(query)) reasons += "账户"
-
-            val typeName = typeNames[t.type] ?: ""
-            if (typeName.contains(query)) reasons += "类型"
-            if (t.type == TxnType.LEND_BORROW) {
-                if ((if (t.direction == Direction.LEND) "借出" else "借入").contains(query)) reasons += "类型"
-            }
-
-            if (reasons.isEmpty()) null else SearchHit(t, reasons.distinct())
-        }.sortedByDescending { it.txn.dateMillis }
+    val amount = query.replace("¥", "").replace("￥", "").replace(",", "").replace(" ", "")
+        .takeIf { it.isNotEmpty() && it.any(Char::isDigit) && it.all { char -> char in '0'..'9' || char == '.' } && it.count { char -> char == '.' } <= 1 }
+    val types = buildList {
+        if (matches("支出")) add(TxnType.EXPENSE.name)
+        if (matches("收入")) add(TxnType.INCOME.name)
+        if (matches("互转") || matches("转账")) add(TxnType.TRANSFER.name)
+        if (matches("借贷")) add(TxnType.LEND_BORROW.name)
     }
+    val direction = when {
+        query == "借出" -> Direction.LEND.name
+        query == "借入" -> Direction.BORROW.name
+        else -> ""
+    }
+
+    fun hit(txn: Txn): SearchHit {
+        val reasons = buildList {
+            if (amount != null) {
+                val fraction = (txn.amountCents % 100).toString().padStart(2, '0')
+                if ("${txn.amountCents / 100}.$fraction".contains(amount)) add("金额")
+            }
+            if (matches(txn.note)) add("备注")
+            if (matches(txn.counterparty)) add("对方")
+            if (matches(txn.merchant)) add("商家")
+            if (txn.categoryId in directCategories) add("分类")
+            if (txn.categoryId in children) add("大类")
+            if (txn.accountId in accountIds) add("账户")
+            if (txn.transferToAccountId in accountIds) add("转入账户")
+            if (txn.type.name in types || (txn.type == TxnType.LEND_BORROW && txn.direction.name == direction)) add("类型")
+        }
+        return SearchHit(txn, reasons.ifEmpty { listOf("关键词") })
+    }
+}
+
+internal fun searchPage(
+    candidates: List<Txn>, matcher: SearchMatcher?, filter: SearchFilter, categories: List<Category>,
+    today: LocalDate, links: Map<Long, List<Long>>, ledgerId: Long
+): SearchPage {
+    val rows = filterBySearch(candidates, filter, categories, today, links)
+    val hits = rows.take(SEARCH_LIMIT).map { matcher?.hit(it) ?: SearchHit(it, listOf("筛选")) }
+    return SearchPage(matcher?.query.orEmpty(), filter, ledgerId, hits, rows.size > SEARCH_LIMIT)
+}
+
+internal fun searchNet(hits: List<SearchHit>): Long = hits.sumOf { hit ->
+    val txn = hit.txn
+    when (txn.type) {
+        TxnType.EXPENSE -> -Repository.effectiveCents(txn)
+        TxnType.INCOME -> Repository.effectiveCents(txn)
+        else -> 0L
+    }
+}

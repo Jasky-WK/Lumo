@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
@@ -247,7 +249,9 @@ internal fun AccountPickerDialog(
                                     .fillMaxWidth()
                                     .clip(ContShapes.of(Radius.md))
                                     .background(if (on) PrimaryBg else Color.Transparent)
-                                    .clickable(enabled = !disabled) { if (!disabled) onPick(a) }
+                                    .selectable(selected = on, enabled = !disabled, role = Role.RadioButton) {
+                                        if (!disabled) onPick(a)
+                                    }
                                     .padding(horizontal = 6.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -259,6 +263,7 @@ internal fun AccountPickerDialog(
                                 Spacer(Modifier.width(11.dp))
                                 Text(
                                     a.name,
+                                    modifier = Modifier.weight(1f),
                                     fontSize = TypeScale.body,
                                     color = when {
                                         disabled -> Muted
@@ -269,7 +274,7 @@ internal fun AccountPickerDialog(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(Modifier.weight(1f))
+                                Spacer(Modifier.width(6.dp))
                                 if (disabled) {
                                     Text("转出账户，不能选", fontSize = TypeScale.caption, color = Muted)
                                 } else {

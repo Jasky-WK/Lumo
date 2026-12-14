@@ -64,13 +64,14 @@ fun AppViewModel.bumpTemplateUse(id: Long) {
  * 成功时发 [SavedEntryEvent]（带撤销），首页弹顶部玻璃胶囊。
  */
 suspend fun AppViewModel.quickAddFromTemplate(t: BillTemplate): Boolean {
+    if (t.ledgerId != _currentLedgerId.value) return false
     val draft = t.quickEntryOrNull(
         validCategoryIds = categories.value.mapTo(mutableSetOf()) { it.id },
         validAccountIds = accounts.value.mapTo(mutableSetOf()) { it.id },
         validTagIds = tags.value.mapTo(mutableSetOf()) { it.id }
     ) ?: return false
     val txn = Txn(
-        ledgerId = _currentLedgerId.value,
+        ledgerId = t.ledgerId,
         accountId = draft.accountId,
         categoryId = draft.categoryId,
         type = draft.type,

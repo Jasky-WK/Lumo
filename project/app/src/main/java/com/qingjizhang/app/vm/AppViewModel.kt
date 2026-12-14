@@ -899,30 +899,23 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      * 勾了「不计入收支」的账单不计入，但它仍会改变账户余额。
      */
     val monthStats: StateFlow<Pair<Long, Long>> =
-        combine(accounts, _anchor, _currentLedgerId) { accs, a, id -> Triple(accs, a, id) }
-            .flatMapLatest { (accs, a, id) ->
-                val (s, e) = DateFmt.monthRange(a)
-                // 空集合传哨兵 -1：NOT IN (-1) 恒真，等价于「没有排除账户」
-                val excluded = Repository.statsExcludedAccountIds(accs)
-                    .let { if (it.isEmpty()) setOf(-1L) else it }
-                dbReady.flatMapLatest {
-                    it.txnDao().observeMonthIncomeExpense(id, s, e, excluded)
-                        .map { sum -> sum.incomeCents to sum.expenseCents }
-                }
-            }.stateInShared(0L to 0L)
+        combine(key, today, statsExcludedAccountIds, refundAsIncome) { (database, ledgerId), date, excluded, refunds ->
+            val (start, end) = DateFmt.monthRange(date)
+            database.txnDao().observeMonthIncomeExpense(ledgerId, start, end, excluded.ifEmpty { setOf(-1L) }, refunds)
+        }.flatMapLatest { it }.map { sum -> sum.incomeCents to sum.expenseCents }.stateInShared(0L to 0L)
 
     /**
      * 当月预算口径的支出（不含「不计入预算」的账单）。
      * 预算不含这类账单，但收入 / 支出统计仍然算它。N60：改 SQL 聚合。
      */
-    val budgetUsedCents: StateFlow<Long> =
-        combine(accounts, _anchor, _currentLedgerId) { accs, a, id -> Triple(accs, a, id) }
-            .flatMapLatest { (accs, a, id) ->
-                val (s, e) = DateFmt.monthRange(a)
-                val excluded = Repository.statsExcludedAccountIds(accs)
-                    .let { if (it.isEmpty()) setOf(-1L) else it }
-                dbReady.flatMapLatest { it.txnDao().observeBudgetUsedCents(id, s, e, excluded) }
-            }.stateInShared(0L)
+    private fun monthlyBudgetUsage(date: StateFlow<LocalDate>): StateFlow<Long> =
+        combine(key, date, statsExcludedAccountIds) { (database, ledgerId), month, excluded ->
+            val (start, end) = DateFmt.monthRange(month)
+            database.txnDao().observeBudgetUsedCents(ledgerId, start, end, excluded.ifEmpty { setOf(-1L) })
+        }.flatMapLatest { it }.stateInShared(0L)
+
+    val budgetUsedCents = monthlyBudgetUsage(today)
+    val overviewBudgetUsedCents = monthlyBudgetUsage(anchor)
 
     // ---------------- 自定义预算（N30） ----------------
 
@@ -1048,7 +1041,7 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
      * v2.32.0：月份跟着统一锚点 [_anchor] 走，**不再有自己的 `_calAnchor`**——
      * 四个视图共用一条区间条，翻月就是翻区间（按日模式翻 7 天、按月翻月、按年翻年）。
      */
-    private val calTxns: StateFlow<List<Txn>> =
+    internal val calendarMonth: StateFlow<CalendarMonth?> =
         combine(_anchor, _currentLedgerId, statsExcludedAccountIds) { anchor, id, excluded ->
             Triple(anchor, id, excluded)
         }.flatMapLatest { (anchor, id, excluded) ->
@@ -1056,15 +1049,12 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             dbReady.flatMapLatest { db ->
                 db.txnDao().observeByLedgerBetween(id, period.startMs, period.endMs)
                     .map { list ->
-                        if (excluded.isEmpty()) list
+                        val scoped = if (excluded.isEmpty()) list
                         else list.filter { Repository.inStatsAccountScope(it, excluded) }
+                        CalendarMonth(id, anchor.withDayOfMonth(1), buildDayStats(scoped, period))
                     }
             }
-        }.stateInLazy(emptyList())
-
-    val calDays: StateFlow<List<DayStat>> =
-        combine(calTxns, _anchor) { list, anchor -> buildDayStats(list, StatsPeriod.month(anchor)) }
-            .stateInLazy(emptyList())
+        }.stateInLazy(null)
 
 
     /**
@@ -1650,69 +1640,25 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
             .stateInLazy(emptyList())
 
 
-    /**
-     * 首页搜索（N60：SQL 下推）。
-     * 关键词变化时按维度收窄：备注 / 对方 LIKE、分类 / 账户按 id、类型按枚举名、
-     * 金额同时按「分的整数串」与「元的实数串」匹配（覆盖旧版 Money.text contains 的语义）；
-     * 命中的「命中原因」再由 [buildHits] 在结果集上算一遍（纯内存，集合已被 SQL 收窄）。
-     */
-    val searchResults: StateFlow<List<Txn>> =
-        combine(_searchQuery, categories, accounts, _currentLedgerId) { q, cats, accs, id ->
-            SearchInput(q.trim(), cats, accs, id)
-        }.flatMapLatest { input ->
-            if (input.query.isEmpty()) {
-                flowOf(emptyList())
-            } else {
-                val q = input.query
-                val matchedCats = input.cats.filter { it.name.contains(q, ignoreCase = true) }
-                val matchedIds = matchedCats.map { it.id }.toSet()
-                val catIds = buildList {
-                    addAll(matchedCats.map { it.id })
-                    // 父分类名命中时，它下面的二级分类账单也要算命中（与旧版语义一致）
-                    addAll(input.cats.filter { it.parentId in matchedIds }.map { it.id })
-                }
-                val accIds = input.accs.filter { it.name.contains(q, ignoreCase = true) }.map { it.id }
-                val types = searchTypes(q)
-                val escaped = escapeLike(q)
-                dbReady.flatMapLatest { db ->
-                    db.txnDao().observeSearch(
-                        ledgerId = input.ledgerId,
-                        q = escaped,
-                        categoryIds = catIds.ifEmpty { listOf(NO_ID) },
-                        accountIds = accIds.ifEmpty { listOf(NO_ID) },
-                        types = types.ifEmpty { listOf(NO_TYPE) },
-                        limit = SEARCH_LIMIT
-                    )
-                }
+    internal val searchPage: StateFlow<SearchPage> =
+        combine(key, _searchQuery, categories, accounts, searchFilter) { (database, ledgerId), raw, cats, accs, filter ->
+            val query = raw.trim()
+            val matcher = query.takeIf { it.isNotEmpty() }?.let { SearchMatcher(it, cats, accs) }
+            val candidates = when {
+                matcher != null -> database.txnDao().observeSearch(
+                    ledgerId, matcher.escaped, matcher.categoryIds.ifEmpty { listOf(NO_ID) },
+                    matcher.accountIds.ifEmpty { listOf(NO_ID) }, matcher.types.ifEmpty { listOf(NO_TYPE) },
+                    limit = if (filter.active) -1 else SEARCH_LIMIT + 1,
+                    amount = matcher.amount, direction = matcher.direction
+                )
+                filter.active -> database.txnDao().observeByLedger(ledgerId)
+                else -> flowOf(emptyList())
             }
-        }.stateInLazy(emptyList())
-
-
-    internal data class SearchInput(
-        val query: String,
-        val cats: List<Category>,
-        val accs: List<Account>,
-        val ledgerId: Long
-    )
-
-    /**
-     * v2.10.0：关键词 + 组合筛选取交集后的搜索列表。
-     *
-     * 关键词为空时以当前账本全部账单为底，此时若也没开筛选就返回空——
-     * 保持「先输入才出结果」的旧体验，不会因为打开搜索页就全量列表。
-     * 筛选本身在后台线程做（万笔账本也不卡输入）。
-     */
-    val searchFiltered: StateFlow<List<Txn>> =
-        combine(
-            combine(_searchQuery, searchResults, txns) { q, res, all -> Triple(q.trim(), res, all) },
-            // v2.40.0 · §8.1：标签筛选要 id 映射；6 个源超过 combine 的重载，先各自合成一组
-            combine(_searchFilter, categories, txnTagIds) { f, cats, links -> Triple(f, cats, links) }
-        ) { base, rest ->
-            val (q, res, all) = base
-            val (f, cats, links) = rest
-            val src = if (q.isEmpty()) all else res
-            filterBySearch(src, f, cats, tagLinks = links).take(SEARCH_LIMIT)
-        }.flowOn(Dispatchers.Default).stateInLazy(emptyList())
+            val links = if (filter.tagIds.isEmpty()) flowOf(emptyMap()) else txnTagIds
+            combine(candidates, links, today) { rows, tags, date ->
+                searchPage(rows, matcher, filter, cats, date, tags, ledgerId)
+            }
+        }.flatMapLatest { it }.stateInLazy(SearchPage())
 
 
     /** 合并分类：把 A 的账单全部归入 B，随后删除 A（统计随 txns 变化自动重算） */
@@ -1752,16 +1698,6 @@ class AppViewModel(internal val app: Application) : AndroidViewModel(app) {
 internal const val NO_ID = -1L
 internal const val NO_TYPE = "__no_match__"
 
-/**
- * 搜索结果上限（v2.26.0）。
- *
- * 搜索页是「Column + verticalScroll」，没有窗口化 —— 结果有多少就 compose 多少。
- * 搜「支出」「100」这种词会命中全表，几千行一次性建出来，输入框直接卡住。
- * 封在 400：正常搜索根本用不到这么多，超了就提示再加关键词缩小范围。
- *
- * 注意这个上限**同时**作用在 SQL（`LIMIT`）和内存筛选之后，两条路都封，
- * 否则「不输关键词、只开筛选」会从内存那条路绕过去。
- */
 internal const val SEARCH_LIMIT = 400
 
 /** 备注候选最多留多少条。备注面板是横向滚动的胶囊，用不到更多 */

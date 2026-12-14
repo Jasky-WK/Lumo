@@ -3,8 +3,11 @@ package com.qingjizhang.app.ui.components
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import androidx.compose.animation.core.Animatable
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.Radius
@@ -195,24 +198,24 @@ fun DonutChart(
     // v2.13.1step2：读屏也能"看到"这张图——不然视障用户滑过去只听到「图片」
     val donutDesc = buildString {
         append(centerLabel)
+        append("，合计 ").append(Money.withSymbol(totalCents))
         append("，共 ").append(slices.size).append(" 项")
         slices.maxByOrNull { it.valueCents }?.let {
             append("，占比最高：").append(it.label).append(" ").append(pct(it.valueCents, totalCents))
         }
     }
     Box(
-        modifier = modifier.size(size).semantics { contentDescription = donutDesc },
+        modifier = modifier.size(size).clearAndSetSemantics { contentDescription = donutDesc },
         contentAlignment = Alignment.Center
     ) {
-        // v2.15.19：进页面时环形图从 0 长出来
-    val donutProgress = remember { Animatable(0f) }
-    LaunchedEffect(slices) {
-        donutProgress.snapTo(0f)
-        donutProgress.animateTo(
-            1f,
-            animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
-        )
-    }
+        val motion = LocalAppMotion.current
+        val donutProgress = remember(motion.level) { Animatable(if (motion.enabled) 0f else 1f) }
+        LaunchedEffect(donutProgress, slices) {
+            if (motion.enabled && slices.isNotEmpty()) {
+                donutProgress.snapTo(0f)
+                donutProgress.animateTo(1f, motion.quick(320))
+            }
+        }
 
     // v2.44.0：角度不再「比例直接乘 360」——小占比片保底 [DONUT_MIN_DEG] 度，
     // 否则 0.5% 的分类只有 1.8°，在环上就是看不见（图例里却列着，很像画错了）
@@ -410,25 +413,33 @@ fun TrendChart(
      */
     animate: Boolean = true
 ) {
-    val grow = remember { Animatable(if (animate) 0f else 1f) }
-    LaunchedEffect(values.size, values.firstOrNull(), values.lastOrNull()) {
-        if (!animate) {
-            grow.snapTo(1f)
-            return@LaunchedEffect
+    val motion = LocalAppMotion.current
+    val grow = remember(animate, motion.level) { Animatable(if (animate && motion.enabled) 0f else 1f) }
+    LaunchedEffect(values, grow) {
+        if (animate && motion.enabled && values.size > 1) {
+            grow.snapTo(0f)
+            grow.animateTo(1f, motion.quick(260))
         }
-        grow.snapTo(0f)
-        grow.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+    }
+    if (values.size < 2) {
+        Box(modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
+            Text(
+                values.firstOrNull()?.let { "仅一个数据点  ${Money.withSymbol(it)}" } ?: "暂无趋势数据",
+                color = Sub,
+                fontSize = TypeScale.sub
+            )
+        }
+        return
     }
     // 折线末端圆点用卡片底色镂空：深色下不能写死白色，否则卡片上会冒出一个亮斑
     val dotFill = com.qingjizhang.app.ui.theme.colors.card
     val zeroLine = com.qingjizhang.app.ui.theme.colors.line
-    val trendDesc = if (values.isEmpty()) "趋势图，暂无数据" else buildString {
+    val trendDesc = buildString {
         append("趋势图，共 ").append(values.size).append(" 个数据点")
         append("，最高 ").append(Money.withSymbol(values.max()))
         append("，最低 ").append(Money.withSymbol(values.min()))
     }
     Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = trendDesc }) {
-        if (values.size < 2) return@Canvas
         val maxRaw = values.maxOrNull() ?: 0L
         val minRaw = values.minOrNull() ?: 0L
         // 上限 / 下限各自留 15% 余量；全正时下限就是 0（零线贴底，和旧版一致）
@@ -676,13 +687,14 @@ fun MonthBars(
     val expenseColor = Expense
     val fieldBg = FieldBg
     // 命中区域按「槽位」而不是柱子本身：柱子很细，手指点不准
-    val clickModifier = if (onBarClick == null) Modifier else Modifier.pointerInput(months.size) {
+    val latestClick by rememberUpdatedState(onBarClick)
+    val clickModifier = if (onBarClick == null) Modifier else Modifier.pointerInput(months) {
         detectTapGestures { offset ->
             val width = size.width.toFloat()
             val slot = width / months.size
             if (slot <= 0f) return@detectTapGestures
             val idx = (offset.x / slot).toInt().coerceIn(0, months.size - 1)
-            onBarClick(idx)
+            latestClick?.invoke(idx)
         }
     }
     val barsDesc = buildString {
@@ -697,7 +709,19 @@ fun MonthBars(
     Canvas(
         modifier = modifier.fillMaxWidth().height(height)
             .then(clickModifier)
-            .semantics { contentDescription = barsDesc }
+            .semantics {
+                contentDescription = barsDesc
+                if (onBarClick != null) {
+                    customActions = months.mapIndexed { index, month ->
+                        CustomAccessibilityAction(
+                            "查看${month.label}明细，收入${Money.withSymbol(month.incomeCents)}，支出${Money.withSymbol(month.expenseCents)}"
+                        ) {
+                            onBarClick(index)
+                            true
+                        }
+                    }
+                }
+            }
     ) {
         val maxV = months.maxOf { maxOf(it.incomeCents, it.expenseCents) }.coerceAtLeast(1L).toFloat()
         val bottom = size.height - 4.dp.toPx()

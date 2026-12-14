@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,9 +63,15 @@ internal fun CalendarPane(
         return
     }
 
-    val days by vm.calDays.collectAsStateWithLifecycle()
+    val calendar by vm.calendarMonth.collectAsStateWithLifecycle()
+    val ledgerId by vm.currentLedgerId.collectAsStateWithLifecycle()
     val today = LocalDate.now()
     val month = anchor.withDayOfMonth(1)
+    val days = calendar?.daysFor(ledgerId, month)
+    if (days == null) {
+        Text("正在读取${month.monthValue}月账单…", fontSize = TypeScale.sub, color = Sub)
+        return
+    }
 
     val income = days.sumOf { it.incomeCents }
     val expense = days.sumOf { it.expenseCents }
@@ -131,6 +139,7 @@ internal fun CalendarPane(
                 color = Ink.copy(alpha = 0.055f),
                 modifier = Modifier
                     .align(Alignment.TopStart)
+                    .clearAndSetSemantics {}
                     .offset(x = (-4).dp, y = (-34).dp)
             )
         Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
@@ -154,6 +163,7 @@ internal fun CalendarPane(
                             val date = month.withDayOfMonth(dayNum)
                             CalDayCell(
                                 stat = stat,
+                                date = date,
                                 isToday = date == today,
                                 // v2.24：基准从「本月最高单日」改成「本月非零日的 P95」，
                                 // 和近一年热力图用同一口径（见 HeatmapData）
@@ -259,6 +269,7 @@ private fun CalLegendDot(color: Color, label: String) {
 @Composable
 private fun CalDayCell(
     stat: DayStat,
+    date: LocalDate,
     isToday: Boolean,
     busyExpense: Long,
     modifier: Modifier = Modifier,
@@ -290,7 +301,8 @@ private fun CalDayCell(
             .heightIn(min = 50.dp)
             .clip(ContShapes.of(Radius.md))
             .background(bg)
-            .clickable(enabled = stat.hasData) { onClick() },
+            .then(if (stat.hasData) Modifier.clickable(onClickLabel = "查看当日明细", onClick = onClick) else Modifier)
+            .clearAndSetSemantics { contentDescription = dayDescription(date, stat, isToday) },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(5.dp))
@@ -319,9 +331,10 @@ private fun CalDayCell(
  * 以前 1000~9999 是写全的（`4400`），格子里四位数字会把日期挤瘦；
  * 现在 1000 以上先缩 k，过万再缩 w —— 三种长度都控制在 4 个字符内。
  */
-private fun compactYuan(cents: Long): String {
+internal fun compactYuan(cents: Long): String {
     val yuan = cents / 100.0
     return when {
+        cents in 1L..99L -> "<1"
         yuan >= 10000 -> String.format(java.util.Locale.US, "%.1fw", yuan / 10000).replace(".0w", "w")
         yuan >= 1000 -> String.format(java.util.Locale.US, "%.1fk", yuan / 1000).replace(".0k", "k")
         else -> Math.round(yuan).toString()
@@ -330,6 +343,19 @@ private fun compactYuan(cents: Long): String {
 
 /** 幽灵月份数字的字号。**装饰层，不属于正文档位** —— 别在别处照抄这个数 */
 private val GhostMonthSize = 190.sp
+
+internal fun dayDescription(date: LocalDate, stat: DayStat, isToday: Boolean): String = buildString {
+    if (isToday) append("今天，")
+    append("${date.year}年${date.monthValue}月${date.dayOfMonth}日")
+    if (!stat.hasData) {
+        append("，无账单")
+        return@buildString
+    }
+    append("，共${stat.count}笔")
+    if (stat.expenseCents != 0L) append("，支出${Money.withSymbol(stat.expenseCents)}")
+    if (stat.incomeCents != 0L) append("，收入${Money.withSymbol(stat.incomeCents)}")
+    if (stat.otherCount > 0) append("，其中${stat.otherCount}笔不计收支")
+}
 
 /**
  * 日历卡上的水波焦散（存根 07·3.7）。

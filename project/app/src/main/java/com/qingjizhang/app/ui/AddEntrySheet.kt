@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +30,10 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +54,7 @@ import com.qingjizhang.app.ui.components.LocalKeyHaptic
 import com.qingjizhang.app.ui.components.LocalKeySound
 import com.qingjizhang.app.ui.components.SwitchRow
 import com.qingjizhang.app.ui.components.consumeSheetDrag
+import com.qingjizhang.app.ui.components.pressable
 import com.qingjizhang.app.ui.components.RowDivider
 import com.qingjizhang.app.ui.components.TextBadge
 import com.qingjizhang.app.ui.components.TextInputSheet
@@ -876,8 +882,24 @@ fun AddEntrySheet(
         )
     }
 
+    var submitting by remember { mutableStateOf(false) }
+    fun submit(write: suspend () -> Boolean) {
+        if (submitting) return
+        submitting = true
+        scope.launch {
+            var close = false
+            try {
+                close = write()
+                if (close) onDismiss()
+            } finally {
+                if (!close) submitting = false
+            }
+        }
+    }
+
     /** 保存并关闭面板 */
     fun doSave() {
+        if (submitting) return
         val amount = amountToSave()
         // v2.50.0：编辑模板 —— 写回 `bill_template`，不写账单、不动余额、不进回收站。
         //
@@ -895,6 +917,7 @@ fun AddEntrySheet(
                         merchant.trim().ifBlank { if (type == TxnType.INCOME) "收入模板" else "支出模板" }
                     }
                 }
+            submitting = true
             vm.saveTemplate(
                 tpl.copy(
                     // 名字：用户改过就用新的，没改过（或改成空白）保留原来的
@@ -924,7 +947,7 @@ fun AddEntrySheet(
                 return
             }
             amountReplacePending = false
-            scope.launch { if (vm.updateArAp(buildArAp(amount))) onDismiss() }
+            submit { vm.updateArAp(buildArAp(amount)) }
             return
         }
         // F47：应收 / 应付只校验金额；等写库成功再关面板，失败留在面板上并给出提示，
@@ -935,9 +958,7 @@ fun AddEntrySheet(
                 return
             }
             amountReplacePending = false
-            scope.launch {
-                if (vm.saveArAp(buildArAp(amount))) onDismiss()
-            }
+            submit { vm.saveArAp(buildArAp(amount)) }
             return
         }
         validationError(amount)?.let {
@@ -948,9 +969,7 @@ fun AddEntrySheet(
         amountReplacePending = false
         // v2.29.0：等写库结果再关面板。原来 saveTxn 是 fire-and-forget，
         // 面板先关、写库后失败，用户只看到一闪而过的提示，以为「按了没反应」。
-        scope.launch {
-            if (vm.saveTxnAwait(buildTxn(amount), editing == null, tagIds)) onDismiss()
-        }
+        submit { vm.saveTxnAwait(buildTxn(amount), editing == null, tagIds) }
     }
 
     /**
@@ -958,6 +977,7 @@ fun AddEntrySheet(
      * 保存成功后金额被清空，重复点「再记」不会被判成有效金额，所以不会重复保存同一笔。
      */
     fun doSaveAndNext() {
+        if (submitting) return
         val amount = amountToSave()
         // v2.50.0：模板没有「再记一条」（模板不是流水），直接按保存处理
         if (request.editingTemplate != null) {
@@ -977,8 +997,8 @@ fun AddEntrySheet(
                 return
             }
             val item = buildArAp(amount)
-            scope.launch {
-                if (!vm.saveArAp(item)) return@launch
+            submit {
+                if (!vm.saveArAp(item)) return@submit false
                 editing = null
                 amountText = ""
                 amountReplacePending = false
@@ -995,7 +1015,8 @@ fun AddEntrySheet(
                 exitTextInput()
                 // v2.29.0：再记后把面板滚回顶部 —— 用户刚才可能为了选分类滚到了底部，
                 // 下一笔的金额 / 分类区在顶上却还停在原来的位置，看不到自己刚清空的金额
-                scrollState.animateScrollTo(0)
+                scope.launch { if (motion.enabled) scrollState.animateScrollTo(0) else scrollState.scrollTo(0) }
+                false
             }
             return
         }
@@ -1003,7 +1024,7 @@ fun AddEntrySheet(
             vm.toast(it)
             return
         }
-        scope.launch {
+        submit {
             if (vm.saveTxnAndContinue(buildTxn(amount), editing == null, tagIds)) {
                 // 只重置「这一笔的内容」；类型、分类、账户、时间上下文都留着，连续记账不用重选
                 editing = null
@@ -1028,8 +1049,9 @@ fun AddEntrySheet(
                 dateTime = LocalDateTime.now()
                 exitTextInput()
                 // v2.29.0：同 arAp 分支，再记后滚回顶部
-                scrollState.animateScrollTo(0)
+                scope.launch { if (motion.enabled) scrollState.animateScrollTo(0) else scrollState.scrollTo(0) }
             }
+            false
         }
     }
 
@@ -1741,6 +1763,7 @@ fun AddEntrySheet(
                     // v2.33.0：三份状态（金额 / 算式 / 待替换标记）由 keypadPress 一次算清，
                     // 这里只负责写回 —— 键盘逻辑全在纯函数里，有单测
                     onKey = { k ->
+                        if (submitting) return@Keypad
                         val r = keypadPress(amountText, amountExpr, k, amountReplacePending)
                         amountText = r.amount
                         amountExpr = r.expr
@@ -1750,7 +1773,11 @@ fun AddEntrySheet(
                     onSaveAndNext = { doSaveAndNext() },
                     onBeforeKey = { exitTextInput() },
                     // 编辑模板时按键文案跟着变：这一下存的是模板，不是一笔账
-                    saveLabel = if (request.editingTemplate != null) "存模板" else "保存",
+                    saveLabel = when {
+                        submitting -> "…"
+                        request.editingTemplate != null -> "存模板"
+                        else -> "保存"
+                    },
                     nextLabel = if (request.editingTemplate != null) null else "再记"
                 )
             }
@@ -2170,12 +2197,13 @@ private fun CompactGroup(content: @Composable ColumnScope.() -> Unit) {
  * 未选中＝浅灰圆底 + 分类自己的颜色；选中＝品牌色实心圆 + 白图标（跟随主题色）。
  */
 @Composable
-private fun CategoryGrid(
+internal fun CategoryGrid(
     list: List<Category>,
     selectedId: Long,
     columns: Int = 4,
     circle: Dp = 48.dp,
     iconSize: Dp = 22.dp,
+    pressShape: androidx.compose.ui.graphics.Shape = ContShapes.of(Radius.md),
     /** 传了就多渲染一格「＋」，位置在最后一个分类之后（v2.57.0） */
     onAdd: (() -> Unit)? = null,
     onPick: (Long) -> Unit
@@ -2197,16 +2225,19 @@ private fun CategoryGrid(
                             onAdd?.invoke()
                         }
                     } else {
-                        CategoryGridItem(
-                            c = c,
-                            on = c.id == selectedId,
-                            circle = circle,
-                            iconSize = iconSize,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            haptic()
-                            sound(KeySound.Scene.CATEGORY)
-                            onPick(c.id)
+                        key(c.id) {
+                            CategoryGridItem(
+                                c = c,
+                                on = c.id == selectedId,
+                                circle = circle,
+                                iconSize = iconSize,
+                                pressShape = pressShape,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                haptic()
+                                sound(KeySound.Scene.CATEGORY)
+                                onPick(c.id)
+                            }
                         }
                     }
                 }
@@ -2274,27 +2305,59 @@ private fun CategoryGridItem(
     on: Boolean,
     circle: Dp,
     iconSize: Dp,
+    pressShape: androidx.compose.ui.graphics.Shape,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val motion = LocalAppMotion.current
+    val circleColor by animateColorAsState(
+        targetValue = if (on) Primary else FieldBg,
+        animationSpec = motion.quick(160),
+        label = "categorySelectionColor"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (on) MaterialTheme.colorScheme.onPrimary else categoryColor(c),
+        animationSpec = motion.quick(160),
+        label = "categorySelectionIcon"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (on) Primary else Sub2,
+        animationSpec = motion.quick(160),
+        label = "categorySelectionLabel"
+    )
+    val circleScale by animateFloatAsState(
+        targetValue = if (on && motion.level >= AppMotionLevel.Standard) 1.045f else 1f,
+        animationSpec = motion.quick(160),
+        label = "categorySelectionScale"
+    )
     Column(
         modifier = modifier
-            .clip(ContShapes.of(Radius.md))
-            .clickable(onClick = onClick)
+            .clip(pressShape)
+            .semantics { selected = on }
+            .pressable(
+                onClick = onClick,
+                shape = pressShape,
+                role = Role.RadioButton,
+                scale = motion.level >= AppMotionLevel.Standard,
+                ripple = false
+            )
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             Modifier
                 .size(circle)
-                .clip(CircleShape)
-                .background(if (on) Primary else FieldBg),
+                .graphicsLayer {
+                    scaleX = circleScale
+                    scaleY = circleScale
+                }
+                .background(circleColor, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 categoryIcon(c) ?: Icons.Rounded.Category,
                 contentDescription = null,
-                tint = if (on) MaterialTheme.colorScheme.onPrimary else categoryColor(c),
+                tint = iconTint,
                 modifier = Modifier.size(iconSize)
             )
         }
@@ -2302,7 +2365,7 @@ private fun CategoryGridItem(
         Text(
             c.name,
             fontSize = TypeScale.caption,
-            color = if (on) Primary else Sub2,
+            color = labelColor,
             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -2361,7 +2424,8 @@ private fun SubCategoryPanel(
                     Surface(
                         modifier = Modifier
                             .clip(ContShapes.of(Radius.pill))
-                            .clickable {
+                            .semantics { selected = on }
+                            .clickable(role = Role.RadioButton) {
                                 haptic()
                                 sound(KeySound.Scene.CATEGORY)
                                 onPick(c.id)
@@ -2443,7 +2507,8 @@ private fun CategoryChips(
             Surface(
                 modifier = Modifier
                     .clip(ContShapes.of(Radius.lg))
-                    .clickable {
+                    .semantics { selected = on }
+                    .clickable(role = Role.RadioButton) {
                         haptic()
                         sound(KeySound.Scene.CATEGORY)
                         onPick(c.id)
@@ -2523,6 +2588,9 @@ private fun AccountPickRow(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val current = accounts.firstOrNull { it.id == selectedId }
+    val motion = LocalAppMotion.current
+    val accountHighlight = remember { androidx.compose.animation.core.Animatable(0f) }
+    val feedbackScope = rememberCoroutineScope()
     // N37：选账户时轻振一下
     val haptic = LocalKeyHaptic.current
     // N39：选账户时轻响一下
@@ -2530,33 +2598,45 @@ private fun AccountPickRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable {
-                haptic()
-                sound(KeySound.Scene.CATEGORY)
-                expanded = true
-            }
+            .background(Primary.copy(alpha = 0.10f * accountHighlight.value), ContShapes.of(Radius.md))
+            .pressable(
+                scale = false,
+                ripple = false,
+                role = Role.Button,
+                onClick = {
+                    haptic()
+                    sound(KeySound.Scene.CATEGORY)
+                    expanded = true
+                }
+            )
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, fontSize = TypeScale.body, color = Sub2)
-        Spacer(Modifier.weight(1f))
-        current?.let {
-            val badge = accountBadge(it.type)
-            if (badge != null) {
-                TextBadge(badge, accountColor(it.type), size = 22.dp, radius = 7.dp)
-            } else {
-                IconBadge(accountIcon(it.type), accountColor(it.type), size = 22.dp, iconSize = 13.dp, radius = 7.dp)
+        Spacer(Modifier.width(8.dp))
+        Row(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            current?.let {
+                val badge = accountBadge(it.type)
+                if (badge != null) {
+                    TextBadge(badge, accountColor(it.type), size = 22.dp, radius = 7.dp)
+                } else {
+                    IconBadge(accountIcon(it.type), accountColor(it.type), size = 22.dp, iconSize = 13.dp, radius = 7.dp)
+                }
+                Spacer(Modifier.width(6.dp))
             }
-            Spacer(Modifier.width(6.dp))
+            Text(
+                current?.name ?: "请选择",
+                fontSize = TypeScale.body,
+                color = Ink,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        Text(
-            current?.name ?: "请选择",
-            fontSize = TypeScale.body,
-            color = Ink,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
         Icon(Icons.Rounded.KeyboardArrowRight, null, tint = Chevron, modifier = Modifier.size(18.dp))
     }
     AccountPickerDialog(
@@ -2566,7 +2646,16 @@ private fun AccountPickRow(
         selectedId = selectedId,
         balanceOf = balanceOf,
         onDismiss = { expanded = false },
-        onPick = { onPick(it); expanded = false },
+        onPick = {
+            if (it.id != selectedId && motion.enabled) {
+                feedbackScope.launch {
+                    accountHighlight.snapTo(1f)
+                    accountHighlight.animateTo(0f, motion.quick(320))
+                }
+            }
+            onPick(it)
+            expanded = false
+        },
         disabledId = disabledId
     )
 }
@@ -2611,6 +2700,7 @@ private fun NoteRow(value: String, placeholder: String, onClick: () -> Unit) {
 private fun AttrChip(text: String, highlighted: Boolean = false, onClick: () -> Unit) = AppChip(
     text = text,
     selected = highlighted,
+    fieldFeedback = true,
     tone = ChipTone.Field,
     size = ChipSize.Normal,
     shape = ContShapes.of(Radius.lg),

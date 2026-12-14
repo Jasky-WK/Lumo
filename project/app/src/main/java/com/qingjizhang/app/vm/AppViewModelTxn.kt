@@ -44,14 +44,27 @@ internal fun AppViewModel.savedNoticeOf(
             if (accountName.isNotBlank()) append(" · ").append(accountName)
         }
     } else {
-        "已记一笔 · " + (if (txn.type == TxnType.INCOME) "收入" else "支出") +
-            " ¥" + Money.text(txn.amountCents)
+        savedEntryText(txn)
     }
     return toastOf(
         text = text,
         tone = ToastTone.Success,
         action = if (quickName != null) ToastAction.UndoQuickAdd(id) else null
     )
+}
+
+internal fun savedEntryText(txn: Txn): String {
+    val kind = when (txn.type) {
+        TxnType.INCOME -> "收入"
+        TxnType.EXPENSE -> "支出"
+        TxnType.TRANSFER -> "互转"
+        TxnType.LEND_BORROW -> when (txn.direction) {
+            Direction.LEND -> "借出"
+            Direction.BORROW -> "借入"
+            Direction.NONE -> "借贷"
+        }
+    }
+    return "已记一笔 · $kind ${Money.withSymbol(txn.amountCents)}"
 }
 
 fun AppViewModel.saveTxn(txn: Txn, isNew: Boolean, tagIds: List<Long> = emptyList()) {

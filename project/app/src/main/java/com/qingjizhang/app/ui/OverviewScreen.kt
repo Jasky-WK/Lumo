@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -711,12 +714,17 @@ internal fun ChartIcon(
     label: String,
     onClick: () -> Unit
 ) {
+    val background by animateColorAsState(
+        if (on) Primary else FieldBg,
+        animationSpec = com.qingjizhang.app.ui.theme.LocalAppMotion.current.quick(140),
+        label = "chartChoice"
+    )
     Box(
         Modifier
             .size(36.dp)
             .clip(ContShapes.of(Radius.sm))
-            .background(if (on) Primary else FieldBg)
-            .clickable(onClickLabel = label) { onClick() },
+            .background(background)
+            .selectable(selected = on, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(

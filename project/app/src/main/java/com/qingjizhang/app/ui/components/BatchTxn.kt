@@ -4,7 +4,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.ui.theme.Radius
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import com.qingjizhang.app.ui.theme.LocalAppMotion
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -27,9 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -132,24 +130,16 @@ fun TxnSelectableRow(
                 .clip(ContShapes.of(Radius.lg))
                 .background(if (checked) PrimaryBg else CardWhite)
                 // v2.9.1 无障碍：整行是一个可勾选的开关，TalkBack 需要知道当前是否已选中
-                .semantics {
-                    role = Role.Checkbox
-                    stateDescription = if (checked) "已选中" else "未选中"
-                }
-                .clickable { state.toggle(id) },
+                .toggleable(value = checked, role = Role.Checkbox) { state.toggle(id) },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // v2.95.0（#11 批量错峰打勾）：勾不是「换了个图标」，而是**弹出来**的。
-            // 用欠阻尼 spring（ζ=0.5）让它先过冲再落定 —— 连点几行时这一下的弹性
-            // 就是「刚才那一下真的勾上了」的反馈。颜色同时从灰过渡到主色。
             val checkP by animateFloatAsState(
                 targetValue = if (checked) 1f else 0f,
-                animationSpec = spring(dampingRatio = 0.5f, stiffness = 700f),
+                animationSpec = LocalAppMotion.current.pressProgress(),
                 label = "batchCheck"
             )
             Icon(
                 if (checked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                // 选中态通过 stateDescription 播报，图标本身不再重复朗读
                 contentDescription = null,
                 tint = if (checked) Primary else Chevron,
                 modifier = Modifier

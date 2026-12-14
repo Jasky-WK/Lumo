@@ -19,6 +19,17 @@ import org.junit.Test
  * 用户切到「关闭」发现还有按压缩放，会以为是 bug。这里把每条契约钉住。
  */
 class AppMotionTest {
+    @Test
+    fun amountTransitionKeepsThePreviousRollingStyle() {
+        assertTrue(AppMotion(AppMotionLevel.Off).roll<Float>() is SnapSpec<*>)
+        val lite = AppMotion(AppMotionLevel.Lite).roll<Float>() as TweenSpec<Float>
+        assertEquals(320, lite.durationMillis)
+        for (level in listOf(AppMotionLevel.Standard, AppMotionLevel.Full)) {
+            val spec = AppMotion(level).roll<Float>() as TweenSpec<Float>
+            assertEquals(1000, spec.durationMillis)
+            assertTrue((0..100).any { spec.easing.transform(it / 100f) > 1f })
+        }
+    }
 
     @Test
     fun `关闭档所有动画都是瞬时`() {

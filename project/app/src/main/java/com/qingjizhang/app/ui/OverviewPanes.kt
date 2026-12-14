@@ -14,16 +14,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animate
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +46,7 @@ import com.qingjizhang.app.vm.setFlowMode
 import com.qingjizhang.app.vm.toast
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToLong
 import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
@@ -75,7 +73,7 @@ internal fun OverviewPane(
     // 图表口径（F15）：0 支出 / 1 收入。下钻的 filter 也要跟着它走（F17），所以提到最外层
     val flowMode by vm.flowMode.collectAsStateWithLifecycle()
     val ledger by vm.currentLedger.collectAsStateWithLifecycle()
-    val budgetUsed by vm.budgetUsedCents.collectAsStateWithLifecycle()
+    val budgetUsed by vm.overviewBudgetUsedCents.collectAsStateWithLifecycle()
     val advCustomBudget by vm.advCustomBudget.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val catChart by vm.chartStyle.collectAsStateWithLifecycle()
@@ -167,23 +165,10 @@ internal fun OverviewPane(
     // 收入与结余压成下面一行小字。点哪块都仍然进对应明细，功能没少。
     val budget = ledger?.monthlyBudgetCents ?: 0L
     val motion = LocalAppMotion.current
-    // 厘米是 1000ms + 回弹曲线：数字末段会冲过目标再落回来，这一下就是「钱数出来了」
-    val heroExpense by animateFloatAsState(
-        targetValue = stats.expenseCents.toFloat(),
-        animationSpec = motion.roll(),
-        label = "heroExpense"
-    )
-    val footIncome by animateFloatAsState(
-        targetValue = stats.incomeCents.toFloat(),
-        animationSpec = motion.roll(),
-        label = "footIncome"
-    )
-    val footBalance by animateFloatAsState(
-        targetValue = stats.balanceCents.toFloat(),
-        animationSpec = motion.roll(),
-        label = "footBalance"
-    )
     CardBox {
+        val animatedExpense = rememberRollingCents(stats.expenseCents, motion)
+        val animatedIncome = rememberRollingCents(stats.incomeCents, motion)
+        val animatedBalance = rememberRollingCents(stats.balanceCents, motion)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("支出", fontSize = TypeScale.sub, color = Sub)
@@ -198,7 +183,7 @@ internal fun OverviewPane(
             }
             Spacer(Modifier.height(2.dp))
             AmountText(
-                cents = heroExpense.toLong(),
+                cents = animatedExpense,
                 color = Ink,
                 fontSize = TypeScale.hero,
                 modifier = Modifier
@@ -218,15 +203,15 @@ internal fun OverviewPane(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 FootAmount(
                     label = "收入",
-                    cents = footIncome.toLong(),
+                    cents = animatedIncome,
                     color = Income,
                     sign = "+",
                     modifier = Modifier.weight(1f)
                 ) { onDrillDown(TxnListSpecs.period(kind, anchor, 2, rangeStart = rangeStart, rangeEnd = rangeEnd)) }
                 FootAmount(
                     label = "结余",
-                    cents = footBalance.toLong(),
-                    color = if (stats.balanceCents < 0) Expense else Primary,
+                    cents = animatedBalance,
+                    color = if (animatedBalance < 0) Expense else Primary,
                     sign = "",
                     modifier = Modifier.weight(1f)
                 ) { onDrillDown(TxnListSpecs.period(kind, anchor, 0, rangeStart = rangeStart, rangeEnd = rangeEnd)) }
@@ -429,6 +414,9 @@ internal fun OverviewPane(
  * 四个维度的合计与页面顶部数字对齐；区别只在于「一笔账单归到哪个键上」：
  * 分类是一对一，标签是一对多（一笔挂两个标签就分别计两次），账户与商家是一对一。
  */
+internal fun unfinishedMonthIndex(year: Int, today: LocalDate): Int? =
+    if (year == today.year) today.monthValue - 1 else null
+
 @Composable
 internal fun TrendPane(
     vm: AppViewModel,
@@ -525,12 +513,11 @@ internal fun TrendPane(
                     report.months,
                     Modifier.padding(horizontal = 12.dp),
                     // v2.95.0：当前年视图下，最后那个月还没过完 —— 用斜纹标「还在涨」
-                    forecastIndex = report.months.indexOfLast { it.label == LocalDate.now().monthValue.toString() + "月" }
-                        .takeIf { it >= 0 },
+                    forecastIndex = unfinishedMonthIndex(anchor.year, LocalDate.now()),
                     // 尾随 lambda 只能填最后一个参数，这里必须显式命名
                     onBarClick = { idx: Int ->
                         // v2.10.0：点某个月 → 该月账单明细（月份下标从 0 开始，+1 即月份）
-                        vm.openTxnList(
+                        onDrillDown(
                             TxnListSpecs.period(
                                 kind = 1,
                                 anchor = LocalDate.of(anchor.year, idx + 1, 1),
@@ -1077,12 +1064,45 @@ private fun FootAmount(
         Text(label, fontSize = TypeScale.caption, color = Sub)
         Spacer(Modifier.height(2.dp))
         Text(
-            sign + Money.withSymbol(kotlin.math.abs(cents)),
+            (if (cents < 0) "-" else sign) + Money.withSymbol(kotlin.math.abs(cents)),
             fontSize = TypeScale.body,
             fontWeight = FontWeight.Bold,
             color = color,
             maxLines = 1
         )
+    }
+}
+
+/**
+ * 总览金额的滚动显示。
+ *
+ * 动画只插值 0..1 的进度，金额本身始终按「分」用 Long 计算，避免旧版
+ * 直接把金额转成 Float 后在大金额上丢掉角分。进度曲线仍由 [AppMotion.roll]
+ * 提供，因此标准/完整档保留旧版的数字滚动和末段回弹，关闭档直接落到最终值。
+ */
+@Composable
+private fun rememberRollingCents(target: Long, motion: AppMotion): Long {
+    var displayed by remember { mutableLongStateOf(if (motion.enabled) 0L else target) }
+    LaunchedEffect(target, motion.level) {
+        val start = displayed
+        if (motion.enabled && start != target) {
+            animate(0f, 1f, animationSpec = motion.roll()) { fraction, _ ->
+                displayed = interpolateCents(start, target, fraction)
+            }
+        }
+        displayed = target
+    }
+    return if (motion.enabled) displayed else target
+}
+
+internal fun interpolateCents(from: Long, target: Long, fraction: Float): Long {
+    if (fraction <= 0f || from == target) return from
+    if (fraction == 1f) return target
+    val value = (from.toDouble() + (target.toDouble() - from.toDouble()) * fraction).roundToLong()
+    return when {
+        from >= 0L && target >= 0L -> value.coerceAtLeast(0L)
+        from <= 0L && target <= 0L -> value.coerceAtMost(0L)
+        else -> value
     }
 }
 

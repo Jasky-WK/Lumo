@@ -1,6 +1,6 @@
 # Lumo
 
-一个纯本地的 Android 记账 App：**安装包里没有网络权限**，没有账号、没有广告、没有内购，2.3MB。
+一个纯本地的 Android 记账 App：**安装包没有 `INTERNET` 权限**，没有账号、广告或内购。
 
 > 不是"承诺不上传"，是它根本连不上网。
 
@@ -26,8 +26,10 @@
 周期识别（"每月 15 号有一笔 ¥800，要设成周期记账吗"）、月度对比、预算超支预测。
 
 **数据安全**
-完整备份（单文件包含所有账本与设置）、导入前预览与差异对比、CSV 导入导出、
+数据库完整备份（单文件包含所有账本数据与设置）、导入前预览与差异对比、CSV 导入导出、
 回收站 30 天、每月自动备份、数据自检、崩溃日志与诊断导出。
+
+> 小票和卡面图片保存在应用私有目录，当前不包含在备份文件中；重装或迁移后需要重新添加。
 
 **其他**
 搜索组合筛选、桌面小组件 ×4、深色模式、3 套主题色、读屏支持。
@@ -37,19 +39,19 @@
 - **不自动入账**：任何自动识别都只生成"待确认"，因为记错一笔比漏记更糟
 - **不做"看起来很智能"的功能**：试过 10 套主题色、通知自动记账、一句话记账，最后都删了——准确率不到 95% 的自动化是负资产
 - **余额不落库**：余额 = 初始余额 + 流水净影响，实时聚合，避免两处对不上
-- **不清库升级**：21 段数据库迁移，从 v1 到 v22 全部 `addMigrations`
+- **不清库升级**：保留历史 Room 数据库迁移，当前 schema 为 v36
 
 ## 构建
 
 ```bash
-# 需要 JDK 17、Android SDK 34、Gradle 8.7
-export JAVA_HOME=/path/to/jdk-17
-export ANDROID_HOME=/path/to/android-sdk
-gradle :app:testDebugUnitTest :app:assembleRelease
+# 需要 JDK 17、Android SDK Platform 37
+# 在 project/ 目录运行；Windows PowerShell
+.\gradlew.bat :app:testDebugUnitTest :app:assembleRelease
 ```
 
-`local.properties` 需自行创建，写入 `sdk.dir=/path/to/android-sdk`；
-签名需要自己的 keystore，改 `app/build.gradle.kts` 里的 `signingConfigs`。
+首次构建前，在 `project/local.properties` 写入 `sdk.dir=<Android SDK 路径>`。
+`project/gradle/wrapper/gradle-wrapper.properties` 当前指向本机 Gradle 分发包路径，换机器构建前需改成该机器可用的 Gradle 分发地址。
+Release 构建优先使用 `project/app/bookkeeping.jks`；该文件不存在时会回退到 debug 签名，回退包仅用于本机验证，不应用于正式发布。
 
 ## 项目结构
 
@@ -62,7 +64,8 @@ app/src/main/java/com/qingjizhang/app/
 └── util/      金额、日期、日志、导出
 ```
 
-技术栈：Kotlin 2.0.21 · Jetpack Compose（BOM 2024.09）· Room 2.6.1（KSP）· 单 Activity + Navigation Compose · 243 个单元测试
+技术栈：JDK 17 · AGP 8.13.1 · Kotlin 2.3.20 · Jetpack Compose（BOM 2026.04.01）· Room 2.8.5（KSP）· 单 Activity + Navigation Compose。
+JVM 测试覆盖账务逻辑、Robolectric 数据库迁移及月度卡片渲染，测试数量以本次 Gradle 报告为准。
 
 ## 文档
 

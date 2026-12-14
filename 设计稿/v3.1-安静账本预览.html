@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumo v3.1 · 票根首页 预览（对标存根）</title>
+<style>
+:root{--g1:#2F8285;--g2:#66C3C4;--panel:#F4FBFB;--card:#FFFDFB;--stub:#EFF4F8;--ink:#1E2528;--sub:#6E797B;--onG:#DFF0F0;--red:#D8412F;--inc:#1E7A3C;--lav:#DCDEF9;--lavInk:#3B3478;--line:#E4ECEC;--sh:0 3px 14px rgba(0,0,0,.09)}
+.dark{--g1:#123A3C;--g2:#1F5E60;--panel:#121718;--card:#1A2022;--stub:#20282B;--ink:#E7EEEE;--sub:#8E9A9C;--onG:#A9CFCF;--red:#F07A68;--inc:#6CC48A;--lav:#2C2C4A;--lavInk:#C9C6F2;--line:#263032;--sh:0 3px 14px rgba(0,0,0,.4)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-font-smoothing:antialiased}
+body{background:#D9E2E2;font-family:"MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;padding:32px 20px 60px}
+body.dp{background:#0A0E0E;color:#ddd}
+.num{font-family:"Nunito","SF Pro Rounded","PingFang SC",sans-serif;font-variant-numeric:tabular-nums;font-weight:800}
+.head{max-width:1300px;margin:0 auto 24px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.head h1{font-size:22px;font-weight:800}.head p{font-size:13px;opacity:.7;margin-top:6px;max-width:760px;line-height:1.7}
+.tg{border:0;border-radius:99px;padding:10px 18px;background:#1E2528;color:#fff;font-weight:600;cursor:pointer}
+.stage{display:flex;gap:40px;flex-wrap:wrap;justify-content:center}
+.cap{text-align:center;font-size:12px;opacity:.6;margin-top:12px}
+.phone{position:relative;width:375px;height:812px;border-radius:44px;overflow:hidden;color:var(--ink);background:linear-gradient(160deg,var(--g1),var(--g2) 55%);box-shadow:0 30px 60px -20px rgba(0,0,0,.4),0 0 0 9px #111,0 0 0 10.5px #333}
+.phone.plain{background:var(--panel)}
+.st{height:44px;display:flex;justify-content:space-between;align-items:center;padding:0 28px;font-size:13px;font-weight:600;color:#fff}.plain .st{color:var(--ink)}
+.sc{position:absolute;inset:44px 0 0;overflow-y:auto;scrollbar-width:none;padding-bottom:120px}.sc::-webkit-scrollbar{display:none}
+.top{display:flex;justify-content:space-between;align-items:center;padding:4px 22px 0;color:#fff}.plain .top{color:var(--ink)}
+.top h2{font-size:30px;font-weight:800;letter-spacing:-.02em}.top .lg{font-size:13px;color:var(--onG);margin-top:2px}.plain .top .lg{color:var(--sub)}
+.ics{display:flex;gap:10px}.ic{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;color:#fff;font-size:16px}.plain .ic{background:var(--stub);color:var(--sub)}
+/* hero */
+.hero{padding:18px 22px 0;color:#fff}
+.hero .l{font-size:13px;color:var(--onG)}
+.amt{display:flex;align-items:baseline;margin-top:4px;line-height:1}
+.amt .y{font-size:22px;margin-right:3px}.amt .i{font-size:44px}.amt .d{font-size:22px;opacity:.85}
+.flow{display:flex;gap:22px;margin-top:12px;font-size:12px;color:var(--onG)}.flow b{display:block;font-size:17px;color:#fff;margin-top:2px}
+/* deck */
+.deck{position:relative;height:150px;margin:20px 22px 0}
+.deck .f{position:absolute;left:50%;top:14px;width:170px;height:118px;margin-left:-85px;border-radius:20px;transform-origin:50% 140%}
+.deck .main{position:absolute;left:50%;top:6px;width:186px;height:128px;margin-left:-93px;border-radius:22px;background:var(--card);box-shadow:var(--sh);padding:14px 16px;color:var(--ink)}
+.main .dd{font-size:12px;color:var(--sub);display:flex;justify-content:space-between}
+.main .dd i{font-style:normal;color:var(--red);font-weight:700}
+.main .v{font-size:28px;margin-top:8px}.main .v small{font-size:15px}
+.main .k{font-size:11px;color:var(--sub);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ruler{height:26px;margin:4px 22px 0;position:relative;background:repeating-linear-gradient(90deg,rgba(255,255,255,.55) 0 1px,transparent 1px 11px);mask:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent)}
+.ruler:after{content:"";position:absolute;left:50%;top:-2px;width:2px;height:30px;background:var(--red);border-radius:2px}
+/* panel */
+.panel{background:var(--panel);border-radius:36px 36px 0 0;margin-top:18px;padding:22px 22px 30px;min-height:520px}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:4px 2px 10px;font-size:15px;color:var(--sub);font-weight:500}.sec a{font-size:12px}
+.bud{display:flex;height:59px;border-radius:14px;overflow:hidden;margin-bottom:22px}
+.bud div{padding:10px 12px;font-size:11px}.bud b{display:block;font-size:17px;margin-top:3px}
+.bud .u{flex:53;background:var(--lav);color:var(--lavInk)}
+.bud .r{flex:47;background:repeating-linear-gradient(45deg,var(--lav) 0 2px,transparent 2px 8px),var(--card);color:var(--lavInk)}
+.quick{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin-bottom:22px}
+.qc{flex:none;width:86px;height:70px;border-radius:18px;background:var(--card);box-shadow:var(--sh);padding:10px;font-size:12px}.qc em{display:block;font-style:normal;font-size:20px}.qc span{color:var(--sub);font-size:11px}
+.day{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin:4px 4px 8px}
+.tk{display:flex;height:80px;border-radius:22px;margin-bottom:10px;box-shadow:var(--sh);position:relative}
+.tk .m{flex:1;background:var(--card);border-radius:22px 0 0 22px;display:flex;align-items:center;gap:12px;padding:0 14px}
+.tk .s{width:108px;background:var(--stub);border-radius:0 22px 22px 0;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;padding-right:16px;font-size:11px;color:var(--sub)}
+.tk .s b{font-size:20px;color:var(--ink);margin-bottom:2px}.tk .s b.in{color:var(--inc)}
+.tk:after{content:"";position:absolute;right:104px;top:6px;bottom:6px;width:8px;background:linear-gradient(135deg,var(--card) 25%,transparent 25%) 0 0/8px 8px,linear-gradient(45deg,transparent 75%,var(--card) 75%) 0 0/8px 8px}
+.cat{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:20px;flex:none}
+.tk .n{font-size:17px;font-weight:700}.tk .t{font-size:13px;color:var(--sub);margin-top:2px}
+/* tab */
+.tab{position:absolute;left:22px;right:94px;bottom:24px;height:60px;border-radius:30px;display:flex;align-items:center;background:color-mix(in srgb,var(--panel) 70%,transparent);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px);box-shadow:0 8px 26px -10px rgba(0,0,0,.3),inset 0 0 0 1px rgba(255,255,255,.5)}
+.dark .tab{box-shadow:0 8px 26px -10px #000,inset 0 0 0 1px rgba(255,255,255,.08)}
+.tab div{flex:1;text-align:center;font-size:11px;color:var(--sub)}.tab i{display:block;font-style:normal;font-size:19px}.tab .on{color:var(--g1);font-weight:700}.dark .tab .on{color:var(--g2)}
+.fab{position:absolute;right:22px;bottom:24px;width:60px;height:60px;border-radius:50%;background:linear-gradient(160deg,var(--g1),var(--g2));color:#fff;display:grid;place-items:center;font-size:30px;box-shadow:0 10px 24px -6px rgba(47,130,133,.6),inset 0 1px 0 rgba(255,255,255,.4)}
+/* wallet */
+.wal{padding:16px 16px 0;position:relative}
+.cd{height:228px;border-radius:24px;padding:18px 18px;color:#fff;position:relative;overflow:hidden;box-shadow:0 -6px 16px -6px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.35)}
+.cd+.cd{margin-top:-152px}
+.cd:before{content:"";position:absolute;inset:-40% 30% -40% 30%;background:rgba(255,255,255,.12);transform:rotate(35deg)}
+.cd .r1{display:flex;align-items:center;gap:12px;position:relative}
+.cd .lo{width:40px;height:40px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:18px;color:#333}
+.cd .nm{font-size:17px;font-weight:700}.cd .ty{font-size:11px;opacity:.8}
+.cd .bal{position:absolute;right:18px;top:22px;font-size:20px}
+.net{padding:8px 22px 6px}.net .l{font-size:13px;color:var(--sub)}
+.notes{max-width:1300px;margin:36px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.notes div{background:rgba(255,255,255,.6);border-radius:16px;padding:14px 16px;font-size:13px;line-height:1.7}.dp .notes div{background:rgba(255,255,255,.06)}.notes b{display:block;margin-bottom:4px}
+</style>
+</head>
+<body>
+<div class="head"><div><h1>Lumo v3.1 · 「票根」首页方案（对标存根）</h1>
+<p>来源：寸根逆向 06/07 实测 token —— 青色渐变底 160°、36dp 面板、金额 Nunito 800 整数大/小数小底对齐、票根行（主区 + 锯齿 + 冷白存根）、预算双块（实色 + 斜纹）、日牌堆 + 红色指针刻度尺、钱包卡露出 76dp。保留 Lumo 现有的「结余/收入/支出拆开可点」。</p></div>
+<button class="tg" onclick="document.querySelectorAll('.phone').forEach(p=>p.classList.toggle('dark'));document.body.classList.toggle('dp')">切换 浅色 / 深色</button></div>
+<div class="stage">
+
+<div><div class="phone"><div class="st"><span>9:41</span><span>●●▮</span></div><div class="sc">
+<div class="top"><div><h2>12月</h2><div class="lg">日常账本 ▾</div></div><div class="ics"><div class="ic">⌕</div><div class="ic">🔔</div></div></div>
+<div class="hero"><div class="l">本月结余 ›</div><div class="amt num"><span class="y">¥</span><span class="i">8,443</span><span class="d">.50</span></div>
+<div class="flow"><div>收入 ›<b class="num">¥12,800.00</b></div><div>支出 ›<b class="num">¥4,356.50</b></div></div></div>
+<div class="deck">
+<div class="f" style="background:#C7D8CF;transform:rotate(-30deg) scale(.92)"></div><div class="f" style="background:#C7D8CF;transform:rotate(30deg) scale(.92)"></div>
+<div class="f" style="background:#BCD9ED;transform:rotate(-20deg) scale(.95)"></div><div class="f" style="background:#F3C4A6;transform:rotate(20deg) scale(.95)"></div>
+<div class="f" style="background:#D6CDE3;transform:rotate(-9deg) scale(.98)"></div><div class="f" style="background:#D6CDE3;transform:rotate(9deg) scale(.98)"></div>
+<div class="main"><div class="dd"><span>12月14日 周一</span><i>今天</i></div><div class="v num"><small>−¥</small>63<small>.00</small></div><div class="k">咖啡 · 午饭 · 2 笔</div></div></div>
+<div class="ruler"></div>
+<div class="panel">
+<div class="sec"><span>12月预算</span><a>预算中心 ›</a></div>
+<div class="bud"><div class="u">已花 73%<b class="num">¥4,356.50</b></div><div class="r">还剩<b class="num">¥1,643.50</b></div></div>
+<div class="sec"><span>随手记</span><a>管理 ›</a></div>
+<div class="quick"><div class="qc"><em>☕</em>咖啡 <span class="num">28</span></div><div class="qc"><em>🚇</em>地铁 <span class="num">4</span></div><div class="qc"><em>🍱</em>午饭 <span class="num">35</span></div><div class="qc"><em>＋</em>添加</div></div>
+<div class="sec"><span>最近账单</span><a>全部 ›</a></div>
+<div class="day"><span>今天</span><span class="num" style="font-weight:700">支 63.00</span></div>
+<div class="tk"><div class="m"><div class="cat" style="background:#F6E3D4">☕</div><div><div class="n">咖啡</div><div class="t">09:12 · 招商银行</div></div></div><div class="s"><b class="num">−28.00</b>餐饮</div></div>
+<div class="tk"><div class="m"><div class="cat" style="background:#E7E2F3">🍱</div><div><div class="n">午饭</div><div class="t">12:30 · 微信</div></div></div><div class="s"><b class="num">−35.00</b>餐饮</div></div>
+<div class="day"><span>昨天</span><span class="num" style="font-weight:700">收 12,800.00</span></div>
+<div class="tk"><div class="m"><div class="cat" style="background:#DCEFE2">💼</div><div><div class="n">工资</div><div class="t">10:00 · 招商银行</div></div></div><div class="s"><b class="num in">+12,800</b>收入</div></div>
+</div></div>
+<div class="tab"><div class="on"><i>⌂</i>首页</div><div><i>▭</i>账户</div><div><i>◔</i>总览</div></div><div class="fab">＋</div>
+</div><div class="cap">首页 · 青雾底 + 日牌堆 + 36dp 面板 + 票根行</div></div>
+
+<div><div class="phone plain"><div class="st"><span>9:41</span><span>●●▮</span></div><div class="sc">
+<div class="top"><div><h2>钱包</h2><div class="lg">5 个账户</div></div><div class="ics"><div class="ic">⇅</div><div class="ic">＋</div></div></div>
+<div class="net"><div class="l">净资产</div><div class="amt num" style="color:var(--ink)"><span class="y">¥</span><span class="i" style="font-size:38px">126,540</span><span class="d">.18</span></div></div>
+<div class="wal">
+<div class="cd" style="background:linear-gradient(135deg,#E2584A,#C23B2F 60%,#9E2A21)"><div class="r1"><div class="lo">招</div><div><div class="nm">招商银行</div><div class="ty">储蓄卡 · 6621</div></div></div><div class="bal num">72,410.00</div></div>
+<div class="cd" style="background:linear-gradient(135deg,#3B8CF0,#1677FF 60%,#0E5BD0)"><div class="r1"><div class="lo">支</div><div><div class="nm">支付宝</div><div class="ty">余额 + 余额宝</div></div></div><div class="bal num">18,890.18</div></div>
+<div class="cd" style="background:linear-gradient(135deg,#38C173,#26AE62 60%,#0E964A)"><div class="r1"><div class="lo">微</div><div><div class="nm">微信钱包</div><div class="ty">零钱</div></div></div><div class="bal num">7,000.00</div></div>
+<div class="cd" style="background:linear-gradient(135deg,#3A4150,#232833 60%,#14171D)"><div class="r1"><div class="lo">招</div><div><div class="nm">招行信用卡</div><div class="ty">12月20日还款 · 还剩 6 天</div></div></div><div class="bal num">−5,440.00</div></div>
+<div class="cd" style="background:linear-gradient(135deg,#D9A441,#B58A2E 60%,#8E6A1E)"><div class="r1"><div class="lo">基</div><div><div class="nm">基金组合</div><div class="ty">本月 +2.4%</div></div></div><div class="bal num">33,680.00</div></div>
+</div></div>
+<div class="tab"><div><i>⌂</i>首页</div><div class="on"><i>▭</i>账户</div><div><i>◔</i>总览</div></div><div class="fab">＋</div>
+</div><div class="cap">钱包 · 卡堆露出 76dp，135° 渐变 + 斜光（保留现有卡面抽取交互）</div></div>
+
+</div>
+<div class="notes">
+<div><b>从存根拿来的</b>青雾渐变底、36dp 面板、Nunito 圆体金额（整数大 / 小数小）、日牌堆 + 刻度尺、票根行锯齿存根、预算双块、22dp 页边距。</div>
+<div><b>Lumo 保留的</b>结余 / 收入 / 支出拆开可点、随手记、底栏玻璃 + FAB、钱包卡抽取、所有功能入口与数据层。</div>
+<div><b>颜色纪律</b>支出不用红，红色只给「今天 / 当前位置 / 逾期」；收入深绿；预算 lavender。</div>
+<div><b>请你看</b>① 首页青底还是换成你的品牌蓝 ② 日牌堆保留吗 ③ 票根锯齿喜不喜欢 ④ 还缺哪一屏（记一笔 / 总览）。</div>
+</div>
+</body></html>

@@ -1,10 +1,8 @@
 package com.qingjizhang.app.ui
 
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -13,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,7 +36,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.zIndex
 import com.kyant.backdrop.backdrops.layerBackdrop
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -210,6 +206,7 @@ fun HomeScreen(
             .mapTo(mutableSetOf()) { it.id }
     }
     val quickScope = rememberCoroutineScope()
+    val quickInFlight = remember { mutableSetOf<Long>() }
 
     var pendingDelete by remember { mutableStateOf<Txn?>(null) }
     var editing by remember { mutableStateOf<Txn?>(null) }
@@ -411,33 +408,31 @@ fun HomeScreen(
     }
     }
     }
-    // v2.15.19：列表首屏逐条淡入的触发。只在这里（Composable 作用域）能声明状态，
-    // 放进 LazyColumn 的 content 里会报「@Composable 只能在 Composable 里调用」
-    var listIntro by remember { mutableStateOf(false) }
-    LaunchedEffect(recentTxns) {
-        listIntro = false
-        kotlinx.coroutines.delay(40)
-        listIntro = true
-    }
-
-    // v2.44.0：切账本过渡。账本一切，首页从金额到最近 5 笔全换掉，
-    // 直接跳变像「点错了」；这里整块内容做一次 340ms 的「浮上来」：
-    // 透明度 0.35 → 1、缩放 0.985 → 1。
-    //
-    // ⚠️ 必须跳过首次进入：`currentLedgerId` 初始化（0 → 真实 id）也会触发这个 Effect，
-    // 那会让冷启动多一次莫名其妙的淡入，和 listIntro 的逐条淡入叠在一起像卡了两下。
-    val swapIn = remember { Animatable(1f) }
     val ledgerKey = ledger?.id ?: 0L
+    val swapIn = remember(motion.level) { Animatable(1f) }
+    var previousRows by remember(ledgerKey) { mutableStateOf(recentTxns) }
+    var changedId by remember(ledgerKey) { mutableStateOf<Long?>(null) }
+    val rowFlash = remember(ledgerKey, motion.level) { Animatable(0f) }
+    LaunchedEffect(recentTxns, ledgerKey, rowFlash) {
+        changedId = changedRecentId(previousRows, recentTxns)
+        previousRows = recentTxns
+        if (motion.enabled && changedId != null) {
+            rowFlash.snapTo(1f)
+            rowFlash.animateTo(0f, motion.quick(240))
+        }
+        changedId = null
+    }
     var lastLedgerKey by remember { mutableStateOf(ledgerKey) }
     LaunchedEffect(ledgerKey) {
         if (ledgerKey == lastLedgerKey) return@LaunchedEffect
+        val initial = lastLedgerKey == 0L || ledgerKey == 0L
         lastLedgerKey = ledgerKey
-        if (!motion.enabled) {
+        if (initial || !motion.enabled) {
             swapIn.snapTo(1f)
             return@LaunchedEffect
         }
         swapIn.snapTo(0f)
-        swapIn.animateTo(1f, tween(durationMillis = 340, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        swapIn.animateTo(1f, motion.quick(280))
     }
 
     LazyColumn(
@@ -464,20 +459,6 @@ fun HomeScreen(
         // 首屏只留账本本身；角标只算待办 + 提醒，「发现」类不计。
         item {
             Column(Modifier.padding(horizontal = 14.dp)) {
-                // ═══ v2.88.0 首页重排 ═══
-                // 顺序：月度一行 → 日牌堆 → 最近五笔 → 全部账单 → 我的模块。
-                //
-                // 挪了三处，理由都是「先看今天，再看这个月，最后才是偶尔翻一次的东西」：
-                // ① 原来第一屏是一张蓝 hero 大卡（180dp），它把真正的流水推到第二屏。
-                //    现在压成一行字：结余 / 收 / 支 / 预算剩一条不少，只是不再成「卡」。
-                // ② 我的模块从第二位挪到最末 —— 预算 / 攒钱 / 周期是「每周看一次」的东西。
-                // ③ 最近五笔回到按日分组（v2.89 装机反馈：拍平后看不出哪几笔是同一天）。
-                //
-                // 长按月度行仍然进小票模式（入口从卡面移到这行，功能不变）。
-                //
-                // v2.98.0：这一行同时是**顶部通知的落点**。上报它的垂直中线，
-                // AppRoot 把胶囊压在同一条线上（而不是压在标题上跟右上角按钮打架）。
-                // 只在列表停在顶部时上报 —— 滚走之后那一行不在屏幕上了，通知不该跟着内容跑。
                 Box(
                     Modifier.onGloballyPositioned { c ->
                         if (listState.firstVisibleItemIndex == 0 &&
@@ -491,15 +472,14 @@ fun HomeScreen(
                         }
                     }
                 ) {
-                    MonthLine(
-                        monthLabel = today.monthValue.toString() + "月结余",
-                        balanceCents = monthStats.first - monthStats.second,
+                    HomeMonthSummary(
+                        month = today.monthValue,
                         incomeCents = monthStats.first,
                         expenseCents = monthStats.second,
-                        budgetLeftCents = (ledger?.monthlyBudgetCents ?: 0L) - budgetUsed,
-                        hasBudget = (ledger?.monthlyBudgetCents ?: 0L) > 0L,
-                        onLongPress = { showReceipt = true },
-                        onOpen = onOpenStats
+                        budgetCents = ledger?.monthlyBudgetCents ?: 0L,
+                        budgetUsedCents = budgetUsed,
+                        onOverview = onOpenStats,
+                        onReceipt = { showReceipt = true }
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -531,10 +511,18 @@ fun HomeScreen(
                     catById = catById,
                     accById = accById,
                     quickReadyIds = quickReadyIds,
-                    onQuickAdd = { t ->
-                        quickScope.launch {
-                            // 不能一键记的（金额 / 分类 / 账户缺一）退回面板，由用户补齐
-                            if (!vm.quickAddFromTemplate(t)) onOpenTemplate(t.id)
+                    onQuickAdd = { template ->
+                        if (template.ledgerId == ledger?.id && quickInFlight.add(template.id)) {
+                            quickScope.launch {
+                                try {
+                                    if (!vm.quickAddFromTemplate(template) && template.ledgerId == vm.currentLedger.value?.id) {
+                                        onOpenTemplate(template.id)
+                                    }
+                                    kotlinx.coroutines.delay(450)
+                                } finally {
+                                    quickInFlight.remove(template.id)
+                                }
+                            }
                         }
                     },
                     onOpenManage = onOpenQuickManage
@@ -547,16 +535,20 @@ fun HomeScreen(
             item {
                 EmptyState(
                     icon = Icons.Rounded.ReceiptLong,
-                    title = "还没有账单",
-                    hint = "点右下角 ＋ 记第一笔；也可以到「设置 → 数据」生成一份示例账本先看看",
+                    title = "这个账本还没有记录",
+                    hint = "记下第一笔收支，最近的账单就会显示在这里",
                     action = {
                         Surface(
                             shape = ContShapes.of(Radius.lg),
                             color = Primary,
-                            modifier = Modifier.clickable {
-                                keyDing(KeySound.Scene.ENTER)
-                                onAddEntry()
-                            }
+                            modifier = Modifier.pressable(
+                                onClick = {
+                                    keyDing(KeySound.Scene.ENTER)
+                                    onAddEntry()
+                                },
+                                shape = ContShapes.of(Radius.lg),
+                                ripple = false
+                            )
                         ) {
                             Text(
                                 "记一笔",
@@ -570,8 +562,6 @@ fun HomeScreen(
                 )
             }
         } else {
-            // 逐条淡入用的全局序号：跨组连续，否则每组第一笔都会重新从 0 开始延迟
-            var introIdx = 0
             recentGroups.forEach { (date, dayList) ->
                 item(key = "h-" + date.toString()) {
                     // 组头不显示收/支汇总：这 5 笔是「最近 5 笔」，不是当天全量，
@@ -579,21 +569,14 @@ fun HomeScreen(
                     DayHeader(date = date, list = dayList, showSummary = false)
                 }
                 dayList.forEach { t ->
-                    val idx = introIdx++
                     item(key = t.id) {
-                        val itemAlpha by animateFloatAsState(
-                            targetValue = if (listIntro) 1f else 0f,
-                            animationSpec = tween(
-                                durationMillis = 240,
-                                delayMillis = (idx * 26).coerceAtMost(260),
-                                easing = FastOutSlowInEasing
-                            ),
-                            label = "fadeIn$idx"
-                        )
+                        val feedback = if (changedId == t.id) Modifier.graphicsLayer {
+                            alpha = 1f - 0.25f * rowFlash.value
+                        } else Modifier
                         Box(
                             Modifier
                                 .padding(horizontal = 14.dp, vertical = 4.dp)
-                                .alpha(itemAlpha)
+                                .then(feedback)
                         ) {
                             TxnSelectableRow(
                                 state = multi,
@@ -1038,74 +1021,6 @@ fun BudgetBar(used: Long, budget: Long) {
 }
 
 /**
- * 月度一行（v2.88.0）：替代原来的蓝 hero 大卡。
- *
- * 删的是**卡**，不是信息：本月结余 / 收 / 支 / 预算剩都还在，长按仍然进小票模式。
- * 原卡 180dp，现在 34dp —— 省下来的高度给了牌堆。
- *
- * 为什么不再用渐变 hero：一屏里同时出现「蓝色渐变卡」和「白色扇形牌堆」，
- * 视线会先被渐变色抓走，而真正要看的「今天花了多少」在下面。
- */
-@Composable
-private fun MonthLine(
-    monthLabel: String,
-    balanceCents: Long,
-    incomeCents: Long,
-    expenseCents: Long,
-    budgetLeftCents: Long,
-    hasBudget: Boolean,
-    onLongPress: () -> Unit,
-    onOpen: () -> Unit
-) {
-    val sub = Sub
-    val detail = buildAnnotatedString {
-        append("收 ")
-        withStyle(androidx.compose.ui.text.SpanStyle(color = Income)) {
-            append(if (incomeCents > 0) "+" + Money.text(incomeCents) else "0.00")
-        }
-        append(" · 支 ")
-        withStyle(androidx.compose.ui.text.SpanStyle(color = Expense)) {
-            append("-" + Money.text(expenseCents))
-        }
-        if (hasBudget) {
-            append(" · 预算剩 ")
-            append(amountText(budgetLeftCents.coerceAtLeast(0L)))
-        }
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ContShapes.of(Radius.sm))
-            // key 带上回调：否则组合一次后一直用旧闭包
-            .pointerInput(onOpen, onLongPress) {
-                detectTapGestures(onTap = { onOpen() }, onLongPress = { onLongPress() })
-            }
-            .padding(horizontal = 4.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(monthLabel, fontSize = TypeScale.caption, color = sub)
-        Spacer(Modifier.width(6.dp))
-        AmountText(balanceCents, color = Ink, fontSize = TypeScale.title)
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = detail,
-            fontSize = TypeScale.caption,
-            color = sub,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
-        Spacer(Modifier.weight(1f))
-        Icon(
-            Icons.Rounded.KeyboardArrowRight,
-            contentDescription = "查看总览",
-            tint = Chevron,
-            modifier = Modifier.size(15.dp)
-        )
-    }
-}
-
-/**
  * 全部账单入口（v2.88.0）：58dp 白卡，替换原来那行居中灰字。
  *
  * 原来那行字是本页**唯一的低频入口**，却用最弱的视觉（居中、灰色、无边界），
@@ -1225,6 +1140,15 @@ internal fun TxnBadge(t: Txn, catById: Map<Long, Category>) {
             IconBadge(icon, categoryColor(parent, fallback))
         }
     }
+}
+
+internal fun changedRecentId(before: List<Txn>, after: List<Txn>): Long? {
+    if (after.isEmpty() || (before.isEmpty() && after.size > 1)) return null
+    if (before.firstOrNull()?.let { it.ledgerId != after.first().ledgerId } == true) return null
+    val changed = after.singleOrNull { row -> row !in before } ?: return null
+    if (before.any { it.id == changed.id }) return changed.id
+    if (after.size <= before.size && changed == after.last()) return null
+    return changed.id
 }
 
 /** 账单上的统计口径标记（两个都勾时优先显示「不计收支」） */

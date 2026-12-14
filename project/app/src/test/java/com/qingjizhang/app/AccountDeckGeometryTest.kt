@@ -2,93 +2,154 @@ package com.qingjizhang.app
 
 import com.qingjizhang.app.ui.components.DeckGeometry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 卡堆几何（v2.90.0 建，v2.94.0 复测，**v2.99.0 按 12-09 录屏重定**）。
- *
- * 这些数全部来自存根录屏逐帧实测：卡恒高 228（361dp 宽 / 1.586）、收起露 76、
- * 抽出时其余压 12、抽出卡与色带摞之间 **12**、色带左右各内缩 **17**、
- * 堆底露头那张**不内缩**。
- * 算错的后果是「卡重叠成一坨」或者「中间空一大块」，只有上手机才看得出来 —— 所以钉在单测里。
- */
 class AccountDeckGeometryTest {
-
-    private val step = 76f
-    private val cardH = 228f
-    private val pile = 12f
-    private val gap = 12f
-    private val layerInset = 1.2f
-    private val pileInset = 17f
-
-    private fun top(i: Int, sel: Int?) = DeckGeometry.top(i, sel, step, cardH, pile, gap)
-    private fun height(count: Int, sel: Int?) = DeckGeometry.height(count, sel, step, cardH, pile, gap)
-    private fun inset(i: Int, count: Int, sel: Int?) =
-        DeckGeometry.inset(i, sel, DeckGeometry.headIndex(count, sel), layerInset, pileInset)
+    private val ids = (1L..7L).toList()
 
     @Test
-    fun `全部收起时每张只露 76`() {
-        assertEquals(0f, top(0, null))
-        assertEquals(76f, top(1, null))
-        assertEquals(228f, top(3, null))
-        assertEquals(76f * 5, height(5, null))
+    fun `cardDimensionsMatchApprovedPreview`() {
+        assertEquals(206f, DeckGeometry.cardHeight(358f), .001f)
+        assertEquals(169.92f, DeckGeometry.cardHeight(288f), .001f)
+        assertEquals(74f, DeckGeometry.step(358f), .001f)
+        assertEquals(60.48f, DeckGeometry.step(288f), .001f)
     }
 
     @Test
-    fun `抽出中间一张时色带摞在展开卡下沿留 12`() {
-        // 组里 3 张，抽第 2 张（下标 1）
-        assertEquals(0f, top(1, 1))
-        // 下标 0 是「排除选中项后的第 0 张」：228 + gap 12
-        assertEquals(240f, top(0, 1))
-        // 下标 2 是第 1 张：再压一条 12
-        assertEquals(252f, top(2, 1))
+    fun `fanIncludesWholeLastCard`() {
+        val frame = DeckGeometry.frame(ids, null, 358f)
+        assertEquals(650f, frame.height, .001f)
+        assertEquals(444f, frame.cards.getValue(7L).top, .001f)
+        assertEquals(206f, frame.cards.getValue(7L).visibleHeight, .001f)
+        assertTrue(frame.cards.values.all { it.inset == 0f })
     }
 
     @Test
-    fun `抽出第一张时其余卡顺序不变`() {
-        assertEquals(0f, top(0, 0))
-        assertEquals(240f, top(1, 0))
-        assertEquals(252f, top(2, 0))
+    fun `selectedCardIsAboveOneSharedCompactStack`() {
+        val frame = DeckGeometry.frame(ids, 3L, 358f)
+        val selected = frame.cards.getValue(3L)
+        assertEquals(0f, selected.top, .001f)
+        assertEquals(0f, selected.inset, .001f)
+        assertEquals(206f, selected.visibleHeight, .001f)
+        val rest = ids.filter { it != 3L }.map { frame.cards.getValue(it) }
+        assertEquals(349f, frame.height, .001f)
+        rest.forEachIndexed { index, pose ->
+            assertEquals(231f + index * 12f, pose.top, .001f)
+            assertEquals(231f, pose.maskTop, .001f)
+            assertEquals(349f, pose.maskBottom, .001f)
+            assertEquals(7f, pose.maskInset, .001f)
+            assertEquals(7f + (rest.lastIndex - index) * 3f, pose.inset, .001f)
+        }
+        assertEquals(58f, rest.last().visibleHeight, .001f)
     }
 
     @Test
-    fun `抽出态高度等于展开卡加空隙加色带加堆底露头`() {
-        // 3 张：228 + 12 + (3-2)*12 + 76 = 328
-        assertEquals(328f, height(3, 1))
-        // 2 张：228 + 12 + 0 + 76 = 316
-        assertEquals(316f, height(2, 0))
-        // 只有一张：没有色带堆，就是一张完整卡
-        assertEquals(228f, height(1, 0))
+    fun `selectingLastCardPreservesRemainingOrder`() {
+        val frame = DeckGeometry.frame(ids, 7L, 358f)
+        assertEquals(0f, frame.cards.getValue(7L).top, .001f)
+        assertEquals(291f, frame.cards.getValue(6L).top, .001f)
+        assertEquals(58f, frame.cards.getValue(6L).visibleHeight, .001f)
     }
 
     @Test
-    fun `堆底露头那张是除选中项外的最后一张`() {
-        assertEquals(2, DeckGeometry.headIndex(3, 1))
-        // 选中最后一张时，堆底是倒数第二张
-        assertEquals(1, DeckGeometry.headIndex(3, 2))
-        assertEquals(-1, DeckGeometry.headIndex(3, null))
-        assertEquals(-1, DeckGeometry.headIndex(1, 0))
+    fun `emptyAndSingleAccountDoNotCreatePhantomStack`() {
+        val empty = DeckGeometry.frame(emptyList(), null, 358f)
+        assertEquals(0f, empty.height, .001f)
+        assertTrue(empty.cards.isEmpty())
+        val single = DeckGeometry.frame(listOf(8L), 8L, 358f)
+        assertEquals(206f, single.height, .001f)
+        assertEquals(0f, single.cards.getValue(8L).maskTop, .001f)
     }
 
     @Test
-    fun `收起态每往下一层左右各内缩 1_2`() {
-        assertEquals(0f, inset(0, 5, null))
-        assertEquals(1.2f, inset(1, 5, null))
-        assertEquals(2.4f, inset(2, 5, null))
+    fun `twoAccountStackIsNotClippedByShorterFanStage`() {
+        val pair = listOf(1L, 2L)
+        val fan = DeckGeometry.frame(pair, null, 358f)
+        val open = DeckGeometry.frame(pair, 1L, 358f)
+        assertEquals(280f, fan.height, .001f)
+        assertEquals(289f, open.height, .001f)
+        assertEquals(fan.stageHeight, open.stageHeight, .001f)
+        assertTrue(open.stageHeight >= open.height)
+        assertEquals(open.height, open.cards.getValue(2L).maskBottom, .001f)
     }
 
     @Test
-    fun `抽出态抽出卡与堆底露头那张都是整卡宽 色带统一收窄 17`() {
-        // 3 张、抽下标 1：堆底是下标 2
-        assertEquals(0f, inset(1, 3, 1))
-        assertEquals(0f, inset(2, 3, 1))
-        assertEquals(17f, inset(0, 3, 1))
+    fun `deletedOrHiddenSelectionFallsBackToFan`() {
+        assertEquals(DeckGeometry.frame(ids, null, 358f), DeckGeometry.frame(ids, 999L, 358f))
     }
 
     @Test
-    fun `抽出未改变的高度差正好是下面那些卡的占位`() {
-        // 5 张收起 5×76 = 380，抽出一张 228 + 12 + 3×12 + 76 = 352
-        assertEquals(380f, height(5, null))
-        assertEquals(228f + 12f + 3 * 12f + 76f, height(5, 2))
+    fun `extractPathLiftsThenSettlesWithoutChangingCardDimensions`() {
+        val fan = DeckGeometry.frame(ids, null, 358f)
+        val open = DeckGeometry.frame(ids, 4L, 358f)
+        val lifted = DeckGeometry.interpolate(fan, open, .7f, 4L)
+        assertEquals(-8f, lifted.cards.getValue(4L).top, .001f)
+        assertEquals(8f, lifted.cards.getValue(4L).horizontal, .001f)
+        assertEquals(fan.cardHeight, lifted.cardHeight, .001f)
+        assertEquals(open, DeckGeometry.interpolate(fan, open, 1f, 4L))
+    }
+
+    @Test
+    fun `allSelectionsAndReturnsHaveExactRestingEndpoints`() {
+        listOf(288f, 358f, 408f).forEach { width ->
+            val fan = DeckGeometry.frame(ids, null, width)
+            ids.forEach { first ->
+                val origin = DeckGeometry.frame(ids, first, width)
+                ids.forEach { second ->
+                    val target = DeckGeometry.frame(ids, second, width)
+                    assertEquals(origin.cards, DeckGeometry.interpolate(origin, target, 0f, second).cards)
+                    assertEquals(target, DeckGeometry.interpolate(origin, target, 1f, second))
+                    assertEquals(fan, DeckGeometry.interpolate(target, fan, 1f, null))
+                    val nearEnd = DeckGeometry.interpolate(origin, target, .999999f, second)
+                    target.cards.forEach { (id, pose) ->
+                        assertEquals(pose.top, nearEnd.cards.getValue(id).top, .01f)
+                        assertEquals(pose.maskBottom, nearEnd.cards.getValue(id).maskBottom, .01f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `interruptedSwitchAndReturnStartAtCurrentFrame`() {
+        val fan = DeckGeometry.frame(ids, null, 358f)
+        val first = DeckGeometry.frame(ids, 2L, 358f)
+        val second = DeckGeometry.frame(ids, 6L, 358f)
+        val interrupted = DeckGeometry.interpolate(fan, first, .43f, 2L)
+        val resumed = DeckGeometry.interpolate(interrupted, second, 0f, 6L)
+        assertEquals(interrupted.cards, resumed.cards)
+        assertEquals(interrupted.height, resumed.height, .001f)
+        val interruptedAgain = DeckGeometry.interpolate(interrupted, second, .64f, 6L)
+        assertEquals(interruptedAgain.cards, DeckGeometry.interpolate(interruptedAgain, fan, 0f, null).cards)
+        assertEquals(fan, DeckGeometry.interpolate(interruptedAgain, fan, 1f, null))
+    }
+
+    @Test
+    fun `addingOrRemovingAccountsDoesNotLeaveStaleCards`() {
+        val origin = DeckGeometry.frame(ids, 2L, 358f)
+        val remaining = listOf(1L, 3L, 9L)
+        val target = DeckGeometry.frame(remaining, null, 358f)
+        val mid = DeckGeometry.interpolate(origin, target, .5f, null)
+        assertEquals(remaining.toSet(), mid.cards.keys)
+        assertFalse(mid.cards.containsKey(2L))
+        assertEquals(target.cards.getValue(9L), mid.cards.getValue(9L))
+    }
+
+    @Test
+    fun `groupBoundsRemainValidForLargeAndSmallAccountCounts`() {
+        listOf(288f, 358f, 408f).forEach { width ->
+            listOf(1, 2, 3, 7, 25, 100).forEach { count ->
+                val accounts = (1L..count.toLong()).toList()
+                val frame = DeckGeometry.frame(accounts, accounts.first(), width)
+                assertTrue(frame.stageHeight >= frame.height)
+                frame.cards.values.forEach { pose ->
+                    assertTrue(pose.maskBottom >= pose.maskTop)
+                    assertTrue(pose.inset >= 0f)
+                    assertTrue(pose.visibleHeight > 0f)
+                }
+            }
+        }
     }
 }

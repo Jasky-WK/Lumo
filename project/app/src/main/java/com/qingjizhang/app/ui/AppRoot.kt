@@ -81,6 +81,8 @@ import com.qingjizhang.app.vm.applySavedSearch
 import com.qingjizhang.app.vm.createDemoLedger
 import com.qingjizhang.app.vm.dismissImportReport
 import com.qingjizhang.app.vm.openTxnList
+import com.qingjizhang.app.vm.resetPeriod
+import com.qingjizhang.app.vm.setPeriodKind
 import com.qingjizhang.app.vm.purgeExpiredTrash
 import com.qingjizhang.app.vm.reorderAccounts
 import com.qingjizhang.app.vm.AppToast
@@ -574,7 +576,11 @@ fun AppRoot(
                                 vm.openTxnList(TxnListSpecs.all())
                             },
                             // v2.88.0：月度行右侧箭头 → 总览（底栏那颗 tab 的同一个目的地）
-                            onOpenStats = { navToMainTab(Routes.OVERVIEW) },
+                            onOpenStats = {
+                                vm.resetPeriod()
+                                vm.setPeriodKind(1)
+                                navToMainTab(Routes.OVERVIEW)
+                            },
                             // v2.88.0：日牌堆点卡面 → 那一天的账单明细
                             onOpenDay = { millis ->
                                 vm.openTxnList(TxnListSpecs.day(DateFmt.dateOf(millis)))

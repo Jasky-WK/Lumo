@@ -276,11 +276,6 @@ class AppMotion(val level: AppMotionLevel) {
         )
     }
 
-    /**
-     * 金额滚动（v2.48.0）：厘米是 **1000ms + `CubicBezier(0.34, 1.56, 0.64, 1.0)`**。
-     * 曲线末段会冲过终点再弹回来 —— 数字「落定」的那一下就是从这里来的。
-     * 以前我们用 620ms `FastOutSlowIn`，永远匀速刹停，看着像进度条。
-     */
     fun <T> roll(): AnimationSpec<T> = when (level) {
         AppMotionLevel.Off -> snap()
         AppMotionLevel.Lite -> tween(durationMillis = 320)
@@ -310,7 +305,7 @@ class AppMotion(val level: AppMotionLevel) {
     override fun hashCode(): Int = level.hashCode()
 }
 
-/** 厘米记账金额滚动用的缓冲曲线：末段冲过 1 再回来 */
+/** 总览卡金额滚动的旧版缓冲曲线：末段略微超过终点后回落。 */
 private val RollEasing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
 
 /**

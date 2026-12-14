@@ -28,6 +28,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,7 +102,7 @@ internal fun GlassToast(
         shown = true
         delay(holdMillisOf(toast))
         shown = false
-        delay(EXIT_MILLIS)
+        if (motion.enabled) delay(EXIT_MILLIS)
         onDismiss()
     }
 
@@ -110,13 +113,14 @@ internal fun GlassToast(
     )
     // 进场从上方 -14dp 落下来，退场往回缩一点 —— 与存根「从顶上长出来」的方向一致
     val offsetDp by animateFloatAsState(
-        targetValue = if (shown) 0f else -14f,
+        targetValue = if (shown || motion.level < com.qingjizhang.app.ui.theme.AppMotionLevel.Standard) 0f else -10f,
         animationSpec = motion.settle(),
         label = "toastOffset"
     )
 
     Row(
         modifier = Modifier
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .graphicsLayer {
                 this.alpha = alpha
                 translationY = offsetDp * density

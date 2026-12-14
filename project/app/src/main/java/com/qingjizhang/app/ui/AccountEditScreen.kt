@@ -191,6 +191,8 @@ fun AccountEditScreen(
     // v2.13.1step2：保存账户。initialCents 由调用方决定——
     // 「一起保存余额调整」时必须传调整后的值，否则保存会用旧的初始余额把刚做的调整覆盖掉。
     val doSaveAccount: (Long) -> Unit = { initialCents ->
+        val savedImage = if (cardMode == 1) cardImagePath else ""
+        val previousImage = account.cardImagePath
         vm.saveAccount(
             account.copy(
                 name = name.trim(),
@@ -213,10 +215,15 @@ fun AccountEditScreen(
                 cardColorArgb = cardColor,
                 cardNumber = cardNumber,
                 cardTexture = cardTexture,
-                cardImagePath = if (cardMode == 1) cardImagePath else ""
+                cardImagePath = savedImage
             ),
             isNew = isNew,
-            onSaved = { onBack() }
+            onSaved = {
+                if (previousImage.isNotBlank() && previousImage != savedImage) {
+                    com.qingjizhang.app.data.CardImageStore.delete(editCtx, previousImage)
+                }
+                onBack()
+            }
         )
     }
 
@@ -601,7 +608,9 @@ fun AccountEditScreen(
                                 )
                             },
                             onRemove = {
-                                com.qingjizhang.app.data.CardImageStore.delete(editCtx, cardImagePath)
+                                if (cardImagePath != account.cardImagePath) {
+                                    com.qingjizhang.app.data.CardImageStore.delete(editCtx, cardImagePath)
+                                }
                                 cardImagePath = ""
                                 cardMode = 0
                             }
@@ -732,7 +741,7 @@ fun AccountEditScreen(
                     onConfirm = { cropped ->
                         val name = com.qingjizhang.app.data.CardImageStore.saveBitmap(editCtx, cropped)
                         if (name != null) {
-                            if (cardImagePath.isNotBlank()) {
+                            if (cardImagePath.isNotBlank() && cardImagePath != account.cardImagePath) {
                                 com.qingjizhang.app.data.CardImageStore.delete(editCtx, cardImagePath)
                             }
                             cardImagePath = name

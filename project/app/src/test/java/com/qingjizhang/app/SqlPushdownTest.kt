@@ -12,6 +12,7 @@ import com.qingjizhang.app.data.Repository
 import com.qingjizhang.app.data.Txn
 import com.qingjizhang.app.data.TxnType
 import com.qingjizhang.app.util.DateFmt
+import com.qingjizhang.app.vm.SearchMatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -100,6 +101,9 @@ class SqlPushdownTest {
 
             val sentinel = excluded.ifEmpty { setOf(-1L) }
             val sql = db.txnDao().observeMonthIncomeExpense(ledgerId, s, e, sentinel).first()
+            val gross = db.txnDao().observeMonthIncomeExpense(ledgerId, s, e, sentinel, true).first()
+            assertEquals(1205000L, gross.incomeCents)
+            assertEquals(19500L, gross.expenseCents)
             val sqlBudget = db.txnDao().observeBudgetUsedCents(ledgerId, s, e, sentinel).first()
 
             assertEquals(income, sql.incomeCents)
@@ -111,6 +115,33 @@ class SqlPushdownTest {
     }
 
     /** 搜索下推：文本 / 金额 / 类型 / 分类 / 账户各维度 + LIKE 转义 */
+    @Test
+    fun search_matches_merchant_amount_and_incoming_account() = runBlocking {
+        val database = freshDb()
+        try {
+            val ledger = database.ledgerDao().insert(Ledger(name = "日常"))
+            val origin = database.accountDao().insert(Account(ledgerId = ledger, name = "现金"))
+            val destination = database.accountDao().insert(Account(ledgerId = ledger, name = "CMB"))
+            val transfer = Txn(ledgerId = ledger, accountId = origin, transferToAccountId = destination,
+                type = TxnType.TRANSFER, amountCents = 123450, dateMillis = 123L, merchant = "Lumo_50%")
+            val dao = database.txnDao()
+            dao.insert(transfer)
+            suspend fun reasons(query: String): List<String> {
+                val matcher = SearchMatcher(query, emptyList(), database.accountDao().byLedger(ledger))
+                return dao.observeSearch(ledger, matcher.escaped, listOf(-1), matcher.accountIds.ifEmpty { listOf(-1L) },
+                    matcher.types.ifEmpty { listOf("-") }, 401, matcher.amount, matcher.direction)
+                    .first().flatMap { matcher.hit(it).reasons }
+            }
+            assertEquals(listOf("商家"), reasons("lumo_50%"))
+            assertTrue(reasons("lumo%50").isEmpty())
+            assertEquals(listOf("转入账户"), reasons("cmb"))
+            assertEquals(listOf("金额"), reasons("￥1,234.50"))
+            assertEquals(listOf("类型"), reasons("转账"))
+        } finally {
+            database.close()
+        }
+    }
+
     @Test
     fun search_pushdownMatchesExpectations() = runBlocking {
         val db = freshDb()

@@ -114,6 +114,16 @@ class ChipTicketGuardTest {
         assertTrue("三档尺寸缺一不可", s.contains("Small(") && s.contains("Normal(") && s.contains("Large("))
     }
 
+    @Test
+    fun `记账分类选中反馈跟随全局动效档位`() {
+        val s = code(file("AddEntrySheet.kt"))
+        assertTrue("分类圆底色应平滑切换", s.contains("categorySelectionColor"))
+        assertTrue("分类图标色应平滑切换", s.contains("categorySelectionIcon"))
+        assertTrue("分类文字色应平滑切换", s.contains("categorySelectionLabel"))
+        assertTrue("分类选中缩放应平滑切换", s.contains("categorySelectionScale"))
+        assertTrue("分类反馈应使用全局动效", s.contains("val motion = LocalAppMotion.current") && s.contains("animationSpec = motion.quick(160)"))
+    }
+
     /**
      * ③ 票根已下线（v2.88.0）。
      *
