@@ -26,6 +26,14 @@ Thumbs.db
 
 # 项目记忆（含工作记录，个人向）
 .workbuddy/
+.workbuddy-ai/
+
+# 本地 UI 评审草稿与发布宣传素材（不进版本库）
+.codex-card-review/
+Lumo-current.html
+制作轻记账宣传图及文案.miora
+设计稿/发布宣传图/
+设计稿/发布素材/
 
 # ---- 内部文档：不进公开仓库 ----
 # 备忘录.txt 是需求/反馈的原始记录，规划文档含本地路径，都不适合公开

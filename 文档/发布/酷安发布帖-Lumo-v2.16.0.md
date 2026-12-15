@@ -102,7 +102,7 @@
 
 ## 四、发布前检查清单
 
-- [ ] 上传 APK：`历史版本/当前/记账App-v2.16.0.apk`（约 2.3MB，versionCode 100）
+- [ ] 上传 APK：`历史版本/稳定版/v2.10-v2.19/Lumo-v2.16.0.apk`（约 2.3MB，versionCode 100）
 - [ ] 应用名 **Lumo**；包名 `com.qingjizhang.app`
 - [ ] 简介：纯本地记账，无网络权限、无账号，2.3MB
 - [ ] 标签：记账、个人财务、纯净应用、离线、Material Design

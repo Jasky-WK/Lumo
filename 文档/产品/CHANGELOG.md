@@ -76,7 +76,7 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 - 空账户卡面页使用明确的顶栏避让空间，空状态不会被固定顶栏遮住。
 - versionCode 222；versionName `3.0.3-beta2`；数据库仍为 v36，不新增网络权限。
 - 发布验证：798 项单元测试全部通过（79 个测试类，0 失败/错误/跳过）；Release 构建、R8、APK v2 签名校验通过；APK 未申请 `INTERNET` 权限。
-- 交付物：`历史版本/当前/Lumo-v3.0.3-beta2.apk` 与对应 `mapping.txt` 已归档；APK SHA-256 为 `E018A26A0EC397CCA37C3FE92EB8954E2067FA590CDD738B41A89024F48B823C`。
+- 交付物：`历史版本/测试版/v3.0.x/Lumo-v3.0.3-beta2.apk` 与 `归档/mapping/mapping-3.0.3-beta2.txt` 已归档；APK SHA-256 为 `E018A26A0EC397CCA37C3FE92EB8954E2067FA590CDD738B41A89024F48B823C`。
 
 ---
 
@@ -92,7 +92,7 @@ Lumo（`com.qingjizhang.app`）· 纯本地记账 · Light up your wealth
 - 卡面材质改为静态渐变与缓存高光，不为所有卡片运行重型箔光或扫光；自定义图片后台按屏幕宽度采样加载，不随抽卡重新解码。
 - 补充 12 项卡堆几何与插值测试，覆盖窄屏、所有选卡组合、回铺末帧、连点中断、账户增删和空/单/双账户。
 - versionCode 221；versionName `3.0.3-beta1`；数据库仍为 v36，不新增网络权限。
-- 发布验证：798 项单元测试全部通过（79 个测试类，0 失败/错误/跳过），Release 构建和 APK 签名校验通过；签名与 v3.0.2 一致，安装包无 INTERNET 权限。APK 已交付至 `历史版本/当前/Lumo-v3.0.3-beta1.apk`，R8 mapping 已单独归档。
+- 发布验证：798 项单元测试全部通过（79 个测试类，0 失败/错误/跳过），Release 构建和 APK 签名校验通过；签名与 v3.0.2 一致，安装包无 INTERNET 权限。APK 已交付至 `历史版本/测试版/v3.0.x/Lumo-v3.0.3-beta1.apk`，R8 mapping 已归档至 `归档/mapping/mapping-3.0.3-beta1.txt`。
 - 构建仍有 R8 解析 Kotlin 元数据的兼容性警告，未阻断构建；本轮未升级工具链。
 - 真机视觉流畅度仍需安装 beta 验收，单元测试不替代设备上的帧率确认。
 
