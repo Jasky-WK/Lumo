@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -144,6 +143,7 @@ fun SettingsScreen(
     // 标签（N38）：记账组里的「标签管理」入口
     val tags by vm.tags.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val motion = LocalAppMotion.current
 
     // CSV 账单导入：选完文件先到预览页确认列与逐行结果，再入库
     val importPicker = rememberLauncherForActivityResult(
@@ -630,7 +630,7 @@ fun SettingsScreen(
                     LaunchedEffect(pulse) {
                         if (pulse > 0) {
                             pulseP.snapTo(0f)
-                            pulseP.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                            pulseP.animateTo(1f, motion.quick(420, easing = FastOutSlowInEasing))
                         }
                     }
                     Box(

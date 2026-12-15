@@ -1,0 +1,8 @@
+{
+  "blue-light-home.png": [
+    { "name": "cardFace", "x": 0.04, "y": 0.16, "w": 0.92, "h": 0.42 }
+  ],
+  "blue-light-addentry.png": [
+    { "name": "entryPanel", "x": 0.0, "y": 0.28, "w": 1.0, "h": 0.66 }
+  ]
+}

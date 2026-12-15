@@ -22,6 +22,7 @@ import com.qingjizhang.app.data.TxnType
 import com.qingjizhang.app.util.DateFmt
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -286,7 +288,7 @@ fun AppRoot(
     // v2.11.0：滚动状态由底栏（收缩）与顶栏（玻璃浮现）共用
     val chromeCollapsed = remember { mutableStateOf(false) }
     // v2.22.0 引入三档玻璃效果（Full / LensOff / Fake）；v2.25.0 改为「用户可选 + 自动兜底」，
-    // 自动判定只在连续 24 秒持续掉帧时降一档，且不写盘（重启从完整档重试）。
+    // 自动判定只在连续 24 秒持续掉帧时降一档，且不写盘（重启按设备分级重新尝试）。
     val glassPerf = rememberGlassPerfState()
     GlassPerfWatcher(glassPerf)
     // v2.26.0：跨页面弹「真折射」玻璃浮层的通道。
@@ -330,6 +332,8 @@ fun AppRoot(
         // （底栏 / FAB / 抽屉），页面内控件走仿制路径。想让页面内也有真折射，
         // 正确做法是给那一页单独套一层内部 layerBackdrop 再 provide 它，不能复用这个。
         LocalGlassPerf provides glassPerf.level,
+        // 手动选了三档之一：场景策略不得再改写（自动档才走 PerfPolicy）
+        LocalGlassLocked provides !glassPerf.isAuto,
         LocalGlassOverlay provides glassOverlay,
         LocalThemeReveal provides themeReveal
     ) {
@@ -1017,7 +1021,7 @@ private val FLOATING_BAR_HEIGHT = 66.dp
  *   松手吸附到最近的槽位并跳页；拖动时珠子会被拉宽 6%，像被手拽着。
  */
 @Composable
-private fun BottomBar(
+internal fun BottomBar(
     current: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -1429,10 +1433,13 @@ private fun BottomBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            // v2.18.1：点击走标准 clickable——之前把它并进外层手势，
+                            // v2.18.1：点击走标准 selectable——之前把它并进外层手势，
                             // 出现过「珠子动了、页面不切」。外层只保留横向拖动。
-                            // 不要涟漪：玻璃底上半透明的波纹会糊成一块灰
-                            .clickable(
+                            // 不要涟漪：玻璃底上半透明的波纹会糊成一块灰。
+                            // 读屏语义：页签角色 + 选中态，文字由下方 Text 提供，图标不再重复朗读。
+                            .selectable(
+                                selected = on,
+                                role = Role.Tab,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {
@@ -1450,7 +1457,8 @@ private fun BottomBar(
                         ) {
                             Icon(
                                 icon,
-                                contentDescription = label,
+                                // 文字标签已在下面展示并由同一个页签节点朗读，图标不再重复播报
+                                contentDescription = null,
                                 // v2.11.1 对比度：未选中用 Sub2 而不是 Muted2
                                 // （Muted2 在浅色玻璃上只有约 2.2:1，低于图标 3:1 的底线）
                                 tint = if (on) selectedColor else Sub2,

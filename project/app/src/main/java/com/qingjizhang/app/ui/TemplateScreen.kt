@@ -1,7 +1,6 @@
 package com.qingjizhang.app.ui
 
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -71,6 +70,7 @@ internal fun TemplateScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val motion = LocalAppMotion.current
     val swipe = rememberSwipeOpenState(scrollState.isScrollInProgress)
 
     var editing by remember { mutableStateOf<BillTemplate?>(null) }
@@ -224,7 +224,7 @@ internal fun TemplateScreen(vm: AppViewModel, onBack: () -> Unit) {
                                             vm.reorderTemplates(rows.toList())
                                             val leftover = dragOffset.value
                                             settleJob = scope.launch {
-                                                animate(leftover, 0f, animationSpec = tween(110)) { v, _ ->
+                                                animate(leftover, 0f, animationSpec = motion.quick(110)) { v, _ ->
                                                     dragOffset.value = v
                                                 }
                                                 draggingId = null

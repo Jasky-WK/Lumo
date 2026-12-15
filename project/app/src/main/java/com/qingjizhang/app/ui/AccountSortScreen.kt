@@ -1,7 +1,6 @@
 package com.qingjizhang.app.ui
 
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,6 +73,7 @@ fun AccountSortScreen(
 ) {
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val motion = LocalAppMotion.current
 
     // 尺寸（统一在这里定义，所有换算都基于它）
     val rowHeight = 56.dp
@@ -230,7 +230,7 @@ fun AccountSortScreen(
         onReorder(entries.mapNotNull { (it as? SortEntry.Row)?.account })
         val leftover = dragOffset.value
         settleJob = scope.launch {
-            animate(leftover, 0f, animationSpec = tween(110)) { v, _ -> dragOffset.value = v }
+            animate(leftover, 0f, animationSpec = motion.quick(110)) { v, _ -> dragOffset.value = v }
             if (draggedId == id) {
                 draggedId = null
                 draggedIndex.intValue = -1

@@ -4,7 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -332,8 +333,11 @@ fun GlassSegBar(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            // 不要涟漪：玻璃底上半透明的波纹会糊成一块灰
-                            .clickable(
+                            // 不要涟漪：玻璃底上半透明的波纹会糊成一块灰。
+                            // 读屏语义：页签角色 + 选中态，读屏可播报「xx，已选中，标签页」。
+                            .selectable(
+                                selected = on,
+                                role = Role.Tab,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) { selectState.value(i) },

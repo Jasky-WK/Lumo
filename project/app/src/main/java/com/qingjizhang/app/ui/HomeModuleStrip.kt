@@ -363,8 +363,8 @@ private fun ModuleCardView(
         modifier
             .width(CARD_W)
             .height(CARD_H)
-            .then(if (neu) Modifier.neuRaised(18.dp) else Modifier)
-            .clip(ContShapes.of(18.dp))
+            .then(if (neu) Modifier.neuRaised(Radius.chip) else Modifier)
+            .clip(ContShapes.of(Radius.chip))
             .clickable(onClick = onClick)
     ) {
         when {

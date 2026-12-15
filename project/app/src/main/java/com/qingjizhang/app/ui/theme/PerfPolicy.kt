@@ -34,12 +34,21 @@ object PerfPolicy {
      * 纯函数，方便单测。
      *
      * @param base 全局自动判定的结论
+     * @param lockedByUser 用户手动锁定了三档之一（完整 / 仅模糊 / 纯色）；
+     *        手动锁定时原样返回，不再按场景升档或降档
      */
-    fun levelFor(scene: PerfScene, base: GlassPerf): GlassPerf = when (scene) {
-        PerfScene.Home, PerfScene.Detail -> base
-        // 长列表先砍折射：省一次全屏采样，观感几乎无损
-        PerfScene.LongList -> if (base == GlassPerf.Full) GlassPerf.LensOff else base
-        // 浮层反过来：只要没被用户关掉（Fake），就给满折射
-        PerfScene.Overlay -> if (base == GlassPerf.Fake) GlassPerf.Fake else GlassPerf.Full
+    fun levelFor(
+        scene: PerfScene,
+        base: GlassPerf,
+        lockedByUser: Boolean = false
+    ): GlassPerf {
+        if (lockedByUser) return base
+        return when (scene) {
+            PerfScene.Home, PerfScene.Detail -> base
+            // 长列表先砍折射：省一次全屏采样，观感几乎无损
+            PerfScene.LongList -> if (base == GlassPerf.Full) GlassPerf.LensOff else base
+            // 浮层反过来：只要没被用户关掉（Fake），就给满折射
+            PerfScene.Overlay -> if (base == GlassPerf.Fake) GlassPerf.Fake else GlassPerf.Full
+        }
     }
 }

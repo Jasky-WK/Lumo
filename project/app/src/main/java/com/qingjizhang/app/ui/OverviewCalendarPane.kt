@@ -130,7 +130,7 @@ internal fun CalendarPane(
     // 表达「这天花了多少」（v2.24 热力分档），换成统一半透明白就丢了这个信息，
     // 所以只借它的底纹与幽灵数字，不动格子的语义。
     CardBox {
-        Box(Modifier.fillMaxWidth().clip(ContShapes.card(16.dp))) {
+        Box(Modifier.fillMaxWidth().clip(ContShapes.card())) {
             WaterCaustics(Modifier.matchParentSize())
             Text(
                 month.monthValue.toString(),

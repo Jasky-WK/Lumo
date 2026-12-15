@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.qingjizhang.app.ui.theme.Bg
+import com.qingjizhang.app.ui.theme.LocalGlassLocked
 import com.qingjizhang.app.ui.theme.LocalGlassPerf
 import com.qingjizhang.app.ui.theme.PageBackgroundLayer
 import com.qingjizhang.app.ui.theme.PerfPolicy
@@ -91,9 +92,12 @@ fun GlassPageScaffold(
         // chrome 层
         // v3.0.1-beta7：顶栏玻璃按场景分档（长列表先砍折射），只作用于 chrome，
         // 内容层不受影响 —— 内容层本来就没有玻璃
+        // 手动锁定三档时不套场景策略（长列表也保持用户选的完整档）
+        val basePerf = LocalGlassPerf.current
+        val lockedPerf = LocalGlassLocked.current
         CompositionLocalProvider(
             LocalBarGlassBackdrop provides backdrop,
-            LocalGlassPerf provides PerfPolicy.levelFor(perfScene, LocalGlassPerf.current)
+            LocalGlassPerf provides PerfPolicy.levelFor(perfScene, basePerf, lockedPerf)
         ) {
             Box(
                 Modifier

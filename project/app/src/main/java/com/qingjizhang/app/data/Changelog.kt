@@ -19,6 +19,15 @@ object Changelog {
     /** 按版本从新到旧 */
     val entries: List<Entry> = listOf(
         Entry(
+            version = "3.1.0-beta8",
+            status = "玻璃档位、读屏与动效统一",
+            items = listOf(
+                "玻璃手动档位（完整、仅模糊、纯色）保持锁定，长列表和弹窗不再擅自改档",
+                "底栏和分段页签会向读屏播报当前选中项，不再重复朗读一遍名称",
+                "账户与模板排序松手落位、主题色点光晕跟随动效档位，关闭动效后不再残留动画"
+            )
+        ),
+        Entry(
             version = "3.1.0-beta7",
             status = "总览金额恢复滚动",
             items = listOf(

@@ -7,6 +7,18 @@ import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
+import android.util.Log
+
+private const val SHADER_GUARD_LOG_TAG = "GlassShaderGuard"
+
+/** 纯 JVM 单测里 android.util.Log 未 mock，日志绝不能成为降级路径的异常来源 */
+private fun shaderLogInfo(msg: String) {
+    runCatching { Log.i(SHADER_GUARD_LOG_TAG, msg) }
+}
+
+private fun shaderLogWarn(msg: String) {
+    runCatching { Log.w(SHADER_GUARD_LOG_TAG, msg) }
+}
 
 /**
  * v3.0.1 · 自研 AGSL 的**上线前自检**。
@@ -41,11 +53,29 @@ internal object GlassShaderGuard {
      */
     @Synchronized
     fun ok(key: String, source: String, contentUniform: String? = null): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            if (verdict[key] == null) {
+                verdict[key] = false
+                shaderLogInfo(
+                    "shader $key disabled: API ${Build.VERSION.SDK_INT} < 33, using fallback"
+                )
+            }
+            return false
+        }
         verdict[key]?.let { return it }
-        val result = runCatching { probe(source, contentUniform) }.getOrDefault(false)
-        verdict[key] = result
-        return result
+        val outcome = runCatching { probe(source, contentUniform) }
+        val usable = outcome.getOrDefault(false)
+        outcome.exceptionOrNull()?.let { err ->
+            shaderLogWarn(
+                "shader $key probe failed, using fallback: ${err.javaClass.simpleName}: ${err.message}"
+            )
+        }
+        if (outcome.isSuccess) {
+            if (usable) shaderLogInfo("shader $key probe passed")
+            else shaderLogWarn("shader $key probe failed, using fallback")
+        }
+        verdict[key] = usable
+        return usable
     }
 
     /** 仅供测试：清掉缓存，让下一次重新探测 */

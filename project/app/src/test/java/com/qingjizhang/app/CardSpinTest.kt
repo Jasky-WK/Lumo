@@ -104,4 +104,17 @@ class PerfPolicyTest {
             assertEquals(base, PerfPolicy.levelFor(PerfScene.Detail, base))
         }
     }
+
+    @Test
+    fun `手动锁定的三档不会被场景策略改写`() {
+        GlassPerf.entries.forEach { locked ->
+            PerfScene.entries.forEach { scene ->
+                assertEquals(
+                    "手动 $locked 在 $scene 场景下必须保持原档",
+                    locked,
+                    PerfPolicy.levelFor(scene, locked, lockedByUser = true)
+                )
+            }
+        }
+    }
 }

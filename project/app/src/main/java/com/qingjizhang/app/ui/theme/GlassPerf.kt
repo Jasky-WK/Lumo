@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.FrameMetrics
 import android.view.Window
 import androidx.compose.runtime.Composable
@@ -66,6 +67,21 @@ enum class GlassQuality(val label: String) {
 }
 
 val LocalGlassPerf = staticCompositionLocalOf { GlassPerf.Full }
+
+/**
+ * 用户手动锁定了玻璃档位（设置里选了完整 / 仅模糊 / 纯色）。
+ *
+ * 为 true 时 [PerfPolicy] 不得再按页面场景改写档位：手动「完整」在长列表仍是完整，
+ * 手动「仅模糊」在浮层仍保持仅模糊。自动档位（false）才交给场景策略。
+ */
+val LocalGlassLocked = staticCompositionLocalOf { false }
+
+private const val GLASS_PERF_LOG_TAG = "GlassPerf"
+
+/** 日志只做诊断，任何环境（含纯 JVM 单测）都不能因 Log 不可用影响档位判定 */
+private fun perfLog(msg: String) {
+    runCatching { Log.i(GLASS_PERF_LOG_TAG, msg) }
+}
 
 /**
  * 一个统计窗口的评估结论。
@@ -189,6 +205,10 @@ class GlassPerfState internal constructor(
     /** 已经回升过的档位（ordinal）：同一档在一次运行内只回升一次，防临界横跳 */
     private val upgradedOnce = HashSet<Int>()
 
+    init {
+        perfLog("init quality=${quality.name} autoLevel=${autoLevel.name} tier=${deviceTier.name}")
+    }
+
     /** 把评估结论喂进来（必须主线程调用，会改 State） */
     internal fun onOutcome(outcome: PerfOutcome) {
         if (!observing) return
@@ -199,13 +219,13 @@ class GlassPerfState internal constructor(
             PerfOutcome.STRONG -> {
                 moderateStrikes = 0
                 strongStrikes++
-                if (strongStrikes >= STRONG_WINDOWS_TO_DOWNGRADE) downgrade()
+                if (strongStrikes >= STRONG_WINDOWS_TO_DOWNGRADE) downgrade(outcome)
             }
 
             PerfOutcome.MODERATE -> {
                 strongStrikes = 0
                 moderateStrikes++
-                if (moderateStrikes >= MODERATE_WINDOWS_TO_DOWNGRADE) downgrade()
+                if (moderateStrikes >= MODERATE_WINDOWS_TO_DOWNGRADE) downgrade(outcome)
             }
 
             // 偶发长帧（GC / IO）：打断一切连续计数，但不降也不升
@@ -223,15 +243,17 @@ class GlassPerfState internal constructor(
         moderateStrikes = 0
     }
 
-    private fun downgrade() {
+    private fun downgrade(cause: PerfOutcome) {
         resetStrikes()
         calmWindows = 0
-        val next = when (autoLevel) {
+        val before = autoLevel
+        val next = when (before) {
             GlassPerf.Full -> GlassPerf.LensOff
             GlassPerf.LensOff -> GlassPerf.Fake
             GlassPerf.Fake -> GlassPerf.Fake
         }
         autoLevel = next
+        perfLog("auto downgrade cause=$cause: ${before.name} -> ${next.name} (tier=${deviceTier.name})")
         // 只落「上一次跑到哪」给诊断看，启动时不读它
         prefs.edit().putInt(PREF_LAST_AUTO, next.ordinal).apply()
     }
@@ -242,8 +264,10 @@ class GlassPerfState internal constructor(
         calmWindows = 0
         val cur = autoLevel.ordinal
         if (cur <= 0 || cur in upgradedOnce) return
+        val before = autoLevel
         autoLevel = GlassPerf.entries[cur - 1]
         upgradedOnce += cur
+        perfLog("auto upgrade calm=$CALM_WINDOWS_TO_UPGRADE: ${before.name} -> ${autoLevel.name}")
         prefs.edit().putInt(PREF_LAST_AUTO, autoLevel.ordinal).apply()
     }
 
@@ -262,8 +286,11 @@ class GlassPerfState internal constructor(
         calibrated = true
         if (!isAuto) return
         val target = DeviceTierRules.calibrate(deviceTier, firstFrameMs)
+        perfLog("calibrate firstFrame=${firstFrameMs}ms tier=${deviceTier.name} target=${target.name} current=${autoLevel.name}")
         if (target.ordinal > autoLevel.ordinal) {
+            val before = autoLevel
             autoLevel = target
+            perfLog("calibrate downgrade: ${before.name} -> ${target.name}")
             prefs.edit().putInt(PREF_LAST_AUTO, target.ordinal).apply()
         }
     }
@@ -281,9 +308,10 @@ class GlassPerfState internal constructor(
             autoLevel = deviceTier.startPerf()
             upgradedOnce.clear()
         }
+        perfLog("choose quality=${q.name} level=${level.name} autoLevel=${autoLevel.name} tier=${deviceTier.name}")
     }
 
-    /** 设置页「重新检测」：清掉自动结论，回到完整档重试 */
+    /** 设置页「重新检测」：清掉自动结论，回到设备分级起点重试 */
     fun redetect() {
         resetStrikes()
         calmWindows = 0
@@ -291,6 +319,7 @@ class GlassPerfState internal constructor(
         // v3.0.1-beta8：重新检测的起点也必须是设备分级，不能是 Full
         autoLevel = deviceTier.startPerf()
         if (quality != GlassQuality.Auto) choose(GlassQuality.Auto)
+        perfLog("redetect tier=${deviceTier.name} autoLevel=${autoLevel.name}")
         prefs.edit().putInt(PREF_LAST_AUTO, autoLevel.ordinal).apply()
     }
 }
@@ -316,8 +345,9 @@ fun calibrateGlassPerfOnFirstFrame(firstFrameMs: Long) {
 /**
  * 只读当前玻璃档位描述（不建监听器、不做任何采样），给诊断日志用。
  *
- * 注意：「自动」的实际落点是**运行时状态**，冷启动必定是完整档。这里读的是
- * 「上一次运行最后停在哪」，仅供反馈时对照，不代表本次会话一定会降到那里。
+ * 注意：「自动」的实际落点是**运行时状态**，冷启动按设备分级从对应档位开始
+ * （高端完整 / 中端仅模糊 / 低端纯色）。这里读的是「上一次运行最后停在哪」，
+ * 仅供反馈时对照，不代表本次会话一定会降到那里。
  */
 fun readGlassPerfLevel(context: Context): String = runCatching {
     val prefs = context.applicationContext
@@ -329,7 +359,7 @@ fun readGlassPerfLevel(context: Context): String = runCatching {
     } else {
         val last = GlassPerf.entries[prefs.getInt(PREF_LAST_AUTO, 0)
             .coerceIn(0, GlassPerf.entries.size - 1)]
-        "自动 · 上次运行曾停在「" + last.label + "」，本次启动从完整档重试"
+        "自动 · 上次运行曾停在「" + last.label + "」，本次启动按设备分级重新尝试"
     }
 }.getOrDefault("未知")
 

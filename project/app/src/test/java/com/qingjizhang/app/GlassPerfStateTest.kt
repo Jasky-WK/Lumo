@@ -3,6 +3,7 @@ package com.qingjizhang.app
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import com.qingjizhang.app.ui.theme.DeviceTier
 import com.qingjizhang.app.ui.theme.GlassPerf
 import com.qingjizhang.app.ui.theme.GlassPerfState
 import com.qingjizhang.app.ui.theme.GlassQuality
@@ -13,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 
 /**
  * 玻璃性能档位的状态机（v2.25.0）。
@@ -28,8 +30,10 @@ class GlassPerfStateTest {
         ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences(name, Context.MODE_PRIVATE)
 
-    private fun fresh(name: String = "glass_perf_" + System.nanoTime()): GlassPerfState =
-        GlassPerfState(prefs(name))
+    private fun fresh(
+        name: String = "glass_perf_" + System.nanoTime(),
+        tier: DeviceTier = DeviceTier.High
+    ): GlassPerfState = GlassPerfState(prefs(name), tier)
 
     private fun GlassPerfState.feed(outcome: PerfOutcome, times: Int) {
         repeat(times) { onOutcome(outcome) }
@@ -178,5 +182,88 @@ class GlassPerfStateTest {
         s.choose(GlassQuality.Auto)
         assertEquals(GlassPerf.Full, s.level)
         assertTrue(s.observing)
+    }
+
+    @Test
+    fun 中端机自动起步仅模糊且首帧慢降到纯色() {
+        val s = fresh(tier = DeviceTier.Mid)
+        assertEquals(GlassQuality.Auto, s.quality)
+        assertEquals(GlassPerf.LensOff, s.level)
+        assertTrue("中端机仍可采样回升/降档", s.observing)
+
+        s.calibrate(2_000)
+        assertEquals(GlassPerf.Fake, s.level)
+        assertFalse("降到纯色后停止采样", s.observing)
+        // 标定一次运行只跑一次：后续首帧再快也不能把它抬回去
+        s.calibrate(100)
+        assertEquals(GlassPerf.Fake, s.level)
+    }
+
+    @Test
+    fun 低端机开机纯色且切自动或重新检测仍为纯色() {
+        val s = fresh(tier = DeviceTier.Low)
+        assertEquals(GlassPerf.Fake, s.level)
+        assertFalse(s.observing)
+
+        s.feed(PerfOutcome.NORMAL, 20)
+        assertEquals(GlassPerf.Fake, s.level)
+
+        s.choose(GlassQuality.Full)
+        assertEquals(GlassPerf.Full, s.level)
+        s.choose(GlassQuality.Auto)
+        assertEquals(GlassPerf.Fake, s.level)
+        assertFalse(s.observing)
+
+        s.choose(GlassQuality.LensOff)
+        s.redetect()
+        assertEquals(GlassQuality.Auto, s.quality)
+        assertEquals(GlassPerf.Fake, s.level)
+    }
+
+    @Test
+    fun 首帧标定只降不升且不重复执行() {
+        val s = fresh(tier = DeviceTier.High)
+        assertEquals(GlassPerf.Full, s.level)
+        s.calibrate(300)
+        assertEquals(GlassPerf.Full, s.level)
+        s.calibrate(2_000)
+        assertEquals("已标定过一次，不再重复降档", GlassPerf.Full, s.level)
+
+        val slow = fresh(tier = DeviceTier.High)
+        slow.calibrate(2_000)
+        assertEquals(GlassPerf.LensOff, slow.level)
+        slow.calibrate(100)
+        assertEquals("首帧快也不能往回提档", GlassPerf.LensOff, slow.level)
+    }
+
+    @Test
+    fun 手动档位在首帧标定后也不被改写() {
+        val s = fresh(tier = DeviceTier.High)
+        s.choose(GlassQuality.LensOff)
+        s.calibrate(2_000)
+        assertEquals(GlassPerf.LensOff, s.level)
+        s.feed(PerfOutcome.STRONG, 10)
+        assertEquals(GlassPerf.LensOff, s.level)
+        s.feed(PerfOutcome.NORMAL, 20)
+        assertEquals(GlassPerf.LensOff, s.level)
+    }
+
+    @Test
+    fun 自动档位升降在日志里可追溯() {
+        ShadowLog.clear()
+        val s = fresh(tier = DeviceTier.High)
+        s.feed(PerfOutcome.STRONG, 3)
+        s.feed(PerfOutcome.NORMAL, 8)
+        val logs = ShadowLog.getLogs()
+            .filter { it.tag == "GlassPerf" }
+            .map { it.msg }
+        assertTrue(
+            "缺少自动降档日志：$logs",
+            logs.any { it.contains("auto downgrade") && it.contains("Full -> LensOff") }
+        )
+        assertTrue(
+            "缺少自动回升日志：$logs",
+            logs.any { it.contains("auto upgrade") && it.contains("LensOff -> Full") }
+        )
     }
 }
