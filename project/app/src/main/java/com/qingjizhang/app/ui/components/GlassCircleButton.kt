@@ -80,10 +80,11 @@ fun GlassCircleButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val motion = LocalAppMotion.current
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
+        targetValue = if (pressed) motion.pressScaleFor(0.94f) else 1f,
         // v2.56.0：统一按压曲线（见 GlassButton 同处说明）
-        animationSpec = LocalAppMotion.current.press(),
+        animationSpec = motion.press(),
         label = "glassCircleScale"
     )
     val touch = rememberInteractiveGlass()
@@ -215,10 +216,11 @@ fun RowScope.GlassPillItem(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val motion = LocalAppMotion.current
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1f,
+        targetValue = if (pressed) motion.pressScaleFor(0.88f) else 1f,
         // v2.56.0：统一按压曲线（见 GlassButton 同处说明）
-        animationSpec = LocalAppMotion.current.press(),
+        animationSpec = motion.press(),
         label = "glassPillItemScale"
     )
     Box(

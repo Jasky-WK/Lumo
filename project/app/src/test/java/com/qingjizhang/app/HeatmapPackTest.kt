@@ -100,6 +100,26 @@ class HeatmapPackTest {
         assertEquals("笔数把收入也算上", 2, m.totalCount)
     }
 
+    @Test
+    fun `活跃天数包含只有收入的日子 不计收支与转账不混入`() {
+        val incomeDay = today.minusDays(2)
+        val expenseDay = today.minusDays(4)
+        val excludedDay = today.minusDays(6)
+        val m = HeatmapData.build(
+            listOf(
+                txn(1, incomeDay, 3000, type = TxnType.INCOME),
+                txn(2, expenseDay, 1000, type = TxnType.EXPENSE),
+                txn(3, excludedDay, 5000, exclude = true),
+                txn(4, excludedDay, 7000, type = TxnType.TRANSFER)
+            ),
+            today
+        )
+        assertEquals(2, m.activeDays)
+        assertEquals(2, m.totalCount)
+        assertEquals(1000L, m.totalAmountCents)
+        assertEquals(0, m.cells.first { it.date == excludedDay }.count)
+    }
+
     // ---------------- P95 ----------------
 
     @Test

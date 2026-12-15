@@ -2,6 +2,7 @@ package com.qingjizhang.app.ui.theme
 
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
@@ -78,6 +79,17 @@ class AppMotion(val level: AppMotionLevel) {
             AppMotionLevel.Lite -> 0.985f
             else -> 0.97f
         }
+
+    /**
+     * 自定义按压深度（如玻璃圆钮 0.94、胶囊内图标 0.88）的档位降级。
+     *
+     * 关闭档不缩放（返回 1f，避免直接跳小一下）；精简档只保留一半深度；标准 / 完整档保留原值。
+     */
+    fun pressScaleFor(standardScale: Float): Float = when (level) {
+        AppMotionLevel.Off -> 1f
+        AppMotionLevel.Lite -> 1f - (1f - standardScale) * 0.5f
+        else -> standardScale
+    }
 
     /** 页面转场时长（毫秒） */
     val pageIn: Int
@@ -266,6 +278,42 @@ class AppMotion(val level: AppMotionLevel) {
         )
     }
 
+    /**
+     * 底栏 / 分段条拖动松手后的珠子吸附（ζ0.78 / K400）。
+     *
+     * 点击滑行由 [quick] 管；这条只管松手回弹，确保关闭档瞬时就位、精简档不跑弹簧。
+     */
+    fun <T> tabSettle(): FiniteAnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 160)
+        else -> spring(dampingRatio = 0.78f, stiffness = 400f)
+    }
+
+    /**
+     * 锚点菜单两体弹簧（背板 / 内容）的档位降级。
+     *
+     * 关闭档瞬时完成；精简档不跑弹簧，改为 [liteMillis] 的短 tween；标准 / 完整档保留调用方
+     * 传入的两体参数（见 `MenuMotion`）。
+     */
+    fun <T> menuBody(
+        springSpec: FiniteAnimationSpec<T>,
+        liteMillis: Int
+    ): FiniteAnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = liteMillis)
+        else -> springSpec
+    }
+
+    /**
+     * 选中珠 / 胶囊被拖动时的横向拉长。只在拖动中生效，松手目标回 1；
+     * 关闭档瞬时归位、精简档用短 tween。
+     */
+    fun <T> dragStretch(): FiniteAnimationSpec<T> = when (level) {
+        AppMotionLevel.Off -> snap()
+        AppMotionLevel.Lite -> tween(durationMillis = 140)
+        else -> spring(dampingRatio = 0.7f, stiffness = 900f)
+    }
+
     /** 浮层 / 菜单**退场**（400ms）：250ms 落到 0，余下的时间是留给调用方撤遮罩的余量 */
     fun <T> menuOut(): FiniteAnimationSpec<T> = when (level) {
         AppMotionLevel.Off -> snap()
@@ -292,12 +340,15 @@ class AppMotion(val level: AppMotionLevel) {
 
     /**
      * 通用的「短动画」。图标旋转、数值滚动这类不需要弹簧的地方用它。
-     * 关闭档返回 `snap()`，精简档压到 160ms 以内。
+     * 关闭档返回 `snap()`，精简档压到 160ms 以内；[easing] 缺省与 Compose `tween` 一致。
      */
-    fun <T> quick(millis: Int = 220): AnimationSpec<T> = when (level) {
+    fun <T> quick(
+        millis: Int = 220,
+        easing: Easing = FastOutSlowInEasing
+    ): AnimationSpec<T> = when (level) {
         AppMotionLevel.Off -> snap()
-        AppMotionLevel.Lite -> tween(durationMillis = millis.coerceAtMost(160))
-        else -> tween(durationMillis = millis)
+        AppMotionLevel.Lite -> tween(durationMillis = millis.coerceAtMost(160), easing = easing)
+        else -> tween(durationMillis = millis, easing = easing)
     }
 
     override fun equals(other: Any?): Boolean = other is AppMotion && other.level == level

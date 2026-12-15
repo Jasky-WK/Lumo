@@ -1,7 +1,6 @@
 package com.qingjizhang.app.ui
 
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -249,7 +248,7 @@ fun HomeScreen(
         // · 尾段提前回（earlyPillReturn）—— 同样 90ms 淡入，压在交接上；
         // · 状态直接翻（菜单项点了就走、瞬时 dismiss）—— **snap 立即亮回**，
         //   绝不淡入：淡入会让面板摘掉那帧胶囊还是 0，又回到「卡一帧」。
-        animationSpec = if (panelOpen) tween(durationMillis = 90) else snap(),
+        animationSpec = if (panelOpen) motion.quick(90) else snap(),
         label = "homePillAlpha"
     )
 

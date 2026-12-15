@@ -91,11 +91,13 @@ fun AccountMonthlyScreen(
     // 理由很实际 —— 卡是全高比例（1.752:1，与卡面页同一套），一块就吃掉首屏三分之一，
     // 而这一页真正要看的是下面的数字与流水。
     var cardExpanded by rememberSaveable { mutableStateOf(false) }
+    // 抽屉、卡面按压与翻转参数统一走动效档位
+    val motion = LocalAppMotion.current
     // v2.15.18：按压缩放 + 按住跟手
     var cardPressed by remember { mutableStateOf(false) }
     val cardPressScale by animateFloatAsState(
-        targetValue = if (cardPressed) 0.965f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+        targetValue = if (cardPressed) motion.pressScaleFor(0.965f) else 1f,
+        animationSpec = motion.press(),
         label = "cardPress"
     )
     var pressOffX by remember { mutableFloatStateOf(0f) }
@@ -106,7 +108,7 @@ fun AccountMonthlyScreen(
     var pressVel by remember { mutableFloatStateOf(0f) }
     val cardRotation by animateFloatAsState(
         targetValue = cardAngle,
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        animationSpec = motion.quick(420, FastOutSlowInEasing),
         label = "cardFlip"
     )
     var pendingDelete by remember { mutableStateOf<Txn?>(null) }
@@ -120,8 +122,6 @@ fun AccountMonthlyScreen(
     // F20：左滑展开项由列表托管，滚动时自动收起
     val listState = rememberLazyListState()
     val swipe = rememberSwipeOpenState(listState.isScrollInProgress)
-    // v2.48.0：抽屉与折叠的动画参数统一走动效档位
-    val motion = LocalAppMotion.current
 
     val months = remember(account, allTxns) {
         if (account == null) emptyList() else vm.accountMonths(account)

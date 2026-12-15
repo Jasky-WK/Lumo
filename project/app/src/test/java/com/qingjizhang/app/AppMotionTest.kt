@@ -1,7 +1,10 @@
 package com.qingjizhang.app
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.SnapSpec
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.spring
 import com.qingjizhang.app.ui.theme.AppMotion
 import com.qingjizhang.app.ui.theme.AppMotionLevel
 import com.qingjizhang.app.ui.theme.motionLevelOf
@@ -39,6 +42,37 @@ class AppMotionTest {
         assertTrue(m.press<Float>() is SnapSpec<*>)
         assertTrue(m.expand() is SnapSpec<*>)
         assertTrue(m.quick<Float>() is SnapSpec<*>)
+        assertTrue(m.tabSettle<Float>() is SnapSpec<*>)
+        assertTrue(m.dragStretch<Float>() is SnapSpec<*>)
+        assertTrue(m.menuBody(spring<Float>(dampingRatio = 0.78f, stiffness = 400f), 160) is SnapSpec<*>)
+    }
+
+    @Test
+    fun `自定义按压深度也按档位降级`() {
+        assertEquals(1f, AppMotion(AppMotionLevel.Off).pressScaleFor(0.94f), 0.0001f)
+        val lite = AppMotion(AppMotionLevel.Lite).pressScaleFor(0.94f)
+        assertTrue("精简档应比标准档缩得浅", lite > 0.94f && lite < 1f)
+        assertEquals(0.94f, AppMotion(AppMotionLevel.Standard).pressScaleFor(0.94f), 0.0001f)
+        assertEquals(0.94f, AppMotion(AppMotionLevel.Full).pressScaleFor(0.94f), 0.0001f)
+    }
+
+    @Test
+    fun `底栏与锚点菜单的新规格按档位降级`() {
+        val lite = AppMotion(AppMotionLevel.Lite)
+        val tab = lite.tabSettle<Float>() as TweenSpec<Float>
+        assertEquals(160, tab.durationMillis)
+        val drag = lite.dragStretch<Float>() as TweenSpec<Float>
+        assertTrue(drag.durationMillis <= 160)
+        val menuBack = lite.menuBody(spring<Float>(dampingRatio = 0.78f, stiffness = 420f), 160)
+        assertTrue(menuBack is TweenSpec<*>)
+        assertEquals(160, (menuBack as TweenSpec<*>).durationMillis)
+
+        val standard = AppMotion(AppMotionLevel.Standard)
+        assertTrue(standard.tabSettle<Float>() is SpringSpec<*>)
+        assertTrue(standard.dragStretch<Float>() is SpringSpec<*>)
+        assertTrue(standard.menuBody(spring<Float>(dampingRatio = 0.78f, stiffness = 420f), 160) is SpringSpec<*>)
+        val eased = standard.quick<Float>(90, CubicBezierEasing(0.2f, 0.9f, 0.24f, 1f)) as TweenSpec<Float>
+        assertEquals(90, eased.durationMillis)
     }
 
     @Test

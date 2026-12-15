@@ -2,6 +2,7 @@ package com.qingjizhang.app
 
 import com.qingjizhang.app.ui.components.DONUT_GAP_DEG
 import com.qingjizhang.app.ui.components.DONUT_MIN_DEG
+import com.qingjizhang.app.ui.components.donutArcLayout
 import com.qingjizhang.app.ui.components.donutSweepAngles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -130,5 +131,64 @@ class DonutAngleTest {
         val a = donutSweepAngles(listOf(5000L, 0L, 5000L))
         assertEquals(360f - DONUT_GAP_DEG * 2, a.sum(), 0.05f)
         assertEquals(0f, a[1], 0.001f)
+    }
+
+    // ---------------- 绘制弧段：零值切片不能把后续扇区挤错位 ----------------
+
+    @Test
+    fun `零金额切片不占绘制间隙 后续扇区与首尾缺口正确`() {
+        val arcs = donutArcLayout(listOf(5000L, 0L, 5000L))
+        assertEquals(3, arcs.size)
+        assertEquals(-90f, arcs[0].startDeg, 0.001f)
+        assertEquals(176f, arcs[0].sweepDeg, 0.05f)
+        assertEquals(0f, arcs[1].sweepDeg, 0.001f)
+        // 第二片从 0° 起：-90 + 176 + 4。旧实现会在这里再多加 4° 间隙
+        assertEquals(90f, arcs[2].startDeg, 0.05f)
+        assertEquals(176f, arcs[2].sweepDeg, 0.05f)
+        // 最后一片末尾 + 回到起点的 4° 间隙 = 整圈
+        assertEquals(270f, arcs[2].startDeg + arcs[2].sweepDeg + DONUT_GAP_DEG, 0.05f)
+        assertEquals(360f, arcs.sumOf { it.sweepDeg.toDouble() }.toFloat() + DONUT_GAP_DEG * 2, 0.05f)
+    }
+
+    @Test
+    fun `绘制进度同时缩放扇区与间隙`() {
+        val arcs = donutArcLayout(listOf(6000L, 3000L, 1000L), progress = 0.5f)
+        // usable = 360 - 12 = 348；60% / 30% / 10% → 208.8 / 104.4 / 34.8；半程各一半
+        assertEquals(104.4f, arcs[0].sweepDeg, 0.05f)
+        assertEquals(-90f, arcs[0].startDeg, 0.001f)
+        // 下一片起点 = -90 + 104.4 + 间隙 2
+        assertEquals(-90f + 104.4f + 2f, arcs[1].startDeg, 0.05f)
+        assertEquals(52.2f, arcs[1].sweepDeg, 0.05f)
+        assertEquals(-90f + 104.4f + 2f + 52.2f + 2f, arcs[2].startDeg, 0.05f)
+        assertEquals(17.4f, arcs[2].sweepDeg, 0.05f)
+    }
+
+    @Test
+    fun `单一片绘制整圈不留缺口 全零也不重叠`() {
+        val single = donutArcLayout(listOf(1234L))
+        assertEquals(360f, single.single().sweepDeg, 0.01f)
+        assertEquals(-90f, single.single().startDeg, 0.001f)
+
+        val zeros = donutArcLayout(listOf(0L, 0L, 0L, 0L))
+        assertEquals(4, zeros.size)
+        assertEquals(360f, zeros.sumOf { it.sweepDeg.toDouble() }.toFloat(), 0.01f)
+        // 全零时按 donutSweepAngles 的平分结果连续铺满，不再额外插缝造成重叠
+        assertEquals(-90f + 90f, zeros[1].startDeg, 0.01f)
+        assertEquals(270f, zeros.last().startDeg + zeros.last().sweepDeg, 0.01f)
+    }
+
+    @Test
+    fun `极端金额与负值切片不产生NaN且角度守恒`() {
+        val a = donutSweepAngles(listOf(Long.MAX_VALUE, 1L, -5L, Long.MAX_VALUE))
+        assertEquals(4, a.size)
+        a.forEach {
+            assertTrue("不能是 NaN / Infinity: $it", !it.isNaN() && !it.isInfinite())
+            assertTrue("负值切片应为 0°", it >= 0f)
+        }
+        assertEquals(0f, a[2], 0.001f)
+        assertEquals(360f - DONUT_GAP_DEG * 3, a.sum(), 0.05f)
+        val arcs = donutArcLayout(listOf(Long.MAX_VALUE, 1L, -5L, Long.MAX_VALUE))
+        arcs.forEach { assertTrue(!it.startDeg.isNaN() && !it.sweepDeg.isNaN()) }
+        assertEquals(360f - DONUT_GAP_DEG * 3, arcs.sumOf { it.sweepDeg.toDouble() }.toFloat(), 0.05f)
     }
 }

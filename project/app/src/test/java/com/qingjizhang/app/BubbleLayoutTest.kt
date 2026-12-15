@@ -1,6 +1,9 @@
 package com.qingjizhang.app
 
+import androidx.compose.ui.graphics.Color
 import com.qingjizhang.app.ui.components.BubbleLayout
+import com.qingjizhang.app.ui.components.DonutSlice
+import com.qingjizhang.app.ui.components.bubbleClickHandler
 import com.qingjizhang.app.ui.components.gravityBubbles
 import com.qingjizhang.app.ui.components.packBubbles
 import com.qingjizhang.app.ui.components.spacedBubbles
@@ -110,5 +113,23 @@ class BubbleLayoutTest {
         assertEquals(BubbleLayout.GRAVITY, BubbleLayout.of(2))
         assertEquals(BubbleLayout.PACKED, BubbleLayout.of(3))
         assertEquals(BubbleLayout.PACKED, BubbleLayout.of(-1).let { it })
+    }
+
+    @Test
+    fun `未分类气泡仍可点击 其他保留回调交给调用方提示`() {
+        var clicked: Long? = null
+        val unclassified = DonutSlice("未分类", 1000L, Color.Gray, id = 0L, drillable = true)
+        val other = DonutSlice("其他（2 类）", 500L, Color.Gray, id = -1L, drillable = false)
+        val handler = bubbleClickHandler(unclassified) { clicked = it }
+        assertTrue(handler != null)
+        handler!!()
+        assertEquals(0L, clicked)
+
+        val otherHandler = bubbleClickHandler(other) { clicked = it }
+        assertTrue(otherHandler != null)
+        otherHandler!!()
+        assertEquals(-1L, clicked)
+
+        assertEquals(null, bubbleClickHandler(unclassified, null))
     }
 }

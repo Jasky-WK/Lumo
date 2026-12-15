@@ -14,7 +14,6 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -173,6 +172,7 @@ fun AccountsScreen(
         // 内容层的 padding(top = chromeHeight) 会自动让开它。
         NetWorthStrip(
             net = net,
+            motion = motion,
             showHidden = showHidden,
             onToggleHidden = { vm.toggleHiddenAccounts() }
         )
@@ -423,6 +423,7 @@ internal fun TagChip(text: String) {
 @Composable
 private fun NetWorthStrip(
     net: NetWorth,
+    motion: AppMotion,
     showHidden: Boolean,
     onToggleHidden: () -> Unit
 ) {
@@ -431,7 +432,7 @@ private fun NetWorthStrip(
     val veilColor = Bg
     val veil by animateFloatAsState(
         targetValue = if (collapsed) 0.58f else 0f,
-        animationSpec = tween(220),
+        animationSpec = motion.quick(220),
         label = "netStripVeil"
     )
     Row(
@@ -455,8 +456,11 @@ private fun NetWorthStrip(
         Column {
             Text("净资产", fontSize = TypeScale.caption, color = Sub)
             Spacer(Modifier.height(1.dp))
-            AmountText(
-                net.netCents,
+            // 净资产的金额变化走统一滚动组件（v3.1.x）：读屏仍只播报最终值，
+            // 右侧总资产/总负债保持静态，不跟着滚动
+            RollingAmountText(
+                cents = net.netCents,
+                motion = motion,
                 color = Ink,
                 fontSize = TypeScale.display,
                 fontWeight = FontWeight.ExtraBold

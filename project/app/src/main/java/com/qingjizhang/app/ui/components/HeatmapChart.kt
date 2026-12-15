@@ -1,7 +1,6 @@
 package com.qingjizhang.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -46,6 +45,7 @@ import com.qingjizhang.app.data.HeatmapModel
 import com.qingjizhang.app.ui.theme.FieldBg
 import com.qingjizhang.app.ui.theme.Ink
 import com.qingjizhang.app.ui.theme.LocalAppColors
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import com.qingjizhang.app.ui.theme.Sub
 import com.qingjizhang.app.ui.theme.TypeScale
 import com.qingjizhang.app.util.Money
@@ -90,6 +90,7 @@ fun HeatmapChart(
     val textMeasurer = rememberTextMeasurer()
     val base = FieldBg
     val subColor = Sub
+    val motion = LocalAppMotion.current
 
     fun colorOf(level: Int): Color =
         if (level <= 0) base else lerp(base, c.primary, HeatSteps[level.coerceIn(0, 4)])
@@ -97,7 +98,7 @@ fun HeatmapChart(
     // 指标切换时同一格从「金额档颜色」插到「笔数档颜色」
     val mix by animateFloatAsState(
         targetValue = if (metric == HeatMetric.AMOUNT) 0f else 1f,
-        animationSpec = tween(420),
+        animationSpec = motion.quick(420),
         label = "heatMetric"
     )
 

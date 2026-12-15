@@ -33,6 +33,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.qingjizhang.app.ui.theme.AppMotionLevel
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -124,6 +126,7 @@ fun GravityBubbleChart(
     }
 
     val total = remember(items) { items.sumOf { it.valueCents }.coerceAtLeast(1L) }
+    val motion = LocalAppMotion.current
     val densityScope = LocalDensity.current
     val density = densityScope.density
 
@@ -156,26 +159,37 @@ fun GravityBubbleChart(
         }
     }
 
-    // 每个球一个入场进度（可打断、互不阻塞）
-    val enters = remember(placed) { List(placed.size) { Animatable(0f) } }
-    LaunchedEffect(placed) {
+    // 每个球一个入场进度（可打断、互不阻塞）；关闭档直接就位
+    val enters = remember(placed) { List(placed.size) { Animatable(if (motion.enabled) 0f else 1f) } }
+    LaunchedEffect(placed, motion.level) {
+        if (!motion.enabled) {
+            enters.forEach { it.snapTo(1f) }
+            return@LaunchedEffect
+        }
         enters.forEach { it.snapTo(0f) }
+        val spec = motion.menuBody(
+            spring<Float>(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow),
+            liteMillis = 160
+        )
         enters.forEachIndexed { i, a ->
             launch {
                 delay(i * 55L) // 错开一点点，落下来才有先后
-                a.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow))
+                a.animateTo(1f, spec)
             }
         }
     }
 
-    // 静止后的呼吸：一个小数在转，读它只影响绘制
-    val breath = rememberInfiniteTransition(label = "bubbleBreath")
-    val phase by breath.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing)),
-        label = "bubblePhase"
-    )
+    // 静止后的呼吸：只在标准 / 完整档保留，精简与关闭档不跑持续动画
+    val phase = if (motion.level == AppMotionLevel.Standard || motion.level == AppMotionLevel.Full) {
+        val breath = rememberInfiniteTransition(label = "bubbleBreath")
+        val p by breath.animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing)),
+            label = "bubblePhase"
+        )
+        p
+    } else 0f
     // 漂浮态的振幅放大 3 倍：球小、位置散，轻微浮动才看得出来
     val ampScale = if (layout == BubbleLayout.GRAVITY) 3.2f else 1f
     val amp = boxSize.width * 8e-4f * (1f + density) * ampScale
@@ -290,9 +304,9 @@ fun GravityBubbleChart(
                         drawContent()
                     }
                     .then(
-                        if (onSliceClick != null && slice.id != 0L)
-                            Modifier.clickable { onSliceClick(slice.id) }
-                        else Modifier
+                        bubbleClickHandler(slice, onSliceClick)?.let { action ->
+                            Modifier.clickable(onClick = action)
+                        } ?: Modifier
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -398,6 +412,18 @@ fun GravityBubbleChart(
         }
     }
 }
+
+/**
+ * 气泡的点击回调：只要提供 onSliceClick 就能点，不再按 id 排除。
+ *
+ * v2.86.1 起 `id = 0` 是真实可下钻的「未分类」，`id = -1` 才是合并出来的「其他」；
+ * 旧条件 `slice.id != 0L` 会把未分类气泡误禁掉。是否可下钻交给调用方按 [DonutSlice.drillable] 判断
+ * （与其他不可下钻的提示保持一致）。
+ */
+internal fun bubbleClickHandler(
+    slice: DonutSlice,
+    onSliceClick: ((Long) -> Unit)?
+): (() -> Unit)? = onSliceClick?.let { cb -> { cb(slice.id) } }
 
 /** 气泡的三种形态（对齐厘米记账 `layout_mode` 0/1/2） */
 enum class BubbleLayout(val label: String, val icon: ImageVector) {

@@ -138,6 +138,8 @@ fun AnchorPanel(
     // 两个 Animatable 在被取消时都会保留当前值 + 速度，所以连点开关是从半路继续。
     val motion = LocalAppMotion.current
     val animate = motion.enabled
+    val backSpec = motion.menuBody(MenuMotion.back(), liteMillis = 160)
+    val contentSpec = motion.menuBody(MenuMotion.content(), liteMillis = 120)
     val p = remember { Animatable(if (animate) 0f else 1f) }
     val cp = remember { Animatable(if (animate) 0f else 1f) }
     val scope = rememberCoroutineScope()
@@ -145,8 +147,8 @@ fun AnchorPanel(
 
     LaunchedEffect(Unit) {
         if (!animate) return@LaunchedEffect
-        launch { p.animateTo(1f, MenuMotion.back()) }
-        launch { cp.animateTo(1f, MenuMotion.content()) }
+        launch { p.animateTo(1f, backSpec) }
+        launch { cp.animateTo(1f, contentSpec) }
     }
 
     // 收起：先把面板缩回锚点矩形，再让宿主把它从浮层上摘掉。
@@ -157,7 +159,7 @@ fun AnchorPanel(
         scope.launch {
             if (animate) {
                 var returned = false
-                launch { cp.animateTo(0f, MenuMotion.content()) }
+                launch { cp.animateTo(0f, contentSpec) }
                 // v2.51.1 · 收起尾段就通知宿主把胶囊亮回来（90ms 淡入压在最后这段收缩上）：
                 // 胶囊在玻璃底下渐渐显形，面板摘掉的那一刻它已经是亮的 ——
                 // 交接是「面板缩回胶囊」，不是「面板没了、胶囊再从 0 淡进来」（卡一帧）。
@@ -168,7 +170,7 @@ fun AnchorPanel(
                     returned = true
                     onClosing()
                 }
-                p.animateTo(0f, MenuMotion.back())
+                p.animateTo(0f, backSpec)
                 // 兜底：弹簧跑得太快、尾段还没来得及通知时，让胶囊在面板底下
                 // 把 90ms 淡入走完再摘 —— 任何情况下交接都不空帧。
                 if (!returned) {

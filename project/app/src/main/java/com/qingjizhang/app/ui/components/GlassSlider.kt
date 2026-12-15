@@ -102,17 +102,18 @@ fun GlassSlider(
     // 拖动中的实时值。null = 没在拖（显示外部 value）
     var dragValue by remember { mutableStateOf<Float?>(null) }
     val shown = (dragValue ?: value).coerceIn(0f, 1f)
+    val motion = LocalAppMotion.current
 
     val pressScale by animateFloatAsState(
-        targetValue = if (dragValue != null) 1.14f else 1f,
+        targetValue = if (dragValue != null) motion.pressScaleFor(1.14f) else 1f,
         // v2.56.0：统一按压曲线
-        animationSpec = LocalAppMotion.current.press(),
+        animationSpec = motion.press(),
         label = "sliderThumbScale"
     )
     val labelText = valueLabel?.invoke(shown)
     val bubbleAlpha by animateFloatAsState(
         targetValue = if (dragValue != null && labelText != null) 1f else 0f,
-        animationSpec = tween(140),
+        animationSpec = motion.quick(140),
         label = "sliderBubble"
     )
 

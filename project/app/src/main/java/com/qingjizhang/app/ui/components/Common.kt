@@ -120,15 +120,13 @@ import com.qingjizhang.app.ui.theme.GlassLevel
 import com.qingjizhang.app.ui.theme.GlassShapes
 import com.qingjizhang.app.ui.theme.liquidGlass
 import com.qingjizhang.app.ui.theme.LocalChromeCollapsed
-import androidx.compose.animation.core.Spring
+import com.qingjizhang.app.ui.theme.LocalAppMotion
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import com.qingjizhang.app.ui.theme.Bg
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import com.qingjizhang.app.ui.theme.Chevron
 import com.qingjizhang.app.ui.theme.Expense
 import com.qingjizhang.app.ui.theme.FieldBg
@@ -444,15 +442,16 @@ fun TopBar(
     // 首页 / 账户 / 总览改成「内容从顶栏下面穿过」之后，99% 的雾会把整条顶栏压成纯底色，
     // 而旁边那颗玻璃胶囊采的是**没被雾遮住**的内容 —— 一个清楚一个死白，玻璃立刻穿帮。
     // 留 28% 让内容隐约透上来，胶囊里的模糊内容才和周围是同一件事。
+    val motion = LocalAppMotion.current
     val collapsed by LocalChromeCollapsed.current
     val glassAlpha by animateFloatAsState(
         targetValue = if (collapsed) 1f else 0f,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = motion.quick(220),
         label = "topGlassAlpha"
     )
     val barHeight by animateDpAsState(
         targetValue = if (collapsed) 40.dp else 44.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motion.drawer(),
         label = "topBarHeight"
     )
     val veil = Bg

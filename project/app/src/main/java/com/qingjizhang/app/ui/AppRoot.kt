@@ -36,11 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -1034,20 +1031,22 @@ private fun BottomBar(
         Triple(Routes.OVERVIEW, "总览", Icons.Rounded.PieChart)
     )
     // v2.11.0：滚动时收缩（56 → 50dp、内边距收紧），回到顶部再展开
+    // v3.1.x：收起动画走 AppMotion.drawer()，四档降级（关闭档瞬时）
+    val motion = LocalAppMotion.current
     val collapsed by LocalChromeCollapsed.current
     val barHeight by animateDpAsState(
         targetValue = if (collapsed) 50.dp else 56.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motion.drawer(),
         label = "barHeight"
     )
     val barInset by animateDpAsState(
         targetValue = if (collapsed) 20.dp else 14.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motion.drawer(),
         label = "barInset"
     )
     val iconSize by animateDpAsState(
         targetValue = if (collapsed) 19.dp else 21.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motion.drawer(),
         label = "iconSize"
     )
     val pill = GlassShapes.Pill
@@ -1097,7 +1096,7 @@ private fun BottomBar(
     // 3. 速度用 0.3 低通平滑。逐帧位移的噪声很大，直接映射会一帧一个样，看起来像抽搐。
     val stretchRaw = remember { mutableFloatStateOf(0f) }
     // 动效「关闭」档下不做拉伸：那是用户明确要求「别动」的场景
-    val barMotionEnabled = LocalAppMotion.current.enabled
+    val barMotionEnabled = motion.enabled
     // ⚠️ 名字**不能**叫 stretch：BoxWithConstraints 内还有一个同名 `stretch`
     // （珠子的横向拉长，静止时是 1.0），内层会遮蔽外层 —— v2.44.0 就因为这里被遮蔽，
     // scaleX 被算成 1+1=2、scaleY 被算成 1−1×0.7=0.3，整条底栏被拉宽压扁成一条灰线。
@@ -1106,7 +1105,7 @@ private fun BottomBar(
     // 读起来像「突然变宽又突然变窄」，没有惯性。
     val barStretch = animateFloatAsState(
         targetValue = if (dragging.value && barMotionEnabled) stretchRaw.floatValue else 0f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 300f),
+        animationSpec = motion.track(),
         label = "barStretch"
     )
 
@@ -1163,9 +1162,9 @@ private fun BottomBar(
             }
             val target = slotPx * (settleIdx ?: idx)
             if (hadDrag) {
-                pillX.animateTo(target, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
+                pillX.animateTo(target, motion.tabSettle())
             } else {
-                pillX.animateTo(target, tween(PILL_SLIDE_MS, easing = SlideEase))
+                pillX.animateTo(target, motion.quick(PILL_SLIDE_MS, SlideEase))
             }
             // v2.19.5：位置**真的到位**才允许珠子落回，落回立刻开始。
             // 之前是另一个 effect 里 delay(300) 硬等——位置到了还得再站 300ms，
@@ -1198,7 +1197,7 @@ private fun BottomBar(
         // 拖动时把选中块横向拉一点，像被手指拽着（用 scaleX 表达，不走布局）
         val stretch = animateFloatAsState(
             targetValue = if (draggingState.value) 1.03f else 1f,
-            animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+            animationSpec = motion.dragStretch(),
             label = "pillStretch"
         )
         // 按在哪一格（-1 = 没按）。用 derivedStateOf 兜着：手指移动时 pointer 每帧都变，
@@ -1231,11 +1230,11 @@ private fun BottomBar(
                 return@LaunchedEffect
             }
             if (lit) {
-                lift.animateTo(1f, tween(PILL_RISE_MS, easing = RiseEase))
+                lift.animateTo(1f, motion.quick(PILL_RISE_MS, RiseEase))
             } else {
                 // 抬手到「点击生效」之间只有几帧，且在点击回调里就把 sliding 顶上了
                 // （见下面 tab 的 clickable），所以这里不需要再等，直接落。
-                lift.animateTo(0f, tween(PILL_FALL_MS, easing = FallEase))
+                lift.animateTo(0f, motion.quick(PILL_FALL_MS, FallEase))
             }
         }
 
@@ -1418,11 +1417,12 @@ private fun BottomBar(
                     val pressOn = i == pressedIdx
                     val scale by animateFloatAsState(
                         targetValue = when {
-                            pressOn -> 1.14f        // 按下去先鼓一下
+                            // 关闭档去掉按压缩放（选中态仍保留静态放大）
+                            pressOn && motion.enabled -> 1.14f        // 按下去先鼓一下
                             on -> 1.06f
                             else -> 1f
                         },
-                        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+                        animationSpec = motion.press(),
                         label = "iconScale$i"
                     )
                     Box(

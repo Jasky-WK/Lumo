@@ -23,6 +23,8 @@ import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -186,6 +188,32 @@ internal fun donutSweepAngles(
     return out.toList()
 }
 
+/**
+ * 环形图一段弧的起止（度）：绘制与单测共用的纯几何。
+ *
+ * 与 [donutSweepAngles] 保持一致：0 / 负金额的切片不占角度，也不占间隙——
+ * 否则中间夹一个 0 值切片会让后续扇区多空出一段，最后一片还会和第一片重叠。
+ */
+internal data class DonutArc(val startDeg: Float, val sweepDeg: Float)
+
+internal fun donutArcLayout(
+    values: List<Long>,
+    progress: Float = 1f,
+    totalDeg: Float = 360f,
+    minDeg: Float = DONUT_MIN_DEG,
+    gapDeg: Float = DONUT_GAP_DEG
+): List<DonutArc> {
+    val angles = donutSweepAngles(values, totalDeg, minDeg, gapDeg)
+    var start = -90f
+    return values.indices.map { i ->
+        val sweep = angles.getOrElse(i) { 0f } * progress
+        val arc = DonutArc(startDeg = start, sweepDeg = sweep)
+        start += sweep
+        if (values.getOrElse(i) { 0L } > 0L) start += gapDeg * progress
+        arc
+    }
+}
+
 @Composable
 fun DonutChart(
     slices: List<DonutSlice>,
@@ -219,28 +247,23 @@ fun DonutChart(
 
     // v2.44.0：角度不再「比例直接乘 360」——小占比片保底 [DONUT_MIN_DEG] 度，
     // 否则 0.5% 的分类只有 1.8°，在环上就是看不见（图例里却列着，很像画错了）
-    val angles = remember(slices) { donutSweepAngles(slices.map { it.valueCents }) }
-
     Canvas(Modifier.fillMaxSize()) {
             val stroke = ring.toPx()
             val inset = stroke / 2f
-            var start = -90f
+            val arcs = donutArcLayout(slices.map { it.valueCents }, donutProgress.value)
             slices.forEachIndexed { index, s ->
-                val sweep = angles.getOrElse(index) { 0f } * donutProgress.value
-                if (sweep > 0f) {
+                val arc = arcs.getOrNull(index) ?: return@forEachIndexed
+                if (arc.sweepDeg > 0f) {
                     drawArc(
                         color = s.color,
-                        startAngle = start,
-                        sweepAngle = sweep,
+                        startAngle = arc.startDeg,
+                        sweepAngle = arc.sweepDeg,
                         useCenter = false,
                         topLeft = Offset(inset, inset),
                         size = Size(size.toPx() - stroke, size.toPx() - stroke),
                         style = Stroke(width = stroke, cap = StrokeCap.Butt)
                     )
                 }
-                // v2.56.0：片与片之间留一道缝（厘米 4°）。间隙也乘进度 ——
-                // 不然动画刚开始时缝已经是满的，扇区还没长出来就先「断开」了
-                start += sweep + DONUT_GAP_DEG * donutProgress.value
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -251,7 +274,10 @@ fun DonutChart(
                 text,
                 fontSize = if (text.length > 7) TypeScale.caption else TypeScale.body,
                 fontWeight = FontWeight.Bold,
-                color = Ink
+                color = Ink,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -289,13 +315,24 @@ fun LegendList(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Text(Money.text(s.valueCents), fontSize = TypeScale.sub, fontWeight = FontWeight.Bold, color = Ink)
+                Text(
+                    Money.text(s.valueCents),
+                    fontSize = TypeScale.sub,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     pct(s.valueCents, totalCents),
                     fontSize = TypeScale.caption,
                     color = Sub,
-                    modifier = Modifier.width(34.dp)
+                    modifier = Modifier.widthIn(min = 34.dp),
+                    maxLines = 1,
+                    softWrap = false,
+                    textAlign = TextAlign.End
                 )
                 if (onSliceClick != null) {
                     Icon(

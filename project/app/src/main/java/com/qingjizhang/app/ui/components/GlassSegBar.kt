@@ -3,7 +3,6 @@ package com.qingjizhang.app.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -153,7 +152,7 @@ fun GlassSegBar(
             }
             val target = slotPx * (settleIdx ?: idx)
             if (hadDrag) {
-                pillX.animateTo(target, spring(dampingRatio = 0.78f, stiffness = 400f))
+                pillX.animateTo(target, motion.tabSettle())
             } else {
                 pillX.animateTo(target, motion.quick(260))
             }

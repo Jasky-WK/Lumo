@@ -14,7 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.animation.core.animate
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -46,7 +45,6 @@ import com.qingjizhang.app.vm.setFlowMode
 import com.qingjizhang.app.vm.toast
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlin.math.roundToLong
 import com.qingjizhang.app.ui.theme.ContShapes
 
 /**
@@ -1070,39 +1068,6 @@ private fun FootAmount(
             color = color,
             maxLines = 1
         )
-    }
-}
-
-/**
- * 总览金额的滚动显示。
- *
- * 动画只插值 0..1 的进度，金额本身始终按「分」用 Long 计算，避免旧版
- * 直接把金额转成 Float 后在大金额上丢掉角分。进度曲线仍由 [AppMotion.roll]
- * 提供，因此标准/完整档保留旧版的数字滚动和末段回弹，关闭档直接落到最终值。
- */
-@Composable
-private fun rememberRollingCents(target: Long, motion: AppMotion): Long {
-    var displayed by remember { mutableLongStateOf(if (motion.enabled) 0L else target) }
-    LaunchedEffect(target, motion.level) {
-        val start = displayed
-        if (motion.enabled && start != target) {
-            animate(0f, 1f, animationSpec = motion.roll()) { fraction, _ ->
-                displayed = interpolateCents(start, target, fraction)
-            }
-        }
-        displayed = target
-    }
-    return if (motion.enabled) displayed else target
-}
-
-internal fun interpolateCents(from: Long, target: Long, fraction: Float): Long {
-    if (fraction <= 0f || from == target) return from
-    if (fraction == 1f) return target
-    val value = (from.toDouble() + (target.toDouble() - from.toDouble()) * fraction).roundToLong()
-    return when {
-        from >= 0L && target >= 0L -> value.coerceAtLeast(0L)
-        from <= 0L && target <= 0L -> value.coerceAtMost(0L)
-        else -> value
     }
 }
 

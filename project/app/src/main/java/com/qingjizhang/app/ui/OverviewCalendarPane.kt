@@ -83,7 +83,7 @@ internal fun CalendarPane(
 
     val total = month.lengthOfMonth()
     val lead = month.withDayOfMonth(1).dayOfWeek.value - 1   // 周一为一周起始
-    val rows = (lead + total + 6) / 7
+    val rows = calendarGridRows(month)
 
     // v2.24：本月「繁忙阈值」= 非零支出日的 P95（最近秩法）。
     // 用最大值当分母的话，一笔房租就能把整月其余日子压成近白，
@@ -322,6 +322,13 @@ private fun CalDayCell(
             Text("${stat.otherCount} 笔", fontSize = TypeScale.caption, color = Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** 月历需要的周行数（周一开头）：4 / 5 / 6 行，跨月边界只取决于该月第一天与天数。 */
+internal fun calendarGridRows(month: LocalDate): Int {
+    val first = month.withDayOfMonth(1)
+    val lead = first.dayOfWeek.value - 1
+    return (lead + month.lengthOfMonth() + 6) / 7
 }
 
 /**
