@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,8 +16,25 @@ ksp {
 
 // 签名文件不入库（见仓库根目录 .gitignore）：本地有 app/bookkeeping.jks 就用它签 Release；
 // 别人 clone 下来没有这个文件时退回 debug 签名，保证 assembleRelease 依然能直接跑通。
+// 密码同样不入库：优先读 app/keystore.properties（本地自建），其次环境变量，都没有就退回 debug 签名。
+// keystore.properties 格式（本地创建，勿提交）：
+//   storeFile=bookkeeping.jks
+//   storePassword=你的密码
+//   keyAlias=你的别名
+//   keyPassword=你的密码
 val releaseKeystore = file("bookkeeping.jks")
-val hasReleaseKeystore = releaseKeystore.exists()
+val keystorePropsFile = file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
+}
+val storePass: String? = keystoreProps.getProperty("storePassword")
+    ?: System.getenv("KEYSTORE_PASSWORD")
+val keyPass: String? = keystoreProps.getProperty("keyPassword")
+    ?: System.getenv("KEYSTORE_PASSWORD")
+val keyAliasName: String? = keystoreProps.getProperty("keyAlias")
+    ?: System.getenv("KEYSTORE_ALIAS")
+val hasReleaseKeystore = releaseKeystore.exists() &&
+    storePass != null && keyPass != null && keyAliasName != null
 
 android {
     namespace = "com.qingjizhang.app"
@@ -36,9 +55,9 @@ android {
         if (hasReleaseKeystore) {
             create("release") {
                 storeFile = releaseKeystore
-                storePassword = "book12345"
-                keyAlias = "bookkeeping"
-                keyPassword = "book12345"
+                storePassword = storePass!!
+                keyAlias = keyAliasName!!
+                keyPassword = keyPass!!
             }
         }
     }

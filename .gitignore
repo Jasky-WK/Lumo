@@ -10,6 +10,9 @@ project/.t-*.log
 project/app/bookkeeping.jks
 *.jks
 *.keystore
+project/app/keystore.properties
+keystore.properties
+signing.properties
 
 # IDE / 系统
 .idea/

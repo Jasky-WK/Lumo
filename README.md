@@ -50,8 +50,10 @@
 ```
 
 首次构建前，在 `project/local.properties` 写入 `sdk.dir=<Android SDK 路径>`。
-`project/gradle/wrapper/gradle-wrapper.properties` 当前指向本机 Gradle 分发包路径，换机器构建前需改成该机器可用的 Gradle 分发地址。
-Release 构建优先使用 `project/app/bookkeeping.jks`；该文件不存在时会回退到 debug 签名，回退包仅用于本机验证，不应用于正式发布。
+Gradle Wrapper 指向官方分发地址（Gradle 9.3.1），首次构建需联网下载；离线环境可自行改指向本地 zip。
+Release 签名优先读 `project/app/keystore.properties`（本机型示例），其次环境变量 `KEYSTORE_PASSWORD` / `KEYSTORE_ALIAS`；
+两者都缺或 `project/app/bookkeeping.jks` 不存在时回退到 debug 签名，回退包仅用于本机验证，不应用于正式发布。
+签名文件与密码均不入库。
 
 ## 项目结构
 
@@ -84,4 +86,7 @@ JVM 测试覆盖账务逻辑、Robolectric 数据库迁移及月度卡片渲染�
 
 ## License
 
-MIT
+Lumo（记账）Copyright (C) 2026 悲伤的乔治，以 **GNU Affero General Public License v3.0（AGPL-3.0）** 发布。
+完整许可条款见 [LICENSE](LICENSE)，版权声明与二次开发须知见 [COPYRIGHT.md](COPYRIGHT.md)。
+
+本项目不提供任何担保；衍生作品对外分发须同样以 AGPL-3.0 开源并保留署名。
