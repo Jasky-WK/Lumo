@@ -2,6 +2,7 @@ package com.qingjizhang.app.data
 
 import com.qingjizhang.app.util.DateFmt
 import com.qingjizhang.app.util.Money
+import com.qingjizhang.core.LedgerRules
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -1904,13 +1905,15 @@ class Repository(private val db: AppDatabase) {
 
         /** 这笔流水是否计入「收入 / 支出」统计（互转与借贷不计） */
         fun affectsIncomeExpense(t: Txn): Boolean =
-            t.type == TxnType.EXPENSE || t.type == TxnType.INCOME
+            LedgerRules.affectsIncomeExpense(t.type == TxnType.EXPENSE, t.type == TxnType.INCOME)
 
         /** 会计口径：计入收入 / 支出统计的账单（互转与借贷本来就不计，「不计入收支」的也排除） */
-        fun countsInStats(t: Txn): Boolean = affectsIncomeExpense(t) && !t.excludeFromStats
+        fun countsInStats(t: Txn): Boolean =
+            LedgerRules.countsInStats(t.type == TxnType.EXPENSE, t.type == TxnType.INCOME, t.excludeFromStats)
 
         /** 是否计入当月预算：只统计支出，且没有勾「不计入预算」 */
-        fun countsInBudget(t: Txn): Boolean = t.type == TxnType.EXPENSE && !t.excludeFromBudget
+        fun countsInBudget(t: Txn): Boolean =
+            LedgerRules.countsInBudget(t.type == TxnType.EXPENSE, t.excludeFromBudget)
 
         // ---------------- 自定义预算（N30） ----------------
 
@@ -2040,17 +2043,17 @@ class Repository(private val db: AppDatabase) {
          * 支出与收入的账户余额变动、收支统计、预算都按它算；互转与借贷不走这套口径
          * （手续费 / 优惠只针对收支账单）。
          */
-        fun effectiveCents(t: Txn): Long = when (t.type) {
-            TxnType.EXPENSE, TxnType.INCOME ->
-                (t.amountCents - t.refundCents - t.discountCents + t.feeCents).coerceAtLeast(0L)
-            else -> t.amountCents
-        }
+        fun effectiveCents(t: Txn): Long = LedgerRules.effectiveCents(
+            affectsIncomeExpense(t),
+            t.amountCents, t.refundCents, t.discountCents, t.feeCents
+        )
 
         /** 有报销 / 退款时，列表与详情用它做提示 */
-        fun hasRefund(t: Txn): Boolean = t.refundCents > 0L
+        fun hasRefund(t: Txn): Boolean = LedgerRules.hasRefund(t.refundCents)
 
         /** 有手续费 / 优惠（N40）时，列表与详情用它做提示 */
-        fun hasFeeOrDiscount(t: Txn): Boolean = t.feeCents > 0L || t.discountCents > 0L
+        fun hasFeeOrDiscount(t: Txn): Boolean =
+            LedgerRules.hasFeeOrDiscount(t.feeCents, t.discountCents)
 
         // ---------------- 标签（N38） ----------------
 

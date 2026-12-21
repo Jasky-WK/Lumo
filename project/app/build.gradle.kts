@@ -108,6 +108,9 @@ kotlin {
 }
 
 dependencies {
+    // P1：纯 JVM 账务规则（金额 / 日期 / 口径），包名沿用 com.qingjizhang.app.util 故现有 import 不变
+    implementation(project(":core"))
+
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.activity:activity-compose:1.11.0")

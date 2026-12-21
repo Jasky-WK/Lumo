@@ -1,6 +1,7 @@
 package com.qingjizhang.app.data
 
 import com.qingjizhang.app.util.Money
+import com.qingjizhang.core.LedgerRules
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -176,12 +177,11 @@ object LedgerQuery {
 
     // ---------------- 回答 ----------------
 
-    /** 与 `Repository.effectiveCents` 同一口径：原价 − 退款 − 优惠 + 手续费 */
-    fun effectiveCents(t: Txn): Long = when (t.type) {
-        TxnType.EXPENSE, TxnType.INCOME ->
-            (t.amountCents - t.refundCents - t.discountCents + t.feeCents).coerceAtLeast(0L)
-        else -> t.amountCents
-    }
+    /** 与 `Repository.effectiveCents` 同一口径，统一委托到 `:core` 的 LedgerRules */
+    fun effectiveCents(t: Txn): Long = LedgerRules.effectiveCents(
+        t.type == TxnType.EXPENSE || t.type == TxnType.INCOME,
+        t.amountCents, t.refundCents, t.discountCents, t.feeCents
+    )
 
     fun answer(q: Query, txns: List<Txn>): Answer {
         if (q.metric == Metric.BALANCE) {

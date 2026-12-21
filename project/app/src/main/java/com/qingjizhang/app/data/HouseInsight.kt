@@ -1,5 +1,6 @@
 package com.qingjizhang.app.data
 
+import com.qingjizhang.core.LedgerRules
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -185,11 +186,11 @@ object HouseInsight {
             .groupBy { it.categoryId }
             .mapValues { (_, list) -> list.sumOf { effectiveCents(it) } }
 
-    /** 与统计口径一致：金额 − 退款 − 优惠 + 手续费，下限 0 */
-    private fun effectiveCents(t: Txn): Long {
-        val base = t.amountCents - t.refundCents - t.discountCents + t.feeCents
-        return if (base < 0) 0 else base
-    }
+    /** 与统计口径一致，统一委托到 `:core` 的 LedgerRules（含互转 / 借贷按原额分支） */
+    private fun effectiveCents(t: Txn): Long = LedgerRules.effectiveCents(
+        t.type == TxnType.EXPENSE || t.type == TxnType.INCOME,
+        t.amountCents, t.refundCents, t.discountCents, t.feeCents
+    )
 
     // ---------------- 预算预测 ----------------
 
